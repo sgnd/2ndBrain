@@ -24,7 +24,7 @@ List the scopes your tool merges (administrator, command line, one person's loca
 ### 2. Write permission rules for the smallest thing that does the job
 
 - An allowed command prefix runs without asking, every time. Treat an allow for a shell command as "this family runs unasked", not as a sandbox, because rules on the arguments of a shell command are fragile.
-- Put destructive families on ask or deny: force pushes, recursive deletes, privilege escalation, piping a download into a shell, publishing, infrastructure apply. The team's rules decide which irreversible actions (commit, merge, push, publish, deploy, pay, delete, send) are standing yeses and which stay on ask. Write that list down.
+- Put destructive families on ask or deny: force pushes, recursive deletes, privilege escalation, piping a download into a shell, publishing, infrastructure apply. The team's rules decide which irreversible actions (commit, merge, push, publish, deploy, pay, delete, send) are a yes given in advance (the team allowed the action once, in writing, for every case of a named kind, so the agent does not ask each time) and which stay on ask. Write that list down.
 - Do not allow the whole shell with a wildcard.
 - Deny reads of secrets: environment files, private keys, cloud credentials, key stores.
 - Disable the modes that skip every prompt for shared work.

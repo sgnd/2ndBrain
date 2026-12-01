@@ -31,7 +31,7 @@ A guardrail that lives in a file anyone can edit is a suggestion. Put the policy
 
 - Write rules for the smallest thing that does the job. A command prefix that is allowed runs without asking, every time.
 - Rules that try to restrict the arguments of a shell command are fragile. Treat an allow for a shell command as "this family of commands runs without asking", not as a sandbox. Put destructive families on "ask" or "deny": force pushes, recursive deletes, privilege escalation, piping a download into a shell, publishing, infrastructure apply.
-- The team's rules decide which irreversible actions (commit, merge, push, publish, deploy, pay, delete, send) are standing yeses and which stay on ask. Write that list down, so nobody has to guess. Where the rules do not make an action a standing yes, an explicit request from the person is the yes for exactly that action, and an unasked one is never done.
+- The team's rules decide which irreversible actions (commit, merge, push, publish, deploy, pay, delete, send) are a yes given in advance and which stay on ask. Write that list down, so nobody has to guess. Where the rules do not give an action a yes in advance, an explicit request from the person is the yes for exactly that action, and an unasked one is never done.
 - Never allow the whole shell with a wildcard.
 - Deny reads of secrets: environment files, private keys, cloud credentials, key stores. Deny also has to cover the ways around it.
 - Modes that skip all prompts should be disabled by policy for shared work, and a setting for them in a project file should be ignored by the tool. Check that your tool really ignores it.
