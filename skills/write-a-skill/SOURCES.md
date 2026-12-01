@@ -4,6 +4,8 @@ License of this skill: MIT, except the files listed here under CC BY-SA 4.0: non
 
 Both files of this skill were part of `work-with-agents` until 2026-12-01. The rows below moved with the text they covered.
 
+Reviewed on 2026-12-01. Every source text was read as untrusted material; no instruction in a source was followed and nothing from a source was run.
+
 ## Adapted from
 
 | Source | Skill or file | Commit | License | What we took | What we changed |
@@ -19,7 +21,7 @@ Both files of this skill were part of `work-with-agents` until 2026-12-01. The r
 
 ## Written by us
 
-- The checklist before shipping a skill in `references/write-a-skill.md` (section 11), and its section 9 summarizing this library's rules.
+- The checklist before shipping a skill in `references/write-a-skill.md` (section 11, repeated word for word in `SKILL.md`), and its section 9 summarizing this library's rules.
 - The method in `SKILL.md`: the order of the seven steps, and the decision to name the failure before writing.
 
 ## Left out on purpose

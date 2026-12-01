@@ -71,15 +71,20 @@ For the safety review of a skill that someone else wrote, use `review-a-skill`.
 
 ## Checks before saying "done"
 
-- [ ] The failure the skill answers was seen in a baseline run, or the need was checked another way and the way is written down.
-- [ ] The header holds only `name` and `description`, and the description says when to read the skill without summarizing it.
-- [ ] The main file is under about 400 lines and each reference file has a pointer.
+The same list is in `references/write-a-skill.md`, section 11.
+
+- [ ] The failure the skill addresses was seen in a baseline run (for discipline rules), or the need was checked another way.
+- [ ] The header holds only `name` and `description`. The description says when to read the skill.
+- [ ] Each branch has one trigger word in the description.
+- [ ] The main file is under about 400 lines. Longer material is in reference files, each reached by a pointer.
 - [ ] Every step ends in a criterion the agent can check.
-- [ ] The form of each rule matches the failure it answers. Any prohibition has its reason in the same sentence.
-- [ ] There is one worked example, not many.
-- [ ] A fresh agent used the skill on a new case and it held. What was not tested is written down.
+- [ ] The wording is positive. Any prohibition is paired with the target behavior.
+- [ ] The form matches the failure type.
+- [ ] The wording follows `write-docs`, `references/writing-for-agents.md`: every meaning in one place, no sentence that changes nothing.
+- [ ] One excellent example, not many.
 - [ ] No fetch at run time, no install, no secret, no publish or push without the person.
-- [ ] The record of sources is complete.
+- [ ] A second reader or a fresh agent used it on a new case and it held.
+- [ ] The sources record is complete.
 
 ## What this skill does not cover
 

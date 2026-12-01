@@ -136,6 +136,6 @@ When person-invoked skills multiply past what anyone can remember, write one **r
 - [ ] The form matches the failure type.
 - [ ] The wording follows `write-docs`, `references/writing-for-agents.md`: every meaning in one place, no sentence that changes nothing.
 - [ ] One excellent example, not many.
-- [ ] No fetch at run time, no install, no secret, no publish.
+- [ ] No fetch at run time, no install, no secret, no publish or push without the person.
 - [ ] A second reader or a fresh agent used it on a new case and it held.
 - [ ] The sources record is complete.
