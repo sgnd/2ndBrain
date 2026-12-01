@@ -32,6 +32,7 @@ The copyright lines of the MIT sources above are kept in `LICENSES/` of this lib
 - The choice table for `@concurrent` or `nonisolated` in `references/concurrency.md`, and the swipe-to-delete section with rollback in `references/navigation-and-presentation.md`.
 - The warning that signing identities and notarisation credentials are never printed, that every signing or notarisation command is run only after asking the person, and that nothing is submitted without being asked.
 - The report template in `performance.md` (labels and order are ours).
+- The rule that a request naming a package or tool is the yes to adding it, not to running the install: the agent shows the exact change with a pinned version and what changes in `Package.swift` and `Package.resolved`, and runs it only after the person confirms that command.
 
 ## Where sources disagreed
 
