@@ -29,6 +29,7 @@ That file is adapted from a CC BY-SA 4.0 source, says so in its first line and h
 - Unpinned MCP and plugin runners as a dependency rule; pin actions and images by SHA or digest.
 - The "checks before done" list and the "not covered" table pointing to the other skills of this library.
 - Resource limits as a writing step (Step 10).
+- The webhook steps in Step 2 and section 18 of `references/hardening-patterns.md` (raw-body signature, timestamp window, event-ID dedupe, answer fast). Written from general practice; no source covered them.
 - The examples in Step 4 of `SKILL.md` (upload cap, password length, blank webhook secret; tenant and user IDs, key kinds, escaped HTML).
 
 ## Left out on purpose
@@ -46,3 +47,9 @@ That file is adapted from a CC BY-SA 4.0 source, says so in its first line and h
 - Password hashing: addyosmani says bcrypt (12+ rounds) first; golang-security prefers Argon2id. We list Argon2id, scrypt or bcrypt with cost 12+, Argon2id first, because all three are acceptable and Argon2id resists hardware attacks best; the bcrypt 72-byte truncation warning from ToB sits in the CC BY-SA file.
 - "Upstream protection lowers severity" (golang-security) versus "validate at the action boundary even if upstream validated" (ECC): for writing code both agree on the action; we keep ECC's rule (validate where the value becomes dangerous). Severity questions go to `audit-security`.
 - Action pinning: one source treats first-party CI actions on tags as low risk. For writing, we pin everything by SHA, since the cost is one line and a moved tag runs with your token.
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` ground rules: a security change does not include rotate; the person does it | `SKILL.md` Step 3 and `references/hardening-patterns.md` section 11: "rotate first, then clean history" | The ground rule: rotation is the person's action. Step 3 and section 11 now say to tell the person to rotate first and to clean history only when asked | Rotating revokes a live credential and can break running services, so it is a decision for the person. Telling them first keeps the order (rotate, then clean) without the agent doing it |
