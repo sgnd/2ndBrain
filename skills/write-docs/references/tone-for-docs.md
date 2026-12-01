@@ -1,8 +1,8 @@
 # Tone for documents: plain, concrete, true
 
-Read this for the prose pass on any document: a README, a decision record, a how-to, a commit body, release text, an instruction file. People read technical text to get something done. Every rule below serves that reader.
+Adapted from miqdadbadjuber/anti-slop (MIT); changed by us. What was taken and what changed: `../SOURCES.md`.
 
-This file was written from scratch in our own words. It is informed by reading several published style guides, none of which is copied (see `SOURCES.md`, "Informed by").
+Read this for the prose pass on any document: a README, a decision record, a how-to, a commit body, release text, an instruction file. People read technical text to get something done. Every rule below serves that reader.
 
 ## 1. The standard
 

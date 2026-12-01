@@ -1,5 +1,7 @@
 # Code comments, API documentation and doc comments
 
+Adapted from miqdadbadjuber/anti-slop (MIT); changed by us. That covers sections 1 to 3; other parts are adapted from addyosmani/agent-skills (MIT). What was taken and what changed: `../SOURCES.md`.
+
 Read this when you add or review comments, document a public function or interface, or document an HTTP API. A comment is a note to the next maintainer. It earns its place when it says something the code cannot: the reason, the constraint, the trap.
 
 ## 1. What a comment is for

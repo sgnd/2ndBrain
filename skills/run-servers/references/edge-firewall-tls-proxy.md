@@ -27,24 +27,88 @@ Find out what is in front of the host as well: a cloud provider's security group
 
 ### Safe change procedure
 
-Every firewall change gets a revert that fires by itself unless cancelled, and that keeps working when your SSH session drops (`SKILL.md`, section 4, move 4). The steps are the same for nftables, iptables and ufw; the commands for each follow the steps.
+Every firewall change gets a revert that fires by itself unless cancelled, and that keeps working when your SSH session drops (`SKILL.md`, section 4, move 4). The steps are the same for nftables, iptables and ufw. What differs per backend is only "Save and check", the probe and the apply command, in the backend sections below; "Schedule", "Apply" and "Cancel" are one set of commands for all three.
 
-Pick one UTC time when you start, for example `20261201T0930Z`, and write it in place of `<UTC time>` in every command below. Every file of one change then has the same name, `/root/revert-<UTC time>`, with a different ending.
+Pick one UTC time when you start, for example `20261201T0930Z`, and write it in place of `<UTC time>` in every command below. Every file of one change then has the same name, `/root/revert-<UTC time>`, with a different ending. The new rules go in `/root/revert-<UTC time>.new.nft` (nftables) or `.new.rules` and `.new.rules6` (iptables).
 
 1. Find the backend: `sudo nft list ruleset`, `sudo iptables -V` (it prints `nf_tables` or `legacy`), `sudo ufw status verbose`. Change the host with the tool it already uses.
-2. Save the current state as a revert file and check it ("Save and check" for your backend, below). Go on only when the last line says `ok`.
-3. Write the new rules to a file and check the syntax without applying (`sudo nft -c -f new.nft`, or `sudo iptables-restore --test < new.rules`). Confirm the file holds an allow rule for your own SSH source and for every service that must stay up.
-4. Ask the person, then test the revert on a harmless probe ("Test the revert first" for your backend). Do not go on if the probe does not disappear.
-5. Ask the person, then schedule the revert for the real change ("Schedule" for your backend), and check that it exists: `systemctl list-timers revert-fw.timer` (or `sudo atq` for an `at` job).
-6. Apply. Open a new SSH session in a second terminal while the first stays open. Test each required service from outside.
-7. Cancel the revert only after step 6 passes, from that second session: `sudo systemctl stop revert-fw.timer` (or `sudo atrm <job number>`), then check that `systemctl list-timers revert-fw.timer` (or `sudo atq`) no longer lists it. If the revert fired before you cancelled it, the host is back on the saved state: start again at step 3.
+2. Write the new rules to their file and check the syntax without applying (`sudo nft -c -f /root/revert-<UTC time>.new.nft`, or `sudo iptables-restore --test < /root/revert-<UTC time>.new.rules`). Confirm the file holds an allow rule for your own SSH source and for every service that must stay up. For ufw, write down the exact `ufw` commands instead.
+3. Save the current state and check it ("Save and check" for your backend). Go on only when the last line says `ok`. The save also writes `/root/revert-<UTC time>.revert-cmd`: the one command the revert will run, fixed now, so nothing has to be chosen or typed later.
+4. Test the revert on a harmless probe ("Test the revert first"). Ask the person first, in the same sentence that tells them what the test drops: "The test loads the firewall state saved a moment ago back in 2 minutes. Any rule another program added after that save (a container runtime such as Docker, fail2ban, a VPN) is dropped by it, and comes back only when that program is restarted, which is your decision, because a restart can also stop or restart what that program runs. May I run the test?" Run the save right before the test, so there is little time for such rules to appear. Do not go on if the probe does not disappear.
+5. Ask the person for the change itself, with the exact rules and the apply command. Only after that yes: run "Schedule" for the real revert, then "Apply" at once. Apply checks that the revert is still pending with at least 2 minutes left and refuses otherwise ("schedule again"), so the change cannot go in without a live revert. A revert scheduled before the yes would run out while you wait, and the change would then go in with nothing to undo it.
+6. Open a new SSH session in a second terminal while the first stays open. Test each required service from outside.
+7. Cancel the revert only after step 6 passes, from that second session ("Cancel"). If the revert fired before you cancelled it, the host is back on the saved state: start again at step 2 with a new UTC time.
 8. Persist the rules the way the distribution expects (`/etc/nftables.conf` and the `nftables` service, `iptables-persistent`, or ufw's own files). Reboot behaviour is part of the change: say whether it was tested. A transient timer does not survive a reboot.
 
-Each "Save and check" runs as one root shell: there is one sudo prompt before anything runs, and no second prompt can fail halfway through a pipeline and leave a revert file that holds only `flush ruleset`. Loaded, such a file would wipe the whole firewall, open the host and drop the container runtime's rules. The listing is therefore written to a file of its own first and must hold at least one table before the revert file is built from it. The revert file is written under a temporary name and gets its final name only after every check passes, so a file with the final name is always a checked one.
+Each "Save and check" runs as one root shell: there is one sudo prompt before anything runs, and no second prompt can fail halfway through a pipeline and leave a revert file that holds only `flush ruleset`. Loaded, such a file would wipe the whole firewall, open the host and drop the container runtime's rules. The listing is therefore written to a file of its own first and must hold what the change needs before the revert file is built from it. The revert file is written under a temporary name and gets its final name only after every check passes, so a file with the final name is always a checked one. A save refuses when its revert file already exists: a second run must not overwrite the state from before the change with the state after it, or put a copy inside an old copy. Pick a new UTC time instead.
 
 An empty firewall is the one case this procedure does not cover. When the host has no nftables or iptables ruleset at all, the save refuses, because a revert to "nothing" is not a revert: for nftables a file with only `flush ruleset` would wipe whatever the change added and anything else loaded since, and for iptables a file that names no table restores nothing. Stop and let the person decide, for example to keep the provider console open as the way back instead. (ufw is different: an inactive ufw is a known state, and its revert is `ufw disable`, below.)
 
 Do not use the `iptables -F; iptables -X` or `flush ruleset` pattern on a remote host without the revert in place. On a Docker host a flush also removes Docker's NAT rules and breaks every container's networking; the revert file restores them only if they were in the saved ruleset (iptables-legacy rules do not show in `nft list ruleset`, so check which backend Docker writes to).
+
+### Schedule (every backend)
+
+The same command schedules the real revert (`revert-fw 5`: unit `revert-fw`, 5 minutes) and the probe test (`revert-fw-test 2`). It runs the command the save wrote, and records when the revert fires so that "Apply" can check the time left.
+
+```bash
+sudo sh -c '
+  set -eu
+  cmd=$(cat "$1.revert-cmd") || { echo "REFUSED: no $1.revert-cmd; run Save and check first" >&2; exit 1; }
+  now=$(cut -d. -f1 /proc/uptime)
+  if command -v systemd-run >/dev/null 2>&1; then
+    echo $(( now + $3 * 60 )) > "$1.deadline-$2"
+    systemd-run --on-active="${3}min" --unit="$2" /bin/sh -c "$cmd"
+  else
+    echo $(( now + ($3 - 1) * 60 )) > "$1.deadline-$2"
+    echo "$cmd" | at now + "$3" minutes 2>&1 | sed -n "s/^job \([0-9][0-9]*\) .*/\1/p" > "$1.atjob-$2"
+    test -s "$1.atjob-$2" || { echo "REFUSED: at gave no job number (is atd running?)" >&2; exit 1; }
+  fi
+  echo "scheduled: $2 runs [$cmd] in $3 minutes unless cancelled"
+' sh /root/revert-<UTC time> revert-fw 5
+```
+
+Without systemd it uses an `at` job, if `atd` runs. `at` starts a job at the start of a minute, so it may fire up to a minute early; the recorded time is one minute earlier to match (verify with the manual page on the server). If `systemd-run` says the unit already exists, a unit of that name from an earlier attempt is still loaded: `systemctl status revert-fw.timer revert-fw.service` shows it, `sudo systemctl stop revert-fw.timer` stops a waiting one, and `sudo systemctl reset-failed revert-fw.service` clears a failed one (verify with the manual page on the server).
+
+### Apply (every backend)
+
+One command line: the check and the change together. Put the apply command for your backend (in its section below) after `sh /root/revert-<UTC time>`.
+
+```bash
+sudo sh -c '
+  set -eu
+  base=$1; shift
+  refuse() { echo "REFUSED: $1: schedule again" >&2; exit 1; }
+  test -s "$base.deadline-revert-fw" || refuse "no revert is scheduled"
+  if test -s "$base.atjob-revert-fw"; then
+    atq | awk -v j="$(cat "$base.atjob-revert-fw")" "\$1 == j {f = 1} END {exit !f}" || refuse "the revert at job is gone"
+  else
+    [ "$(systemctl show -p SubState --value revert-fw.timer)" = waiting ] || refuse "the revert timer is gone"
+  fi
+  left=$(( $(cat "$base.deadline-revert-fw") - $(cut -d. -f1 /proc/uptime) ))
+  [ "$left" -ge 120 ] || refuse "the revert fires in ${left} seconds, less than 2 minutes"
+  echo "revert pending, about ${left} seconds left: applying"
+  "$@"
+' sh /root/revert-<UTC time> <apply command for your backend>
+```
+
+| Case | Output | The change |
+|---|---|---|
+| Revert pending, 2 minutes or more left | `revert pending, about ... seconds left: applying`, then the apply command's own output | Applied |
+| Timer fired, was stopped, or never scheduled | `REFUSED: the revert timer is gone: schedule again` (or "no revert is scheduled") | Not applied |
+| Less than 2 minutes left | `REFUSED: the revert fires in ... seconds, less than 2 minutes: schedule again` | Not applied |
+
+A waiting timer has the sub-state `waiting`; a fired or stopped one does not (verify with the manual page on the server). To schedule again while the old timer still waits, stop it first (`sudo systemctl stop revert-fw.timer`); nothing was applied yet, so stopping it loses nothing.
+
+### Cancel (every backend)
+
+From the second session, after step 6 passed:
+
+```bash
+sudo systemctl stop revert-fw.timer
+systemctl show -p SubState --value revert-fw.timer      # anything but "waiting": cancelled
+```
+
+With an `at` job: `sudo atrm "$(sudo cat /root/revert-<UTC time>.atjob-revert-fw)"`, then `sudo atq` must no longer list that number.
 
 ### nftables
 
@@ -53,6 +117,10 @@ Do not use the `iptables -F; iptables -X` or `flush ruleset` pattern on a remote
 ```bash
 sudo sh -c '
   set -eu
+  if [ -e "$1.nft" ]; then
+    echo "REFUSED: $1.nft already exists; pick a new UTC time" >&2
+    exit 1
+  fi
   nft list ruleset > "$1.listing"
   if ! grep -q "^table " "$1.listing"; then
     echo "REFUSED: the ruleset listing is empty or holds no table; no revert file was written" >&2
@@ -61,68 +129,83 @@ sudo sh -c '
   { echo "flush ruleset"; cat "$1.listing"; } > "$1.nft.check"
   nft -c -f "$1.nft.check"
   mv "$1.nft.check" "$1.nft"
+  echo "nft -f $1.nft" > "$1.revert-cmd"
   echo "revert file ok: $1.nft"
 ' sh /root/revert-<UTC time>
 ```
 
-The file must start with `flush ruleset`, because the output of `nft list ruleset` alone only adds tables when it is loaded, and a new table with a drop policy would stay in force. `nft -f` loads a file as one transaction, so the flush and the load happen together or not at all.
+The file must start with `flush ruleset`, because the output of `nft list ruleset` alone only adds tables when it is loaded, and a new table with a drop policy would stay in force. `nft -f` loads a file as one transaction, so the flush and the load happen together or not at all. The flush also drops every table loaded after the save, also by other programs: that is why step 4 says so before the test.
 
 What the operator sees:
 
 | Case | Output | Revert file |
 |---|---|---|
 | Saved and checked | `revert file ok: /root/revert-<UTC time>.nft` | Written |
+| A revert file of that name exists | `REFUSED: ... already exists; pick a new UTC time` | The old one is kept as it was |
 | The host has no ruleset | `REFUSED: the ruleset listing is empty or holds no table; ...` | Not written; see "An empty firewall" above |
 | `sudo` or `nft list ruleset` failed | Their own error message, no `ok` line | Not written |
 | The listing cannot be loaded back | An `nft` syntax error from the check, no `ok` line | Not written. Often rules written by iptables-nft that `nft` can print but not load (verify with the manual page on the server); this host cannot be reverted with `nft` alone, so ask the person |
 
-**Schedule.** `sudo systemd-run --on-active=5min --unit=revert-fw /bin/sh -c 'nft -f /root/revert-<UTC time>.nft'`
+**Apply command:** `nft -f /root/revert-<UTC time>.new.nft`
 
-**Test the revert first.**
+**Test the revert first.** Run "Schedule" with its last line changed to `' sh /root/revert-<UTC time> revert-fw-test 2`, then:
 
 ```bash
-sudo systemd-run --on-active=2min --unit=revert-fw-test /bin/sh -c 'nft -f /root/revert-<UTC time>.nft'
+sudo nft -s list ruleset > ~/revert-<UTC time>.before-probe      # to compare afterwards
 sudo nft add table inet revert_probe          # harmless: an empty table
 sudo nft list tables | grep revert_probe      # present now
 # wait 2 minutes, then:
 sudo nft list tables | grep revert_probe      # no output: the revert replaced the ruleset
+sudo nft -s list ruleset | diff ~/revert-<UTC time>.before-probe -       # lines marked < were dropped by the revert
 ```
 
 ### iptables
 
-**Save and check.** Both IPv4 and IPv6, in one root shell:
+**Save and check.** Both IPv4 and IPv6, in one root shell, after the new rules are written (step 2). The save holds the `filter` table and every table that the new rules files name (their `*nat`, `*mangle` and similar lines), for IPv4 and for IPv6, and refuses when one of them cannot be saved:
 
 ```bash
 sudo sh -c '
   set -eu
-  iptables-save > "$1.rules.check"
-  ip6tables-save > "$1.rules6.check"
+  test -s "$1.new.rules" || { echo "REFUSED: write the new rules to $1.new.rules first (step 2)" >&2; exit 1; }
+  for f in "$1.rules" "$1.rules6"; do
+    if [ -e "$f" ]; then echo "REFUSED: $f already exists; pick a new UTC time" >&2; exit 1; fi
+  done
+  tables=$(cat "$1.new.rules" "$1.new.rules6" 2>/dev/null | sed -n "s/^\*\([a-z]*\).*/\1/p")
+  tables=$(printf "%s\n" filter $tables | sort -u | tr "\n" " ")
+  : > "$1.rules.check"
+  : > "$1.rules6.check"
+  for t in $tables; do
+    iptables-save -t "$t" >> "$1.rules.check"
+    ip6tables-save -t "$t" >> "$1.rules6.check"
+  done
   for f in "$1.rules.check" "$1.rules6.check"; do
-    if ! grep -q "^\*" "$f" || ! grep -q "^COMMIT" "$f"; then
-      echo "REFUSED: $f names no table; no revert file was written" >&2
-      exit 1
-    fi
+    for t in $tables; do
+      if ! grep -qx "\*$t" "$f"; then
+        echo "REFUSED: table $t is not in $f; no revert file was written" >&2
+        exit 1
+      fi
+    done
   done
   iptables-restore --test < "$1.rules.check"
   ip6tables-restore --test < "$1.rules6.check"
   mv "$1.rules.check" "$1.rules"
   mv "$1.rules6.check" "$1.rules6"
-  echo "revert files ok: $1.rules $1.rules6"
+  echo "iptables-restore < $1.rules; ip6tables-restore < $1.rules6" > "$1.revert-cmd"
+  echo "revert files ok: $1.rules $1.rules6, tables for IPv4 and IPv6: $tables"
 ' sh /root/revert-<UTC time>
 ```
 
-The operator sees the same cases as for nftables: `revert files ok: ...`, or a `REFUSED: ...` line, or the error of the command that failed, and in the last three cases no file with the final name. A refusal for IPv6 alone is common on a host that only ever had IPv4 rules; it means IPv6 has no rules today, which is the empty case above, and the person decides.
+The operator sees the same cases as for nftables: `revert files ok: ...` with the list of tables, or a `REFUSED: ...` line, or the error of the command that failed, and in the last cases no file with the final name. A refusal for IPv6 alone is common on a host that only ever had IPv4 rules; it means IPv6 has no rules today, which is the empty case above, and the person decides. Whether `iptables-save -t <table>` prints a table that has no rules yet differs between the legacy and the `nf_tables` variant (verify with the manual page on the server); when it does not, the save refuses for that table.
 
-`iptables-restore` flushes and replaces each table named in the file (unless you pass `--noflush`); a table that is not named in the file is left as it is.
-
-**Schedule.** `sudo systemd-run --on-active=5min --unit=revert-fw /bin/sh -c 'iptables-restore < /root/revert-<UTC time>.rules; ip6tables-restore < /root/revert-<UTC time>.rules6'`
+What the revert undoes: `iptables-restore` flushes and replaces each table named in the file (unless you pass `--noflush`); a table that is not named in the file is left as it is. So the revert undoes changes in the tables on the `ok` line, for IPv4 and IPv6, and nothing else: a rule added in another table, an `ipset` set, an nftables table of another program, a route or a `sysctl` value stays as the change left it. Change only tables the save holds; if the change needs another one, put it in the new rules file and save again with a new UTC time.
 
 On Debian-family systems `iptables-apply` also restores the old rules unless you confirm in time, but it runs inside your SSH session, and whether it still restores when that session drops depends on how it handles the hang-up (verify with the manual page on the server). Use the timer; `iptables-apply` is at most a second layer.
 
-**Test the revert first.**
+**Apply command:** `sh -c 'iptables-restore < "$0" && ip6tables-restore < "$1"' /root/revert-<UTC time>.new.rules /root/revert-<UTC time>.new.rules6` (without IPv6 changes: `sh -c 'iptables-restore < "$0"' /root/revert-<UTC time>.new.rules`).
+
+**Test the revert first.** Run "Schedule" with its last line changed to `' sh /root/revert-<UTC time> revert-fw-test 2`, then:
 
 ```bash
-sudo systemd-run --on-active=2min --unit=revert-fw-test /bin/sh -c 'iptables-restore < /root/revert-<UTC time>.rules; ip6tables-restore < /root/revert-<UTC time>.rules6'
 sudo iptables -N REVERT_PROBE                 # harmless: an empty chain that nothing jumps to
 sudo iptables -S REVERT_PROBE                 # prints: -N REVERT_PROBE
 # wait 2 minutes, then:
@@ -131,36 +214,43 @@ sudo iptables -S REVERT_PROBE                 # an error that the chain does not
 
 ### ufw (when the host already uses it)
 
-ufw keeps its rules in files under `/etc/ufw` and loads them into the kernel. The revert copies those files back. Whether ufw was active before the change decides what the revert does, so the save records it.
+ufw keeps its rules in files under `/etc/ufw` and loads them into the kernel. The revert copies those files back. Whether ufw was active before the change decides what the revert does, so the save reads the state and writes the matching revert command. There are exactly two known states; anything else, an empty answer or a failing `ufw status` refuses.
 
 **Save and check.**
 
 ```bash
 sudo sh -c '
   set -eu
-  ufw status | head -n 1 > "$1.ufw-state"
+  for p in "$1.ufw" "$1.ufw.check" "$1.ufw-state"; do
+    if [ -e "$p" ]; then echo "REFUSED: $p already exists; pick a new UTC time" >&2; exit 1; fi
+  done
+  out=$(LC_ALL=C ufw status) || { echo "REFUSED: ufw status failed; no revert copy was made" >&2; exit 1; }
+  state=$(printf "%s\n" "$out" | head -n 1)
+  case "$state" in
+    "Status: active")   cmd="cp -a $1.ufw/. /etc/ufw/ && ufw reload" ;;
+    "Status: inactive") cmd="ufw disable; cp -a $1.ufw/. /etc/ufw/" ;;
+    *) echo "REFUSED: ufw status said [$state], not active or inactive; no revert copy was made" >&2; exit 1 ;;
+  esac
   if ! test -s /etc/ufw/user.rules; then
     echo "REFUSED: /etc/ufw/user.rules is missing or empty; no revert copy was made" >&2
     exit 1
   fi
   cp -a /etc/ufw "$1.ufw.check"
   mv "$1.ufw.check" "$1.ufw"
-  echo "revert copy ok: $1.ufw, before the change: $(cat "$1.ufw-state")"
+  echo "$state" > "$1.ufw-state"
+  echo "$cmd" > "$1.revert-cmd"
+  echo "revert copy ok: $1.ufw, before the change: $state, revert: $cmd"
 ' sh /root/revert-<UTC time>
 ```
 
-**Schedule**, by the state on the last line:
+`LC_ALL=C` keeps the state line in English, which is what the check compares. The revert for an active ufw copies the files back and reloads them; for an inactive ufw (you are about to enable it) it disables ufw and copies the files back, which puts the host back to no ufw rules, as it was. That `ufw reload` loads the rules again from the files in `/etc/ufw`, and that `ufw disable` asks no question when it runs without a terminal: verify with the manual page on the server. The probe below shows it on the host itself. Whether a reload also drops rules other programs added to ufw's chains is not known here (verify with the manual page on the server); step 4 asks as if it does.
 
-- `Status: active`: `sudo systemd-run --on-active=5min --unit=revert-fw /bin/sh -c 'cp -a /root/revert-<UTC time>.ufw/. /etc/ufw/ && ufw reload'`
-- `Status: inactive` (you are about to enable it): `sudo systemd-run --on-active=5min --unit=revert-fw /bin/sh -c 'ufw disable; cp -a /root/revert-<UTC time>.ufw/. /etc/ufw/'`. This puts the host back to no ufw rules, which is how it was.
+**Apply command:** the ufw commands of step 2, for example `ufw allow 443/tcp`, or several in one: `sh -c 'ufw limit from 203.0.113.0/24 to any port 22 proto tcp && ufw enable'`.
 
-That `ufw reload` loads the rules again from the files in `/etc/ufw`, and that `ufw disable` asks no question when it runs without a terminal: verify with the manual page on the server. The probe below shows it on the host itself.
-
-**Test the revert first.** Port 9 is the old discard service; check first that nothing listens on it (`ss -tln 'sport = :9'` prints only a header line).
+**Test the revert first.** Port 9 is the old discard service; check first that nothing listens on it (`ss -tln 'sport = :9'` prints only a header line). Run "Schedule" with its last line changed to `' sh /root/revert-<UTC time> revert-fw-test 2`, then:
 
 ```bash
 sudo ufw show added | grep -w '9/tcp'         # no output before the probe
-sudo systemd-run --on-active=2min --unit=revert-fw-test /bin/sh -c '<the command from "Schedule" for your state>'
 sudo ufw deny 9/tcp                           # harmless: blocks a port nothing uses
 sudo ufw show added | grep -w '9/tcp'         # present now
 # wait 2 minutes, then:
@@ -181,21 +271,9 @@ sudo ufw delete <number>             # remove a rule; check the number first
 
 `ufw --force reset` and `ufw --force enable` remove or apply rules without asking. Both need the person's yes with the exact rule set.
 
-### Without systemd: an `at` job
-
-Where `systemd-run` is not available, `at` does the same if `atd` is running. Put the command from "Schedule" for your backend in the here-document:
-
-```bash
-sudo at now + 5 minutes <<'EOF'
-nft -f /root/revert-<UTC time>.nft
-EOF
-```
-
-`at` prints a job number. `sudo atq` lists the job; `sudo atrm <job number>` cancels it. Test it with the probe as above, with `now + 2 minutes`.
-
 ### What the probe test proves
 
-A revert that has never run is a guess. The probe proves that the job fires without your session, runs as root, loads the file, and that loading it replaces the live state: something added after the save is gone.
+A revert that has never run is a guess. The probe proves that the job fires without your session, runs as root, runs the saved revert command, and that it replaces the live state: something added after the save is gone.
 
 It does not prove that:
 
@@ -204,7 +282,7 @@ It does not prove that:
 - the revert survives a reboot: a transient timer does not;
 - the revert undoes a change that is not only firewall rules (sshd, routes, the proxy).
 
-To check the content as well on nftables, save `sudo nft -s list ruleset` before the probe and compare it with the same command after the revert; `-s` leaves out counter values, which change by themselves (verify the flag with the manual page on the server). Sets that a service fills while you wait can differ.
+To check the content as well, compare the state before the probe with the state after the revert, as the nftables probe does with `nft -s list ruleset`; `-s` leaves out counter values, which change by themselves (verify the flag with the manual page on the server). Sets that a service fills while you wait can differ. Any other line that is gone was added by another program after the save: tell the person which program owns it, and that restarting that program brings it back (their decision).
 
 Keep a second way in (provider console or another session) until the real change has passed step 6.
 

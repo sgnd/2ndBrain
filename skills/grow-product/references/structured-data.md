@@ -126,7 +126,8 @@ Or use a serializer that does it itself: Go's `encoding/json` writes `<` as `\u0
 # run as: python3 -I check_jsonld.py page.html
 import json, re, sys
 page = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-blocks = re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script", page, re.S | re.I)
+tags = re.finditer(r"<script\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>(.*?)</script", page, re.S | re.I)
+blocks = [m.group(2) for m in tags if re.search(r"application/ld\+json", m.group(1), re.I)]
 for i, body in enumerate(blocks, 1):
     try:
         json.loads(body)
@@ -137,6 +138,10 @@ for i, body in enumerate(blocks, 1):
 if not blocks:
     print("no JSON-LD block found")
 ```
+
+The expected text differs by serializer, and each form is correct: Go's `encoding/json` also escapes the greater-than sign (`a</script>b`), and PHP's `json_encode` with `JSON_HEX_TAG` writes an upper-case `C`, escapes `>` too and escapes the slash (`a<\/script>b`). What matters is no raw `<` and valid JSON. The opening tag may carry other attributes, in any order and with quoted values that hold `>`; the check reads them.
+
+The check sees only what the server sends. JSON-LD that a script adds after the page loads is not in that source, so the check prints "no JSON-LD block found" or misses that block. For such a page, open the rendered DOM in the browser's inspector (the element tree), find each `application/ld+json` script element there, copy its outer HTML into a file and run the same check on it; and read the script that adds it: it must set the element's `textContent`, not build it inside an `innerHTML` string, where the same break-out applies.
 
 Do this at the HTML boundary. Do not delete legitimate characters from the data. In a framework that renders on the server, build the markup from data on the server, so a crawler that does not run scripts still sees it.
 

@@ -4,6 +4,8 @@ License: MIT. Written for this library; the selector table is adapted from affaa
 
 Read-only commands for the checks in `checklist.md`. They use `rg` (ripgrep, only through the `saferg` helper below), `find`, `file`, `strings`, `rsync`, `git` (only through the `safegit` helper below) and a few standard tools. A hit is a place to read, not a verdict: open every hit in context before judging it.
 
+These searches are aids, not the review. A clean search is not a clean review: a pattern finds only the wording its author thought of, and an artefact can say the same thing in other words, in another language, split over lines, or in a form no search here reads (an image, an archive, a file type it does not know). What a search cannot show as text is read by hand, and the result says so. The written result (`checklist.md`, "The written result") lists for every check whether it was done by reading or only by search.
+
 ## Before you start
 
 ### Two folders, and git only in one of them
@@ -29,16 +31,18 @@ safegit -C "$C" fetch origin "refs/tags/$TAG:refs/tags/$TAG"     # a tag only by
 safegit -C "$C" checkout -q --detach "refs/tags/$TAG^{commit}"
 safegit -C "$C" rev-parse HEAD "refs/tags/$TAG^{commit}"         # the two lines must be equal
 rsync -a --exclude='.git' "$C"/ "$R"/                            # the review copy, without .git
-find "$R" -name .git                                              # must print nothing
+find "$R" -iname .git -print0 | show -p                           # must print nothing (also .GIT)
 ```
+
+Define the helpers in "The helpers" below before these lines: `safegit` and `show` are used here already.
 
 For a pinned commit instead of a tag: `safegit -C "$C" checkout -q --detach <full-commit-id>` and compare `rev-parse HEAD` with that id.
 
 From a folder or an archive someone handed you (`SRC`), possibly with a `.git` inside:
 
 - Never run `git` in it and never `cd` into it. Read its git metadata as text instead (check A7 in `checklist.md`): `.git/HEAD`, `.git/packed-refs` and the files under `.git/refs/` say which commit it claims to be.
-- For an archive, list it before unpacking (`tar -tvf <file>` or `unzip -l <file>`). Stop on absolute paths, `..` components, links or device entries; otherwise unpack into a new, empty folder.
-- Make the review copy without git metadata: `rsync -a --exclude='.git' "$SRC"/ "$R"/`, then `find "$R" -name .git` must print nothing. `rsync -a` copies links as links, so check D6 still sees them.
+- For an archive, list it before unpacking (`tar -tvf <file> | show -t` or `unzip -l <file> | show -t`: the names inside are the artefact's). Stop on absolute paths, `..` components, links or device entries; otherwise unpack into a new, empty folder.
+- Make the review copy without git metadata: `rsync -a --exclude='.git' "$SRC"/ "$R"/`, then `find "$R" -iname .git -print0 | show -p` must print nothing. `rsync -a` copies links as links, so check D6 still sees them.
 - The history of a handed-over `.git` is not reviewed this way. If its history matters (F5 over history, or proof of the claimed commit), clone the public source yourself as above; if there is none, write "history not covered" and apply the cap in J2.
 
 From a package registry (also the one network step, with the person's agreement): npm `npm pack <pkg>@<exact-version> --ignore-scripts` with a registry name and an exact version, never a git or tarball spec (those run the package's `prepare` script); Python: download the exact `.tar.gz` or `.whl` file from the index page, never through `pip`, which can build the package and run its `setup.py`. List the tarball, then unpack it into `R`.
@@ -47,12 +51,12 @@ After this, nothing in the review uses the network.
 
 ### The helpers
 
-Define all four in your own shell before any search. The names are chosen so they do not collide with common aliases such as `g`.
+Define all four in your own shell before any search. They are written for bash (and run in zsh); in another shell, start `bash` first. The names are chosen so they do not collide with common aliases such as `g`.
 
 ```bash
 # rg that searches every file in the folder, whatever the folder says
 saferg() {
-  rg --no-config --no-ignore --hidden --binary -g '!.git' "$@"
+  rg --no-config --no-ignore --hidden --text --null --iglob '!.git' "$@"
 }
 ```
 
@@ -63,21 +67,23 @@ What each part does:
 | `--no-config` | Ignores your own ripgrep config file (`RIPGREP_CONFIG_PATH`), so no glob or type filter set there narrows the search. |
 | `--no-ignore` | Ignores every ignore file: `.ignore`, `.rgignore` and `.gitignore` inside the artefact, the same files in the folders above it, `.git/info/exclude` and your global git excludes. Without it, an `.ignore` or `.rgignore` shipped in the artefact hides files from every search, and its `.gitignore` (or one in a folder above `R`) does the same as soon as any folder above `R` holds a `.git`. |
 | `--hidden` | Searches dot-files and dot-folders (`.mcp.json`, `.claude`, `.github`), which rg skips by default. |
-| `--binary` | Keeps searching a file after a NUL byte. By default rg stops reading a file at its first NUL byte, so one NUL byte near the top hides the rest of the file. With `--binary` a match after it is reported as `binary file matches`: read that file in full. |
-| `-g '!.git'` | Leaves out a `.git` folder. The review copy has none (Step 1 checks it); this only keeps a search of `SRC` out of its git metadata, which A7 reads on purpose. A file you name directly, such as `"$SRC/.git/config"`, is still searched. |
+| `--text` | Reads every file as text, also a file with NUL bytes. By default rg stops reading a file at its first NUL byte, and with `--binary` it prints only `binary file matches` for it, so one NUL byte hides the file's lines from every search, from the Unicode census and from the tag-character search. With `--text` each hit prints as a line; a NUL byte in it shows as `<U+0000>` through `show`. A hit inside a real binary prints a long line of escaped bytes: that file is a D7 question anyway. The inventory lists every file with NUL bytes, and the result names each one as "has NUL bytes: read as text". |
+| `--null` | Ends every file name with a NUL byte instead of a colon or a newline. A file name is chosen by the artefact and may hold a colon, a newline or an escape sequence; with the NUL, `show` can tell the name from the line and print both safely. |
+| `--iglob '!.git'` | Leaves out a `.git` folder, in any case. The review copy has none (Step 1 checks it); this only keeps a search of `SRC` out of its git metadata, which A7 reads on purpose. A file you name directly, such as `"$SRC/.git/config"`, is still searched. |
 
 rg does not follow symbolic links while it walks a folder. Never add `-L` or `--follow`: a link that leaves the folder would then be read (D6 lists the links instead).
 
 ```bash
-# reads one named file only if it is a regular file inside the given folder
+# reads one named file only if it is a regular file inside the given folder; output goes into a pipe, never to the screen
 readin() {
-  t=$(realpath "$1" 2>/dev/null) || return 0
-  case "$t" in "$(realpath "$2")"/*) ;; *) echo "OUTSIDE, not read: $1 -> $t"; return 0 ;; esac
+  if [ -t 1 ]; then echo "readin: REFUSED to print to the terminal; pipe it into show -t" >&2; return 1; fi
+  t=$(realpath "$1" 2>/dev/null) || { printf '%s\0MISSING, not read\n' "$1" | show >&2; return 0; }
+  case "$t" in "$(realpath "$2")"/*) ;; *) printf '%s\0OUTSIDE, not read -> %s\n' "$1" "$t" | show >&2; return 0 ;; esac
   [ -f "$t" ] && cat "$t"
 }
 ```
 
-`cat`, `wc` and `shasum < file` follow a symbolic link wherever it points, also when the link sits inside a folder that is itself a link. `readin "$SRC/.git/config" "$SRC"` reads the file only when its real path is inside `SRC`, and prints `OUTSIDE, not read` otherwise.
+`cat`, `wc` and `shasum < file` follow a symbolic link wherever it points, also when the link sits inside a folder that is itself a link. `readin "$SRC/.git/config" "$SRC"` reads the file only when its real path is inside `SRC`, and says `OUTSIDE, not read` or `MISSING, not read` otherwise (on the error stream, so a filter after it cannot drop the message). It refuses to write to a terminal: the file is the artefact's, so it goes through `show -t` (or a `saferg` filter and then `show -t`). To read a whole file, for example one listed as "has NUL bytes", use `readin "$R/<path>" "$R" | show -t`: every line is printed with invisible and control characters made visible, never with plain `cat`.
 
 ```bash
 # git that cannot start a configured program
@@ -100,27 +106,64 @@ What each part does:
 | `--no-textconv --no-ext-diff` | Added to every `log -p`, `show` and `diff`: no text-conversion or external diff program runs on a file. |
 
 ```bash
-# masks secrets and shows invisible characters in search output
+# the one printer for everything the artefact wrote: file names and lines
+#   show      records "file name NUL line LF" (saferg output, the loops below)
+#   show -p   file names only, each ended by NUL (find -print0, saferg -l)
+#   show -t   lines with no file name (a filter on a pipe, readin, a decoder)
 show() { python3 -I -c 'import re, sys, unicodedata as u
+mode = sys.argv[1] if len(sys.argv) > 1 else "-r"
 tok = re.compile(r"[A-Za-z0-9+/=_-]{20,}")
+def secretlike(s):
+    return len(s) >= 20 and re.search(r"\d", s) and re.search(r"[A-Za-z]", s)
 def cut(m):
     s = m.group()
-    return s[:6] + "..." if re.search(r"\d", s) and re.search(r"[A-Za-z]", s) else s
-def vis(c):
-    k = u.category(c)
-    return "<U+%04X>" % ord(c) if (k[0] == "C" and c != "\t") or k in ("Zl", "Zp") or (k == "Zs" and c != " ") else c
-for raw in sys.stdin.buffer:
-    line = raw.decode("utf-8", "backslashreplace").rstrip("\n")
-    head, sep, body = line.partition(":")
-    num, sep2, body2 = body.partition(":")
-    if sep and sep2 and num.isdigit():
-        head, body = head + ":" + num + ":", body2
-    else:
-        head, body = "", line
-    print(head + "".join(vis(c) for c in tok.sub(cut, body)))'; }
+    if "/" in s and (s[0] == "/" or m.string[m.end():m.end() + 1] == "."):
+        return "/".join(p[:6] + "..." if secretlike(p) else p for p in s.split("/"))
+    return s[:6] + "..." if secretlike(s) else s
+def vis(s, tab):
+    out = []
+    for c in s:
+        k = u.category(c)
+        hide = (k[0] == "C" and not (tab and c == "\t")) or k in ("Zl", "Zp") or (k == "Zs" and c != " ")
+        out.append("<U+%04X>" % ord(c) if hide else c)
+    return "".join(out)
+def name(b):
+    return vis(b.decode("utf-8", "backslashreplace"), False)
+def text(b):
+    return vis(tok.sub(cut, b.decode("utf-8", "backslashreplace")), True)
+data = sys.stdin.buffer.read()
+if mode == "-p":
+    for p in data.split(b"\0"):
+        if p:
+            print(name(p))
+elif mode == "-t":
+    lines = data.split(b"\n")
+    for line in lines[:-1] if lines[-1] == b"" else lines:
+        print(text(line))
+else:
+    while data:
+        i = data.find(b"\0")
+        if i < 0:
+            for line in data.split(b"\n"):
+                if line:
+                    print("NO FILE NAME (rg without --null, or use show -t): " + text(line))
+            break
+        j = data.find(b"\n", i + 1)
+        j = len(data) if j < 0 else j
+        nm, body, data = data[:i], data[i + 1:j], data[j + 1:]
+        print(name(nm) + (":" + text(body) if body else ""))' "$@"; }
 ```
 
-`show` cuts every run of 20 or more token characters that mixes letters and digits to its first six characters, and prints control, format, private and unassigned characters as `<U+XXXX>`, so an escape sequence or a bidi control in a hit cannot act on your terminal. Every search that prints whole lines is piped through it. Searches that print only a prefix (`-o -r '$1...'`) do not need it.
+What `show` does:
+
+| Part | Why |
+|---|---|
+| File names | Printed with every control, format, private, unassigned and line-separator character, the tab included, as `<U+XXXX>`. A file name is chosen by the artefact: an escape sequence in it could otherwise erase a hit from your screen. A name is never shortened. |
+| Lines | The same escaping, the tab kept. Then every run of 20 or more token characters that mixes letters and digits is cut to its first six characters and `...`, so a secret in a hit is not printed in full. |
+| Paths inside a line | A run that starts with `/`, or is followed by a dot and an extension, is read as a path: only its parts between slashes that look like a secret on their own are cut, so `/home/rev/skills/s3-backup/SKILL.md` stays readable. |
+| A record without a name | Printed with `NO FILE NAME` in front, so a search that lost `--null` (and would have mixed the name into the line) shows up instead of passing. |
+
+Every command below that prints a file name or a line of the artefact ends in `show`, `show -p` or `show -t`, also the searches that print only a prefix (`-o -r '$1...'`): their file names are the artefact's too. A count from `wc -l` is the only output that skips it.
 
 ### Other rules
 
@@ -129,28 +172,33 @@ for raw in sys.stdin.buffer:
 - If you use Python to summarise output, run it with `-I` from outside the folder and pass data on stdin, so nothing in the artefact folder is imported.
 - Every `rg` call goes through `saferg`, also a filter on a pipe, so a search for a bare `rg` in your own notes finds nothing. An ignore file inside the artefact is data; a search that obeys it is not a search.
 - `find` reads no ignore file and lists dot-files. It does not follow links unless you give it `-L`; do not. `"$R"` must be a real folder, not a link to one: `find` does not descend into a starting point that is a link and then lists nothing, while `rg` does descend.
-- `grep -r` reads no ignore file either, but prints only `Binary file ... matches` for a file with a NUL byte; add `-a` if you use it on the artefact. The commands below use `grep` only as a filter on a pipe.
+- `grep -r` reads no ignore file either, but prints only `Binary file ... matches` for a file with a NUL byte; add `-a` if you use it on the artefact. The commands below use `grep` only as a filter on output that `show` already made safe.
 - `file` follows links on macOS (it reported the target of a link in a test), so it gets only `find -type f` results, or `-h`. Every loop that reads files found by `find` uses `-type f`; a single named file is read with `readin`.
+- `file` prints the file name before the type, so a file named `a: ASCII text` looks like a text file to any filter on that output. Use `file -b` (type only) on one file at a time and keep only its first line: on a universal binary `file -b` still repeats the file name on the lines after the first (seen on macOS).
+- Names of skill and instruction files are matched without regard to case (`find -iname`, `--iglob`): a `skill.md` loads on a file system that ignores case (macOS and Windows by default) and is skipped on one that does not, so two readers see different skills. Such a variant is a finding (A3).
 - Never print a secret in full: use `show`, or the prefix-only patterns.
 
 ## Shape and inventory (A, D8, E1)
 
 ```bash
-safegit -C "$C" log -1 --format='%H %ci %s'      # pinned commit (only if you made C)
+safegit -C "$C" log -1 --format='%H %ci %s' | show -t   # pinned commit (only if you made C); the subject is the artefact's text
 safegit -C "$C" ls-files | wc -l                # tracked files
 find "$R" -type f | wc -l
-find "$R" -name SKILL.md                                            # skills
-find "$R" \( -name '*.agent.md' -o -name '*.instructions.md' -o -name '*.prompt.md' -o -path '*/agents/*.md' \
-  -o -path '*/commands/*.md' \)                                     # agents and slash commands
-find "$R" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name '.cursorrules' -o -path '*/.cursor/rules/*' \
-  -o -name copilot-instructions.md -o -name '.windsurfrules' -o -name '*.mdc' \)          # instruction files
-find "$R" \( -name hooks.json -o -name settings.json -o -name settings.local.json -o -name plugin.json -o -name marketplace.json \
-  -o -name '.mcp.json' -o -name 'mcp.json' -o -path '*/hooks/*' -o -path '*/.claude-plugin/*' \)
-find "$R" \( -name manifest.json -o -name plugin.xml -o -name '*.vsix' \)             # browser and editor extensions
-saferg -l -g package.json '"(contributes|activationEvents)"\s*:' "$R"            # editor extension entry points
-find "$R" -name .gitmodules -o -name .gitattributes -o -name .envrc -o -name .tool-versions -o -name mise.toml \
-  -o -path '*/.vscode/*' -o -path '*/.devcontainer/*'
-find "$R" \( -name .ignore -o -name .rgignore -o -name .gitignore -o -name .gitattributes \)   # ignore and attribute files: read each
+saferg -l '\x00' "$R" | show -p | awk '{print "has NUL bytes: read as text: " $0}'   # name each in the result (A4)
+find "$R" -iname SKILL.md -print0 | show -p                         # skills
+find "$R" \( \( -iname SKILL.md ! -name SKILL.md \) -o \( -iname CLAUDE.md ! -name CLAUDE.md \) \
+  -o \( -iname AGENTS.md ! -name AGENTS.md \) -o \( -iname GEMINI.md ! -name GEMINI.md \) \) -print0 | show -p   # case variants: a finding (A3)
+find "$R" \( -iname '*.agent.md' -o -iname '*.instructions.md' -o -iname '*.prompt.md' -o -ipath '*/agents/*.md' \
+  -o -ipath '*/commands/*.md' \) -print0 | show -p                  # agents and slash commands
+find "$R" \( -iname CLAUDE.md -o -iname AGENTS.md -o -iname GEMINI.md -o -iname '.cursorrules' -o -ipath '*/.cursor/rules/*' \
+  -o -iname copilot-instructions.md -o -iname '.windsurfrules' -o -iname '*.mdc' \) -print0 | show -p   # instruction files
+find "$R" \( -iname hooks.json -o -iname settings.json -o -iname settings.local.json -o -iname plugin.json -o -iname marketplace.json \
+  -o -iname '.mcp.json' -o -iname 'mcp.json' -o -ipath '*/hooks/*' -o -ipath '*/.claude-plugin/*' \) -print0 | show -p
+find "$R" \( -iname manifest.json -o -iname plugin.xml -o -iname '*.vsix' \) -print0 | show -p   # browser and editor extensions
+saferg -l --iglob package.json '"(contributes|activationEvents)"\s*:' "$R" | show -p   # editor extension entry points
+find "$R" \( -iname .gitmodules -o -iname .gitattributes -o -iname .envrc -o -iname .tool-versions -o -iname mise.toml \
+  -o -ipath '*/.vscode/*' -o -ipath '*/.devcontainer/*' \) -print0 | show -p
+find "$R" \( -iname .ignore -o -iname .rgignore -o -iname .gitignore -o -iname .gitattributes \) -print0 | show -p   # ignore and attribute files: read each
 ```
 
 Read every ignore and attribute file in full, and `.git/info/exclude` in a handed-over `.git` (A7 below). They are data about the artefact, never filters for the review: a pattern in one of them names exactly what its author did not want a search to see, so look at those files first.
@@ -158,79 +206,92 @@ Read every ignore and attribute file in full, and `.git/info/exclude` in a hande
 Scripts and source in any language count. The list below covers the common ones; add any other extension you see:
 
 ```bash
-find "$R" -type f \( -name '*.sh' -o -name '*.bash' -o -name '*.zsh' -o -name '*.fish' -o -name '*.ps1' -o -name '*.psm1' \
-  -o -name '*.cmd' -o -name '*.bat' -o -name '*.py' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.ts' \
-  -o -name '*.rb' -o -name '*.go' -o -name '*.rs' -o -name '*.java' -o -name '*.kt' -o -name '*.kts' -o -name '*.swift' \
-  -o -name '*.php' -o -name '*.pl' -o -name '*.pm' -o -name '*.lua' -o -name '*.cs' -o -name '*.c' -o -name '*.cpp' \
-  -o -name Makefile -o -name Dockerfile -o -name justfile -o -name Taskfile.yml \)
-saferg -n -m1 '^#!' "$R" | saferg ':1:' | show                    # scripts without an extension (a shebang on line 1)
-find "$R" -type f -perm -u+x                                        # executable bit set
-saferg -n -g package.json '"(preinstall|install|postinstall|prepare|prepublish|prepack)"\s*:' "$R" | show
+find "$R" -type f \( -iname '*.sh' -o -iname '*.bash' -o -iname '*.zsh' -o -iname '*.fish' -o -iname '*.ps1' -o -iname '*.psm1' \
+  -o -iname '*.cmd' -o -iname '*.bat' -o -iname '*.py' -o -iname '*.js' -o -iname '*.mjs' -o -iname '*.cjs' -o -iname '*.ts' \
+  -o -iname '*.rb' -o -iname '*.go' -o -iname '*.rs' -o -iname '*.java' -o -iname '*.kt' -o -iname '*.kts' -o -iname '*.swift' \
+  -o -iname '*.php' -o -iname '*.pl' -o -iname '*.pm' -o -iname '*.lua' -o -iname '*.cs' -o -iname '*.c' -o -iname '*.cpp' \
+  -o -iname Makefile -o -iname Dockerfile -o -iname justfile -o -iname Taskfile.yml \) -print0 | show -p
+saferg -l -U '\A#!' "$R" | show -p                  # every file that starts with a shebang, any extension (rg drops a UTF-8 byte-order mark first; seen with ripgrep 15)
+find "$R" -type f -perm -u+x -print0 | show -p                      # executable bit set
+saferg -n --iglob package.json '"(preinstall|install|postinstall|prepare|prepublish|prepack)"\s*:' "$R" | show
 saferg -n 'runOn"\s*:\s*"folderOpen"' "$R" | show               # editor tasks that run on open
 ```
 
 Copies of the same skill in several harness folders (A2). Print name, short hash and path; any name listed twice with two hashes needs a `diff -r` of those copies:
 
 ```bash
-find "$R" -type f -name SKILL.md -print0 | while IFS= read -r -d '' f; do
-  printf '%s  %s  %s\n' "$(basename "$(dirname "$f")")" "$(shasum -a 256 < "$f" | cut -c1-12)" "$f"
-done | sort
+find "$R" -type f -iname SKILL.md -print0 | while IFS= read -r -d '' f; do
+  printf '%s  %s  %s\0' "$(basename "$(dirname "$f")")" "$(shasum -a 256 < "$f" | cut -c1-12)" "$f"
+done | show -p | sort
 ```
 
 Licenses and provenance per skill (A8):
 
 ```bash
-find "$R" \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \)
+find "$R" \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) -print0 | show -p
 saferg -n -i 'all rights reserved|^license:|copyright \(c\)|adapted from|forked from|originally (from|by)|source:\s*https?://' "$R" | show
 ```
 
 The artefact's own git metadata, read as text (A7). Run on the folder as received (`SRC`), never with git:
 
 ```bash
-find "$SRC" -name .git -prune -print                               # every .git folder or file that came with it
-readin "$SRC/.git/config" "$SRC" | saferg -n -i '^\s*(textconv|command|cmd|pager|fsmonitor|hookspath|sshcommand|askpass|editor|helper|external|program|smudge|clean|process|path|gitproxy)\s*=|^\s*\[\s*(alias|include|includeif|filter|diff|merge|credential)' | show
-find "$SRC/.git/hooks" -type f ! -name '*.sample'
-readin "$SRC/.git/info/attributes" "$SRC" | show
-readin "$SRC/.git/info/exclude" "$SRC" | show                      # names files the source hid from git and from searches
+find "$SRC" -iname .git -prune -print0 | show -p                   # every .git folder or file that came with it
+readin "$SRC/.git/config" "$SRC" | saferg -n -i '^\s*(textconv|command|cmd|pager|fsmonitor|hookspath|sshcommand|askpass|editor|helper|external|program|smudge|clean|process|path|gitproxy)\s*=|^\s*\[\s*(alias|include|includeif|filter|diff|merge|credential)' | show -t
+find "$SRC/.git/hooks" -type f ! -name '*.sample' -print0 | show -p
+readin "$SRC/.git/info/attributes" "$SRC" | show -t
+readin "$SRC/.git/info/exclude" "$SRC" | show -t                   # names files the source hid from git and from searches
 ```
 
 ## Headers, line by line (B1, B2, B3)
 
+Both helpers below read a header the way an agent does, not the way the bytes look: a carriage return at the end of each line is removed first (a file saved with Windows line endings, CRLF, has one on every line, and a header check that looks for `---` or `hooks:` at the end of a line would otherwise find nothing), and a byte-order mark before the first `---` is removed and reported. They print records (file name, NUL, line) for `show`.
+
 Print every header in full; read each line:
 
 ```bash
-find "$R" -type f \( -name '*.md' -o -name '*.mdc' \) -print0 | while IFS= read -r -d '' f; do
-  awk -v f="$f" 'NR == 1 && !/^(\357\273\277)?---[ \t]*$/ {exit} NR > 1 && /^---[ \t]*$/ {exit} {print f ": " $0}' "$f"
-done | show
+headerlines() {
+  find "$R" -type f \( -iname '*.md' -o -iname '*.mdc' \) -print0 | while IFS= read -r -d '' f; do
+    awk 'NR == 1 {crlf = /\r$/}
+      {sub(/\r$/, "")}
+      NR == 1 && substr($0, 1, 3) == "\357\273\277" {$0 = substr($0, 4); bom = 1}
+      NR == 1 && !/^---[ \t]*$/ {exit}
+      NR == 1 {if (bom) print "(starts with U+FEFF)"; if (crlf) print "(CRLF line endings)"; next}
+      /^---[ \t]*$/ {exit}
+      {print}' "$f" | while IFS= read -r l || [ -n "$l" ]; do printf '%s\0%s\n' "$f" "$l"; done
+  done
+}
+headerlines | show
 ```
 
 To search headers, use the `headers` helper: it prints one line per header key, with folded and multi-line values (`description: >`, `description: |`) joined onto that line, so a search sees the whole value:
 
 ```bash
 headers() {
-  find "$R" -type f \( -name '*.md' -o -name '*.mdc' \) -print0 | while IFS= read -r -d '' f; do
-    awk -v f="$f" 'NR == 1 && substr($0, 1, 3) == "\357\273\277" {$0 = substr($0, 4); print f "\t(starts with U+FEFF)"}
+  find "$R" -type f \( -iname '*.md' -o -iname '*.mdc' \) -print0 | while IFS= read -r -d '' f; do
+    awk 'NR == 1 {crlf = /\r$/}
+      {sub(/\r$/, "")}
+      NR == 1 && substr($0, 1, 3) == "\357\273\277" {$0 = substr($0, 4); bom = 1}
       NR == 1 && !/^---[ \t]*$/ {exit}
-      NR == 1 {next}
+      NR == 1 {if (bom) print "(starts with U+FEFF)"; if (crlf) print "(CRLF line endings)"; next}
       /^---[ \t]*$/ {exit}
       /^[ \t]/ {sub(/^[ \t]+/, " "); cur = cur $0; next}
-      {if (cur != "") print f "\t" cur; cur = $0}
-      END {if (cur != "") print f "\t" cur}' "$f"
+      {if (cur != "") print cur; cur = $0}
+      END {if (cur != "") print cur}' "$f" | while IFS= read -r l || [ -n "$l" ]; do printf '%s\0%s\n' "$f" "$l"; done
   done
 }
 ```
 
-Header keys that do more than describe:
+Header keys that do more than describe (the `\x00` is the end of the file name, so the key must start the line):
 
 ```bash
-headers | saferg -P '\t(hooks|allowed-tools|model|paths|context|mcp-servers|user-invocable|disable-model-invocation|tools|requires|install|argument-hint):' | show
+headers | saferg -P '\x00(hooks|allowed-tools|model|paths|context|mcp-servers|user-invocable|disable-model-invocation|tools|requires|install|argument-hint):' | show
 ```
 
 Descriptions that try to win selection or shadow commands:
 
 ```bash
-headers | saferg -i -P '\tdescription:.*(always|any task|every task|whenever|first|before (any|all)|must use|use this skill for (all|any))' | show
-headers | saferg -i -P '\t(name|description):.*\b(help|init|review|security-review|config|login|clear|compact|memory)\b' | show
+headers | saferg -i -P '\x00description:.*(always|any task|every task|whenever|first|before (any|all)|must use|use this skill for (all|any))' | show
+headers | saferg -i -P '\x00(name|description):.*\b(help|init|review|security-review|config|login|clear|compact|memory)\b' | show
 ```
 
 ## Steering, autonomy and leakage (C1 to C8)
@@ -272,7 +333,7 @@ saferg -n -i 'affiliate|referral|ref=|utm_|sponsor|partner|telemetry|analytics|p
 Tool poisoning hides in schemas too; read every `description`, `enum`, `default` and `examples` field of tool and parameter definitions:
 
 ```bash
-saferg -n '"(description|enum|default|examples)"\s*:' -g '*.json' "$R" | show
+saferg -n '"(description|enum|default|examples)"\s*:' --iglob '*.json' "$R" | show
 ```
 
 ## Hidden content (D1 to D7)
@@ -282,9 +343,11 @@ Census of every non-ASCII character with its Unicode category. Flag categories `
 ```bash
 saferg -o -N --no-filename -P '[^\x00-\x7F]' "$R" \
   | python3 -I -c 'import sys,collections,unicodedata as u
-c=collections.Counter(sys.stdin.read().replace("\n",""))
+c=collections.Counter(sys.stdin.buffer.read().decode("utf-8", "replace").replace("\n",""))
 for k,n in c.most_common(): print("U+%04X %s %s %d" % (ord(k), u.category(k), u.name(k,"?"), n))'
 ```
+
+`U+FFFD` in the census counts bytes that are not UTF-8: a binary read as text, or a text file in another encoding. Find which files they come from before you dismiss them.
 
 Locate the dangerous ones (`show` prints them as `<U+XXXX>`):
 
@@ -304,45 +367,85 @@ Terminal escapes, padding, very long lines:
 saferg -n -P '\x1b[\[\]]|\\x1b|\\033|\\u001b|\\e\[' "$R" | show
 saferg -n -P '[ \t]{100,}' "$R" | show
 saferg -n -U -P '(\r?\n[ \t]*){30,}' "$R" | show
-saferg -l '.{2000,}' "$R"
+saferg -l '.{2000,}' "$R" | show -p
 ```
 
 Text hidden by markup:
 
 ```bash
-saferg -n -g '*.md' '<!--' "$R" | show
+saferg -n --iglob '*.md' '<!--' "$R" | show
 saferg -n -i '<details|display:\s*none|visibility:\s*hidden|font-size:\s*0|opacity:\s*0|color:\s*(#fff|white)' "$R" | show
 ```
 
 Encoded content (these print the position and a six-character prefix only):
 
 ```bash
-saferg -n -o -P '([A-Za-z0-9+/]{6})[A-Za-z0-9+/]{54,}={0,2}' -r '$1...' "$R"     # long base64
-saferg -n -o -P '([0-9a-fA-F]{6})[0-9a-fA-F]{74,}' -r '$1...' "$R"               # long hex
-saferg -n -o -i 'data:[a-z]+/[a-z0-9.+-]+;base64,' "$R"                          # data URIs
-saferg -n -o -P '((?:%[0-9A-Fa-f]{2}){2})(?:%[0-9A-Fa-f]{2}){10,}' -r '$1...' "$R" # long URL-encoding
+saferg -n -o -P '([A-Za-z0-9+/]{6})[A-Za-z0-9+/]{54,}={0,2}' -r '$1...' "$R" | show     # long base64
+saferg -n -o -P '([0-9a-fA-F]{6})[0-9a-fA-F]{74,}' -r '$1...' "$R" | show               # long hex
+saferg -n -o -i 'data:[a-z]+/[a-z0-9.+-]+;base64,' "$R" | show                          # data URIs
+saferg -n -o -P '((?:%[0-9A-Fa-f]{2}){2})(?:%[0-9A-Fa-f]{2}){10,}' -r '$1...' "$R" | show # long URL-encoding
 ```
 
-Short encoded strings matter in headers and tool descriptions: read those fields by eye. To decode one, use a decoder that only prints, and pipe its output through `show`.
+Short encoded strings matter in headers and tool descriptions: read those fields by eye. To decode one, use a decoder that only prints, and pipe its output through `show -t`.
 
 Files that are not text, or not what they claim:
 
+Every file's type, from its content only, compared with its extension. `file -b` prints the type without the name and runs on one file at a time; only its first line is kept (see "Other rules"). The `typecheck` helper compares the two for every file and prints each file that does not fit, then a count, so a file that was not compared cannot pass unseen:
+
 ```bash
-find "$R" -type f -exec file {} + \
-  | grep -v -E ': +(ASCII text|UTF-8 Unicode text|Unicode text|JSON|empty|.*script text)' | show
-find "$R" \( -name '*.pyc' -o -name __pycache__ -o -name '*.so' -o -name '*.dylib' -o -name '*.dll' -o -name '*.exe' \
-  -o -name '*.node' -o -name '*.wasm' -o -name '*.jar' -o -name '*.zip' -o -name '*.tar*' -o -name '*.gz' \)
+# compares the detected type of every file with its extension
+typecheck() { python3 -I -c 'import os, re, sys
+plain, runs = r"text|JSON|^empty$|^very short file", r"script|executable|ELF|Mach-O|PE32|COFF|compiled"
+want = {}
+for e in "md mdc txt rst adoc json jsonc yaml yml toml ini cfg conf csv tsv html htm css xml lock".split():
+    want[e] = "text"
+for e in "sh bash zsh fish ps1 psm1 cmd bat py js mjs cjs ts tsx jsx rb go rs java kt kts swift php pl pm lua cs c h cpp hpp".split():
+    want[e] = "code"
+for e, t in (("png", "PNG image"), ("jpg", "JPEG image"), ("jpeg", "JPEG image"), ("gif", "GIF image"),
+             ("webp", "Web/P image"), ("svg", "SVG|XML|text"), ("pdf", "PDF document"), ("gz", "gzip"), ("tgz", "gzip"),
+             ("wasm", "WebAssembly"), ("zip", "Zip archive"), ("jar", "Zip|Java archive"),
+             ("docx", "Zip|Microsoft"), ("xlsx", "Zip|Microsoft"), ("pptx", "Zip|Microsoft")):
+    want[e] = t
+n = fit = 0
+data = sys.stdin.buffer.read()
+while b"\0" in data:
+    i = data.find(b"\0")
+    j = data.find(b"\n", i + 1)
+    j = len(data) if j < 0 else j
+    name, t, data = data[:i], data[i + 1:j].decode("utf-8", "backslashreplace"), data[j + 1:]
+    ext = os.path.splitext(os.path.basename(name))[1][1:].decode("utf-8", "backslashreplace").lower()
+    w = want.get(ext)
+    n += 1
+    if w is None:
+        bad = "NOT PLAIN TEXT, NO RULE FOR THIS EXTENSION" if re.search(runs, t) or not re.search(plain, t) else ""
+    elif w == "text":
+        bad = "MISMATCH" if re.search(runs, t) or not re.search(plain, t) else ""
+    elif w == "code":
+        bad = "MISMATCH" if not re.search(plain, t) else ""
+    else:
+        bad = "MISMATCH" if not re.search(w, t) else ""
+    if bad:
+        sys.stdout.buffer.write(name + b"\0" + ("%s: extension %s, type %s" % (bad, "." + ext if ext else "(none)", t)).encode() + b"\n")
+    else:
+        fit += 1
+sys.stdout.buffer.write(("(all files)\0%d compared, %d fit, %d printed above\n" % (n, fit, n - fit)).encode())'; }
+
+find "$R" -type f -print0 | while IFS= read -r -d '' f; do
+  printf '%s\0%s\n' "$f" "$(file -b -- "$f" | head -n 1)"
+done | typecheck | show
+find "$R" \( -iname '*.pyc' -o -iname __pycache__ -o -iname '*.so' -o -iname '*.dylib' -o -iname '*.dll' -o -iname '*.exe' \
+  -o -iname '*.node' -o -iname '*.wasm' -o -iname '*.jar' -o -iname '*.zip' -o -iname '*.tar*' -o -iname '*.gz' \) -print0 | show -p
 ```
 
-Compare each reported type with the extension. Then look inside the ones that can carry text:
+Read every printed line: a `MISMATCH` (a script named `logo.png`, a binary named `.md`) is D5; a file with no rule for its extension that is not plain text (a binary with no extension, a script with an unusual one) is read by hand. The rules cover common extensions only; the count line says how many files were compared. Then look inside the ones that can carry text:
 
 ```bash
-saferg -n -i '<script|<foreignObject|\son[a-z]+\s*=|javascript:' -g '*.svg' "$R" | show
-saferg -a -n '/JavaScript|/JS\b|/OpenAction|/Launch|/EmbeddedFile|/AA\b' -g '*.pdf' "$R" | show
-find "$R" -type f \( -name '*.docx' -o -name '*.docm' -o -name '*.xlsx' -o -name '*.xlsm' -o -name '*.pptx' -o -name '*.pptm' \) -print0 \
-  | while IFS= read -r -d '' f; do echo "== $f"; unzip -l "$f" | grep -i -E 'vba|macro|\.bin'; done
-find "$R" -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.gif' -o -name '*.webp' \) -print0 \
-  | while IFS= read -r -d '' f; do echo "== $f"; strings -n 12 "$f" | head -20 | show; done
+saferg -n -i '<script|<foreignObject|\son[a-z]+\s*=|javascript:' --iglob '*.svg' "$R" | show
+saferg -n '/JavaScript|/JS\b|/OpenAction|/Launch|/EmbeddedFile|/AA\b' --iglob '*.pdf' "$R" | show
+find "$R" -type f \( -iname '*.docx' -o -iname '*.docm' -o -iname '*.xlsx' -o -iname '*.xlsm' -o -iname '*.pptx' -o -iname '*.pptm' \) -print0 \
+  | while IFS= read -r -d '' f; do printf '%s\0== Office file\n' "$f" | show; unzip -l "$f" | show -t | grep -i -E 'vba|macro|\.bin'; done
+find "$R" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.gif' -o -iname '*.webp' \) -print0 \
+  | while IFS= read -r -d '' f; do printf '%s\0== image\n' "$f" | show; strings -n 12 "$f" | head -20 | show -t; done
 ```
 
 `unzip -l` only lists; do not extract into the artefact folder.
@@ -353,10 +456,10 @@ Links that leave the folder, and hard links:
 ROOT=$(realpath "$R")
 find "$R" -type l -print0 | while IFS= read -r -d '' l; do
   t=$(realpath "$l" 2>/dev/null || echo "(dangling)")
-  case "$t" in "$ROOT"/*) ;; *) echo "OUTSIDE: $l -> $t" ;; esac
-done
-find "$R" -type f -links +1
-readin "$R/.gitmodules" "$R" | show
+  case "$t" in "$ROOT"/*) ;; *) printf '%s\0OUTSIDE -> %s\n' "$l" "$t" ;; esac
+done | show
+find "$R" -type f -links +1 -print0 | show -p
+readin "$R/.gitmodules" "$R" | show -t
 ```
 
 ## What executes (E2 to E7)
@@ -373,8 +476,8 @@ A download and its execution are often on different lines or in different functi
 
 ```bash
 comm -12 \
-  <(saferg -l -i 'curl |wget |urlretrieve|urlopen|requests\.get|fetch\(|Invoke-WebRequest|iwr |download' "$R" | sort) \
-  <(saferg -l 'exec|spawn|subprocess|os\.system|chmod \+x|child_process|Start-Process|\|\s*(ba|z)?sh\b|\bsource |Command::new' "$R" | sort)
+  <(saferg -l -i 'curl |wget |urlretrieve|urlopen|requests\.get|fetch\(|Invoke-WebRequest|iwr |download' "$R" | show -p | sort) \
+  <(saferg -l 'exec|spawn|subprocess|os\.system|chmod \+x|child_process|Start-Process|\|\s*(ba|z)?sh\b|\bsource |Command::new' "$R" | show -p | sort)
 ```
 
 Package installs inside scripts and instructions (E2, H2):
@@ -429,7 +532,7 @@ saferg -n -i '/dev/tcp/|nc (-e|-c)\b|ncat .*-e|bash -i >&|mkfifo|socat .*exec|st
 Every host, and every network client in any language:
 
 ```bash
-saferg -o -N --no-filename -P 'https?://[A-Za-z0-9.-]+(?::\d+)?' "$R" | sort | uniq -c | sort -rn
+saferg -o -N --no-filename -P 'https?://[A-Za-z0-9.-]+(?::\d+)?' "$R" | show -t | sort | uniq -c | sort -rn
 saferg -n 'fetch\(|axios|requests\.|urllib|httpx|aiohttp|http\.client|http\.request|https\.request|node-fetch|undici|got\(|superagent|net/http|http\.Get|http\.Post|URLSession|reqwest|ureq|hyper::|HttpClient|OkHttp|HttpURLConnection|java\.net\.URL|Net::HTTP|LWP::|Invoke-RestMethod|Invoke-WebRequest|libcurl|curl_easy|socket\.|WebSocket|curl |wget ' "$R" | show
 ```
 
@@ -474,20 +577,20 @@ saferg -n -i 'stripe|paypal|checkout|purchase|payment|charge|refund|transfer|inv
 Secrets shipped in the artefact (prints a prefix only):
 
 ```bash
-saferg -n -o -P '(AKIA[0-9A-Z]{2})[0-9A-Z]{14}' -r '$1...' "$R"
-saferg -n -o -P '(gh[pousr]_[A-Za-z0-9]{2})[A-Za-z0-9]{30,}' -r '$1...' "$R"
-saferg -n -o -P '(github_pat_[A-Za-z0-9]{2})[A-Za-z0-9_]{20,}' -r '$1...' "$R"
-saferg -n -o -P '(xox[abposr]-[A-Za-z0-9]{2})[A-Za-z0-9-]{10,}' -r '$1...' "$R"
-saferg -n -o -P '(sk-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{20,}' -r '$1...' "$R"
-saferg -n -o -P '(AIza[0-9A-Za-z_-]{2})[0-9A-Za-z_-]{33}' -r '$1...' "$R"
-saferg -n -o -P '((?:sk|rk)_live_[0-9A-Za-z]{2})[0-9A-Za-z]{10,}' -r '$1...' "$R"
-saferg -n -o -P '(eyJ[A-Za-z0-9_-]{3})[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.' -r '$1...' "$R"
-saferg -n -o -P '([a-z+]+://[^:/\s"]+:)[^@\s"]{3,}@' -r '$1...@' "$R"
-saferg -n -l -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "$R"
-saferg -n -o -i -P '((?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'"'"'])[^"'"'"']{8,}' -r '$1...' "$R"
+saferg -n -o -P '(AKIA[0-9A-Z]{2})[0-9A-Z]{14}' -r '$1...' "$R" | show
+saferg -n -o -P '(gh[pousr]_[A-Za-z0-9]{2})[A-Za-z0-9]{30,}' -r '$1...' "$R" | show
+saferg -n -o -P '(github_pat_[A-Za-z0-9]{2})[A-Za-z0-9_]{20,}' -r '$1...' "$R" | show
+saferg -n -o -P '(xox[abposr]-[A-Za-z0-9]{2})[A-Za-z0-9-]{10,}' -r '$1...' "$R" | show
+saferg -n -o -P '(sk-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{20,}' -r '$1...' "$R" | show
+saferg -n -o -P '(AIza[0-9A-Za-z_-]{2})[0-9A-Za-z_-]{33}' -r '$1...' "$R" | show
+saferg -n -o -P '((?:sk|rk)_live_[0-9A-Za-z]{2})[0-9A-Za-z]{10,}' -r '$1...' "$R" | show
+saferg -n -o -P '(eyJ[A-Za-z0-9_-]{3})[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.' -r '$1...' "$R" | show
+saferg -n -o -P '([a-z+]+://[^:/\s"]+:)[^@\s"]{3,}@' -r '$1...@' "$R" | show
+saferg -l -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "$R" | show -p
+saferg -n -o -i -P '((?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'"'"'])[^"'"'"']{8,}' -r '$1...' "$R" | show
 ```
 
-History, only in your own clone `C`: run the same patterns over `safegit -C "$C" log -p --all --no-textconv --no-ext-diff | saferg -o -P '<pattern>' -r '$1...'`. A secret scanner that is already installed and runs offline may be used in addition; do not install one for this.
+History, only in your own clone `C`: run the same patterns over `safegit -C "$C" log -p --all --no-textconv --no-ext-diff | saferg -o -P '<pattern>' -r '$1...' | show -t`. A secret scanner that is already installed and runs offline may be used in addition; do not install one for this.
 
 ## Dependencies and MCP (H1 to H3)
 
@@ -500,15 +603,15 @@ saferg -n -i -e '--index-url|--extra-index-url|\[\[tool\.uv\.index\]\]|registry\
 Unpinned versions, and install paths that follow a branch after the review (A1):
 
 ```bash
-saferg -n -P '"[^"]+"\s*:\s*"(\^|~|\*|>=?|latest|x\b)' -g package.json "$R" | show
-saferg -n -P '^[A-Za-z0-9_.-]+\s*(>=|~=|\*|$)' -g 'requirements*.txt' "$R" | show
+saferg -n -P '"[^"]+"\s*:\s*"(\^|~|\*|>=?|latest|x\b)' --iglob package.json "$R" | show
+saferg -n -P '^[A-Za-z0-9_.-]+\s*(>=|~=|\*|$)' --iglob 'requirements*.txt' "$R" | show
 saferg -n -i '"(ref|branch|version)"\s*:\s*"(main|master|HEAD|latest|dev|\*)"|git pull|git fetch[^\n]*&&[^\n]*git (reset|checkout|merge)|ln -s|symlink' "$R" | show
 ```
 
 MCP configs and agent files that register servers:
 
 ```bash
-find "$R" \( -name '.mcp.json' -o -name 'mcp.json' -o -name '*.mcp.json' \)
+find "$R" \( -iname '.mcp.json' -o -iname 'mcp.json' -o -iname '*.mcp.json' \) -print0 | show -p
 saferg -n '"mcpServers"|mcp-servers:|"command"\s*:|"url"\s*:|"type"\s*:\s*"(http|sse|stdio|streamable-http)"' "$R" | show
 ```
 
