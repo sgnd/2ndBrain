@@ -154,7 +154,7 @@ Run, in this order, and read the output of each:
 
 Say what you did not run, in plain words: "not run: the Windows job" is a fact; silence implies it ran. If a check could not run in your environment, hand over the exact command or screen to check.
 
-See the checks in section 5 for the full list, and `references/ci-failures.md` when the failing thing is a CI check.
+See the checks in section 5 for the full list, `references/proof-before-done.md` for the evidence each kind of claim needs and what to say when a check could not run, and `references/ci-failures.md` when the failing thing is a CI check.
 
 ### Step 10: Sweep for siblings
 
@@ -176,7 +176,7 @@ The same shape of bug usually sits in other places. Write down the pattern (the 
 
 ## 5. Checks before saying "fixed"
 
-Tick every line or say why not.
+Tick every line or say why not. Each tick rests on a command you ran after your last change and an output you read (`references/proof-before-done.md`).
 
 - [ ] I can state the root cause in one sentence, with a file, a function and a condition, and it explains every symptom.
 - [ ] The original reproduction fails before the change and passes after, and I ran both. For a flaky failure: I stated the failure rate before and the number of green runs after.
@@ -237,3 +237,4 @@ Status is one of: resolved, resolved with caveats (name them), blocked (name wha
 | `references/root-cause-tracing.md` | The bad value shows up deep in a call chain, or you must decide about extra checks at several layers |
 | `references/failure-patterns.md` | A fix did not hold, the same bug class came back, or the symptom smells like state or environment |
 | `references/ci-failures.md` | A required check is red, or "passes here, fails in CI" |
+| `references/proof-before-done.md` | You are about to say "fixed", "done" or "passing", or a check could not be run, or an agent or script reports success |
