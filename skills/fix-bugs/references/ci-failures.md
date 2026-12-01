@@ -26,7 +26,7 @@ Read the top of the failing step. Quote the exact lines and name the command tha
 
 | Class | Signal | Confirm by |
 |---|---|---|
-| Bug | Same failure every run on deterministic input | A rerun fails at the same assertion |
+| Bug | Same failure every run on deterministic input | A deterministic local loop that fails on every run. One red rerun alone does not rule out a flake |
 | Flaky | Meets the definition in `ship-releases/references/ci-pipelines.md`, section 7: passes and fails on the same commit with no change to code or environment; depends on timing, order, network or shared state | A red run and a green run of the same job on the same commit, or a local loop that fails sometimes. A same-cause failure on the default branch means it was there before your change; it does not decide whether it is flaky |
 | Environment | Tool version, missing secret, runner image, cache, disk or memory; fails before any project code runs | The version in CI differs from yours, or the step dies early |
 | Pipeline | The workflow itself is wrong: bad path filter, wrong working folder, missing install step, a check that asks for something the branch cannot produce (a production address for a page that is not merged) | The command works against the branch's own build, and the workflow line or its target is demonstrably wrong |
