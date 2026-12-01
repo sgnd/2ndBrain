@@ -4,7 +4,7 @@ Read this when a test passes sometimes, when a test waits on time, or when the s
 
 ## First: what is a flake?
 
-A flaky test passes and fails on the same code. It has a cause, and the cause is one of:
+The definition of flaky is in one place: `ship-releases/references/ci-pipelines.md`, section 7 (a red run and a green rerun of the same commit). A flaky test has a cause, and the cause is one of:
 
 - a guess about timing (a sleep, a deadline) that is wrong on a slow or busy machine;
 - shared state (a global, a file, a database row, a port) that another test or a previous run leaves behind;
