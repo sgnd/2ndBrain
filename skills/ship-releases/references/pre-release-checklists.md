@@ -18,7 +18,7 @@ Make it before work starts, keep it where the team keeps plans, and update it as
 
 Rules:
 
-- **States are `in`, `done`, or `deferred`.** A deferred item names what it waits on. Never delete a deferred item: it stays on the list until it ships or the person drops it in so many words.
+- **States are `in`, `done`, or `deferred`.** A deferred item names what it waits on. Do not delete a deferred item, because the reason and the waiting-on line are the only record: it stays on the list until it ships or the person drops it in so many words.
 - **Adding an item needs the person's yes** and a line saying why now. "While we are here" additions are the usual way a release slips.
 - **Not ready on release day means deferred**, not "ready enough". The release date holds; the item moves.
 - **Close the list before tagging.** Every line is `done` with proof, or `deferred`. Anything else blocks the tag (`SKILL.md`, section 4).
@@ -148,10 +148,11 @@ Data
 - Migration <id> has a down path / is additive only: <evidence>
 - Rows written by the new feature: kept / cleaned by <script>
 
-Who may run it: <roles>
+Who may run it: <one named owner and one backup, both reachable during the watch window>
+Who decides to roll back: <the person, or the thresholds that were agreed in advance>
 ```
 
-If a rollback needs `git revert` and a push, the person approves the push like any other. A rollback that has never been tried is a hope: rehearse it, or at least dry-run it, on a non-production copy.
+If a rollback needs `git revert` and a push, the person approves the push like any other. Name the owner before the tag. A role with nobody in it is not an owner; in a one-person team the person is both owner and backup, and the report says so. A rollback that has never been tried is a hope: rehearse it, or at least dry-run it, on a non-production copy.
 
 ## 6. After the release
 
@@ -186,6 +187,21 @@ Changing stored data safely takes several releases, not one:
 4. **Switch reads** to the new structure.
 5. **Contract**: drop the old structure in a later release, after nothing reads it.
 
-Each step is rehearsed on a copy of realistic data (size and shape), measured for lock time and duration, and has a written down path. Never combine an irreversible migration with a risky feature release. Design details: `use-postgres`.
+Each step is rehearsed on a copy of realistic data (size and shape), measured for lock time and duration, and has a written down path. Do not combine an irreversible migration with a risky feature release: if the feature has to go back, the data cannot. Design details: `use-postgres`.
 
 For a product with no consumers other than itself, old-format readers and compatibility shims for retired code may not be needed: a clean rename that updates every caller in one change is simpler. For stored data, keep the migration until every installation has run it.
+
+## 9. Command-line tool or binary release
+
+A tool that people download has no health endpoint to watch. The proof is the file itself, in the state the user gets it.
+
+1. **Build from the tagged commit in CI**, not on a laptop. The version in the binary comes from the tag (`versioning-and-tags.md`, section 2).
+2. **Name each file with the version and the platform** (for example `tool_1.4.0_linux_amd64.tar.gz`), and publish a checksum file with a SHA-256 line per file, made by the same CI run. A checksum that sits next to the file only proves the download was not damaged. It does not prove who made it.
+3. **Signing and notarization** (macOS, Windows, a package signature) use keys that belong to the person or the company. You never read or handle a signing key. Say in the report whether the build was signed, and if it was not, say what the user will see (for example a macOS warning).
+4. **Verify the shipped file, not the build directory.** After the person has published, download the file as a user would, into a new empty directory: compare its checksum with the checksum file, unpack it, run `<tool> --version` and check that it prints the tag, then run one harmless real command (`--help` or a read-only command on sample data). Do this for each platform you can reach. List the platforms you could not try; do not call them verified.
+5. **Install instructions** give the download, the checksum step and the move into place. Do not make `curl ... | sh` the default answer: it runs code that nobody read.
+6. **Package managers and update channels** (a formula, a package registry, a self-update feed) are published only where the project already uses them, and each publish is the person's yes.
+7. **Rollback for a binary** cannot reach machines that already installed it. Keep the previous release downloadable, state the faulty version and the safe version in the notes, and ship a fixed patch version. Do not delete or replace a published asset that people may have pinned. Withdrawing a version from a registry (yank, retract) is the person's yes.
+
+For the report: version, the files with their checksums, the platforms verified and not verified, signed or not.
+

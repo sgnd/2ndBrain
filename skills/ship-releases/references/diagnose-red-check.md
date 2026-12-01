@@ -72,7 +72,7 @@ Run the failing command with the versions CI used, in the same working directory
 
 - **Retry**: only when you already have evidence the failure is flaky. Name the green run of the same job on the same commit.
 - **Fix the code**: name the file, the line and the change. The default for a deterministic bug.
-- **Fix the pipeline**: name the workflow file and line. For pipeline faults, never to hide a real failure.
+- **Fix the pipeline**: name the workflow file and line. Use this only for faults of the pipeline itself. Do not use it to hide a real failure, because the failure then ships.
 
 For a flaky test, do the follow-up instead of re-running forever:
 

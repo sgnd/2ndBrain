@@ -16,9 +16,9 @@ The number is a promise, so the code must match it:
 
 - A "patch" that changes behaviour someone relied on is a major change in disguise. Anything observable can be relied on, including error messages, ordering, timing, and fields you thought nobody used. When unsure whether a change is breaking, treat it as breaking. A surprise major version is cheaper than broken consumers.
 - Decide by reading the diff against the public surface (commands, flags, file formats, API shapes, configuration keys, stored data), not by the size of the diff.
-- `0.y.z`: the project says "anything may change". Use it honestly: breaking changes raise `y`. The first `1.0.0` is a statement that the public surface is stable. It is the person's decision, not yours.
+- `0.y.z`: the project says "anything may change". Use it honestly: breaking changes raise `y`. A breaking bump of `y` is treated like a major bump: you propose it with the reason and the migration note, and the person decides. A non-breaking `0.y.z` bump needs no extra decision beyond the yes to the tag. The first `1.0.0` is a statement that the public surface is stable. It is the person's decision, not yours.
 - Pre-release versions (`1.4.0-rc.1`) mark candidates. They sort before `1.4.0`.
-- Never write a version in a document that has no tag, and never reuse a tag for different content.
+- Do not write a version in a document that has no tag, and do not reuse a tag for different content: readers cannot tell which code the number means.
 
 Apps with store builds have a marketing version (shown to users) and a build number (must increase for every upload). Keep the marketing version in step with the tag and let the build number come from CI.
 
@@ -50,7 +50,7 @@ git ls-remote --tags origin                     # what the remote has
 3. If yes for any: major (or minor while the project is `0.y.z`). Write the migration note.
 4. If no, but there is new behaviour: minor.
 5. Otherwise: patch.
-6. Say the reason in one line, and show the person. They decide for 1.0.0 and for any major.
+6. Say the reason in one line, and show the person. They decide for 1.0.0, for any major and, under `0.y.z`, for any breaking bump of `y`.
 
 A change that is breaking only for a feature that was never released, or that sits behind a flag nobody could enable, is not breaking. Say why.
 

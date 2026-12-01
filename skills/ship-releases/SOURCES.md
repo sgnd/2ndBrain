@@ -40,6 +40,7 @@ The copyright lines of the sources that need them are in `LICENSES/` at the top 
 - The workflow-safety section of `ci-pipelines.md` (permissions, trigger trust, injection through `env:`, self-hosted runners, the required-check and path-filter trap). It is written from general knowledge of GitHub Actions. The audit's candidate skill `github-actions-hardening` (github/awesome-copilot) was not read for this skill; `audit-security` may use it.
 - The migration section (expand, write both, backfill, switch, contract) and the note on when compatibility shims are not needed.
 - The report shape at the end of a release and the table of situations.
+- The command-line tool and binary release section (section 9 of `references/pre-release-checklists.md`), the named rollback owner, and the rule that a breaking bump under `0.y.z` is the person's decision. Written from general practice; no source covered them.
 
 ## Left out on purpose
 

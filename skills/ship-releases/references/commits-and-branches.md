@@ -107,7 +107,7 @@ If your project has a secrets scanner, use it with redacted output. If none is i
 Rules:
 
 - A blocked gate means no commit. Remove the value and load it at run time (environment, secret store, file outside the repository).
-- Never waive a real secret. A waiver is for a documented fake (a vendor's public test key, a throwaway test certificate), with a reason written next to it.
+- Do not waive a real secret: it stays in history and is found again. A waiver is for a documented fake (a vendor's public test key, a throwaway test certificate), with a reason written next to it.
 - Do not print the value in your report. Name the file and line, and the kind of secret.
 
 **If a secret was already committed:**
