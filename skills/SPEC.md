@@ -103,7 +103,13 @@ License of this skill: MIT, except the files listed here under CC BY-SA 4.0: <fi
 ## Left out on purpose
 
 - <source part>: <why>
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
 ```
+
+The last section appears only when the skill had two places that disagreed and one was chosen. Both places are then changed to agree.
 
 ## 6. Keeping up with the sources
 
