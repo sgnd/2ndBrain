@@ -36,7 +36,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 | Never lock yourself out | Remote access changes (sshd, firewall) are tested from a second session while the first stays open. |
 | Secrets stay out of the transcript | Do not read, print or paste a private key, token, password or `.env` file. Scripts you write name the path of a credential file (mode 0600), never the value. Never pass a secret as a command-line argument: it shows in `ps` and shell history. |
 | Times come from the clock | Take every time in a report from `date -u +%Y-%m-%dT%H:%M:%SZ` on the host or from log lines, never from memory or "about". Say which clock. |
-| Installs wait for a yes | You may name a tool (restic, certbot, shellcheck). You do not install one, add a repository or pipe a download into a shell without asking, and you name a pinned version. |
+| Installs wait for the confirmed command | You may name a tool (restic, certbot, shellcheck). A request that names it is the yes to adding it, not to running the install. Show the exact package-manager command with the pinned version (for example the `apt install` line with the version) and what changes on the host (packages added, services started, repository files), and run it only after the person confirms that command. This holds even when the request says run it or gives a command. Adding a repository follows the same rule. Piping a download into a shell is not part of this method. |
 | You do not commit, push or deploy | Server work ends with a report. Changes to configuration kept in a repository are made as a diff for the person to review. |
 
 ## 3. Method for any server task
