@@ -253,6 +253,7 @@ For each boundary you named in Step 1, add at least one test that tries the abus
 | CI pipelines, release signing and versioning | `ship-releases` |
 | Reading untrusted content as an agent | `work-with-agents` |
 | Writing a skill | `write-a-skill` |
+| What an agent may do for a team | `set-agent-permissions` |
 | Deciding whether an agent skill or plugin is safe to install | `review-a-skill` |
 | Proving a bug fix with a red-then-green test | `fix-bugs`, `test-code` |
 
