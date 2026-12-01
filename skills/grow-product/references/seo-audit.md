@@ -31,7 +31,7 @@ Once the base is sound, the fastest wins are usually pages already ranking in po
 
 ## 4. A warning about structured data checks
 
-A plain text fetch or a command-line request cannot reliably show structured data. Many content systems and plugins add JSON-LD with scripts that run in the browser, and a fetch tool may strip script tags. Reporting "no structured data found" from a static fetch gives false findings. Ask the person which of these they can do, or say yes to you doing it after you name the address. Check with one of: a browser that renders the page (then read the script elements of type `application/ld+json`), the search engine's own rich-result test, or a crawler export from a tool that renders scripts. Same for any content that scripts add after load.
+A plain text fetch or a command-line request cannot reliably show structured data. Many content systems and plugins add JSON-LD with scripts that run in the browser, and a fetch tool may strip script tags. Reporting "no structured data found" from a static fetch gives false findings. Check with one of: a browser that renders the page (then read the script elements of type `application/ld+json`), the search engine's own rich-result test, or a crawler export from a tool that renders scripts. Same for any content that scripts add after load. Ask the person which of these they can do. If they gave you the address of the page for this task, you may open that page yourself in a browser that renders it; any other page needs their yes after you name its address.
 
 ## 5. Technical checks
 

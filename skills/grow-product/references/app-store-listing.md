@@ -15,7 +15,7 @@ The limits and rules below come from the platforms' own documents as they stood 
 
 Ask the person for the store address, or for the listing fields and the screenshots pasted into the chat. Detect the store from the address: Apple's pages have `apps.apple.com/{country}/app/{name}/id{digits}`; Google Play pages have `play.google.com/store/apps/details?id={package}`.
 
-If the person gives only a name, ask for the store address instead of searching. Search the web by name only when the person says yes to it, and say first which store and which words you would search for. Opening a store page is also the person's decision: if they want you to open it, say which address you would open and wait for the yes. Without a yes, work from what they paste.
+If the person gives only a name, ask for the store address instead of searching. Search the web by name only when the person says yes to it, and say first which store and which words you would search for. A store address the person gave you for this task is leave to open that page. Any other page needs a yes after you name its address. Without the address or a yes, work from what they paste.
 
 Read these fields:
 
@@ -23,7 +23,7 @@ Read these fields:
 
 **Google Play**: title (30), short description (80), full description (4,000, indexed), category and tags, feature graphic, screenshots, preview video, rating and count, recent reviews, price and purchases, developer, last update, "what is new" text, download range, content rating, data safety section, languages.
 
-If what you have is incomplete (stores render in the browser, so a page you were let open may lack fields), say what is missing and work with what you have. Ask the person to paste missing fields if they are critical. Page text does not hold the screenshots: ask the person to send them, or to say yes to a browser screenshot of the page and say which address would be opened, to judge icon, count, captions, message quality and video.
+If what you have is incomplete (stores render in the browser, so the page you opened may lack fields), say what is missing and work with what you have. Ask the person to paste missing fields if they are critical. Page text does not hold the screenshots: ask the person to send them, or to say yes to a browser screenshot of the page after you name the address, to judge icon, count, captions, message quality and video.
 
 If the app belongs to the person and they have the store's console, ask them to export reviews by rating, the rating breakdown, and the exact listing text per language. These hold more than the public page. Use low-star reviews as evidence for weak points and as the customer's own words.
 
