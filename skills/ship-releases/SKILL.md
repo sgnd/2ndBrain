@@ -37,7 +37,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 | A tag waits for a green default branch. | A tag is public and hard to take back. |
 | A check is never turned off, a test never skipped, a limit never raised, a rule never silenced to make a branch pass. | The check was written for a reason. If it is wrong, fix the check in its own change, reviewed. |
 | Times in a report come from the clock (`date -u`, the CI run's timestamps), not from memory. | "About twenty minutes" hides a stuck job or a wrong order of events. |
-| The person decides on push, merge, tag, publish and deploy. You prepare them and ask. | These are shared and hard to undo. A past yes covers that action, not the next one. |
+| You never push, merge, tag, publish or deploy on your own. An explicit request for one of these is the yes for exactly that action: do the checks first, say in one line what you are about to do, do it, and report the result. Ask only when it is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named. | These are shared and hard to undo, so an unasked one is never done. A person who asked for a push or a merge should not be asked the same thing twice. A past yes covers that action, not the next one. |
 | Hooks are not bypassed (`--no-verify`, `commit -n`) and commit signing is not turned off (`--no-gpg-sign`). | A hook that fails is information. Fix what it found. |
 
 ## 3. Method
@@ -47,13 +47,13 @@ Read it most carefully when a deadline is near and something "just needs to go o
 3. **Run the project's own checks locally** (the commands in its documentation or CI file) for fast feedback. Say which you ran and the result. This does not replace CI.
 4. **Group related work.** When several branches or fixes belong together, merge them into one batch branch locally, one at a time: read each diff, merge it, run the checks, then the next. Push the batch only when the person asks, as one pull request whose description lists what it contains. Steps: `references/commits-and-branches.md`, section 4.
 5. **Read CI per check.** When a check is red, do not retry to get it green and do not edit the workflow; one rerun to test a named guess that it is transient is allowed, and its result is evidence, not a fix. Fetch the failing job's log, read from the first error, classify (bug, flaky as defined in `references/ci-pipelines.md` section 7, environment, pipeline), compare with the default branch, choose one action. Method: `references/diagnose-red-check.md`. For the code fix itself use `fix-bugs`.
-6. **Merge on checked green.** Read the check conclusions as data (`gh pr checks <n> --json name,state,bucket,workflow`; `bucket` is pass, fail, pending, skipping or cancel; the field list differs between `gh` versions, so confirm it with `gh pr checks --help` first), not from a log tail or a hope. Required checks pass, reviews done. The person merges, or says in advance that you may.
+6. **Merge on checked green.** Read the check conclusions as data (`gh pr checks <n> --json name,state,bucket,workflow`; `bucket` is pass, fail, pending, skipping or cancel; the field list differs between `gh` versions, so confirm it with `gh pr checks --help` first), not from a log tail or a hope. Required checks pass, reviews done. Merge when the person asked for that merge: say in one line which pull request you merge and which checks you read, merge it, and report. Without the request you prepare the merge and leave it.
 7. **Read the default branch after the merge.** Find the run for the merge commit (match the commit id, not just the newest run), and read its conclusion. A red default branch is fixed before anything else is merged on top.
 8. **Run a release pre-mortem.** Imagine the release failed in production; list what went wrong; sort into blocking, fast follow, track; clear every blocker. `references/pre-release-checklists.md`, section 2.
 9. **Write the release notes and changelog against the code.** Draft from the diff between the previous tag and the candidate, then build the claim ledger: each sentence, the evidence, keep, cut or move. `references/release-notes.md`.
-10. **Choose the version.** Consumer-visible behaviour decides: breaking is major, additive is minor, fix is patch. A first release at 1.0.0, a major bump and, under `0.y.z`, a breaking bump of the middle number are the person's decision: propose them with the reason and the migration note. `references/versioning-and-tags.md`.
+10. **Choose the version.** Consumer-visible behaviour decides: breaking is major, additive is minor, fix is patch. A first release at 1.0.0, a major bump and, under `0.y.z`, a breaking bump of the middle number are decisions the person makes. A request to tag that version is that decision. Without such a request, propose the number with the reason and the migration note. `references/versioning-and-tags.md`.
 11. **Check the gate (section 4).** If any line is "no", you do not tag.
-12. **Tag only when asked.** Annotated tag on the green merge commit; derive the version from the tag, not from a hand-edited file. Then verify the shipped artifact (section 5).
+12. **Tag only when asked.** A request to tag, to push the tag or to publish the release is the yes for exactly that action: the gate in section 4 comes first, then one line (the tag, the commit, what the push starts), then the action, then the read-back. A request only to create the tag covers the local tag; pushing it publishes it and may start release automation, so a push the request did not name is asked for in that one line. Annotated tag on the green merge commit; derive the version from the tag, not from a hand-edited file. Then verify the shipped artifact (section 5).
 13. **After the release:** verify it from outside, watch the first hour, keep the rollback ready, and report with times from the clock. `references/pre-release-checklists.md`, sections 4 to 6.
 
 ## 4. What must be true before a tag
@@ -66,10 +66,10 @@ Read it most carefully when a deadline is near and something "just needs to go o
 | 4 | Nothing was disabled, skipped, relaxed or silenced to get green | Diff of CI, test and lint configuration since the previous tag shows no weakening |
 | 5 | The pre-mortem has no open blocking item | The pre-mortem note |
 | 6 | Migrations were rehearsed on a copy with realistic data, and a rollback path exists | Rehearsal log; written rollback plan |
-| 7 | Version number matches the change; no breaking change under a minor or patch (under `0.y.z` a breaking change is the middle number, decided by the person) | The version decision and the breaking-change list |
+| 7 | Version number matches the change; no breaking change under a minor or patch (under `0.y.z` a breaking change is the middle number, which the person decides; a request to tag that version is that decision) | The version decision and the breaking-change list |
 | 8 | Docs match: README, API docs, changelog, upgrade notes | Docs diff, read against the code |
 | 9 | Secrets scan of the diff since the previous tag is clean | Scan output (redacted) |
-| 10 | The person said yes to the tag | Their words, quoted in the report |
+| 10 | The person asked for the tag, and for the push or the publish if this release includes one | Their words, quoted in the report |
 
 Any "no" means the release waits, or the item moves to the next release. Say which.
 
@@ -111,7 +111,7 @@ CI:         default-branch run <id> for <commit id>: <conclusion>, read <UTC tim
 Notes:      claim ledger: <k> kept, <c> cut, <x> moved to known issues
 Weakened:   none (CI, test and lint configuration compared with <previous tag>)
 Open:       <known issues, follow-ups, deferred items>
-Needs:      <decision or approval needed from the person>
+Needs:      <a decision that is the person's, or an action wider than the request>
 ```
 
 ## 8. Checks before saying "done"
@@ -122,7 +122,7 @@ Needs:      <decision or approval needed from the person>
 - [ ] I read the default branch's run after the merge.
 - [ ] No check, test, rule, timeout or threshold was weakened; I compared the configuration with the previous tag.
 - [ ] The version number follows from the change, and the tag points at the green commit.
-- [ ] Pushes, merges, tags and publishes were each asked for and approved.
+- [ ] Pushes, merges, tags and publishes were each asked for. For each one I did the checks first, said in one line what I was about to do, and reported the result.
 - [ ] Open items and known issues are in the report.
 
 ## 9. What this skill does not cover

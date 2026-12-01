@@ -82,7 +82,7 @@ For a flaky test, do the follow-up instead of re-running forever:
 
 ### Step 7: verify and report
 
-Re-run the check after the fix, once the person has approved the push, and show the result. For a flaky test, show the repeated runs.
+Re-run the check after the fix has been pushed (a push happens only when the person asked for it), and show the result. For a flaky test, show the repeated runs.
 
 ```text
 Check:        <name> on <commit id>

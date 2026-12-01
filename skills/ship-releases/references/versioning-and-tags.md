@@ -16,7 +16,7 @@ The number is a promise, so the code must match it:
 
 - A "patch" that changes behaviour someone relied on is a major change in disguise. Anything observable can be relied on, including error messages, ordering, timing, and fields you thought nobody used. When unsure whether a change is breaking, treat it as breaking. A surprise major version is cheaper than broken consumers.
 - Decide by reading the diff against the public surface (commands, flags, file formats, API shapes, configuration keys, stored data), not by the size of the diff.
-- `0.y.z`: the project says "anything may change". Use it honestly: breaking changes raise `y`. A breaking bump of `y` is treated like a major bump: you propose it with the reason and the migration note, and the person decides. A non-breaking `0.y.z` bump needs no extra decision beyond the yes to the tag. The first `1.0.0` is a statement that the public surface is stable. It is the person's decision, not yours.
+- `0.y.z`: the project says "anything may change". Use it honestly: breaking changes raise `y`. A breaking bump of `y` is treated like a major bump: you propose it with the reason and the migration note, and the person decides; a request to tag that version is that decision. A non-breaking `0.y.z` bump needs no extra decision beyond the request to tag. The first `1.0.0` is a statement that the public surface is stable. It is the person's decision, not yours; a request to tag `1.0.0` is that decision, and the stability review still runs first.
 - Pre-release versions (`1.4.0-rc.1`) mark candidates. They sort before `1.4.0`.
 - Do not write a version in a document that has no tag, and do not reuse a tag for different content: readers cannot tell which code the number means.
 
@@ -30,7 +30,7 @@ A release is an immutable point in history, not a moving branch.
 - **Tag the green commit.** The candidate commit is the one whose run on the default branch you read and found green. If anything merged after, it is not in this release, or the run starts over.
 - **Do not move or delete a published tag.** If a tag is wrong, make a new version; say so in the notes. Deleting a public tag breaks everyone who pinned it.
 - **The version comes from the tag.** Build scripts derive the version from `git describe` or from the tag name, so the artifact, the tag and the changelog cannot disagree. If a version must also appear in a file, a check in CI compares the two and fails when they differ.
-- **Pushing the tag publishes it** and may start release automation. Create the tag only when asked; pushing it is a second, separate yes. Read the result afterwards (`git ls-remote --tags origin <tag>`, then the release run).
+- **Pushing the tag publishes it** and may start release automation. Create the tag only when asked. A request to push the tag, or to release or publish the version, is the yes for creating and pushing it, after the gate and one line on what the push starts. A request only to create the tag covers the local tag; the push is another action, so ask for it. Read the result afterwards (`git ls-remote --tags origin <tag>`, then the release run).
 - **Release automation** that tags on merge is fine if its trigger and checks are written down and the person agreed. The gate in `SKILL.md`, section 4, still applies: it must hold before the merge that triggers the tag.
 
 Commands (read-only, safe):
@@ -111,4 +111,4 @@ Some projects generate the changelog from commit messages written in a fixed con
 - [ ] The tag is annotated, points at the green commit, and matches the version in the artifact.
 - [ ] The changelog entry exists, grouped by effect, with the date from the clock and a compare link.
 - [ ] No published tag was moved or deleted.
-- [ ] Pushing the tag was asked for and approved, and I read the result afterwards.
+- [ ] Pushing the tag was asked for, I did the gate first and said in one line what the push starts, and I read the result afterwards.

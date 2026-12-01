@@ -23,7 +23,7 @@ A changelog is not `git log`. Dumping commit messages buries what matters and ex
 5. **Group** the kept lines (section 4). Put breaking changes and required actions first.
 6. **Write** each line (section 5).
 7. **Add known issues** for what you found that is wrong, missing or unproven.
-8. **Read the result once more** against the ledger, and give it to the person for approval.
+8. **Read the result once more** against the ledger, and give it to the person. Publishing it follows the rule in `SKILL.md`, section 2: a request to publish is the yes, an unasked publish is never done.
 9. **Save it where the project keeps release text.** Do not overwrite earlier entries.
 
 ## 3. The claim ledger
