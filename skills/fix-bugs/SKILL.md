@@ -221,7 +221,8 @@ Status is one of: resolved, resolved with caveats (name them), blocked (name wha
 | Need | Skill |
 |---|---|
 | How to write a good test, properties, mutation testing, flaky tests | `test-code` |
-| Reading a finished change, giving or answering a review | `review-code` |
+| Reading a finished change and reporting on it | `review-code` |
+| Asking for a review of your fix, writing the change description, answering review comments | `get-reviewed` |
 | A bug that is a security hole, finding other instances of it across a codebase | `audit-security` |
 | Writing code safely in the first place | `secure-code` |
 | Changing the CI pipeline, release steps or versions | `ship-releases` |
