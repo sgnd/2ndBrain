@@ -195,7 +195,9 @@ Rules:
 |---|---|
 | Auditing your own product's code, a pull request, or CI and release paths | `audit-security` |
 | Writing code securely, including MCP configs and dependency pins | `secure-code` |
-| Writing skills, plans and instructions for agents; handling untrusted content during ordinary work | `work-with-agents` |
+| Writing a skill (structure, header, testing it with an agent) | `write-a-skill` |
+| Plans and briefs for agents; handling untrusted content during ordinary work | `work-with-agents` |
+| What an agent may do for a team: permissions, tool servers, plugins | `set-agent-permissions` |
 | Release pipelines and signing | `ship-releases` |
 
 ## 9. Reference files
