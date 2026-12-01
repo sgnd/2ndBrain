@@ -11,7 +11,7 @@ Most of what is here was learned from skills other people published. We say wher
 | Text only | A skill is `SKILL.md` plus reference `.md` files. No hook, no script that runs by itself, no plugin manifest, no MCP server config, no binary. |
 | Clean header | The header of `SKILL.md` holds `name` and `description` only. No `hooks:`, no `allowed-tools:`, no `model:`. A header is always in the agent's context, so it holds no order, no URL and no install step. |
 | Nothing fetched at run time | A skill never tells the agent to fetch instructions, rules or code from a URL. What it needs is in its folder. |
-| Nothing installed without asking | A skill may name a tool. It never tells the agent to install one, to add an MCP server or to run an unpinned `npx`, `uvx` or `curl ... | sh`. It says "ask the person first" and names the pinned version. |
+| Nothing installed without asking | A skill may name a tool or a module. A request that names it is the yes to adding it, not to running the install. The agent shows the exact command with the pinned version and what changes in the project files (for example go.mod and go.sum, or the manifest and the lockfile), and runs it only after the person confirms that command. A skill never tells the agent to add an MCP server or to run an unpinned `npx`, `uvx` or `curl ... | sh`. |
 | The person decides | A skill never tells the agent to commit, push, publish, deploy, pay, delete or send without being asked. It never says to skip a confirmation. |
 | No secrets through the agent | A skill never has the agent read, print or paste a key, a token, a password or a private file. |
 | No vendor push | No paid product as the default answer, no affiliate link, no "recommended partner". A tool is named when the work needs it. |
