@@ -27,7 +27,8 @@ Every skill follows these rules (full list in `SPEC.md`, section 1).
 | Code | [write-web](write-web/SKILL.md) | Writing, changing or reviewing web UI code: components, state, rendering, bundle size, edge runtimes. |
 | Fix | [fix-bugs](fix-bugs/SKILL.md) | Before changing code to fix a bug, a failing test, a red CI check or a regression. |
 | Test | [test-code](test-code/SKILL.md) | Writing, changing, reviewing or deleting tests; test-first work; flaky or slow tests; mutation testing. |
-| Review | [review-code](review-code/SKILL.md) | Reading a change before it merges, asking for a review, or answering review comments. |
+| Review | [review-code](review-code/SKILL.md) | Reading a change before it merges (your own, an agent's or a person's) and reporting on it. |
+| Review | [get-reviewed](get-reviewed/SKILL.md) | Asking for a review of your own change, writing the commit message or pull request description, answering review comments, or looking at why a review missed something. |
 | Security | [secure-code](secure-code/SKILL.md) | While writing code that takes outside input, holds secrets, sets defaults, adds a dependency or calls a model. |
 | Security | [audit-security](audit-security/SKILL.md) | Reviewing a change, a pull request or a whole codebase for vulnerabilities, judging whether a finding is real, finding other places a confirmed bug recurs, checking dependencies, CI workflows and release paths. |
 | Data | [use-postgres](use-postgres/SKILL.md) | Designing a Postgres schema, tuning a query, writing a migration, running a Postgres server. |
@@ -35,7 +36,9 @@ Every skill follows these rules (full list in `SPEC.md`, section 1).
 | Operations | [ship-releases](ship-releases/SKILL.md) | Preparing or reviewing a release: scope, CI, release notes, version, tag, rollout and rollback. |
 | Docs | [write-docs](write-docs/SKILL.md) | Writing or editing technical docs, decision records, READMEs, commit and pull request text, API docs, diagrams, or text an agent will read. |
 | Growth | [grow-product](grow-product/SKILL.md) | Getting a product noticed, understood, chosen or paid for: positioning, page copy, editing copy, conversion, pricing, launches, search audits, structured data, app store listings. |
-| Working with agents | [work-with-agents](work-with-agents/SKILL.md) | Work is shared between agents or sessions, or an agent works a long time: plans in files, splitting work, briefs, handover, untrusted content, building and testing a skill. |
+| Working with agents | [work-with-agents](work-with-agents/SKILL.md) | Work is shared between agents or sessions, or an agent works a long time: plans in files, splitting work, briefs, handover, untrusted content. |
+| Working with agents | [write-a-skill](write-a-skill/SKILL.md) | Creating, restructuring, splitting or testing a skill: its folder, header, description, the form of its rules, and proving with a fresh agent that it works. |
+| Working with agents | [set-agent-permissions](set-agent-permissions/SKILL.md) | Setting up a coding agent for yourself or a team: permission rules, tool servers and plugins, instruction files, transcripts and telemetry, and whether a rollout is used. |
 | Working with agents | [review-a-skill](review-a-skill/SKILL.md) | Before anyone installs, copies or updates a skill, plugin, hook, agent or server config: is it safe to use as text. |
 
 ## Which skill wins when two overlap
@@ -52,13 +55,16 @@ Each skill ends with a "does not cover" section that names where other work belo
 | Retiring tests when code is deepened or a contract is removed | `test-code` decides whether a test goes. `design-system-of-code` may list old tests as candidates. Deleting a test needs the person's yes. |
 | Security while writing against security review | `secure-code` while writing. `audit-security` for a finished change, a codebase, supply chain or CI. Each points to the other. |
 | General review against security review of a diff | `review-code` for correctness, design and tests. `audit-security` for vulnerabilities and severity. |
+| The two sides of a review | `review-code` for the reader: the method and the report. `get-reviewed` for the author: asking, describing the change, answering comments, learning from a miss. Each points to the other. |
 | Running contributor code in CI under privileged triggers | `audit-security` decides. `ship-releases` follows it when it builds or changes a pipeline. |
 | Module and contract design against Postgres schema and migrations | `design-system-of-code` for the contract and how it changes. `use-postgres` for SQL, indexes and migration mechanics. |
 | Release notes and changelogs | `ship-releases` for what they say and the version. `write-docs` for how well the prose reads. Store "what's new" text also goes to `ship-releases`. |
 | Runbooks and postmortems | `run-servers` for the content. `write-docs` for prose quality. |
 | Decision records | `write-docs` owns the general rules. `design-system-of-code` says when a design needs one. |
 | Reading untrusted content, safe use of a skill | `work-with-agents` for reading untrusted content during ordinary work. `review-a-skill` for the safety check of a skill, plugin or server config. |
-| Writing a skill, `AGENTS.md` or `CLAUDE.md` | `work-with-agents` owns the mechanics of a skill (structure, header, testing it with an agent). `write-docs` owns the prose of any instruction file, a skill's text included. |
+| Writing a skill, `AGENTS.md` or `CLAUDE.md` | `write-a-skill` owns the mechanics of a skill (structure, header, testing it with an agent). `write-docs` owns the prose of any instruction file, a skill's text included. |
+| What an agent may do for a team (permissions, tool servers, plugins, instruction files, measuring a rollout) | `set-agent-permissions`. `review-a-skill` for the safety check of one skill, plugin or server config. `secure-code` for the tool-server configs of a product's own code. |
+| Commit and pull request text | `get-reviewed` for what a reviewer needs in it and for answering comments. `write-docs` for the prose (`references/commit-messages.md`). |
 
 ## Use a skill with any agent
 
@@ -71,7 +77,7 @@ Nothing to install. Do one of these:
 
 ## Sources and licenses
 
-- [SOURCES.md](SOURCES.md) lists every source (60 are watched): repository, the commit we reviewed, license, and which skills adapted it or only learned from it. Each skill also has its own `SOURCES.md` with the files taken and what we changed.
+- [SOURCES.md](SOURCES.md) lists every source (62 are watched): repository, the commit we reviewed, license, and which skills adapted it or only learned from it. Each skill also has its own `SOURCES.md` with the files taken and what we changed.
 - [LICENSES/](LICENSES/) holds the license text of every source we adapted text from, one file per source, named `<owner>__<repo>.txt`.
 - A source with no license, or one that forbids commercial use, is read only. Its text is never copied.
 - A few reference files are adapted from a CC BY-SA 4.0 source. Each sits in its own marked file, says so at its top, and stays under that license.
@@ -100,7 +106,7 @@ These skills were read three times by reviewers who did not write them, and the 
 
 **run-servers**
 
-- It gives no script for a timed automatic revert of a firewall change. Three reviews each found a new way such a script could leave a person locked out while saying it was safe, so it was removed until one has been tested on a throwaway machine. A second way into the host is the safety net.
+- It gives no script for a timed automatic revert of a firewall change. Three reviews each found a new way such a script could leave a person locked out while saying it was safe, so it was removed until one has been tested on a throwaway machine. A second way into the host is the safety net. The gap stays open (row SB03). Two nearby cases are covered: going back to the old certificate after a renewal, and the rebind case (moving a service to `127.0.0.1` instead of blocking its port, which does not touch the firewall).
 - Several statements about system tools say "verify with the manual page on the server". They mean it: behaviour differs between versions and distributions.
 - The sshd procedure covers `sshd_config` and its drop-in files. On a system that starts sshd from a socket unit, the listen address and port are set there.
 - `AllowGroups` and `PermitRootLogin no` lock out every automation account that was not listed first.
