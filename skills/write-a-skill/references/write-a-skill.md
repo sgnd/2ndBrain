@@ -107,7 +107,7 @@ One excellent example beats many middling ones. Make it complete, commented on w
 
 - A skill is text: a main file and reference files. No hooks, no scripts that run by themselves, no plugin manifests, no tool configuration, no binaries.
 - A skill never tells the agent to fetch rules or code from an address at run time. What it needs is in its folder.
-- A skill never tells the agent to install anything, add a tool server or run an unpinned download. It says "ask the person first" and names a pinned version.
+- A skill never tells the agent to install anything, add a tool server or run an unpinned download. A request that names a tool or module is the yes to adding it, not to running the install: the skill has the agent show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command (`SPEC.md` section 1 of this library has the full wording).
 - A skill never tells the agent to commit, push, publish, deploy, pay, delete or send without being asked.
 - A skill never has the agent read, print or paste a key, token, password or private file.
 - No paid product as the default answer. A tool is named when the work needs it.

@@ -65,7 +65,7 @@ For a cheap test of one wording, use a fresh sample per call, a control with no 
 
 ### 7. Check the rules of this library
 
-Before the skill is shared, read it against section 9 of the reference (and, where the library has a `SPEC.md`, its section 1): text only, a clean header, nothing fetched at run time, nothing installed without asking, the person decides every commit, push, publish, deploy, payment, deletion and send, no secret through the agent, no paid product as the default answer, plain words. Record the sources: the commit, the license, what you took, what you changed, what you left out and why. The license decides what may be copied; credit alone is not enough.
+Before the skill is shared, read it against section 9 of the reference (and, where the library has a `SPEC.md`, its section 1): text only, a clean header, nothing fetched at run time, nothing installed before the person confirms the exact command (a named request is the yes to adding it, not to running the install; `SPEC.md` section 1 has the wording), the person decides every commit, push, publish, deploy, payment, deletion and send, no secret through the agent, no paid product as the default answer, plain words. Record the sources: the commit, the license, what you took, what you changed, what you left out and why. The license decides what may be copied; credit alone is not enough.
 
 For the safety review of a skill that someone else wrote, use `review-a-skill`.
 
