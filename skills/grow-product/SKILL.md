@@ -24,7 +24,7 @@ Growth work answers four plain questions: who is this for, what do we say to the
 5. **No fake urgency, no fake scarcity, no made-up social proof.** They break trust when found and are a legal risk.
 6. **Collect only the personal data you need.** Do not build lists of people for outreach, and do not scrape personal details.
 7. **Say what you did not check.** A check you could not run is "not measured", not a pass.
-8. **Name tools by what they do.** Recommend one when the work needs it. Ask before installing anything or sending site data to an outside service.
+8. **Name tools by what they do.** Recommend one when the work needs it. A request that names a tool is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command. Ask before sending site data to an outside service.
 
 ## The method
 
