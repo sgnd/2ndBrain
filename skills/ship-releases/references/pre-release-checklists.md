@@ -1,6 +1,6 @@
 # Before, during and after a release
 
-Read this when you plan a release, run its pre-mortem, check readiness, plan a staged rollout or write a rollback plan. Everything here assumes the rules in `SKILL.md`: a fixed scope, checks against code, CI as the last gate, the person decides on tag, push and deploy.
+Read this when you plan a release, run its pre-mortem, check readiness, plan a staged rollout or write a rollback plan. Everything here assumes the rules in `SKILL.md`: a fixed scope, checks against code, CI as the last gate, and no tag, push or deploy unless the person asked for exactly that action.
 
 ## 1. The scope list
 
