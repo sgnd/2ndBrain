@@ -159,6 +159,6 @@ To triage one item:
    - Needs info: list what is settled and what you still need, as specific questions.
    - Will not do: if it is already built, point to where. If it is a rejected enhancement, write the record. If it is a bug you could not reproduce, say so politely and close.
 
-Text posted to an outside tracker states that an agent wrote it. Posting is an outside action: draft it and post only when the person asks.
+Text posted to an outside tracker states that an agent wrote it. Posting is an outside action: draft it. A request to post it is the yes for exactly that post: say in one line where it goes, post, report. Ask only when the request is wider (another thread, another audience). Never post unasked.
 
 **Record of rejected ideas.** One file per concept, not per request, in a folder the project chooses. Each file: the idea, the decision, the reason written like a short design note (not a database row), and the list of requests that asked for it. When a new request matches, show the earlier decision instead of arguing again. A person confirms the match.

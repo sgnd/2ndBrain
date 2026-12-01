@@ -92,7 +92,7 @@ A PRD says what and why. A spec adds what a builder needs to start without askin
 6. **Out of scope**: named, so nobody gold-plates.
 7. **Open questions**.
 
-Use the words of the project's glossary and respect the decisions already recorded in the area. A spec is a draft text until the person says to publish it to a tracker.
+Use the words of the project's glossary and respect the decisions already recorded in the area. A spec is a draft text until the person asks to publish it to a tracker; that request is the yes for exactly that spec (see the publishing row in `SKILL.md`).
 
 ## 7. User stories
 
