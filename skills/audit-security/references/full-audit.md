@@ -124,7 +124,7 @@ Candidate gate, included in every hunter brief:
 1. A candidate needs a complete trace from entry to sink, with the strongest visible control on the path.
 2. A proposed confirmed record needs a bounded local result, meaningful impact across a named boundary, complete conditions and no visible preventing layer.
 3. Never upgrade a crash to code execution, ordinary work to an outage, or a same-principal action to privilege gain.
-4. If a decisive fact is outside source and local observation, propose `needs validation` with the exact blocker and the severity under each answer, not one rating.
+4. If a decisive fact is outside source and local observation and the result is not reproduced or fully traced, propose `needs validation` with the exact blocker and the severity under each answer, not one rating. If the result is reproduced or fully traced and the fact only changes who can reach it, propose `confirmed` with the conditional severity lines.
 5. A missing best practice with nobody harmed is a hardening note. A candidate the source disproves is not `needs validation`.
 6. Use one stable fingerprint per root cause in every state (letters, digits and `._:/@+-`; no line number, wave, agent, severity or verdict in it).
 7. Return an empty candidate list when nothing survives.
@@ -154,7 +154,7 @@ Verifier brief:
 > 6. Keep the fingerprint unless you found a different root cause.
 > Return one decision, `confirmed`, `needs_validation` or `rejected`, with the full record.
 
-A verifier may raise a candidate to confirmed only after establishing the whole path and result itself. It lowers a confirmed proposal to `needs validation` when one deployment or runtime fact remains unknown, and rejects when source, behaviour, a visible control, missing impact or an impossible precondition refutes it. Discard malformed results and re-run with a fresh verifier if budget allows.
+A verifier may raise a candidate to confirmed only after establishing the whole path and result itself. It lowers a confirmed proposal to `needs validation` when one deployment or runtime fact remains unknown and decides whether the result happens at all. When the result is reproduced or fully traced and the fact only changes who can reach it or how severe it is, the record stays `confirmed` and carries conditional severity lines. It rejects when source, behaviour, a visible control, missing impact or an impossible precondition refutes it. Discard malformed results and re-run with a fresh verifier if budget allows.
 
 ## Phase 4: Write the findings file
 
@@ -162,7 +162,7 @@ Write all decided records, sorted by fingerprint. Each has a fingerprint, title,
 
 | Verdict | Must have | Must not have |
 |---|---|---|
-| `confirmed` | root cause, intended behaviour, ordered trace (entry point, propagation, sink), evidence, conditions, a target-native reproduction with the observed result, remediation, likelihood, impact, overall severity, confidence | blockers, validation plan, rejection reason |
+| `confirmed` | root cause, intended behaviour, ordered trace (entry point, propagation, sink), evidence, conditions, a target-native reproduction with the observed result, remediation, likelihood, impact, overall severity at what was shown, confidence; when one outside fact could raise it, conditional severity lines ("rated X at what was shown; Critical if ...") | blockers that stop the result, validation plan, rejection reason |
 | `needs_validation` | claimed root cause, trace, evidence, at least one exact blocker, a local or owner-observed validation plan, the severity under each answer to the blocker | one single severity, reproduction, remediation |
 | `rejected` | claimed root cause, trace, evidence, the reason | severity, reproduction, remediation, blockers |
 
@@ -186,9 +186,9 @@ Write prose only from the final records, the ledger and the hardening notes. Pro
 
 1. Profile, scope, budget spent versus planned, source ref, the statement that execution was sandboxed and local only, earlier runs used, deferred and out-of-scope coverage, carried and revalidated findings. A quick, scoped, budget-limited or incomplete run says plainly that it is partial and lists unvalidated candidates without calling them findings.
 2. A short posture summary.
-3. The confirmed findings table: severity, title, boundary, one-line result.
+3. The confirmed findings table: severity, title, boundary, one-line result, and any conditional severity lines.
 4. Each confirmed finding: location, principal, reproduction, conditions, result, impact, priority reason, smallest source fix.
-5. A separate needs-validation table: title, trace, exact blocker, local next step, safe owner check, severity under each answer. No single severity.
+5. A separate needs-validation table: title, trace, exact blocker, local next step, safe owner check, severity under each answer. No single severity. It follows the confirmed findings, except a lead that would be Critical or High under one answer: it is listed right after the confirmed findings of that severity, with its open question first.
 6. Hardening notes and good patterns.
 7. Coverage from the ledger: covered, candidate, blocked and deferred counts, important exclusions, the final critic's result.
 
