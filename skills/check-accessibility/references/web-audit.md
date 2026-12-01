@@ -99,12 +99,26 @@ Name the real pairs you used (for example "Safari with VoiceOver on macOS") or w
 
 | Severity | Meaning | Examples |
 |---|---|---|
-| Critical | Blocks access to the content or the task | Empty buttons, an informative image with no alt, a keyboard trap, content only reachable by hover |
-| Serious | Very hard or impossible for a group | Low contrast, a missing field label, no focus indicator |
-| Moderate | Confusion or extra effort | Heading level skips, redundant ARIA, a vague error |
+| Critical | Blocks access to the content or the task | Empty buttons, a field with no label, an informative image with no alt, a keyboard trap, content only reachable by hover, flashing above three per second |
+| Serious | Very hard or impossible for a group | Low contrast, a label that is vague or leaves out the visible text, no focus indicator, large or looping movement that ignores reduced motion |
+| Moderate | Confusion or extra effort | Heading level skips, redundant ARIA, a vague error, a small transition with no reduced-motion variant |
 | Minor | Small friction, or an enhancement | Missing language on an inner element |
 
-Items that are Critical or Serious on sight, once confirmed: a control with no accessible name; a keyboard-reachable control with no visible focus; a pointer path with no keyboard path; motion that ignores reduced motion; content or a control clipped or unreachable at 320px or 200 percent zoom; a failing text pair; meaning by color alone; a destructive action with no confirm, undo or distinct treatment; truncated content with no way to the full value; an error with no recovery.
+This is the same scale as in `SKILL.md`, section 8. Items that are at least this level on sight, once confirmed:
+
+| Item | Level |
+|---|---|
+| A control or field with no accessible name at all | Critical |
+| A pointer path with no keyboard path | Critical |
+| An error with no recovery | Critical |
+| A keyboard-reachable control with no visible focus | Serious |
+| Large or looping movement (parallax, autoplay loops, big slides) that ignores reduced motion | Serious |
+| Content or a control clipped or unreachable at 320px or 200 percent zoom | Serious, Critical when it blocks the task |
+| A failing text pair | Serious |
+| Meaning by color alone | Serious |
+| A destructive action with no confirm, undo or distinct treatment | Serious |
+| Truncated content with no way to the full value | Serious |
+| A small decorative transition with no reduced-motion variant | Moderate |
 
 ## 4. Report format
 
