@@ -180,7 +180,7 @@ func FuzzParse(f *testing.F) {
 }
 ```
 
-Run `go test -fuzz=FuzzParse -fuzztime=30s`. Keep the failing inputs the fuzzer writes in the `testdata/fuzz/` folder so the person can commit them with the fix as regression tests. Do not commit them yourself.
+Run `go test -fuzz=FuzzParse -fuzztime=30s`. Keep the failing inputs the fuzzer writes in the `testdata/fuzz/` folder so they can be committed with the fix as regression tests. Commit them only when the person asked for a commit, and say in one line which files go in.
 
 ## Integration tests and build tags
 
