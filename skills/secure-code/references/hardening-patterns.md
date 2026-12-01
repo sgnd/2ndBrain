@@ -290,14 +290,25 @@ Finding where a leaked key appears in history, without reading or printing it:
 3. If it has none, search with the pattern you were given. The commands below print no matching text:
 
 ```bash
-# commit hashes whose added or removed lines match the pattern, all branches and tags
-git log --all --format='%H' -G'<prefix>.*<suffix>'
+# commit hashes whose added or removed lines match the pattern, all branches and tags.
+# -m also checks merge commits (git log skips them without it, and a stash entry is a merge commit);
+# a merge prints once per parent, so sort -u
+git log --all -m --format='%H' -G'<prefix>.*<suffix>' | sort -u
+
+# commit hashes that touched one file, even a deleted one (only ids are printed)
+git log --all --full-history --format='%H' -- '<path>'
 
 # commit:file:line for one commit; cut drops the matching text after the third colon
 git grep -n -I -E '<prefix>.*<suffix>' <commit> | cut -d: -f1-3
 ```
 
-   Never run a plain `git grep` without the `cut`, or `git log -p`, which print the line. The pattern lands in shell history, so it must be only the non-secret part (a prefix or a key ID), never the whole key. `--all` covers branches, tags and remote-tracking branches, and of the stashes only the newest one. Stash entries need a separate search: run the same `git grep ... | cut` once per entry (`stash@{0}`, `stash@{1}`, ...), and check other remotes after fetching them.
+   Notes on these commands:
+
+   - Use the file-name search when step 1 gave you a file or a variable name and no value fragment. Then run the `git grep` on each commit it lists, with the variable name as the pattern.
+   - `git grep` on a commit shows only what that commit contains. If the commit removed the key, it finds nothing, so also search `<commit>^` (for a merge commit, each of its parents).
+   - `cut -f1-3` gives `commit:file:line` only when the path has no colon. A path with a colon moves the fields, so the line number is lost and the third field is part of the path. The matching text is still dropped, because it is always the last field.
+   - Never run a plain `git grep` without the `cut`, or `git log -p`, which print the line. The pattern lands in shell history, so it must be only the non-secret part (a prefix or a key ID), never the whole key.
+   - `--all` covers branches, tags, remote-tracking branches and the newest stash. Older stash entries need a separate search: run the same `git grep ... | cut` once per entry (`stash@{0}`, `stash@{1}`, ...), and once more on `stash@{n}^3`, which holds the untracked files saved with `git stash -u`. Check other remotes after fetching them.
 4. Report a table: file, commit, line number, branch or tag. Never the value, and not the pattern either if it is long enough to identify the key.
 5. If the search finds nothing, say that the pattern was not found, not that the key was never committed: a short pattern can miss an encoded or split copy.
 6. Installing a scanner to do this job follows the install rule in `SKILL.md`: show the exact command with the pinned version, and wait for the person to confirm it.
