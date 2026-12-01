@@ -2,7 +2,7 @@
 
 Adapted from the `domain-modeling` skill of mattpocock/skills (MIT), with the supersede rule changed by us. See `../SOURCES.md`.
 
-Build and sharpen the project's domain model while you design. This is the active discipline: challenge terms, invent edge cases, and write the glossary and decisions down the moment they settle. Merely reading a glossary for vocabulary is a one-line habit, not this.
+Build and sharpen the project's domain model while you design. This is the active discipline: challenge terms, invent edge cases, and put the glossary entries and decisions into words the moment they settle, then write them to the files once the person agrees. Merely reading a glossary for vocabulary is a one-line habit, not this.
 
 ## File layout
 
@@ -33,7 +33,7 @@ If a `GLOSSARY-MAP.md` exists at the root, the repository has several contexts. 
       docs/adr/
 ```
 
-Create files lazily, only when you have something to write. If no glossary exists, create one when the first term is settled. If no `docs/adr/` exists, create it when the first record is needed. When several contexts exist, infer which one the topic belongs to. If unclear, ask.
+Create files lazily, only when you have something to write, and only once the person agrees: offer the file and its first entry, and write it after a yes. If no glossary exists, offer one when the first term is settled. If no `docs/adr/` exists, offer it when the first record is needed. When several contexts exist, infer which one the topic belongs to. If unclear, ask.
 
 ## During a design session
 
@@ -45,7 +45,7 @@ Create files lazily, only when you have something to write. If no glossary exist
 
 **Cross-check with the code.** When someone says how something works, check whether the code agrees. If not, say so with the line: "The code cancels whole Orders, but you just said partial cancellation exists. Which is right?"
 
-**Update the glossary inline.** When a term settles, write it down right then. Do not batch.
+**Update the glossary inline.** When a term settles, put the entry in your reply right then (term and meaning), and write it to the file once the person agrees or has asked you to keep the docs up to date. Do not batch.
 
 A glossary is a glossary and nothing else. It holds no implementation details. It is not a spec, a scratch pad or a place for decisions.
 
@@ -147,7 +147,7 @@ Decide this once per repository and write the rule in the first line of `docs/ad
 
 ## Checks
 
-- [ ] Every domain noun in the task matches a glossary term, or a new term was settled and written.
+- [ ] Every domain noun in the task matches a glossary term, or a new term was settled and offered (written once the person agreed).
 - [ ] No two words in code or docs name one concept; no one word names two.
 - [ ] The glossary holds no implementation detail.
 - [ ] A record exists only where all three conditions hold.

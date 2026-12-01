@@ -54,3 +54,9 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 | Naming style (camel case, snake case) | addyosmani's table uses camel case for TypeScript and REST | One style per surface, the one already in use. We do not prescribe a case. |
 | Delete or keep a superseded decision record | mattpocock deletes it and relies on version control | We keep it and mark it "Superseded by NNNN", because links to it stay valid and not every reader has the history. One practice per repository, written in the records folder. |
 | Every migration has a down path, or migrations are forward only in production | addyosmani requires a tested down path; ECC says production is forward only | Both: write and test the reverse on a copy before merging, but in production roll forward with a new change when the reverse would destroy data written since. |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` step 6 rule 5 and the "done" checks: every contract change is additive or goes through expand, migrate, contract | `references/safe-change-over-time.md`: no compatibility layer for code only your own team consumes | Additive or expand-migrate-contract for stored data and for surfaces others consume at their own pace. For an interface only your own team uses and can change in one commit, change all callers together. The exception is now stated in `SKILL.md` (step 6, step 7, the checks) and the reference scopes its opening rule to match. Unknown consumers count as published | Both are right for their case. A layer nobody removes is its own cost, and an unseen consumer breaks silently |

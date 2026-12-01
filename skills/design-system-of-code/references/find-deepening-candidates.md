@@ -76,8 +76,8 @@ After the person picks one, work through the decision tree with them, one questi
 
 As decisions settle, keep the model current (see `domain-model.md`):
 
-- Naming the deepened module after a concept that is not in the glossary: add the term.
-- Sharpening a fuzzy term: update the glossary on the spot.
+- Naming the deepened module after a concept that is not in the glossary: propose the term (it goes into the file once the person agrees).
+- Sharpening a fuzzy term: propose the glossary update on the spot.
 - A candidate rejected for a lasting reason: offer to record it as a decision so a later review does not suggest it again. Skip ephemeral reasons ("not worth it this month") and self-evident ones.
 - Wanting alternative interfaces: use `design-it-twice.md`.
 
