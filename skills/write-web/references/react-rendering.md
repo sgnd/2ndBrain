@@ -11,6 +11,7 @@ Read this when a React screen is slow to type into, re-renders too much, flicker
 - Rules that cut re-render work
 - Effects and subscriptions
 - Browser rendering cost
+- Long lists
 - Hydration and server rendering
 - Small JavaScript habits
 - Do not over-memoise
@@ -24,7 +25,7 @@ Read this when a React screen is slow to type into, re-renders too much, flicker
 | A child re-renders though its props look the same | A new object, array or function created in render and passed down |
 | A `0` or `NaN` appears on screen | `value && <Thing />` with a number |
 | Theme or locale flashes on load | A storage read during the first render |
-| Long list scrolls badly | Missing stable keys, no virtualisation or `content-visibility` |
+| Long list scrolls badly | Missing stable keys, no virtualisation or `content-visibility` (see "Long lists" below) |
 | Effect runs too often or too rarely | Dependencies that are objects, or silenced with a lint override |
 
 ## Rules that prevent bugs
@@ -60,13 +61,26 @@ Order: stop work from starting, then make it cheaper, then make it lower priorit
 
 ## Browser rendering cost
 
-- **Long lists:** apply `content-visibility: auto` with `contain-intrinsic-size` to off-screen items, or virtualise.
+- **Long lists:** see the next section.
 - **Hoist static elements** that never change out of the component body.
 - **Keep state when hiding:** if toggling visibility should keep state and DOM, hide the component instead of unmounting it (the framework's offscreen or activity component, if your version has one).
 - **Animate transform and opacity**, not layout properties. Some browsers do not accelerate animations on SVG elements themselves: animate a wrapper.
 - **Resource hints:** `preconnect` to origins you will use, `preload` critical fonts and the LCP image. Never preconnect to an origin you do not request.
 - **Scripts:** `defer` for scripts that need the DOM or each other, `async` for independent ones. A script with neither blocks parsing.
 - **SVG:** round path coordinates to the fewest decimals that do not change the shape at the largest size you draw it.
+
+## Long lists
+
+Take these steps in order and stop when the list is fast enough. Measure after each step (see `performance-loop.md`).
+
+1. **Show fewer rows.** Page the data, or filter on the server (`data-and-bundles.md`, "Large tables"). This is the cheapest and keeps the page accessible.
+2. **Let the browser skip off-screen rows.** `content-visibility: auto` with `contain-intrinsic-size` on each row. No dependency, find-in-page and keyboard navigation still work. Try this before any virtualisation.
+3. **Virtualise with the project's library.** If the repository already has a virtualisation library, use it. If it has none, say what it costs in bytes and ask before you add one.
+4. **Hand-build the window only in the narrow case:** one column, every row the same fixed height, a vertical scroll, and no library allowed or worth its size. Compute the first and last visible index from the scroll position, add a few rows of overscan, render those rows inside a container whose height is rows times row height, and place them with a transform.
+
+Do not hand-build when rows have variable heights, a grid, sticky groups, drag and drop, or a table with keyboard cell navigation. Those cases need a maintained library.
+
+A virtualised list gives up things the browser did for free. Put them back: set the total count and each row's position for screen readers (`aria-rowcount` and `aria-rowindex` for a grid or table, `aria-setsize` and `aria-posinset` for a list), keep keyboard focus on a row that stays in the DOM while it is focused, restore the scroll position when the person returns, and say in the report that find-in-page only sees the rendered rows.
 
 ## Hydration and server rendering
 

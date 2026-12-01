@@ -13,6 +13,7 @@ Read this when a page loads slowly, when you add data fetching, when you add a d
 - Bundle size
 - Third-party code
 - Client data fetching
+- Large tables: filter on the server or the client
 - Server-side work (if the project renders on a server)
 - Checklist
 
@@ -106,6 +107,27 @@ Initial JavaScript decides when the page becomes interactive. Measure before you
 - A mutation invalidates or updates the cached reads it affects.
 - Keep `localStorage` small and versioned (see `ui-structure-and-states.md`).
 
+## Large tables: filter on the server or the client
+
+A table or list of thousands of rows (for example 5,000) forces a choice: send everything and filter in the browser, or send only what is shown and let the server filter, sort and page. Decide by the size of what would be sent and by how the data changes. The numbers are starting points. Measure the payload and the interaction on the slowest device the project supports.
+
+| Situation | Choice | Why |
+|---|---|---|
+| A few hundred rows, small fields, the same for everyone who looks, changes rarely | Send all rows once and filter, sort and search in the browser | Every filter step is instant and there is no request per keystroke |
+| Thousands of rows, or wide rows, or the person sees only a slice of them | Filter, sort and page on the server. Send only the visible page and the total count | The first download, the parse and the memory stay small, and the person never needs the other rows |
+| Rows differ by permission, or the data must be fresh | Server, always | A copy in the browser can show rows the person may no longer see, or stale ones |
+| Free-text search over a large set | Server, with the search term in the URL | The browser has no index, and a full scan of thousands of rows on every keystroke lags |
+| Export or "select all" | Server builds it and sends a file | The browser holds only one page |
+
+Rules that go with the server choice:
+
+- Put the filter, sort and page number in the URL (see `ui-structure-and-states.md`), so a link, a reload and the back button give the same view.
+- Wait for the person to stop typing before you ask (a short delay, or a transition), and drop a response that arrives after a newer request was sent.
+- Keep the old rows on screen, dimmed, while the next page loads, and give an empty state and an error state with a retry.
+- The server enforces the page size limit and checks the person's access for every request. The client's page size is a request, not a rule.
+- Use a stable sort with a unique tie-breaker (an id), or rows repeat and vanish between pages. For data that changes while paging, a cursor is safer than an offset.
+- Sorting and filtering in the browser on a large set still needs a list that does not render every row: see `react-rendering.md`, "Long lists".
+
 ## Server-side work (if the project renders on a server)
 
 Applies to server rendering and server components in any framework. Skip it for a pure client app.
@@ -129,3 +151,4 @@ Applies to server rendering and server components in any framework. Skip it for 
 - [ ] No new barrel-file or large dependency import without a size check.
 - [ ] Third-party scripts load after interaction and were approved.
 - [ ] Server actions and routes authenticate. Cache keys include every input.
+- [ ] A large table filters on the server, with filter, sort and page in the URL, or the case for sending all rows is written down.

@@ -9,6 +9,7 @@ Three parts (the baseline list, the keep-alive and request-state rules, and the 
 ## Contents
 
 - Know your baseline
+- What is not allowed or not safe
 - Request and response bodies
 - Promise lifetime and background work
 - Request state
@@ -32,6 +33,24 @@ Before you write or review a handler, read:
 3. The project's existing checks (type-check, tests inside the runtime, floating-promise lint).
 
 For a new service, use the setting the platform's own scaffolding tool writes, or ask the person: do not guess the date. For an existing service, treat changing the setting as maintenance: read what changed and run the relevant tests. Judge old behaviour by the configured setting.
+
+## What is not allowed or not safe
+
+These are common limits of edge and isolate runtimes. They differ between platforms, and a platform may offer a limited form of some of them (a Node compatibility layer, a restricted socket API). Read the platform's documentation and the installed version before you rely on one of these or rule it out. If you cannot tell, say so and ask.
+
+| Do not | Why | Use instead |
+|---|---|---|
+| Read or write local files, or expect a file to stay between requests | There is often no writable disk, and no disk is shared between instances | A storage binding, a key-value store, object storage or a database |
+| Start a child process, run a shell command or load a native addon | The runtime has no process model and cannot load native code | A queue or another service, or WebAssembly for a hot part |
+| Open raw TCP or UDP sockets, or keep your own connection pool | Connections do not outlive the request, and many platforms block direct sockets | The platform's pooling or proxy for databases (see "Databases") |
+| Use `eval`, `new Function` or code built from strings | Commonly blocked for security | Ship the code at build time and keep variable parts as data |
+| Import Node built-ins, or a package that needs them, without the compatibility flag | The module is missing at run time. A test runner may hide this | Enable the flag in the configuration, or use the web-standard API |
+| Keep request or person state in a module-level variable | Isolates are reused, so it leaks between requests | Pass state through function arguments (see "Request state") |
+| Rely on a timer, a loop or a background task that outlives the response | The runtime may end the isolate after the response | Await it, hand it to the keep-alive hook, or send it to a queue |
+| Load a large data set into memory (a whole table, a big file, a large JSON body) | Memory is small and the limit is hard | Stream it, page it, or let the database filter it |
+| Run long synchronous work (a big parse, heavy crypto, a tight loop) | It hits the CPU limit and the request fails | Split it, queue it, or move the hot part to WebAssembly |
+| Read one request or response body twice | A body stream can be read once. A second read fails | Read it once, or clone it before the first read when two readers are needed, and keep the size bound |
+| Call the platform's public management API from a handler | It adds latency and credentials where a binding does the same | A binding (see "Calling other services") |
 
 ## Request and response bodies
 
@@ -168,4 +187,5 @@ Run tests inside the runtime with real bindings where the platform offers a test
 - [ ] Errors are handled explicitly and logged as structured lines.
 - [ ] The environment type is generated. No `any` on bindings or handlers.
 - [ ] Each serialisation boundary was checked on its own.
+- [ ] Nothing from "What is not allowed or not safe" is used without a check against the platform's documentation.
 - [ ] Limits and the compatibility setting were checked against the installed versions.
