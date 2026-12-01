@@ -36,7 +36,7 @@ Before you call something a vulnerability, trace the data to its origin. A SQL s
 | Weak password storage | Slow, salted hash | Argon2id or bcrypt from `golang.org/x/crypto` |
 | Slow-client and big-body abuse | Timeouts and size limits | `http.Server` timeouts, `http.MaxBytesReader` |
 | Server-side request forgery | Allow-list hosts, block internal ranges, limit redirects | Custom `http.Client` and dialer |
-| Known-bad dependency | Vulnerability scan | `govulncheck` (ask before installing) |
+| Known-bad dependency | Vulnerability scan | `govulncheck` (installing it follows rule 5 of `SKILL.md`) |
 
 ## Input and trust boundaries
 
@@ -112,9 +112,9 @@ The numbers are examples. Pick values for the service, and use longer timeouts o
 
 ## Dependencies and tools
 
-- Add a module only when you have to, and prefer the standard library. Ask first.
+- Add a module only when you have to, and prefer the standard library. A request that names a module is the yes to adding it, not to running `go get`: show the exact command with the pinned version and the changes to `go.mod` and `go.sum` (the `go` line must not change), and run it only after the person confirms that command.
 - Pin versions through `go.mod` and keep `go.sum` committed. Run `go mod verify`.
-- `govulncheck ./...` finds known vulnerable calls. A static analyser such as `gosec` finds some patterns. If either is not installed, ask the person before installing and name a pinned version. Do not run an unpinned `go install ...@latest` on your own.
+- `govulncheck ./...` finds known vulnerable calls. A static analyser such as `gosec` finds some patterns. If either is not installed, show the exact `go install` command with a pinned version (not `@latest`) and run it only after the person confirms that command.
 - `go test -race` and fuzzing find a different class of bug than scanners do.
 
 ## Checklist
@@ -126,4 +126,4 @@ The numbers are examples. Pick values for the service, and use longer timeouts o
 - [ ] Every `http.Server` and `http.Client` has timeouts. Request bodies are size-limited.
 - [ ] No secret or personal data in source, logs or error text.
 - [ ] Errors from crypto, auth and parsing are checked and fail closed.
-- [ ] No new dependency without a reason and the person's yes.
+- [ ] No new dependency without a reason and the person's confirmation of the exact `go get` command.
