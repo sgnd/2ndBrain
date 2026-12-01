@@ -54,7 +54,7 @@ Draft in units (headline, subhead, button, each section) with two or three candi
 2. Can it be proven true or false?
 3. Could a competitor write this exact sentence?
 
-Three passes, keep it. Two, sharpen the weak part. One or none, rewrite from the facts or flag `[NEED: ...]`. Ration the punch: one or two sharp moments a page, the rest plain and specific. Headline formulas, the "now you can" test, page structures and button rules are in `references/write-copy.md`.
+Three passes, keep it. Two, sharpen the weak part. One or none, rewrite from the facts or flag `[NEED: ...]`. Ration the punch: one or two sharp moments a page, the rest plain and specific. Headline formulas, the "now you can" test, page structures and button rules are in `references/write-copy.md`. More formulas, a sample for each page type and section, and meta content: `references/copy-samples-by-page.md`. Tone, humor, transitions and plain words: `references/copy-words-and-tone.md`.
 
 Before you hand anything over, run the self-check in `references/ai-tells.md`:
 
@@ -93,7 +93,7 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 
 ### 8. Be found
 
-- **Search audit**: crawl and index first, then technical base, on-page, content quality, authority. The quickest wins are pages already at positions 8 to 20. Change one page at a time and wait three to four weeks. A static fetch cannot prove markup is absent. Details: `references/seo-audit.md`.
+- **Search audit**: crawl and index first, then technical base, on-page, content quality, authority. The quickest wins are pages already at positions 8 to 20. Change one page at a time and wait three to four weeks. A static fetch cannot prove markup is absent. Details: `references/seo-audit.md`. A site in several languages or regions: decide which versions are worth having first, then codes, tag placement, the fallback entry and translated metadata. Details: `references/seo-international.md`.
 - **Structured data**: accuracy first, JSON-LD, check which search features still exist before writing markup, validate. Details: `references/structured-data.md`.
 - **App store listing**: place the app in a maturity tier, then score six dimensions with the platform limits. Details: `references/app-store-listing.md`.
 
@@ -106,6 +106,8 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 | A drafting tool that reads one context file against asking every time | One context file per product | Saves repeating, keeps one source of truth |
 | A single "best" title length | About 50 to 60 characters, key words in the first 50 | Engines truncate by width, not count |
 | Statistics about lift from famous cases | Not used | We cannot check them and they invite copying claims |
+| One source lists "You know the feeling..." and "We have all been there" as openers for a problem section; the same source bans stock openers | The ban wins. A recognition opener is allowed once, if the next sentence holds a detail only someone who lives it would know | The detail is what makes the reader feel seen; the stock phrase alone is the tell |
+| Default language at the root without a prefix, or every language prefixed | Either, if each address shows one language and the tags name it | What fails is one address that shows different languages to different visitors |
 | Marketing-loops that open pull requests on a schedule | Not taken | Nothing goes out unasked. A request to publish one item is the yes for that item; a schedule is not a request |
 | Spending money to test a competitor's checkout | Not taken | Spending needs the person's yes |
 
@@ -143,13 +145,16 @@ Writing in Indonesian: write for the buyer in the register the brand voice names
 |---|---|
 | `references/positioning-and-context.md` | New product, repositioning, or voice work; the context file, positioning statements, voice profile |
 | `references/write-copy.md` | Writing a page: diagnosis, protocol, formulas, structures, buttons |
+| `references/copy-samples-by-page.md` | Sample lines by page type and section, more headline and button formulas, meta content and alternatives |
+| `references/copy-words-and-tone.md` | Setting tone, a joke or an analogy, transitions, hedges, plain words for stiff words |
 | `references/ai-tells.md` | Before delivering any draft; the full list of patterns and the self-check |
 | `references/edit-copy.md` | Editing, proofreading, refreshing published content |
 | `references/convert-pages.md` | A page or form is not converting; experiment ideas |
 | `references/pricing.md` | Pricing, plans, price rises, pricing page teardown |
 | `references/llm-cost-allocation.md` | Splitting outside AI model spend by product, team or key (adapted from an Apache-2.0 source) |
 | `references/launch.md` | Launch plans, announcements from shipped changes, site launch checks |
-| `references/seo-audit.md` | Search audits, titles, rankings work, several languages, local search |
+| `references/seo-audit.md` | Search audits, titles, rankings work, the base checks for several languages, local search |
+| `references/seo-international.md` | A site in several languages or regions: which versions to make, codes, tag placement, fallback, address structure, translated metadata |
 | `references/structured-data.md` | JSON-LD, rich results, safe embedding |
 | `references/app-store-listing.md` | App Store and Google Play listings |
 | `SOURCES.md` | Where each part came from, under which license |
