@@ -311,7 +311,7 @@ git grep -n -I -E '<prefix>.*<suffix>' <commit> | cut -d: -f1-3
    - `--all` covers branches, tags, remote-tracking branches and the newest stash. Older stash entries need a separate search: run the same `git grep ... | cut` once per entry (`stash@{0}`, `stash@{1}`, ...), and once more on `stash@{n}^3`, which holds the untracked files saved with `git stash -u`. Check other remotes after fetching them.
 4. Report a table: file, commit, line number, branch or tag. Never the value, and not the pattern either if it is long enough to identify the key.
 5. If the search finds nothing, say that the pattern was not found, not that the key was never committed: a short pattern can miss an encoded or split copy.
-6. Installing a scanner to do this job follows the install rule in `SKILL.md`: show the exact command with the pinned version, and wait for the person to confirm it.
+6. Installing a scanner to do this job follows the install rule in `SKILL.md`: show the exact command with the pinned version. If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 
 History cleanup (a rewrite plus a forced update of every remote) is a separate step the person asks for. A scanner report does not start it.
 
@@ -397,7 +397,7 @@ An audit reports a vulnerability
 
 Do not run a forced fix (`npm audit fix --force`) automatically, because it can cross major versions. Every deferral gets a written reason and a review date.
 
-Adding a package the person named: their request is the yes to adding it, not to running the install. Show the exact install command with the pinned version and the manifest and lockfile changes, and run it only after the person confirms that command.
+Adding a package the person named: their request is the yes to adding it. Show the exact install command with the pinned version and the manifest and lockfile changes. If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 
 Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so show the command and wait for the person to confirm it, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
 
