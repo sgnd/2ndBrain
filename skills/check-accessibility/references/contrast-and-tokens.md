@@ -1,6 +1,8 @@
 # Contrast, tokens and targets
 
-Check at the token level before an interface exists, then on the rendered pair. Adapted from the `design-system-auditor` and `kb-design-system` skills of `accessibility-agents` (MIT) with its sample values, and the `impeccable` audit text (Apache-2.0, changed). See `../SOURCES.md`. The project's own tokens come first: audit them, do not replace them.
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+Check at the token level before an interface exists, then on the rendered pair. Adapted from the `design-system-auditor` and `kb-design-system` skills of Community-Access/accessibility-agents (MIT) with its sample values, and the audit text of the source named above. See `../SOURCES.md`. The project's own tokens come first: audit them, do not replace them.
 
 ## 1. Thresholds
 
@@ -115,4 +117,4 @@ Severity of token findings:
 
 ## 7. Tools
 
-State which you used. Command line tools that fetch packages need the person's yes first and a pinned version. In a component workshop, an accessibility add-on can run these checks per story. The axe rules have no rule for focus indicators, so check the indicator manually or in a browser test.
+State which you used. Command line tools that fetch packages need the person's yes first and a pinned version. In a component workshop, an accessibility add-on can run these checks per story. Installing one needs the person's yes first and a pinned version. The axe rules have no rule for focus indicators, so check the indicator manually or in a browser test.

@@ -1,5 +1,7 @@
 # SwiftUI on macOS: scenes, windows, AppKit bridges, signing, logging
 
+Adapted from openai/plugins `build-macos-apps` (`appkit-interop`, `window-management`, `signing-entitlements`, `telemetry`, `build-run-debug`; MIT, declared in the plugin's `.codex-plugin/plugin.json` line 12 as `"license": "MIT"`) and AvdLee/SwiftUI-Agent-Skill (MIT); changed by us. The signing section, the bridge steps and the logging rules are reworded and reordered. See `SOURCES.md` for pins.
+
 Read this when the app has a Mac target: scenes and windows, menus and commands, file panels, drag and drop, bridging to AppKit, signing and notarisation checks, or app logging. Window and scene APIs differ by macOS version: check the project's deployment target before you use one, and gate with `#available`.
 
 ## Contents
@@ -35,7 +37,7 @@ Read this when the app has a Mac target: scenes and windows, menus and commands,
 - Use scene and window modifiers before any AppKit bridge.
 - Size: set minimum sizes on the content (`frame(minWidth:minHeight:)`) and enforce them with `windowResizability(.contentMinSize)`. Always give a `defaultSize` so new windows start at a sensible size.
 - Toolbar and title: keep a meaningful window title even when it is hidden (accessibility and menus use it). To hide only the title or the toolbar background, use the specific modifiers, and keep the window controls.
-- Drag region: if you hide the toolbar background or the toolbar, extend the draggable area into the content with a window drag gesture on a transparent, non-interactive header. Insert it between media and transport controls so the controls keep their input.
+- Drag region: if the toolbar or its background is hidden, the window still needs somewhere to grab. Put a window drag gesture on a transparent strip of the content that has no controls of its own, and keep it clear of buttons and sliders so they still receive input.
 - Materials: use system materials for window backgrounds (a thick material for a utility window) instead of hard-coded translucent colours.
 - Behaviour: disable minimise or restoration only for windows where it adds little (About, first-run welcome). Keep restoration on for main document and navigation windows unless the person wants a fresh start each launch. The system-wide restoration setting applies by default.
 - Launch: choose deliberately which window shows at launch, rather than relying on scene creation order.
@@ -72,54 +74,56 @@ Choose the smallest bridge:
 
 Steps:
 
-1. Name the capability gap exactly (window, text system, menu validation, drag and drop, file panels, first responder).
-2. Pick the smallest boundary. Do not port a whole screen to AppKit for one control.
-3. SwiftUI owns value state, selection and observable models. AppKit objects stay inside the representable, coordinator or bridge object. Do not keep two sources of truth.
-4. Expose a narrow interface back: bindings for editable state, small callbacks for events, a focused service only if needed.
-5. Check life cycle assumptions: SwiftUI can re-create representables. Coordinators hold delegate and target-action glue only.
+1. Say what SwiftUI cannot do here, in one phrase (a window property, text system behaviour, menu validation, a file panel, drag and drop, first responder).
+2. Bridge only that. Do not port a whole screen to AppKit for one control.
+3. Keep one source of truth. SwiftUI owns values, selection and observable models. AppKit objects live inside the representable, its coordinator or the bridge object.
+4. Give the bridge a narrow face: a binding for editable state, a small callback per event, a focused service only if one is needed.
+5. Expect SwiftUI to re-create representable views. A coordinator holds delegate and target-action glue and nothing else.
 
-Update the platform view only when the value differs from what it shows (avoids loops). Never set `frame` or `bounds` on a view that SwiftUI manages. Keep open and save panels behind a small helper. Do not keep global references to windows.
+Write to the platform view only when the new value differs from what it shows, to avoid update loops. Never set `frame` or `bounds` on a view that SwiftUI manages. Keep open and save panels behind a small helper. Do not hold global references to windows.
 
 ## Signing, entitlements, notarisation
 
-Use these when launch fails with a signature message, a sandbox mismatch, a missing entitlement, or a Gatekeeper rejection, and when preparing a distributable build.
+Use this when launch fails with a signature message, a sandbox mismatch, a missing entitlement or a Gatekeeper rejection, and when someone prepares a build to hand out.
 
-Inspect first (these commands read; they do not change anything):
+**Ask the person first: signing, identities and notarisation use their Apple account.** Ask before you run any command in this section, and say what it will show. The commands below only read, but they list identities and entitlements that belong to the person. Never print, paste or store a certificate, a key, a password or a provisioning profile. Do not submit anything for notarisation and do not publish a build unless asked.
 
-```
-codesign -dvvv --entitlements :- <path-to-app-or-binary>
-spctl -a -vv <path-to-app-or-binary>
-security find-identity -p codesigning -v
-plutil -p <path-to-entitlements-or-plist>
-```
+| What you want to know | Command (ask first: this uses their Apple account) |
+|---|---|
+| The signature and entitlements of a built app | `codesign -dvvv --entitlements :- <path>`. Some `codesign` versions warn about this form and expect `--entitlements - --xml`: verify in `man codesign` on this Mac |
+| Whether Gatekeeper accepts it | `spctl -a -vv <path>` |
+| Which signing identities exist on this Mac | `security find-identity -p codesigning -v` |
+| What an entitlements or plist file says | `plutil -p <path>` |
 
-Classify the failure before proposing a fix:
+Sort the failure into one class before you propose a fix:
 
-- Unsigned or ad hoc signed.
-- Wrong identity.
-- Entitlement mismatch.
-- Hardened runtime issue.
-- App Sandbox issue.
-- A nested helper, framework or tool that is not signed.
-- A distribution prerequisite (notarisation) that is missing.
+| Class | Typical sign |
+|---|---|
+| Not signed, or signed ad hoc | No team identifier in the `codesign` output |
+| Wrong identity | A development identity on something meant for distribution, or the reverse |
+| Entitlement does not match | The app asks for a capability the profile or the sandbox settings do not grant |
+| Hardened runtime | A library load or JIT use blocked at launch |
+| App Sandbox | A file or network access denied |
+| Nested code not signed | A helper, framework or tool inside the bundle is unsigned |
+| Not notarised | Gatekeeper rejects a downloaded build |
 
 Rules:
 
-- Do not invent entitlements. Name the exact one and why.
-- Local debug signing and notarisation are different things. Notarisation is not required for a local debug run.
-- If the real cause is a build setting or a provisioning profile, say so.
-- When you do not have the exported artefact, say that you are inferring from project settings.
-- For a distribution check: confirm the goal (local archive check, a signed app, or notarisation troubleshooting), validate the bundle structure, nested code, hardened runtime, identity and entitlements, then say whether the app looks ready and what the top missing prerequisite is.
-- Signing identities, notarisation credentials and uploads are the person's to run. Do not print or paste a key, a password or a profile. Do not submit anything for notarisation or publish a build unless asked.
+- Name the exact entitlement and the reason for it. Do not guess entitlements.
+- A local debug run needs signing but not notarisation. Do not treat the two as one problem.
+- If the cause is a build setting or a provisioning profile, say that.
+- If you have no built artefact, say that you are reading project settings and not the product.
+- Before a distribution check, ask which goal it is (check a local archive, check a signed app, or troubleshoot notarisation). Then check bundle structure, nested code, hardened runtime, identity and entitlements, and say whether the build looks ready and what is still missing.
+- Running the signing and notarisation steps themselves (the identity, the credentials, the upload) is the person's job.
 
 ## Logging for runtime checks
 
-- Use `Logger` from `OSLog`, not `print`, for app events. One subsystem (the bundle identifier) and a category per feature (`Windowing`, `Commands`, `Sync`).
-- Log action boundaries and state transitions: a window opened, a menu command ran, a sync finished, an unexpected fallback. One high-signal line per user action. Debug level for noisy detail.
-- Do not log secrets, tokens, personal data or document contents. Mark interpolated values with the right privacy level.
-- To check an event fires, read it from Console with a process or subsystem filter, or from the terminal with `log stream --style compact --predicate 'subsystem == "..." && category == "..."'`. Do not claim an event is wired until you have seen it.
-- Remove or demote temporary debug logs before you finish.
-- Add signposts only to measure a time span.
+- Log with `Logger` from `OSLog`, not `print`. One subsystem (the bundle identifier) and one category per feature (`Windowing`, `Commands`, `Sync`).
+- Log what the user did and what changed: a window opened, a command ran, a sync finished, a fallback was taken. One informative line per user action; noisy detail at debug level.
+- Never log secrets, tokens, personal data or document contents. Give interpolated values the right privacy level.
+- To see an event, read it in Console with a subsystem or process filter, or from the terminal with `log stream --style compact --predicate 'subsystem == "..." && category == "..."'`. Do not say an event works until you have seen it fire.
+- Remove or lower temporary logs before you finish.
+- Use signposts only to measure a time span.
 
 ## Building and running a Mac app
 

@@ -16,7 +16,7 @@ A **coordinator** starts workers, hands them briefs, reads their reports, keeps 
 
 While something runs (a test, a build, a worker, a review, an answer from the person), do other useful work for the task: the next independent step, a review, a check, the next phase's preparation. Do not sit polling.
 
-If you wait on a shared resource (a build machine, a queue, a lock, a single test environment), wait at most a few minutes. Five is a good limit. Then withdraw your own queued run, say "not run", report what was not run and why, and move on. The shared check on the main system (CI) then does the run. A queue that is busy for hours should not hold your whole session.
+If you wait on a shared resource (a build machine, a queue, a lock, a single test environment), wait at most a few minutes. Five is a good limit. Then withdraw your own queued run, say "not run", report what was not run and why, and move on. The shared check on the main system (CI) then does the run. A queue that is busy for hours should not hold your whole session. The change is not done until that shared check has run green: read its result before you report the change as ready.
 
 ## 3. Keep state in a file, after every batch
 
@@ -48,7 +48,7 @@ Rules:
 
 ## 5. The handover summary
 
-Write a full handover summary when the end of your session is near, for example when about nine tenths of the allowed work window is used, and any time the work moves to another agent or person. Then keep doing small tasks until the limit.
+Write a full handover summary when the end of your session is near, for example when your session or budget is nearly used up (name the point when you start, such as nine tenths of it), and any time the work moves to another agent or person. Then keep doing small tasks until the limit.
 
 The summary stands on its own for an agent that has seen nothing. It holds:
 
@@ -70,11 +70,11 @@ An agent that is unsure asks. It does not guess. A question carries what is uncl
 - The coordinator puts each question to the person as a concrete choice, and passes the answer back quoting the person's words.
 - Do not ask for what you can look up. Ask only what only the person knows or decides.
 - Batch non-urgent questions into one list. Ask urgent ones at once.
-- When you carry on with your recommendation for a product or design choice, write the choice and the reason where the work is tracked, and tell the person in a short table: the question, what was chosen, why, how to undo it.
+- If the person has said that you may decide product or design choices yourself, then carry on with your recommendation, write the choice and the reason where the work is tracked, and tell the person in a short table: the question, what was chosen, why, how to undo it. Without that permission, ask, with your recommendation, and do other useful work while you wait.
 
 A person's "yes" covers one use. When you forward an approval, quote the person's words and the exact commands it covers. The executor marks it "used" or "lapsed" in its notes. A second message about the same approval is checked there before anything runs again.
 
-Some actions always need the person's own yes: deleting data that has no other copy, changing settings of an account or repository, anything that costs money or signs the person up for something, a major release, an approval flag that bypasses a safety check, anything that opens a window on the person's screen. Say what you will do, the exact command and the way back, then wait while you do other work.
+Some actions always need the person's own yes, whatever the project's rules say: a push, a merge, a publish, a release, a deploy, a payment, a deletion, and sending anything out (a message, an email, a post). So do deleting data that has no other copy, changing settings of an account or repository, anything that costs money or signs the person up for something, an approval flag that bypasses a safety check, and anything that opens a window on the person's screen. A project may add to this list. It never shortens it. Say what you will do, the exact command and the way back, then wait while you do other work.
 
 ## 7. Readers do not fix
 
@@ -109,7 +109,7 @@ Names of files and folders: follow the pattern of the neighbours. Never add a se
 
 ## 12. Pace
 
-If work is consuming a limited allowance (a time window, a budget) faster than the clock, slow down: start no new worker, let running work finish, and read small changes yourself. If it is slower than the clock, start the next independent pieces in parallel and run the reviews you held back. Count your workers' use too.
+If work is consuming a limited allowance (for example a usage limit per time window, or a money budget) faster than the clock, slow down: start no new worker, let running work finish, and read small changes yourself. If it is slower than the clock, start the next independent pieces in parallel and run the reviews you held back. Count your workers' use too.
 
 ## 13. Checklist for a coordinator after each batch
 

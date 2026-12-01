@@ -83,12 +83,7 @@ Every pack ends the same way: a candidate is `confirmed` only with a complete so
 
 ## 4. Supply chain and release
 
-The full method is in `supply-chain.md` and `ci-workflows.md`. Discipline in short:
-
-- A mutable or known-vulnerable dependency is not a finding by itself. Show who can influence resolution, which build consumes it, and what execution or release boundary follows.
-- Follow integrity across every handoff: source identity, resolved inputs, build worker, artefact identity, test result, signature or attestation, promotion, update consumer.
-- CI configuration is authorization code: which event triggered the workflow, whose code runs, which secrets and tokens exist, what it may publish or change.
-- A checksum fetched from the same place as the artefact is not independent integrity. Name the trusted root and what happens when verification fails.
+The discipline, classes and validation rules for this domain are in `supply-chain.md` (section "Discipline" first); CI workflow files are in `ci-workflows.md`.
 
 ## 5. Cloud and deployment
 

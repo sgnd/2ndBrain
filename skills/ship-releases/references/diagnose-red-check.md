@@ -45,8 +45,8 @@ Write the class and the evidence in one sentence each. A failure you cannot clas
 Compare with the default branch before you say anything about who owns it:
 
 ```bash
-gh run list --branch main --limit 10
-git merge-base HEAD origin/main
+gh run list --branch <default> --limit 10
+git merge-base HEAD origin/<default>
 ```
 
 If the same job fails on the default branch or on its recent runs, it is pre-existing: say so and link the run. Some jobs run only on pull requests, so no default-branch run exists. Say that rather than imply you compared, and use the diff to find what the change added.
@@ -55,7 +55,7 @@ To test the base directly without disturbing your tree, make a fresh throwaway w
 
 ```bash
 base_dir="$(mktemp -d)"
-git worktree add "$base_dir" "$(git merge-base HEAD origin/main)"
+git worktree add "$base_dir" "$(git merge-base HEAD origin/<default>)"
 ( cd "$base_dir" && <failing command> )
 git worktree remove "$base_dir"
 ```
@@ -82,7 +82,7 @@ For a flaky test, do the follow-up instead of re-running forever:
 
 ### Step 7: verify and report
 
-Re-run the check after the fix and show the result. For a flaky test, show the repeated runs.
+Re-run the check after the fix, once the person has approved the push, and show the result. For a flaky test, show the repeated runs.
 
 ```text
 Check:        <name> on <commit id>
@@ -100,7 +100,7 @@ Time:         <UTC time of the runs read>
 - Do not recommend a re-run without evidence the failure is flaky.
 - Do not call a failure unrelated without comparing against the default branch.
 - Do not skip, delete or weaken a failing test to make a check pass.
-- Do not add `continue-on-error`, `if: always()` or a path filter to hide a real failure.
+- Do not add `continue-on-error`, `if: always()` or a path filter to hide a real failure. (`if: always()` on a final gate job that fails when any needed job failed is the aggregator pattern in `ci-pipelines.md`, section 4, and is allowed.)
 - Do not treat a passing retry as proof that the cause is gone. Say what changed.
 - Do not diagnose from a summary line when the full log is available.
 - Do not decide whether a check may be bypassed. That is a policy decision for the person who owns the repository.

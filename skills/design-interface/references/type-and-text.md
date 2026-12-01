@@ -1,12 +1,14 @@
 # Type and text
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 How text is set, from the scale to wrapping and loading. The project's type scale and fonts come first. Never propose a new typeface unless the task asks for a type change.
 
-Parts adapted from the `impeccable` typography reference (Apache-2.0, changed) and `emil` apple-design text (MIT). Values also drawn from `ui-ux-pro-max` (MIT). See `../SOURCES.md`.
+This file adapts that source's typography reference, and also text from emilkowalski/skills (apple-design, MIT), nextlevelbuilder/ui-ux-pro-max-skill (MIT) and jakubkrehel/skills (the better-typography skill, MIT, pin 672ae44ace6a). See `../SOURCES.md`.
 
 ## Exact and heuristic
 
-Exact values, a miss is a finding: unitless line height, body weight 400 or heavier below 18px, a 45 to 75 character measure on prose, 16px minimum on iOS web inputs, tabular figures on changing numbers.
+Exact values, a miss is a finding: unitless line height, body weight 400 or heavier below 18px, a 45 to 75 character measure on prose, 16px minimum on web inputs on iOS Safari (verify on the target version), tabular figures on changing numbers.
 
 Heuristics, report only where they break the project's own scale: tracking, pairing, scale ratio.
 
@@ -30,7 +32,7 @@ State the roles the interface needs (display, heading levels, body, label, capti
 | Long-form body on web | 16px |
 | UI text in inputs and menus | 14px, and inputs 16px on mobile |
 | Captions | 13px, rarely below 12px |
-| Native body | the platform body style (17pt on iOS), caption floor 11pt |
+| Native body | the platform body style. On iOS the default body size is about 17 pt and the smallest caption style about 11 pt at the standard text size. Other Apple platforms differ: confirm the values in Apple's typography tables for the platform and OS version you target |
 
 Never below 12px for anything people must read. Never replace a text-size role with a fixed value in native code (see `native-apple.md`).
 
@@ -49,7 +51,7 @@ Never below 12px for anything people must read. Never replace a text-size role w
 - Measure: prose 45 to 75 characters (60 to 75 on desktop, 35 to 60 on a phone). Cap with `max-width` in `ch`. Interface text is `text-align: start`. Justified text belongs only in specific editorial layouts.
 - Tracking is size specific. Large display wants slightly negative tracking, about -0.01em to -0.02em at 24px and up. Body stays at 0. Small uppercase labels, if the project uses them, take about +0.05em. Use `em`, not `px`. Floor of -0.04em.
 - Do not disable kerning.
-- Light text on a dark surface reads heavier optically. Compensate on three axes: a little more line height, a little more tracking, and one weight step lighter or heavier as the face needs (many dark themes drop body weight about 50 units, for example 400 to 350 on a variable face). Check by eye.
+- Light text on a dark surface reads heavier optically. Compensate on three axes: a little more line height, a little more tracking, and one weight step lighter or heavier as the face needs. Check by eye.
 - Paragraph rhythm is space between paragraphs or first-line indent, not both.
 
 ## 4. Wrapping and truncation
@@ -80,19 +82,19 @@ Every truncation has a way back to the full value (tooltip that keyboard users r
 - Keep text in natural case and set case with `text-transform`, so a redesign does not rewrite copy.
 - Format numbers, currency, dates, relative time and plurals with the locale tools (`Intl`), never hand-built strings. See `states.md`.
 - Never render `null`, `undefined`, `NaN` or `0.30000000000000004`.
-- Wrap brand names and code tokens in `translate="no"` so automatic translation does not garble them.
+- Keep product names, commands and identifiers as written when a page is machine translated: mark them with the HTML attribute `translate="no"` (see MDN).
 
 ## 6. Underlines, selection, inputs
 
 - Link underlines: `text-underline-offset` and `text-decoration-thickness` tuned or `from-font`. Keep `text-decoration-skip-ink` at its default. A dotted underline hints extra information (an abbreviation).
 - Keep text selectable. `user-select: none` belongs on drag or gesture surfaces and controls, never across the interface.
 - Theme the browser surfaces you did not draw: text selection color, caret color, scrollbars, focus ring, tabular numerals. Shipping browser defaults here is the cheapest signal that a page was assembled, not built. Keep selection legible.
-- Inputs at 16px on iOS web. Two fixes hold 16px: size the input up on mobile, or keep 16px and scale it down visually with a transform. Say which one you chose.
+- Inputs at 16px on iOS Safari (verify on the target version). Two fixes hold 16px: size the input up on mobile, or keep 16px and scale it down visually with a transform. Say which one you chose.
 - Placeholder is an example of the format, not a label and not an instruction.
 
 ## 7. Trim and optical alignment
 
-- Buttons and badges sit low because fonts reserve space above and below letters. `text-box: trim-both cap alphabetic` trims it as a progressive enhancement. Put it on the label element, not on a flex container: in an inline-flex button the text is an anonymous item and trim on the button does not reach it. Wrap the label in a block-level span.
+- Buttons and badges sit low because fonts reserve space above and below letters. `text-box: trim-both cap alphabetic` trims it as a progressive enhancement (check browser support for the project's targets). Put it on the label element, not on a flex container: in an inline-flex button the text is an anonymous item and trim on the button does not reach it. Wrap the label in a block-level span.
 - Centered capitals are not a centered word. Most of a mixed-case label sits in the x-height, so a trimmed label can still look low. Judge real labels at every size the control ships.
 
 ## 8. Font delivery

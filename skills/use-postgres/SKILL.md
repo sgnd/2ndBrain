@@ -23,11 +23,16 @@ Some tasks have you run statements against a real database. These rules apply ev
 
 1. **Read-only unless the person asked for a change.** Open the session read-only (`set default_transaction_read_only = on;` or `begin read only;`) or use a role that cannot write. A request to "look at" or "find out why" is not a request to change anything.
 2. **Never print a connection string.** It holds a password. Take it from the environment or a service file the tool reads itself, and do not echo, log, paste or write it into a file, a message or a report. Redact it from error output before you show that output.
-3. **Ask first before:**
+3. **Ask the person first before any of these** (and name the lock or the effect when you ask):
    - `CREATE EXTENSION`, or anything else that changes which code runs inside the server;
    - a statistics reset (`pg_stat_statements_reset()`, `pg_stat_reset()`, and the like). Resetting destroys the baselines you need to find unused indexes and regressions;
-   - dropping an index, a table, a partition or a replication slot, or ending a session (`pg_terminate_backend`);
-   - anything that takes a strong lock on a table: `ALTER TABLE`, `CREATE INDEX` without `CONCURRENTLY`, `REINDEX` without `CONCURRENTLY`, `VACUUM FULL`, `CLUSTER`, `LOCK TABLE`, `TRUNCATE`.
+   - any `DROP` (index, table, partition, column, constraint, schema, database, role, replication slot) and any `DELETE`, `UPDATE`, `INSERT`, `TRUNCATE` or `COPY ... FROM` that you were not asked to run, whatever the reason;
+   - any change of a server setting or a reload of the configuration (`ALTER SYSTEM`, `pg_reload_conf()`), and any `ALTER ROLE`, `GRANT` or `REVOKE`;
+   - ending or cancelling a session (`pg_cancel_backend`, `pg_terminate_backend`);
+   - promoting a standby (`pg_promote()`, `pg_ctl promote`) and any other failover step;
+   - a restore onto an existing target (`pg_restore --clean`, a restore over a database that holds data), and deleting or pruning backups (`restic forget --prune` and the like);
+   - anything that takes a strong lock on a table: `ALTER TABLE`, `CREATE INDEX` without `CONCURRENTLY`, `REINDEX` without `CONCURRENTLY`, `VACUUM FULL`, `CLUSTER`, `LOCK TABLE`, `TRUNCATE`, `ENABLE ROW LEVEL SECURITY`.
+   When the person says yes, run exactly what you described and tell them the way back (the reverse statement, the backup it needs, or "none: restore from a backup").
 4. **Show the plan before you propose an index.** Run `EXPLAIN` on the slow statement and show it. Propose an index only from what the plan shows. See `references/explain.md`.
 5. **`EXPLAIN ANALYZE` runs the statement.** For a `SELECT` on a busy production database, start with plain `EXPLAIN` and ask before `ANALYZE`. For a statement that writes, run `ANALYZE` only inside a transaction you roll back, and only after the person agreed.
 6. **Bound every exploratory query.** Add `limit`, and set `statement_timeout` for the session (for example `set statement_timeout = '30s';`) so a mistake cannot hold a server for an hour.
@@ -88,7 +93,7 @@ More patterns, including the data-transfer audit: `references/query-patterns.md`
 
 1. Get the actual statement, with realistic parameters, and the current plan (`EXPLAIN`, see the rules above).
 2. Read the plan: sequential scan on a large table, a large "rows removed by filter", an estimate far from the actual rows, a sort spilling to disk, a nested loop with many loops. `references/explain.md` shows how.
-3. Check the statistics are fresh: `analyze` is cheap and non-blocking, but ask first if the person has not allowed writes to the statistics.
+3. Check the statistics are fresh. `analyze` is cheap and does not block reads or writes, but it writes to the statistics, so ask the person first.
 4. If an index would help, propose it with the plan as evidence, the exact statement, the size you expect, and the write cost. Create it with `concurrently` in a migration. See `references/indexes.md`.
 5. After the change, run the same `EXPLAIN` again and show the difference. If the person can measure real time, ask for the number before and after.
 6. If the database as a whole is slow, look at `pg_stat_statements` ordered by total time first (if the extension is already installed; asking before creating it) and at the live activity view for waiting or blocked sessions. `references/monitoring.md`.
@@ -97,12 +102,12 @@ More patterns, including the data-transfer audit: `references/query-patterns.md`
 
 Every schema change is a migration file in the project's tool, never a manual change on production.
 
-1. Decide if the change is additive. Additive changes are safe in any release. Renames, retypes and drops follow expand, migrate, contract (`references/migrations.md`, and the design view in `design-system-of-code`).
+1. Decide if the change is additive. Additive changes are the low-risk kind, but they still take locks (see step 2). Renames, retypes and drops follow expand, migrate, contract (`references/migrations.md`, and the design view in `design-system-of-code`).
 2. Look up the lock the statement takes and how long it holds it. Set `lock_timeout` for the migration so it fails fast instead of queuing behind a long transaction and blocking everyone behind it.
-3. Build indexes with `concurrently`, in their own migration, outside a transaction. Add constraints with `not valid` and then `validate constraint`.
+3. Build indexes with `concurrently`, in their own migration, outside a transaction. Add check and foreign key constraints with `not valid` and then `validate constraint`; build unique, primary key and exclusion constraints from a concurrent index (`references/migrations.md`).
 4. Keep data changes (backfills) in separate migrations from schema changes, in batches.
 5. Write the way back, and run both directions on a copy of realistic data.
-6. After a failed concurrent index build, look for an `invalid` index, drop it and retry.
+6. After a failed concurrent index build, look for an `invalid` index, drop it (ask the person first) and retry.
 
 ### 5. Connections
 
@@ -114,16 +119,16 @@ Keep transactions short and free of network calls. Take locks in a consistent or
 
 ### 7. Security and roles
 
-The application connects as a role with the least privilege it needs, not as the owner and never as a superuser. Revoke default public access. If you use row-level security, remember that the owner and superusers bypass it, views bypass it unless declared `security_invoker`, and `security definer` functions bypass it. See `references/security-and-roles.md`.
+The application connects as a role with the least privilege it needs, not as the owner and never as a superuser. Revoke default public access. If you use row-level security, remember that the owner and superusers bypass it, views bypass it unless declared `security_invoker`, and a `security definer` function bypasses it when its owner is a superuser, has `bypassrls`, or owns the table without `force row level security`. See `references/security-and-roles.md`.
 
 ### 8. Look after a running database
 
-A read-only health check, with thresholds, is in `references/monitoring.md`. The short version:
+A read-only health check, with thresholds, is in `references/monitoring.md`. Settings and their versions change between releases; confirm against the documentation of the version you run. The short version:
 
 | Signal | Look at | Worry when |
 |---|---|---|
 | Connections | sessions by state | used above 80% of `max_connections`; sessions "idle in transaction" for minutes |
-| Transaction id age | `age(datfrozenxid)` per database | above 40 to 50% of the 2 billion limit (about 800 million to 1 billion) |
+| Transaction id age | `age(datfrozenxid)` per database | above 40 to 50% of the 2 billion limit (about 800 million to 1 billion; this is our own alert level, the server's warnings start much later, see `references/vacuum-and-wraparound.md`) |
 | Dead tuples | `pg_stat_user_tables` | a large `n_dead_tup` with an old or empty `last_autovacuum` |
 | Checkpoints | requested versus timed | more than 10% requested: raise `max_wal_size` |
 | WAL disk | `pg_wal` size, slot lag, `pg_stat_archiver` | growing without bound, failed archives, an inactive slot |
@@ -144,7 +149,7 @@ To profile a table (size, nulls, distinct counts, ranges, duplicates, freshness)
 ## Checks before you say done
 
 - [ ] You ran only read-only statements unless the person asked for a change, and you did not print a connection string.
-- [ ] You asked before an extension, a statistics reset, an index drop, a termination or a strong lock.
+- [ ] You asked before an extension, a statistics reset, any drop or data change, a setting change or reload, a cancel or termination, a promotion, a restore onto an existing target, a backup deletion or a strong lock.
 - [ ] Any index you proposed came with the plan that justifies it and the migration that builds it concurrently.
 - [ ] New tables have a primary key, `not null` where required, indexed foreign keys, and `timestamptz` times.
 - [ ] Queries are parameterised, bounded and use searchable predicates; no N+1.

@@ -26,7 +26,7 @@ Rules:
 - Propose the smallest fix; prefer fixes that delete code. Do not propose layers, frameworks or configuration that the problem does not need.
 - Count it: "Lean: about -40 lines, -1 dependency possible."
 - No taste. A lean finding needs a reason in terms of obligations ("this adds a second place that must change with the first"), not "I like it shorter".
-- Lean findings on planned work or on parts the project keeps on purpose (design-system components, decorations, motion, features on the plan) are reported, never acted on. Decisions to remove such things belong to whoever owns the plan.
+- Lean findings on planned work or on parts the project has said it keeps on purpose, or on features on the plan are reported, never acted on. Decisions to remove such things belong to whoever owns the plan.
 
 ## 2. Shortcuts with a stated limit
 

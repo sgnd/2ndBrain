@@ -2,9 +2,11 @@
 
 Merged from the `lock-` rules of `supabase-postgres-best-practices` (MIT) and `mvcc-transactions` of the PlanetScale `postgres` skill (MIT). The pooling warning for advisory locks and the diagnosis queries are ours. See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 ## How Postgres handles concurrency
 
-Postgres keeps several versions of a row (MVCC). Readers do not block writers and writers do not block readers. Only two writers on the same row conflict. Row locks never escalate to table locks.
+Postgres keeps several versions of a row (MVCC). Readers do not block writers and writers do not block readers. Row writes conflict only when two writers touch the same row, and row locks never escalate to table locks. Other statements still wait for each other: schema changes (`alter table`), foreign-key checks and inserts of the same unique key.
 
 ## Isolation levels
 
@@ -20,6 +22,8 @@ The application must handle `could not serialize access` (SQLSTATE 40001) and de
 ## Keep transactions short
 
 A long transaction holds its locks and also stops vacuum from removing dead rows across the whole database. Do not make network calls inside a transaction that holds a row lock.
+
+The statements in this file are patterns for application code. They change data or take locks: ask the person first before you run any of them against a database.
 
 ```sql
 -- Bad: lock held while the application calls a payment service
@@ -61,7 +65,7 @@ set balance = balance + case id when 1 then -100 when 2 then 100 end
 where id in (1, 2);
 ```
 
-Postgres detects a deadlock after `deadlock_timeout` (default 1 s) and aborts one transaction. Retry it. To see them: `select datname, deadlocks from pg_stat_database where deadlocks > 0;`. Setting `log_lock_waits = on` writes waits longer than `deadlock_timeout` to the log. Changing server settings needs a yes.
+Postgres detects a deadlock after `deadlock_timeout` (default 1 s) and aborts one transaction. Retry it. To see them: `select datname, deadlocks from pg_stat_database where deadlocks > 0;`. Setting `log_lock_waits = on` writes waits longer than `deadlock_timeout` to the log. Changing server settings needs the person's yes: ask first.
 
 ## Queues: skip locked
 
@@ -99,7 +103,7 @@ where cardinality(pg_blocking_pids(a.pid)) > 0
    or a.pid in (select unnest(pg_blocking_pids(pid)) from pg_stat_activity);
 ```
 
-The sessions that block others are the ones to look at: often one "idle in transaction". Ending a session (`pg_cancel_backend`, then `pg_terminate_backend`) aborts its transaction. Ask first and tell the person which application it belongs to.
+The sessions that block others are the ones to look at: often one "idle in transaction". Ending a session (`pg_cancel_backend`, then `pg_terminate_backend`) aborts its transaction. Ask the person first, before either call, and tell them which application the session belongs to.
 
 ## Checks
 

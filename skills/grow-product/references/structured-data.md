@@ -26,7 +26,7 @@ When a feature is gone, the type can still describe matching visible content for
 
 ## 4. Common types
 
-| Type | Use for | Required properties |
+| Type | Use for | Core properties |
 |---|---|---|
 | Organization | Company home or about page | name, url |
 | WebSite | Home page, site identity | name, url |
@@ -41,7 +41,7 @@ When a feature is gone, the type can still describe matching visible content for
 
 Recommended extras: Organization (logo, sameAs links to profiles, contact point); Article (dateModified, publisher, description); Product (sku, brand, ratings, reviews); BreadcrumbList items need position, name and the page address.
 
-Always check the engine's page for the exact required and recommended fields of the feature you aim at. Required fields differ by feature.
+Core properties are the usual ones, not a list of what a search engine requires. Some types have no required property at all, and others need one of several (for example Product needs `name` plus one of a review, an aggregate rating or offers). Always check the engine's page for the exact required and recommended fields of the feature you aim at (verify against Google Search Central for each feature).
 
 ### Examples
 
@@ -102,7 +102,11 @@ Dates are ISO 8601. Addresses are full. Enumerated values match the vocabulary e
 
 ## 5. Safe embedding
 
-When you insert JSON-LD into HTML as raw text, JSON escaping alone does not stop a string that contains a script-closing tag from ending the element early. Replace every `<` in the serialized JSON with the escape `<` at the point where you put it into the page. Parsing the JSON then gives back the original text. Do this at the HTML boundary. Do not delete legitimate characters from the data. In a framework that renders on the server, build the markup from data on the server, so a crawler that does not run scripts still sees it.
+When you insert JSON-LD into HTML as raw text, JSON escaping alone does not stop a string that contains a script-closing tag from ending the script element early, and that lets whoever controls the string (a product name, a review, a user's bio) inject their own markup into your page. So, at the point where you put the serialized JSON into the page, replace every less-than sign `<` in it with the six characters backslash, `u`, `0`, `0`, `3`, `c`, written `\u003c`. Those six characters are a valid JSON escape for the less-than sign, so a JSON parser gives back the original text, and the browser's HTML parser never sees a `<` inside the script element.
+
+Reason: the HTML parser ends a script element at the first closing script tag it sees, before any JSON parser runs. Without the replacement, a string containing a closing script tag followed by new markup breaks out of the JSON-LD and runs in your page. Check the result after you save this file or the code that does it: the six characters must be there, and not a bare `<` (print the bytes with `od -c` or search for the backslash form).
+
+Do this at the HTML boundary. Do not delete legitimate characters from the data. In a framework that renders on the server, build the markup from data on the server, so a crawler that does not run scripts still sees it.
 
 ## 6. Validate and monitor
 

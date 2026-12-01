@@ -2,7 +2,9 @@
 
 Decide whether something should move, then how. The first answer is often "no", and removing an animation is a valid fix. Use the project's own motion tokens, curves and library first. Values here are starting points for desktop web: small elements move faster and shorter than large ones, and full-screen transitions on mobile run longer and travel farther.
 
-Adapted from the `emil` skills (design engineering, animate, review, choreograph, gestures, animation performance, apple design, MIT). Some physical-motion text follows Apple's public design talks as summarized there. The press-scale choice, the reduced-motion policy and the decision about spring bounce are ours, see `../SOURCES.md` for the contradictions we resolved.
+Adapted from emilkowalski/skills (design engineering, animate, review, choreograph, gestures, animation performance and apple design skills, MIT) and from jakubkrehel/skills (the better-motion skill, MIT, pin 672ae44ace6a: spring and press values, enter, exit and icon-swap recipes). Some physical-motion text follows Apple's public design talks as summarized in the first source. The press-scale choice, the reduced-motion policy and the decision about spring bounce are ours; see `../SOURCES.md` for the contradictions we resolved.
+
+Apple API names and values in this file are pointers; confirm each against Apple's documentation for the project's deployment target.
 
 ## 1. The gate: should it animate?
 
@@ -40,6 +42,8 @@ If the answer is "no animation", say so and offer the instant alternative. Produ
 | Script control with CSS performance, no library | Web Animations API (`element.animate()`) |
 | Springs, shared layout animation, exit animation of unmounted elements, gesture-driven values | A motion library |
 
+`@starting-style` and other newer CSS features are not available in every browser: check support for the project's targets, and keep a fallback.
+
 Do not add a library for a fade. If the need is a component (toast, drawer, command menu, dropdown), use a tested headless component instead of hand-rolling focus handling.
 
 ## 3. Easing
@@ -57,7 +61,7 @@ Never ease-in on UI. It starts slow, delaying the exact moment the person is wat
 ```css
 --ease-out: cubic-bezier(0.23, 1, 0.32, 1);      /* strong ease-out */
 --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);  /* on-screen movement */
---ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);   /* sheet and drawer, iOS-like */
+--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);   /* sheet and drawer: approximates an iOS-style sheet, not an Apple value */
 ```
 
 Do not hand-roll a curve from memory. Take one from a curve library or keep the three above. Do not invent `cubic-bezier(0.4, 0, 0.2, 1)` because it looks familiar.
@@ -104,7 +108,7 @@ CSS transitions retarget from the current value when the user reverses mid-motio
 .toast {
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 400ms ease, transform 400ms ease;
+  transition: opacity 400ms var(--ease-out), transform 400ms var(--ease-out);
   @starting-style { opacity: 0; transform: translateY(100%); }
 }
 ```
@@ -124,9 +128,9 @@ Springs imitate physical things and keep velocity when interrupted, so they suit
 
 Bounce policy (we resolved two sources that disagree, see `../SOURCES.md`): default bounce is 0. Allow 0.1 to 0.3 only when the person's own gesture carried momentum (a flick, a throw, a drag release). Overshoot on a menu that just faded in feels wrong, overshoot on a card you flicked feels right. A drawer closed by a button gets no bounce: no force was applied. Smaller elements need more bounce to read the same than large ones.
 
-Spring durations that work as a start: about 0.3 for small swaps, 0.4 for a tab indicator, 0.45 for a drawer. In Apple's terms, damping 1.0 is critically damped (no overshoot) and about 0.8 gives bounce, with response 0.3 to 0.4 seconds for most moves.
+Spring durations that work as a start: about 0.3 for small swaps, 0.4 for a tab indicator, 0.45 for a drawer. In the response and damping-fraction form of a native spring, a damping fraction of 1.0 gives no overshoot, lower values add bounce (about 0.8 is a common start) and a response of 0.3 to 0.4 seconds is a start for most moves. Parameter names, defaults and the newer duration and bounce form differ between OS versions: confirm them in Apple's SwiftUI documentation before copying a number.
 
-Without a motion library, stand in for a spring with `cubic-bezier(0.2, 0, 0, 1)` at the same duration.
+Without a motion library, stand in for a spring with `var(--ease-out)` at the same duration. It has no overshoot, which matches the default bounce of 0.
 
 ## 8. Choreography
 
@@ -153,8 +157,8 @@ Two phases:
 
 Rules:
 
-- Dismiss on distance or velocity. About 40 to 50 percent of travel dismisses, and so does a flick (for example velocity above about 0.11 px per ms, or about 500 px per second). Distance-only thresholds make flicks feel ignored.
-- Project where the motion is going: `projected = position + (velocity / 1000) * rate / (1 - rate)` with a rate near 0.998. Snap to the target nearest the projection, then hand off the velocity so there is no seam.
+- Dismiss on distance or velocity. About 40 to 50 percent of travel dismisses, and so does a flick (for example a velocity above 0.11 px per ms, which is about 110 px per second; tune it on a real device). Distance-only thresholds make flicks feel ignored.
+- Project where the motion is going: `projected = position + (velocity / 1000) * rate / (1 - rate)`, with velocity in px per second (so `velocity / 1000` is px per ms) and a rate near 0.998 as a starting value. If you want to match a native scroll view, check its deceleration constants in the platform documentation instead of trusting this number. Snap to the target nearest the projection, then hand off the velocity so there is no seam.
 - Boundaries give: past the edge, move a fraction of the distance with rising friction (an elastic factor near 0.2) instead of a hard stop.
 - Snap-back is fast. A slow snap-back feels like the interface disagrees with the person.
 - Derive linked values (overlay opacity, page scale) from one drag progress value so they never drift apart, including when the person reverses.
@@ -168,13 +172,13 @@ Rules:
 - Tap targets 44 by 44px minimum. `touch-action` on the drag axis so the browser does not fight the gesture.
 - Under reduced motion, tracking stays (the person produces the motion). What reduces: momentum flings, bounce and decorative motion around the gesture. Settle with a short opacity or position change.
 
-Sheets: a steep curve such as the drawer curve at about 500ms mimics the iOS sheet. A small floating panel that does not touch the screen edge should run closer to 200ms. The panel, its height changes and its content crossfades belong to one timing family.
+Sheets: a steep curve such as the drawer curve at about 500ms approximates the feel of an iOS-style sheet. A small floating panel that does not touch the screen edge should run closer to 200ms. The panel, its height changes and its content crossfades belong to one timing family.
 
 Haptics and sound, where the platform has them: fire on the causal event, on the same frame as the visual, and reserve them for meaningful moments (success, error, commit, snap).
 
 ## 10. Performance
 
-60fps gives 16.7ms per frame, 120Hz gives 8ms. Design against the smaller number and the weakest device, not your laptop.
+60fps gives 16.7ms per frame, 120Hz gives about 8.3ms. Design against the smaller number and the weakest device, not your laptop.
 
 | Tier | Properties | Cost |
 |---|---|---|
@@ -182,7 +186,7 @@ Haptics and sound, where the platform has them: fire on the causal event, on the
 | Paint and composite | `box-shadow`, `border-radius`, `color`, large `filter` | A redraw every frame |
 | Layout, paint, composite | `width`, `height`, `padding`, `margin`, `top`, `left`, `border-width` | Most expensive |
 
-Swap down a tier: grow or shrink with `scale()`, move with `translate()`, fade with `opacity` then set `visibility: hidden` after it ends, and replace an animated `box-shadow` with `filter: drop-shadow()` where the engine composites it (measure elsewhere). Clip-path and measured height (accordions) are sanctioned exceptions. Use `clip-path: inset()` for reveals, hold-to-confirm overlays, tab color transitions and comparison sliders.
+Swap down a tier: grow or shrink with `scale()`, move with `translate()`, fade with `opacity` then set `visibility: hidden` after it ends, and replace an animated `box-shadow` with a shadow on a pseudo-element whose `opacity` is animated instead. Clip-path and measured height (accordions) are sanctioned exceptions. Use `clip-path: inset()` for reveals, hold-to-confirm overlays, tab color transitions and comparison sliders.
 
 Where it runs: script-driven frame loops always run on the main thread and drop frames when the page is busy (navigation, fetching, hydration). Declarative CSS and Web Animations of `transform` and `opacity` can run off the main thread. Use CSS for predetermined motion that plays while the page is busy and script libraries for dynamic, interruptible motion. Acceleration is progressive enhancement: correctness beats a best-effort optimization, so percentage translates stay.
 
@@ -205,7 +209,7 @@ These ship with the animation, not after it.
 
 Reduced motion means fewer and gentler, not none. Disable entirely: parallax, autoplaying video or looping decoration, large movement across the screen, autoplay carousels (start them paused). Replace: slides, scales and springs become opacity crossfades or short static changes, smooth scroll becomes an instant jump. Keep: spinners and progress, instant state changes, a brief press scale.
 
-Policy: provide a gentler variant per animation. Wrapping motion in a no-preference query makes motion opt-in. A global rule that sets every duration to near zero is a last-resort fallback because it kills useful feedback. Motion libraries need their own switch (a configuration or a hook), a stylesheet rule does not reach them. Also respect reduced transparency and increased contrast (see `surfaces-and-icons.md`). Avoid full-viewport moving backgrounds, slow looping oscillation, and abrupt brightness jumps: fade between dark and light themes.
+Policy: provide a gentler variant per animation. Wrapping motion in a no-preference query (motion opt-in) is also acceptable, as `check-accessibility` (`motion-and-zoom.md`) says, and that file owns the full policy. A global rule that sets every duration to near zero is a last-resort fallback because it kills useful feedback. Motion libraries need their own switch (a configuration or a hook), a stylesheet rule does not reach them. Also respect reduced transparency and increased contrast (see `surfaces-and-icons.md`). Avoid full-viewport moving backgrounds, slow looping oscillation, and abrupt brightness jumps: fade between dark and light themes.
 
 ```css
 @media (prefers-reduced-motion: reduce) {

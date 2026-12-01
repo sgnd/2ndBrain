@@ -18,12 +18,14 @@ does not pass a variable. It pastes the issue title into a shell command. A titl
 
 | Trigger | Who can fire it | `GITHUB_TOKEN` | Secrets | Risk |
 |---|---|---|---|---|
-| `push` | Collaborators | read/write | yes | Low: trusted authors |
-| `pull_request` from a branch in the same repository | Collaborators | read/write | yes | Low |
+| `push` | Collaborators | repository default (often read/write) | yes | Low: trusted authors |
+| `pull_request` from a branch in the same repository | Collaborators | repository default (often read/write) | yes | Low |
 | `pull_request` from a fork | Anyone | read-only | no | Low by design: nothing to steal |
-| `pull_request_target` | Anyone with a fork | read/write | yes | High: base-repository context |
-| `workflow_run` | Fires after another workflow | read/write | yes | High |
-| `issue_comment`, `issues` | Anyone | read/write | yes | High |
+| `pull_request_target` | Anyone with a fork | repository default (often read/write) | yes | High: base-repository context |
+| `workflow_run` | Fires after another workflow | repository default (often read/write) | yes | High |
+| `issue_comment`, `issues` | Anyone | repository default (often read/write) | yes | High |
+
+"Repository default" is the default token permission set in the repository or organisation settings (newer repositories start read-only), widened or narrowed by the workflow's `permissions:` block.
 
 The trap: maintainers find that secrets "do not work" on fork pull requests and switch to `pull_request_target`, which hands a write token and every secret to any contributor.
 
@@ -73,6 +75,7 @@ Server-controlled values (`github.repository`, `github.sha`, `github.actor` in m
 A published "agent pull request review" workflow, meant to flag pull requests written by AI agents, starts like this (trimmed):
 
 ```yaml
+# VULNERABLE: do not copy. Quoted to show the bug; the fix follows below.
 on:
   pull_request:
     types: [opened, synchronize]
@@ -138,7 +141,7 @@ Do not call a fork `pull_request` workflow dangerous merely because it runs untr
 
 - No secret echoed, printed or written to files that become artefacts; no `set -x` in steps that handle secrets.
 - Secrets only in the jobs that need them, never passed to unpinned or unreviewed actions or to steps that run untrusted code.
-- `actions/checkout` stores the token in `.git/config` by default. Set `persist-credentials: false` when the job does not push, and always before running untrusted code.
+- `actions/checkout` by default keeps the token for later git commands in the job (where it stores it depends on the version). Set `persist-credentials: false` when the job does not push, and always before running untrusted code.
 - Artefacts and caches written by a less privileged run are untrusted data in a privileged run. Do not execute them; validate archive paths (`../` entries); do not trust cached build outputs.
 - Self-hosted runners persist between jobs. Untrusted fork code on one can leave tools behind, read other checkouts and credentials on the machine, or reach the internal network. Never let fork-triggered workflows run on persistent self-hosted runners; use ephemeral, isolated runners if self-hosting is required.
 

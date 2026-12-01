@@ -64,7 +64,7 @@ Use numbers only if they are true. Where you lack the fact, mark `[NEED: ...]`. 
 
 ### Sweep 6: Heightened emotion
 
-Does the reader feel something? Look for flat, informational language, pain mentioned but not felt, aspirations stated but not evoked. Dimensions: the pain of now, frustration with alternatives, fear of missing out, desire for change, pride in a good choice, relief. Techniques: paint the "before" clearly, use sensory words, tell a short true story, refer to a shared experience, ask a question that prompts reflection. The emotion must serve the message and stay honest. Do not manipulate.
+Does the reader feel something? Look for flat, informational language, pain mentioned but not felt, aspirations stated but not evoked. Dimensions: the pain of now, frustration with alternatives, desire for change, pride in a good choice, relief. Techniques: paint the "before" clearly, use sensory words, tell a short true story, refer to a shared experience, ask a question that prompts reflection. The emotion must serve the message and stay honest. Do not manipulate.
 
 ### Sweep 7: Zero risk
 

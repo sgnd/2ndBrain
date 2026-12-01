@@ -30,7 +30,7 @@ A release is an immutable point in history, not a moving branch.
 - **Tag the green commit.** The candidate commit is the one whose run on the default branch you read and found green. If anything merged after, it is not in this release, or the run starts over.
 - **Do not move or delete a published tag.** If a tag is wrong, make a new version; say so in the notes. Deleting a public tag breaks everyone who pinned it.
 - **The version comes from the tag.** Build scripts derive the version from `git describe` or from the tag name, so the artifact, the tag and the changelog cannot disagree. If a version must also appear in a file, a check in CI compares the two and fails when they differ.
-- **Pushing the tag publishes it** and may start release automation. Creating the tag locally is safe; pushing it needs the person's yes. Read the result afterwards (`git ls-remote --tags origin <tag>`, then the release run).
+- **Pushing the tag publishes it** and may start release automation. Create the tag only when asked; pushing it is a second, separate yes. Read the result afterwards (`git ls-remote --tags origin <tag>`, then the release run).
 - **Release automation** that tags on merge is fine if its trigger and checks are written down and the person agreed. The gate in `SKILL.md`, section 4, still applies: it must hold before the merge that triggers the tag.
 
 Commands (read-only, safe):
@@ -39,7 +39,7 @@ Commands (read-only, safe):
 git describe --tags --abbrev=0                  # latest tag reachable from here
 git log --oneline <prev-tag>..HEAD              # what is in the candidate
 git diff --stat <prev-tag>..HEAD                # size of the change
-git tag -l --sort=-v:refname | head             # recent tags, newest version first
+git -c versionsort.suffix=- tag -l --sort=-v:refname | head             # recent tags, newest version first
 git ls-remote --tags origin                     # what the remote has
 ```
 

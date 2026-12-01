@@ -7,6 +7,8 @@ Merged from `advanced-full-text-search` and `advanced-jsonb-indexing` of `supaba
 `like '%word%'` cannot use a b-tree index and scans every row. Full-text search uses a `tsvector` and a GIN index.
 
 ```sql
+-- ask first: adding a stored generated column rewrites the table under access exclusive, and the index build blocks writes
+-- (use create index concurrently in a real migration)
 alter table article add column search_vector tsvector
   generated always as (
     to_tsvector('english', coalesce(title, '') || ' ' || coalesce(body, ''))
@@ -27,7 +29,7 @@ Rules:
 - `websearch_to_tsquery` accepts plain user text safely. `to_tsquery` expects operators (`&`, `|`, `:*` for a prefix) and fails on free text.
 - Rank with `ts_rank(search_vector, query)` and sort by it, but rank only the top matches, as ranking reads each row.
 - For fuzzy matching and `like '%x%'`, use the `pg_trgm` extension (ask before creating it) with a GIN index on `col gin_trgm_ops`.
-- Adding a stored generated column rewrites the table: plan it as a migration (`migrations.md`).
+- Adding a stored generated column rewrites the table (ask the person first): plan it as a migration (`migrations.md`).
 
 ## JSONB
 
@@ -36,6 +38,7 @@ Use `jsonb` for optional or variable attributes. Keep core relations in real col
 Without an index, every query on a `jsonb` column scans the table.
 
 ```sql
+-- ask first: each create index here blocks writes while it builds; use concurrently in a real migration
 -- Containment and key existence: GIN on the whole column
 create index product_attrs_gin on product using gin (attrs);
 select * from product where attrs @> '{"color": "red"}';
@@ -50,13 +53,14 @@ Choose the operator class:
 | Class | Supports | Size |
 |---|---|---|
 | `jsonb_ops` (default) | `@>`, `?`, `?|`, `?&` | Larger |
-| `jsonb_path_ops` | `@>` only | Smaller, often faster for containment |
+| `jsonb_path_ops` | `@>`, and the jsonpath operators `@?` and `@@` (PG12 and later) | Smaller, often faster for containment |
 
 If you only ever use containment, `jsonb_path_ops` is the better choice. It cannot answer key-existence queries.
 
 For equality or range on one scalar field, extract it and use a b-tree:
 
 ```sql
+-- ask first: a stored generated column rewrites the table under access exclusive
 alter table product add column price integer
   generated always as ((attrs ->> 'price')::integer) stored;
 create index product_price_idx on product (price);

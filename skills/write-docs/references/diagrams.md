@@ -1,10 +1,11 @@
+Adapted from the markdown-mermaid-writing skill by Clayton Young / Superior Byte Works, LLC (https://github.com/SuperiorByteWorks-LLC/agent-project, Apache-2.0), as distributed in K-Dense-AI/scientific-agent-skills at commit 4c84072e38c3 (that repository is MIT, Copyright (c) 2025 K-Dense Inc.); changed by us.
+License of this file: Apache-2.0. The changes are listed in `SOURCES.md`.
+
 # Diagrams in Markdown (Mermaid)
 
 Read this when a relationship, flow, schema, timeline or state machine would be clearer as a diagram than as a paragraph. A diagram written as Mermaid inside a Markdown file is plain text: it diffs cleanly in version control, an agent can read it without vision, and a host that supports Mermaid renders it without a separate build step.
 
 Use a diagram for structure. Measured data, uncertainty, statistics and exact geometry need a plotting tool or an image made from the data, not Mermaid. Follow the requested output format and the repository's conventions first.
-
-This reference is adapted from the markdown-mermaid-writing skill (Apache-2.0, Clayton Young / Superior Byte Works) as shipped in K-Dense-AI/scientific-agent-skills. It has been shortened and changed. See `SOURCES.md` for the license notice and the list of changes.
 
 ## 1. Choose the type that fits the question
 
@@ -27,7 +28,7 @@ Do not default to a flowchart. Match the shape of the information.
 | Magnitude of flows between stages | Sankey |
 | Work items by status | Kanban |
 
-Mermaid supports more types, and syntax differs between versions (for example the radar and XY chart keywords are different from each other and are still marked beta in some versions). Look up the exact syntax for the type you use in the renderer's documentation, or copy a working example from the project.
+Mermaid supports more types, and syntax differs between versions (for example the radar chart is written `radar-beta` and the XY chart `xychart-beta` in some versions, and C4, Sankey and Kanban are newer or experimental types that older renderers may not draw). Look up the exact syntax for the type you use in the renderer's documentation, or copy a working example from the project.
 
 ## 2. Keep it small and readable
 
@@ -72,7 +73,7 @@ Do not use colour as the only carrier of meaning. Do not put emoji on nodes: the
 - Keep the Markdown source, the exported image and the renderer version together, so the diagram can be regenerated. Name the renderer version in the commit or the document note.
 - Initialisation directives in the diagram header (`%%{init: ...}%%`) are deprecated in favour of front-matter configuration in recent versions. Prefer the host theme and avoid configuration where you can.
 
-Exporting needs a renderer such as the Mermaid command-line tool and a browser. Do not install one without asking the person; name the pinned version you want.
+Exporting needs a renderer such as the Mermaid command-line tool and a browser. Do not install one without asking the person; name the pinned version you want and check it against the renderer's own documentation (ask the person which version they use).
 
 ## 5. Typical uses in technical documents
 

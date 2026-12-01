@@ -55,11 +55,12 @@ Before you dock points, ask: is this a mistake, or a choice by a team with data 
 ### Apple
 
 - Title 30 characters, subtitle 30, keyword field 100 **bytes** (not characters; non-Latin scripts use two to three bytes a character), commas and no spaces between terms.
-- Do not repeat a word across title, subtitle and keyword field: Apple indexes each word once.
+- Do not repeat a word across title, subtitle and keyword field: Apple indexes each word once (a claim from third-party ASO guides; verify in App Store Connect Help).
+- Do not write "free" or other price words in the app name, subtitle, keywords, screenshots or previews, even when the app is free. Reviewers have rejected for this (unverified against the current guidelines). For the review-risk pass on a listing, use `ship-releases`, `references/app-store-review.md`.
 - Long description 4,000 characters, not searchable, plain text. Promotional text 170 characters, not searchable.
-- Screenshots: up to 10 per device size; the largest iPhone and iPad sizes are required. The first three show in search, and most people stop looking by the third.
+- Screenshots: up to 10 per device size; the largest iPhone and iPad sizes are required. The first three are reported to show in search results (a third-party report; verify in App Store Connect Help).
 - App preview videos: up to three, 15 to 30 seconds, autoplay muted.
-- Custom product pages: up to 70 extra pages, each keyword combination unique to one page, can show in organic search. Product page tests: up to three variants against the original, one test at a time, icons, screenshots and videos only; not title, subtitle, description or keywords.
+- Custom product pages: up to 70 extra pages (check App Store Connect Help for the current limit), each keyword combination unique to one page; some third-party reports say they can show in organic search, which is unverified. Product page tests: up to three variants against the original, one test at a time, icons, screenshots and videos only; not title, subtitle, description or keywords.
 - In-app events: up to 10 published at once, up to 31 days each.
 - Review prompt: the system limits it to three a year. Do not build your own button to ask for reviews.
 - Rejection triggers in the review guidelines include: hidden features or misleading marketing; undisclosed purchases; screenshots that show only a splash or login; videos that use non-app content; wrong category; keyword stuffing with trademarks, competitor names, prices or irrelevant terms; names of other platforms in metadata; generic "what is new" text for significant changes.
@@ -95,7 +96,7 @@ Example: title 7, description 6, visuals 8, ratings 9, metadata 5, conversion 7 
 Rubrics (challenger reading; adjust for the tier):
 
 - **Title and subtitle.** 9 to 10: the brand plus a high-value keyword in the title, complementary keywords in the subtitle, no word repeated across fields, near the character limit (within three characters), purpose clear at once. 7 to 8: good keywords, a little waste (five or more unused characters). 5 to 6: keywords poorly placed, repetition. 3 to 4: brand-only or generic title, weak subtitle. 1 to 2: no keyword plan, title does not say what the app does. Check unnecessary words, and claims such as "#1" that risk rejection on Apple.
-- **Description.** Apple, 9 to 10: a hook in the first three lines, structure (features, benefits, proof, call to action), promotional text in use, scannable. Google, 9 to 10: keywords in the first three sentences, about 2 to 3 percent natural density, formatting, a clear call to action. Below 1 percent is thin and above 5 percent is stuffed. Check the first three lines (visible before "read more"), benefit framing, proof, a call to action.
+- **Description.** Apple, 9 to 10: a hook in the first three lines, structure (features, benefits, proof, call to action), promotional text in use, scannable. Google, 9 to 10: keywords in the first three sentences, natural use of the keywords, formatting, a clear call to action (the source rubric used a keyword density of about 2 to 3 percent, thin below 1 and stuffed above 5; Google publishes no such figure, so treat it as one rubric's heuristic and check that the text reads naturally, because stuffing is penalised). Check the first three lines (visible before "read more"), benefit framing, proof, a call to action.
 - **Visuals.** 9 to 10: the first three screenshots carry the core value story with captions, five or more in all, each saying one thing, a video, a distinctive icon. Down to: five or more but weak captions; three to four, no captions; fewer than three or raw interface dumps. Check captions (one message per screen, five to seven words), the first three, the video, the icon (no text, bold shape), the feature graphic, the story across screens, localized visuals.
 - **Ratings.** 9 to 10: 4.5 or more stars, 10,000 or more ratings, recent reviews positive, developer replies to negatives. 7 to 8: 4.0 to 4.4, 1,000 or more. 5 to 6: 3.5 to 3.9. 3 to 4: 3.0 to 3.4, negative themes. 1 to 2: below 3.0. Check complaint themes (bugs, crashes, price, design), reply quality, trend, recency.
 - **Metadata and freshness.** 9 to 10: updated within a month, ten or more localizations, the best category, events or promotions in use, data safety complete. Down to: not updated in six months or more, one language, a poor category. Check release notes and "what is new" quality.
@@ -107,7 +108,7 @@ If the person gives two or three competitor addresses, or asks you to find them,
 
 ## 8. Common faults to flag
 
-**All tiers:** rating below 4.0; last update over three months ago; Google description with no keyword plan (under 1 percent); Google feature graphic missing; Apple keyword field likely repeating words (inferred from title and subtitle); category mismatch where another category would face less competition; fewer than five screenshots.
+**All tiers:** rating below 4.0; last update over three months ago; Google description with no keyword plan (the source rubric called under 1 percent thin; a heuristic with no published basis); Google feature graphic missing; Apple keyword field likely repeating words (inferred from title and subtitle); a category that does not match what the app does (never one chosen for less competition); fewer than five screenshots.
 
 **Challenger and established only:** a title that spends characters on the brand with no keyword; subtitle repeating title keywords; a generic opening in the description; no preview video; screenshots that are plain interface with no messages; only one or two localizations; no events or promotions.
 

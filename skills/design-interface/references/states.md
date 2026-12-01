@@ -1,8 +1,10 @@
 # States of a component
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 A component is not finished until every state it can be in has a design. Demo data is chosen, usually without anyone noticing, to make the design look good: names that fit on one line, every optional field filled in, counts that never need a separator. This file undoes that choice.
 
-The state list, the field recipe and the worst-case catalog are adapted from `hallmark` (MIT) and `emil` break-ui (MIT), with edge-case and error lists from `impeccable` harden and polish (Apache-2.0, changed). The full state matrix, the order of work and the right-to-left, large-text and light/dark columns are written by us. See `../SOURCES.md`.
+The state list, the field recipe and the worst-case catalog are adapted from nutlope/hallmark (MIT) and emilkowalski/skills (break-ui, MIT), with edge-case and error lists from the harden and polish references of impeccable. The full state matrix, the order of work and the right-to-left, large-text and light/dark columns are written by us. See `../SOURCES.md`.
 
 ## 1. The state matrix
 
@@ -22,7 +24,7 @@ Fill a row for each component. A cell may say "not applicable", never "forgot".
 | Partial data | Some optional fields filled and others not in the same list. Do rows still align? |
 | Long text | The longest value the backend accepts |
 | Short or missing text | One letter, empty, only an email |
-| Many items | 1,000 rows. Virtualize or paginate and say which |
+| Many items | A list long enough to hurt (try 1,000 rows). Virtualize or paginate when the measured cost or the length demands it, and say which |
 | One item | Singular wording, a grid that does not look broken |
 | Selected, expanded, current | Each distinct from default without relying on color |
 | Read-only | Different from disabled, visually and semantically |
@@ -40,7 +42,7 @@ For text inputs, textareas, selects and comboboxes.
 
 - The border never changes width. State moves to `background-color`, `border-color`, `outline` or `box-shadow`. Reserve a transparent outline at rest so the ring appears without a shift. Never animate `border-width`, `padding` or `height`, and never animate the ring.
 - Edge contrast: the field boundary needs 3:1 against its surroundings (a hairline rule never has it).
-- Height matches the button beside it (44 to 52px on marketing pages, about 40 in dense tools). Vertical padding is `(height - line height) / 2`.
+- Height matches the button beside it (44 to 52px on marketing pages; about 40px is acceptable only in a dense tool used with a pointer alone, never on touch). Vertical padding is `(height - line height) / 2`.
 - Reserve a right-edge slot of about 24px for a clear button, an error glyph or a spinner, so nothing reflows when one appears.
 - Label 4 to 8px above. Helper text about 4px below, quieter, in a line that reserves `min-height: 1lh`. The error replaces the helper in that line, it does not add a second line.
 - Error: error color on the border, the message in the helper line, an error icon, `aria-invalid`. Success only after a real check returned, and it clears when the person edits.
@@ -115,6 +117,6 @@ Catalog of values that break things:
 - Use the platform's locale formatters for numbers, currency, dates and relative times (`Intl` on the web, the platform formatters on Apple platforms). Hardcoded separators are wrong for half the world.
 - Plural rules differ by language: a language may have one, two or six forms. Use the proper plural tool, not `count !== 1`.
 - Write complete translatable messages, not concatenated fragments. Keep variables structured so translators can reorder them.
-- Detect language from the browser or system language list, not from the IP address.
+- Pick the interface language from the person's saved choice, then from the browser or system language list. A network address tells you where a device is, not which language its owner reads.
 - Persian and Arabic locales use their own digits and often their own calendars. Let the locale formatter decide.
 - Test with a pseudo-locale (long, accented) and with right-to-left.

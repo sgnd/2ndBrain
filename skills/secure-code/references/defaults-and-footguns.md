@@ -1,6 +1,9 @@
+License of this file: CC BY-SA 4.0
+Author: Trail of Bits. Source: https://github.com/trailofbits/skills (commit 149d7b21f406). License: https://creativecommons.org/licenses/by-sa/4.0/
+
 # Defaults and footguns
 
-License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is adapted from Trail of Bits, "skills" repository (https://github.com/trailofbits/skills), commit 149d7b21f4067765b82e67029730b42d228ef4b4: the `sharp-edges` skill and its `config-patterns.md` and `auth-patterns.md` references, the six `insecure-defaults` reference files, and the triage section of the `constant-time-analysis` skill. Changes: rewritten as one guide for people writing code rather than reviewing it, shortened, examples reduced to a few languages, the analyzer tool and its commands removed, our own notes added where marked. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `secure-code` skill is under MIT and is not covered by this license.
+This file is adapted from the Trail of Bits "skills" repository at the commit above: the `sharp-edges` skill and its `config-patterns.md` and `auth-patterns.md` references, the six `insecure-defaults` reference files, and the triage section of the `constant-time-analysis` skill. Changes: rewritten as one guide for people writing code rather than reviewing it, shortened, examples reduced to a few languages, the analyzer tool and its commands removed, our own notes added where marked. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `secure-code` skill is under MIT and is not covered by this license.
 
 ## The core idea
 

@@ -1,9 +1,11 @@
 ---
 name: audit-security
-description: Read when reviewing a change, a pull request or a whole codebase for security vulnerabilities, when judging whether a reported or suspected vulnerability is real, when hunting for other instances of a bug already found, or when checking dependencies, CI workflows and release paths for supply-chain risk.
+description: Read when reviewing a change, a pull request or a whole codebase for security vulnerabilities, when judging whether a reported or suspected vulnerability is real, when looking for more places where a confirmed bug recurs, or when checking dependencies, CI workflows and release paths for supply-chain risk.
 ---
 
 # audit-security
+
+License: MIT, except four reference files under CC BY-SA 4.0: `references/diff-review.md`, `references/verify-findings.md`, `references/variant-hunting.md`, `references/agentic-ci.md` (see `SOURCES.md`).
 
 An audit is useful when its findings are true, its severities are honest, and its coverage statement says exactly what was not looked at. A long list of plausible-looking issues is worse than a short list of proven ones: it costs the owner time and hides the real bug. This skill keeps four promises:
 
@@ -17,7 +19,7 @@ An audit is useful when its findings are true, its severities are honest, and it
 - Reviewing a pull request, a commit range or a diff for security.
 - Auditing a module, a service or a whole repository.
 - Deciding whether a reported vulnerability, a scanner hit, a bug-bounty report or an advisory is real and how much it matters.
-- Searching for the other instances of a bug you already found.
+- Looking for more places where a bug you confirmed occurs again.
 - Reviewing dependency changes, lockfiles, CI workflows, release and signing paths, plugin or update mechanisms.
 - Answering a focused security question about existing code.
 
@@ -25,7 +27,7 @@ Not for writing new code securely (read `secure-code`), and not for deciding whe
 
 ## 2. Ground rules
 
-- **Read first, run second, and only safely.** Reading source is always allowed. Running the target's code (builds, tests, scripts, fixtures, fuzzers) happens only inside a sandbox that has no external network, an empty environment built from an allowlist, a read-only view of the target and tools, writes only to a scratch folder, and low limits on CPU, memory, processes, disk and time. If you cannot enforce all of these, do not run the code: record what is missing and keep the candidate as "needs validation".
+- **Read first, run second, and only safely.** Reading source is always allowed. Running the target's code (builds, tests, scripts, fixtures, fuzzers) happens only with the person's agreement and only inside a sandbox that has no external network, an empty environment built from an allowlist, a read-only view of the target and tools, writes only to a scratch folder, and low limits on CPU, memory, processes, disk and time. If you cannot enforce all of these, do not run the code: record what is missing and keep the candidate as "needs validation".
 - **Never touch anything live.** No requests to deployed services, production data, real accounts or credentials, shared queues, registries, signing or release services, or paid APIs. Use dummy principals, fixtures and secrets. Stop at the smallest local effect that proves the point.
 - **Do not install or fetch** tools or dependencies for the audit. Use what is already on the machine. If a tool would help, name it with a pinned version and ask the person.
 - **The audit describes fixes; it does not apply them.** Do not edit the target, commit, push or open issues unless the person asks.
@@ -108,7 +110,7 @@ Build understanding first, verdicts later. For the code in scope, write down:
 - **What the source cannot show:** proxies, cloud policies, branch protection, identity-provider settings. These become "needs validation" if they turn out to decide a finding.
 - **A comparable baseline,** when one exists in the code's own docs or dependencies: what trade-offs similar software accepts. Use it to calibrate effort and severity, never to dismiss a demonstrated finding.
 
-For each important function, note what it assumes and whether anything enforces that assumption. An assumption that nothing enforces is the best lead to hand to the hunt.
+For each important function, write down what it takes for granted and whether any code makes sure of it. An expectation that no code checks is the best lead to hand to the hunt.
 
 ### Step 3: Choose what to hunt for
 
@@ -134,36 +136,15 @@ While tracing:
 
 ### Step 5: For a diff, read history and blast radius
 
-A diff review adds three questions to Step 4, worked in `references/diff-review.md` (CC BY-SA 4.0):
-
-- **Why did removed code exist?** Search history for when a removed check or validation was added. Code removed from a "fix", "security" or advisory commit is a red flag; code re-added after a security removal is a regression.
-- **How far does the change reach?** Count the callers of each changed function and weight review effort by risk times reach.
-- **Is the changed behaviour tested?** A new function with no test, or a changed validation with unchanged tests, raises the risk.
-
-Rate each changed file by risk to plan effort: high for authentication, authorization, crypto, external calls, money or value movement, and removed validation; medium for business logic, state changes and new public interfaces; low for comments, tests, UI text and logging. Judge by risk, not by size: a two-line change can be the critical one. A refactor counts as high until shown otherwise.
+A change can be dangerous because of what it takes away and because of how much code leans on it, not only because of what it adds. So before judging a diff, find out why each deleted guard was written in the first place, count who calls the functions that changed, and see whether the tests still exercise the new behaviour; then put your reading time where danger and reach meet. The procedure, with the file grading used to plan that effort, is in `references/diff-review.md` (CC BY-SA 4.0); a file grade there only plans effort and is never a severity (section 5).
 
 ### Step 6: Verify every candidate before it is reported
 
-Do not report what you have not tried to disprove. For each candidate, worked in `references/verify-findings.md` (CC BY-SA 4.0):
-
-1. **Restate the claim precisely:** the exact bug, its root cause, the trigger, the claimed impact, the attacker and what they already have. Many false positives fall apart here.
-2. **Trace the full path** from the attacker's input to the sink, with every check in between and the conditions that make the vulnerable line reachable. Read callers and the API contracts involved.
-3. **Prove control and reachability:** the attacker controls the value that matters, the path exists through real interfaces, and for races, concurrent access is possible.
-4. **Prove impact:** a crossed boundary, not an operational hiccup; a primary control failing, not only a backup layer.
-5. **Argue both sides.** Against: am I matching a scary pattern, assuming control over trusted data, skipping the arithmetic, confusing a missing backup layer with a broken primary? For: am I dismissing it because the exploit is complex, or crediting a validation I never actually read?
-6. **Get fresh eyes for anything you will report as high or critical,** and in full-audit mode for every candidate: a reviewer (a person, or a fresh agent) that did not find it and does not see your conclusion re-reads the cited source and tries to refute it.
-
-For incoming reports (advisories, bug-bounty submissions, scanner output), run the quick triage tests in the same file first: a coherent threat model, no exploit that needs powers equal to its own impact, real usage of the path, behaviour not mandated by a standard or documented with a warning, a fix not worse than the problem, and technical merit judged apart from any CVE number or score.
+Report nothing you have not first tried to knock down. Write the claim out exactly, follow the attacker's input to the sink past every check on the way, show that the attacker really controls it and that a real boundary falls, and make the strongest case both against and for the finding; anything you will rate high or critical, and every candidate in a full audit, then goes to a reviewer (a person, or a fresh agent) who did not find it and does not see your verdict. Incoming reports (advisories, bug-bounty submissions, scanner output) first pass a cheap intake triage. The gates, the false-positive checklist, the extra checks per bug class and the intake tests are in `references/verify-findings.md` (CC BY-SA 4.0).
 
 ### Step 7: Hunt the variants of each real finding
 
-One root cause usually has several instances, rarely in the same module. After a confirmed finding of medium severity or higher, worked in `references/variant-hunting.md` (CC BY-SA 4.0):
-
-1. Write the root cause as one sentence: untrusted X reaches dangerous Y without required Z (or, for logic bugs, the invariant that was broken).
-2. List the directions variants hide in: related identifiers, other shapes of the same mistake, data-type edge cases, functions whose behaviour contradicts their name.
-3. Write a search that matches only the known instance and confirm it does. If it matches nothing, you misunderstood the bug.
-4. Generalise one element at a time across the whole repository, reading every match after each change. Stop when more than about half the matches are noise; step back and take a different abstraction.
-5. Triage every candidate with Step 6, record why each ruled-out match is safe, and propose a CI rule that would catch the pattern next time.
+A confirmed bug of medium severity or higher is a sample, not a one-off: the same mistake tends to recur in other modules. Write its root cause down in a sentence, build a search that finds the instance you already know, widen that search one part at a time while reading what it returns, and send every new hit through Step 6; record why each look-alike you drop is safe, and propose a CI rule for the pattern. The method, its stopping rules and the triage of edge cases are in `references/variant-hunting.md` (CC BY-SA 4.0).
 
 ### Step 8: Supply chain and release
 
@@ -171,7 +152,7 @@ When the change or the audit touches dependencies, lockfiles, generated code, bu
 
 ### Step 9: CI workflows
 
-Workflow files are authorization code. For every workflow in scope, follow `references/ci-workflows.md`: classify each trigger's privilege, find every `${{ }}` that pastes attacker-controlled text into a shell or script, check that privileged triggers never check out and run contributor code, scope `permissions:`, pin every action by commit SHA, keep secrets and persisted checkout tokens away from untrusted code, and never run fork code on a persistent self-hosted runner. When a workflow invokes an AI coding agent, also work `references/agentic-ci.md` (CC BY-SA 4.0): attacker text can reach the agent's prompt through `env:` blocks, fetched issue bodies or error logs even when no expression appears in the prompt itself.
+Workflow files are authorization code. For every workflow in scope, follow `references/ci-workflows.md`: classify each trigger's privilege, find every `${{ }}` that pastes attacker-controlled text into a shell or script, check that privileged triggers never check out and run contributor code, scope `permissions:`, pin every action by commit SHA, keep secrets and persisted checkout tokens away from untrusted code, and never run fork code on a persistent self-hosted runner. When a workflow hands work to an AI coding agent, treat everything that agent can read during the job as possible attacker input, not only the text written into its prompt; how that happens and what to check is in `references/agentic-ci.md` (CC BY-SA 4.0).
 
 ### Step 10: Report
 

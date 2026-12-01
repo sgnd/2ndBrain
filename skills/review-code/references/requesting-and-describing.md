@@ -35,20 +35,20 @@ State the rules for the reviewer in the request:
 - Do not start other reviewers. Review in passes yourself if the diff is large, and say so.
 - Treat silence of the spec as "judge by what a reasonable person would expect", and grade such findings by the effect on that person.
 - Before the verdict, list every behavior considered and set aside as outside the plan, one line each, with the reason, so that nothing is dropped silently. An empty list means nothing was set aside.
-- Give a calibrated severity (not everything is critical). Name real strengths before issues. No "looks fine" without checking. No vague advice. A clear verdict.
+- Give a calibrated severity (not everything is a blocker). Name real strengths before issues. No "looks fine" without checking. No vague advice. A clear verdict.
 
-If you are a coordinator with limited room in your own context, do not read a large diff yourself: ask a reviewer, so the diff and its analysis stay in the reviewer's context and only the findings come back to you. For a small diff, read it yourself.
+If you direct other agents and have limited room in your own context, do not read a large diff yourself: ask a reviewer, so the diff and its analysis stay in the reviewer's context and only the findings come back to you. For a small diff, read it yourself.
 
 ## 3. What to do with the answer
 
 | Severity | Action |
 |---|---|
-| Critical | Fix now |
-| Important or required | Fix before you go on |
-| Minor | Note for later |
+| Blocker | Fix now |
+| Should fix | Fix before you go on |
+| Nit | Note for later |
 | Wrong (you can show it) | Push back with reasoning and code or tests that prove it |
 
-Do not argue with valid feedback. Do not move on with an unfixed required item. After fixes, ask again only for the part that changed (see the rounds rule in `SKILL.md`).
+Do not argue with valid feedback. Do not move on with an unfixed blocker. After fixes, ask again only for the part that changed (see the rounds rule in `SKILL.md`).
 
 Example of a request, in words:
 
@@ -58,7 +58,7 @@ Plan: task 2 in the plan file.
 Range: a7981ec..3df7661 (git diff --stat, then git diff).
 Verified: unit tests for each issue type (pass). Not run: the large-repository case.
 Unsure: whether repair should run in a transaction.
-Return: strengths; issues as critical / important / minor with file and line; verdict.
+Return: strengths; issues as blocker / should fix / nit with file and line; verdict.
 ```
 
 ## 4. Reviewing your own change

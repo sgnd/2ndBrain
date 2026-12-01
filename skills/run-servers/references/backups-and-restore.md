@@ -1,6 +1,6 @@
 # Backups and restore tests
 
-Read this when you design, write, schedule or review a backup, or when someone asks "are we safe if the server dies". The examples use PostgreSQL because it is the common case; other stores follow the same shape (section 9).
+Read this when you design, write, schedule or review a backup, or when someone asks "are we safe if the server dies". The examples use PostgreSQL because it is the common case; other stores follow the same shape (section 9). This file keeps the host-level job: scheduling, credentials, offsite copies, retention, monitoring, and the discipline of the restore test. The PostgreSQL commands themselves (dump formats, roles, restore options, point-in-time recovery) are in `use-postgres`, `references/backup-and-recovery.md`; read that file for them and do not copy them here.
 
 ## 1. The questions before any script
 
@@ -60,8 +60,7 @@ printf '%s backup ok %s %s bytes\n' "$(date -u +%FT%TZ)" "$final" "$(stat -c %s 
 
 Points:
 
-- `--format=custom` (`-Fc`) allows selective and parallel restore. Plain SQL is fine for small databases and for reading by eye.
-- Roles and tablespaces are not in a database dump. Add `pg_dumpall --globals-only` to the job, or restores fail with "role does not exist".
+- Roles and tablespaces are not in a database dump: see `use-postgres` for the globals dump, and put it in the job.
 - The backup role needs `SELECT` on the data. On PostgreSQL 14 and later, membership in `pg_read_all_data` is the simple way. Ask the person to grant it; you do not.
 - A dump holds a snapshot while it runs. A very long dump on a busy database holds back cleanup of old row versions. Run it off-peak and watch it.
 - For MySQL and MariaDB use `mysqldump --single-transaction` with an option file (`--defaults-extra-file`) for the password, not `-p"$PASS"`. For MongoDB use `mongodump` with a config file for the URI.
@@ -72,25 +71,37 @@ This is the test of the backup. Do it on a schedule (weekly or monthly, by how f
 
 1. Pick the newest backup and the checksum file. Verify the checksum.
 2. Start a throwaway database of the **same major version** as production, on a host or container that is not production and has no route to it. Pin the image or package version.
-3. Restore into it: `pg_restore --exit-on-error --no-owner --dbname testdb file.dump` (add `--clean --if-exists` only when reusing a database). Read errors; do not ignore them.
+3. Restore into it with the commands from `use-postgres`, `references/backup-and-recovery.md`, stopping on the first error. Read errors; do not ignore them.
 4. Run the checks: expected tables exist; row counts are within a stated tolerance of production counts; the newest row's timestamp is recent enough to meet the RPO; one business query (for example, total of yesterday's orders) matches what the application reports.
 5. Record the result with times from the clock: backup file, time to restore (this is your measured RTO), checks and outcome.
 6. Destroy the throwaway instance. Stop and remove it by the name you gave it; do not match by pattern.
 7. A failed restore test is an incident for the backup system. Open it as one.
+
+### Restoring into a live system (ask first)
+
+A restore over a database or a directory that is in use is the most destructive thing in this file: `pg_restore --clean` drops objects, `restic restore --target /` overwrites files. It needs the person's yes with the exact command and the exact target, every time. The procedure:
+
+1. Ask the person, with your recommendation and what will be lost (everything written after the backup was taken).
+2. Keep a copy of what is there now, even if it is damaged: a dump or a file copy, or a provider snapshot. Say where it is.
+3. Restore beside the live system first (a new database name, a new directory), and run the checks of the restore test on it.
+4. Stop the writers, switch over (rename the database, point the application at the new one, or move the directory), start the writers, and verify with a real request.
+5. Keep the old copy until the person says it can go. To undo, switch back to it.
 
 Example skeleton with a container (the person must have a container runtime and approve running it):
 
 ```bash
 name="restore-test-$$"
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
-docker run -d --name "$name" -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" -e POSTGRES_DB=testdb postgres:16.4 >/dev/null
-until docker exec "$name" pg_isready -U postgres -d testdb >/dev/null 2>&1; do sleep 2; done
+file=/path/to/the/verified.dump
+# a container with no published port; trust auth is acceptable only because nothing can reach it
+docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=testdb postgres:16.4 >/dev/null
+until docker exec "$name" pg_isready -h 127.0.0.1 -U postgres -d testdb >/dev/null 2>&1; do sleep 2; done
 docker cp "$file" "$name":/tmp/backup.dump
 docker exec "$name" pg_restore -U postgres --exit-on-error --no-owner -d testdb /tmp/backup.dump
 docker exec "$name" psql -U postgres -d testdb -tAc "SELECT count(*) FROM orders"
 ```
 
-Pin the tag to the version production runs (`16.4` here is an example). A random password avoids a known default and stays in the shell, not in a file.
+Pin the image to the version production runs (`16.4` here is an example; a digest is stricter, because a tag can move). No password appears on a command line, where `ps` and `docker inspect` would show it: the container has no network, so trust authentication exposes nothing. `pg_isready -h 127.0.0.1` waits for the real server, not the temporary one the image starts during initialisation. Read `use-postgres` for the matching restore options.
 
 ## 5. Point-in-time recovery
 
@@ -145,7 +156,7 @@ restic restore latest --target /restore-test --include /backups/postgres
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `pg_dump: too many clients` | Backup competes with the app pool | Run off-peak; give the backup role its own small connection limit |
+| `pg_dump` fails with "FATAL: sorry, too many clients already" | Backup competes with the app pool | Run off-peak; give the backup role its own small connection limit |
 | `pg_dump` takes much longer each week | Data growth, or a long lock wait | Measure size and time per run; consider `--jobs` with directory format |
 | Restore: "role does not exist" | Roles not in the dump | Restore globals first, or `--no-owner --no-privileges` |
 | Restore: "unsupported version" | Older client than server | Use a client of the same or newer major version |

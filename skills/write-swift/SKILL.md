@@ -181,7 +181,7 @@ End with a short list of the most important changes first, each with a severity 
 | Security habits that apply to every language (secrets, input, dependencies) | `secure-code` |
 | Module boundaries, domain model, API design across a system | `design-system-of-code` |
 | CI, release versioning, notarisation as a release step | `ship-releases` |
-| Localisation workflow (pseudo-locale, missing keys, plural forms) | `i18n-localization` |
+| Localisation workflow (pseudo-locale, missing keys, plural forms) | No skill in this library covers it. The code-side rules are in `references/swift-language.md`; the interface text itself is in `design-interface` |
 | Charts, document apps, web views, styled text and glass styles in depth | Short rules in `references/other-frameworks.md`; for depth read Apple's documentation for the SDK in use. Adopt a new visual style only when the person asks |
 
 When this skill and `check-accessibility` disagree on accessibility, the stricter rule stands.

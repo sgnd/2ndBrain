@@ -102,13 +102,14 @@ Use three to seven phases, each checkable. Use only the three status words, so a
 ## Error log
 | When | Error | Attempt | What I did |
 
-## Five-question check
+## Six-question check
 | Question | Answer |
 | Where am I? | Phase X |
 | Where am I going? | The phases left |
 | What is the goal? | ... |
 | What have I learned? | See findings |
 | What have I done? | See above |
+| What am I about to do? | The "next step" line |
 ```
 
 ## 3. The rules
@@ -141,7 +142,7 @@ Use three to seven phases, each checkable. Use only the three status words, so a
 | An error happened | Read the file that matters | You need the current state |
 | Resuming after a gap | Read all three files | Recover the state |
 
-## 5. The five-question check
+## 5. The six-question check
 
 You have managed your context well if you can answer these from the files alone:
 

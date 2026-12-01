@@ -49,7 +49,7 @@ Read this when you add a screen, a sheet, an alert, a toolbar item, a tab, or sc
 
 ## Tabs and sidebars
 
-- Use the `Tab` API, not `tabItem()`. Bind the selection to an enum.
+- Use the `Tab` API, not `tabItem()`, where the deployment target allows it (see `api-currency.md`). Bind the selection to an enum.
 - Each tab has an icon and a title.
 - A tab view can turn into a sidebar on wide layouts through an adaptable style, where the SDK and platform support it. Check availability.
 

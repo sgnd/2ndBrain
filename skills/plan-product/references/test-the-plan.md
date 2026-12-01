@@ -6,7 +6,7 @@ Read this before a plan is called ready: a PRD, a roadmap, a launch plan. Three 
 |---|---|---|
 | Assumption list | What must be true? | Untested beliefs, by area |
 | Red-team | Which claims does the plan stand on, and are they wrong? | Load-bearing claims and the cheapest test |
-| Pre-mortem | It is launch day plus 30 and we failed. Why? | Risks nobody said aloud |
+| Pre-mortem | Launch is in 14 days and it failed. Why? | Risks nobody said aloud |
 
 The goal is a sharper decision, not a longer list. Five real problems with tests beat twenty generic ones.
 
@@ -119,7 +119,7 @@ Plan: a paid plan for a note-taking tool for freelancers.
 - Fails if: most freelancers use one device, or they accept free sync from a bigger tool.
 - Evidence this week: ask twelve freelancers how many devices they use daily, and what they use for sync now.
 - Kill criterion: fewer than 4 of 12 use two or more devices daily.
-- Cheapest test: a landing page with the price and a "get access" button that asks for a card on a waitlist. Measure how many click.
+- Cheapest test: a landing page with the price and a "get access" button that leads to a plain "not available yet, join the waitlist" page. Measure clicks and sign-ups. Never collect card details or any payment data for a product that does not exist yet.
 - Pre-mortem tiger (launch-blocking): sync loses a note on conflict. Mitigation: keep both versions on conflict; owner: the engineer who owns sync; date: before the first invite.
 - Elephant: nobody has asked what happens to a freelancer's notes when they stop paying. Investigate: write the export and downgrade rules.
 

@@ -125,8 +125,9 @@ gofmt -l .                  list files that need formatting
 go vet ./...                standard static checks
 staticcheck ./...           more checks, if installed
 golangci-lint run           the repository's configured linters
-go mod tidy && go mod verify
+go mod verify               checks downloaded modules against go.sum
+go mod tidy -diff           shows what tidy would change, if the Go toolchain has -diff
 go build ./... && go test -race ./...
 ```
 
-If a tool is not installed, say so; do not install it without asking. Linter names and settings change between major versions: read the repository's config file, and do not paste a config from memory.
+`go mod tidy` itself rewrites `go.mod` and `go.sum` and may download modules: it is a change to the module files, not a check, so run it only when the task is to change dependencies and say so. If a tool is not installed, say so; do not install it without asking. Linter names and settings change between major versions: read the repository's config file, and do not paste a config from memory.

@@ -37,13 +37,13 @@ const user = await db.query('SELECT * FROM users WHERE id = $1', [userId]);
 
 ```go
 // Unsafe: a shell parses the string, so ; | $() and backticks run
-exec.Command("sh", "-c", "convert "+name+" out.png")
+exec.Command("sh", "-c", "wc -l "+name)
 
 // Safe: no shell; each argument is one argv entry; "--" ends options
-exec.Command("convert", "--", name, "out.png")
+exec.Command("wc", "-l", "--", name)
 ```
 
-Argument separation matters even after character validation: a value that starts with `-` can still be read as an option.
+Argument separation matters even after character validation: a value that starts with `-` can still be read as an option. Most tools that parse options the POSIX way stop at `--`, but not every program does: check the one you call, or reject values that start with `-`.
 
 ## 2. Output encoding (XSS)
 
@@ -76,7 +76,7 @@ app.patch('/api/tasks/:id', authenticate, async (req, res) => {
 
 Answering "not found" for both cases avoids telling an attacker which IDs exist. Put tenant and owner scope in the query itself where you can (`WHERE id = $1 AND owner_id = $2`), so a forgotten check cannot leak.
 
-Watch for null equality: if both `task.ownerId` and `req.user.id` can be null or undefined (anonymous user, orphaned record), the comparison passes for the wrong reason. Require an authenticated, non-null principal first.
+Two missing values can count as a match. A request with no signed-in user and a record with no owner both carry `undefined`, so `task.ownerId !== req.user.id` is false and the request goes through. Refuse any request without an authenticated principal before you compare owners.
 
 ## 4. Schema validation at the boundary
 
@@ -149,14 +149,19 @@ import { realpath, readFile } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, join, sep } from 'node:path';
 
 const ALLOWED_ROOTS = ['/var/lib/myapp/sessions']; // an allowlist, not a pattern
-const MIN_DEPTH = 1;                               // a root is never the target
+const MIN_DEPTH = 1; // levels below the root; the root itself is depth 0 and never a target.
+                     // Raise it when real targets always sit deeper (for example 2 for <root>/<user>/<session>).
 
 async function resolveDeletable(candidate: string, expectedOwner: string) {
   const target = await realpath(resolve(candidate)); // resolve symlinks before checking
-  const inRoot = ALLOWED_ROOTS.some((root) => {
+  // Resolve the roots too: on some systems a configured root is itself behind a symlink
+  // (on macOS /var is /private/var), and comparing a real path with an unresolved root refuses everything.
+  const roots = await Promise.all(ALLOWED_ROOTS.map((root) => realpath(root)));
+  const inRoot = roots.some((root) => {
     const rel = relative(root, target);
-    if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
-    return rel.split(sep).length >= MIN_DEPTH;
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
+    const depth = rel === '' ? 0 : rel.split(sep).length;
+    return depth >= MIN_DEPTH;
   });
   if (!inRoot) throw new Error(`refusing: outside allowed roots (${target})`);
 
@@ -236,7 +241,7 @@ app.use(session({
 
 - `SameSite=Lax` or `Strict` is the CSRF baseline; `None` sends the cookie on cross-site requests and then needs a CSRF token. State-changing routes reached by a cookie still need a CSRF token or a strict `Origin` check if any of them accept simple cross-site requests.
 - Rotate the session ID at login, logout, privilege change and account switch.
-- Passwords: Argon2id (or scrypt, or bcrypt with cost 12 or more). Never a fast hash (MD5, SHA-1, SHA-256) for passwords.
+- Passwords: Argon2id (or scrypt, or bcrypt with cost 12 or more). Never a fast hash (MD5, SHA-1, SHA-256) for passwords. Parameter floors as a starting point: Argon2id with 19 MiB of memory, 2 iterations, 1 lane; scrypt with N=2^17, r=8, p=1 (verify against the OWASP Password Storage Cheat Sheet before you rely on them).
 - Reset tokens: from the secure random source, stored hashed, single use, one hour or less, bound to the account and action, and all other sessions end after a reset.
 - JWT: the server picks the algorithm and key; reject `alg: none` in every spelling; never let an RSA public key be used as an HMAC secret; check `exp`, `nbf`, `aud`, `iss`; decide how a token is revoked before you ship it.
 
@@ -245,11 +250,12 @@ app.use(session({
 ```typescript
 import rateLimit from 'express-rate-limit';
 
-app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 100 }));
-app.use('/api/auth/', rateLimit({ windowMs: 15 * 60 * 1000, max: 10 }));
+// `limit` is the option name since version 7; older versions call it `max`. Check it for the version you pin.
+app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100 }));
+app.use('/api/auth/', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10 }));
 ```
 
-These counters live in process memory. Behind a load balancer the real limit is `max × instances`; on serverless or edge runtimes each invocation may start at zero. Back the limiter with a shared store once more than one process serves traffic. Limit per account as well as per source address, so a distributed attack on one account is still slowed.
+These counters live in process memory. Behind a load balancer the real limit is `limit × instances`; on serverless or edge runtimes each invocation may start at zero. Back the limiter with a shared store once more than one process serves traffic. Limit per account as well as per source address, so a distributed attack on one account is still slowed.
 
 ## 11. Secrets
 
@@ -358,7 +364,7 @@ An audit reports a vulnerability
 
 Never run a forced fix (`npm audit fix --force`) automatically: it can cross major versions. Every deferral gets a written reason and a review date.
 
-Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). Download it for reading with scripts off (`npm pack pkg@1.2.3`, then read `package.json` scripts and entry points) rather than installing it.
+Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so ask the person first, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
 
 ## 15. Agent action boundaries
 
@@ -425,7 +431,7 @@ Markdown rendering of model output is a sink too: an image or link whose URL the
 
 ## 18. Quick tables
 
-OWASP Top 10 (2025). Cite with the year, since 2021 numbered several categories differently.
+OWASP Top 10 (2025). Cite with the year, since 2021 numbered several categories differently. Verify both tables against owasp.org before you quote them; the lists are revised every few years.
 
 | ID | Risk | Prevention |
 |---|---|---|

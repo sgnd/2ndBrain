@@ -180,7 +180,7 @@ func FuzzParse(f *testing.F) {
 }
 ```
 
-Run `go test -fuzz=FuzzParse -fuzztime=30s`. Commit the failing inputs the fuzzer writes under `testdata/fuzz/` as regression tests.
+Run `go test -fuzz=FuzzParse -fuzztime=30s`. Keep the failing inputs the fuzzer writes in the `testdata/fuzz/` folder so the person can commit them with the fix as regression tests. Do not commit them yourself.
 
 ## Integration tests and build tags
 
@@ -199,7 +199,7 @@ Run with `go test -tags=integration ./...`. They read connection details from th
 - One sub-benchmark per variant (`b.Run("size=1000", ...)`) so each variant has its own name in the output.
 - Where the `go` line has `b.Loop()`, use `for b.Loop() { ... }`. Otherwise loop to `b.N` and call `b.ResetTimer()` after setup.
 - `b.ReportAllocs()` or `-benchmem` for allocation counts.
-- Compare runs with `benchstat`, with enough repetitions (`-count=10`) to see the noise. A difference inside the noise is not a result.
+- Compare runs with `benchstat` (a separate tool from `golang.org/x/perf`, not part of the Go distribution: use it if it is installed; ask before installing it and name a pinned version), with enough repetitions (`-count=10`) to see the noise. A difference inside the noise is not a result.
 
 ## Examples
 

@@ -56,11 +56,11 @@ Avoid keeping a formatter in a property unless you need one. `Text` with a forma
 - String literals given to `Text`, `Button`, `Label` are localisation keys already. Do not wrap them in `NSLocalizedString` or `String(localized:)` inside views.
 - Outside views, use `String(localized:)`, not `NSLocalizedString`: the older function cannot extract interpolated keys.
 - Text that lives in models or other non-view types is `LocalizedStringResource`, not `String`. `Text(someString)` shows a plain string verbatim and nothing translates it.
-- In a package or framework, give the bundle: `Text("Reading list", bundle: #bundle)`. Without it, SwiftUI searches the app's main bundle and text silently stays untranslated.
+- In a package or framework, give the bundle: `Text("Reading list", bundle: #bundle)` (`#bundle` needs a newer toolchain; check yours, and in a package the fallback is `.module`). Without it, SwiftUI searches the app's main bundle and text silently stays untranslated.
 - Read locale, calendar and time zone from the environment, not from `.current`.
 - Interpolate, never concatenate. Do not assemble a sentence from pieces. Put case in the string, not in `.textCase`.
-- Before iOS 26, some controls (`LabeledContent`, the plain `TextField(_:text:)`) do not take a `LocalizedStringResource` title. Wrap it in `Text` there.
-- A pseudo-locale and a long-string test catch truncation: see `i18n-localization`.
+- Some controls in older SDKs (for example `LabeledContent` and the plain `TextField(_:text:)`) do not take a `LocalizedStringResource` title. Check the project's deployment target and the initialisers in its SDK, and wrap the title in `Text` where the control does not accept one.
+- A pseudo-locale and a long-string test catch truncation. No skill in this library covers the localisation workflow (missing keys, plural forms, pseudo-locale runs); `design-interface` (`references/interface-copy.md`) covers the interface text itself.
 
 ## Project hygiene
 
@@ -69,9 +69,9 @@ Avoid keeping a formatter in a property unless you need one. `Text` with a forma
 - Unit tests cover core logic. UI tests only where a unit test cannot reach. Process: `test-code`.
 - If SwiftLint is configured, the code produces no warnings or errors.
 - Check that the app declares a launch screen. Report a missing declaration (an Info.plist launch-screen key, a generation build setting, or a storyboard). Leave project-setting changes to the developer.
-- A full-screen-only key in Info.plist (`UIRequiresFullScreen`) may no longer prevent resizing on newer SDKs. Flag it. Do not delete it unasked: it changes app behaviour.
+- A full-screen-only key in Info.plist (`UIRequiresFullScreen`) may no longer prevent resizing on newer SDKs (the sources tie this to one SDK: check the SDK in use). Flag it. Do not delete it unasked: it changes app behaviour.
 - If an Xcode-aware MCP is already configured and the person wants it, its preview render and documentation search tools can help. Do not add one without asking.
-- Build, run and unit tests: use the repository's scripts or `xcodebuild` with the scheme the project uses. On a machine shared with CI, follow the project's rule for when heavy builds may run.
+- Build, run and unit tests: use the repository's scripts or `xcodebuild` with the scheme the project uses.
 
 ## Checklist
 

@@ -22,7 +22,7 @@ Automated skill scanners can add a second line of evidence: regex and syntax-tre
 - Run it only if the person agreed, at a pinned version, after the questions above have answers.
 - Run it offline when it can: disable model analysis and online lookups, unset provider keys and tracing variables in that shell, and point vulnerability lookups at a local snapshot. Where possible, prove it with a sandbox that has no network.
 - Never let a scanner start servers, install packages or fetch URLs found in the artefact.
-- Read the source around every high or critical hit yourself. A scanner's score is a posture, not a verdict: a low score can miss intent and steering; a high score can be justified by documented, necessary, bounded behaviour.
+- Read the source around every high or critical hit yourself. A scanner's number describes posture, not a verdict: an unremarkable number can hide steering or intent, and an alarming one can come from behaviour that is documented, needed and bounded.
 - Record in the findings file which scanner ran, its version, its mode, and what it could see. If no scanner ran, say so; the review is then a reading-only review, which is fine when it was complete.
 - A scanner's own findings about its rules ("no matches") cover only its rules. Do not let a clean scan replace any check in `checklist.md`.
 

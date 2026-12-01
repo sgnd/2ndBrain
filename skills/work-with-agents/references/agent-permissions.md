@@ -34,7 +34,7 @@ A guardrail that lives in a file anyone can edit is a suggestion. Put the policy
 - Never allow the whole shell with a wildcard.
 - Deny reads of secrets: environment files, private keys, cloud credentials, key stores. Deny also has to cover the ways around it.
 - Modes that skip all prompts should be disabled by policy for shared work, and a setting for them in a project file should be ignored by the tool. Check that your tool really ignores it.
-- A wildcard of "all tools" in an allow list is usually ignored. Use it only in deny and ask lists.
+- A wildcard of "all tools" in an allow list: how a tool treats it is version-dependent (verify against the tool's documentation). Use it only in deny and ask lists.
 - A literal secret never belongs in a shared settings file, a committed tool-server config or a committed instruction file. Use a reference to an environment variable or a helper that reads a secret store.
 
 ## 4. Hooks
@@ -59,12 +59,12 @@ Every tool server is code that runs with someone's credentials. Every plugin can
 
 ## 6. Instruction files
 
-The agent reads instruction files at the start of a session, layered: an organization file, a user file, then the files from the root of the project down to the working folder, then local files that are not committed, then rule files that apply only to matching paths. Files in subfolders load when the agent works there. Some tools read `AGENTS.md` only when there is no tool-specific file.
+How instruction files layer and load, how imports behave, how long a file should be and what a shared file must not hold are in `write-docs`, `references/agent-instruction-files.md`; read it for the details. What matters for a team's setup is the security side:
 
-- **Imports.** A file can import another. Imports resolve relative to the importing file and go only so deep (about four hops in the tool this text was written against). A broken import fails silently: the instruction is simply not there. Check that every import resolves.
-- **Size.** Everything loaded is sent with every request, so a very long file is paid for on every turn. Keep each file short (the tool's documentation suggested under about 200 lines). Move instructions that apply to part of the project into path-scoped rule files. That is also the fix for most "always X" against "never X" contradictions: they are usually true in different folders.
-- **What a shared file must not hold**: credentials (it is plain text sent to the model); paths specific to one machine; one person's preferences (those go in the user file or the local, uncommitted file).
-- **Writing style**: see `write-a-skill.md`. Keep each meaning in one place. Write what the agent cannot find by looking.
+- A shared instruction file is plain text sent to the model with every request. It never holds a credential, a path of one machine or one person's preferences.
+- Path-scoped rule files are the fix for most "always X" against "never X" contradictions: they are usually true in different folders.
+- A broken import fails silently, so check after every change that each import still resolves.
+- Writing style: `write-docs`, `references/writing-for-agents.md`.
 
 ## 7. Transcripts, retention and telemetry
 

@@ -1,139 +1,164 @@
 # React component composition
 
-Read this when a component grows boolean props, when you build a reusable component or a design-system part, or when a refactor asks "how should this API look". The patterns are about React, but the idea (small parts that compose, one place that owns state) holds in any component framework.
+Adapted from vercel-labs/agent-skills `composition-patterns` (MIT; changed by us). See `SOURCES.md` for the pin and where the license is declared. The structure and every example here are ours.
 
-The patterns here are written from several public sources (see `SOURCES.md`). Check the project's React version before you use the "newer React" notes at the end.
+Read this when a component grows flags, when you build a reusable component or a design-system part, or when a refactor asks "how should this API look". The ideas (small parts that compose, one place that owns state) hold in any component framework. Check the project's React version before you use the notes under "Newer React".
 
 ## Contents
 
-- Principle
-- Avoid boolean prop sprawl
-- Compound components
-- Explicit variants
-- Children over render props
-- State: lift it, hide it, give it an interface
-- Newer React notes
+- Which problem do you have
+- Replace flags with variants
+- Share parts through a namespace
+- Move shared state to a provider
+- Children or render props
+- Newer React
 - Review checklist
 
-## Principle
+## Which problem do you have
 
-A component API should make the rendered structure obvious from the usage. Each boolean prop doubles the states a component can be in and adds a conditional to its body. Parts that the caller composes keep the body small and let each caller include only what it needs.
+| What you see | Do this | Section |
+|---|---|---|
+| Three or more flags that change what is rendered | One named component per mode | Replace flags with variants |
+| The same inner parts copied between two screens | Export the parts, let callers arrange them | Share parts through a namespace |
+| A sibling, a dialog footer or a preview must read or change the form's state | Provider owns the state, parts read it | Move shared state to a provider |
+| A prop named `renderSomething` that only places fixed content | Use children | Children or render props |
 
-## Avoid boolean prop sprawl
+Each boolean prop doubles the states a component can be in and adds a branch to its body. A flag that is a true on-off option of one behaviour (`disabled`, `loading`) and does not change the structure is fine.
 
-Warning signs: `isThread`, `isEditing`, `isForwarding`, `showAttachments`, `compact`, `withFooter` on one component, with nested ternaries in the body.
+## Replace flags with variants
+
+Warning signs: `isGroup`, `isRescheduling`, `showNotes`, `compact`, `withPayment` on one component, with nested ternaries in the body.
 
 ```tsx
-// Hard to read and grows every time a mode is added
-<Composer isThread isEditing={false} channelId="abc" showAttachments showFormatting={false} />
+// Every new mode adds a flag and a branch
+<BookingForm isGroup isRescheduling={false} venueId="v-12" showNotes withPayment />
 
-// Each mode is its own component that composes shared parts
-<ThreadComposer channelId="abc" />
-<EditMessageComposer messageId="xyz" />
+// Each mode is a component that arranges the parts it needs
+<GroupBooking venueId="v-12" />
+<RescheduleBooking bookingId="b-77" />
 ```
 
-Fix: make the shared parts into small components (`Composer.Frame`, `Composer.Input`, `Composer.Footer`, `Composer.Submit`), and write one small component per mode that arranges the parts it needs.
-
-A boolean is fine when it is a true on-off option of one behaviour (`disabled`, `loading`) and does not change the structure.
-
-## Compound components
-
-For a complex component, make the parts separate components that share state through context. The caller composes them.
+Each variant is self-contained and uses the shared parts. A new mode is a new component and touches no other variant.
 
 ```tsx
-const ComposerContext = createContext<ComposerContextValue | null>(null);
-
-function Composer({ children, state, actions, meta }: ProviderProps) {
-  return <ComposerContext value={{ state, actions, meta }}>{children}</ComposerContext>;
-}
-function useComposer() {
-  const value = useContext(ComposerContext);
-  if (!value) throw new Error("Composer parts must be used inside <Composer>");
-  return value;
-}
-function Frame({ children }: { children: React.ReactNode }) {
-  return <form>{children}</form>;
-}
-function Input() {
-  const { state, actions } = useComposer();
-  return <TextInput value={state.input} onChange={v => actions.update(s => ({ ...s, input: v }))} />;
-}
-function Submit() {
-  const { actions } = useComposer();
-  return <Button onClick={actions.submit}>Send</Button>;
-}
-export const ComposerParts = { Frame, Input, Submit };
-```
-
-Make the hook throw a clear error when it is used outside the provider. In the example, the context syntax follows the newest React; with older versions write `<ComposerContext.Provider value={...}>`.
-
-Accessibility for compound parts (menus, tabs, dialogs, listboxes, comboboxes) follows the WAI-ARIA authoring patterns exactly. Prefer the platform's own element where one exists.
-
-## Explicit variants
-
-Create a named component per variant instead of a mode flag. Each variant documents itself:
-
-```tsx
-function ThreadComposer({ channelId }: { channelId: string }) {
+function GroupBooking({ venueId }: { venueId: string }) {
   return (
-    <ThreadProvider channelId={channelId}>
-      <Composer.Frame>
-        <Composer.Input />
-        <AlsoSendToChannelField channelId={channelId} />
-        <Composer.Footer><Composer.Submit /></Composer.Footer>
-      </Composer.Frame>
-    </ThreadProvider>
+    <GroupBookingProvider venueId={venueId}>
+      <Booking.Frame>
+        <Booking.DateField />
+        <HeadcountField venueId={venueId} />
+        <Booking.Actions>
+          <Booking.Confirm />
+        </Booking.Actions>
+      </Booking.Frame>
+    </GroupBookingProvider>
   );
 }
 ```
 
-Each variant is self-contained and uses the shared parts. Adding a new variant does not touch the others.
+## Share parts through a namespace
 
-## Children over render props
-
-Use `children` (and named child components) for composition. Callers read it like markup.
+Make the parts separate components that read shared state through context, and export them under one object so callers write `Booking.DateField`. Define every part you use, and the types they depend on.
 
 ```tsx
-<Composer.Frame>
-  <CustomHeader />
-  <Composer.Input />
-  <Composer.Footer>
-    <Composer.Formatting />
-    <SubmitButton />
-  </Composer.Footer>
-</Composer.Frame>
+type BookingState = { date: string; guests: number; isSaving: boolean };
+type BookingContextValue = {
+  view: BookingState;
+  commands: {
+    setDate: (date: string) => void;
+    setGuests: (guests: number) => void;
+    confirm: () => void;
+  };
+  handles: { dateInput: React.RefObject<HTMLInputElement | null> };
+};
+
+const BookingContext = createContext<BookingContextValue | null>(null);
+
+function useBooking(): BookingContextValue {
+  const value = useContext(BookingContext);
+  if (!value) throw new Error("Booking parts must be rendered inside a Booking provider");
+  return value;
+}
+
+function Frame({ children }: { children: React.ReactNode }) {
+  return <form onSubmit={e => e.preventDefault()}>{children}</form>;
+}
+function DateField() {
+  const { view, commands, handles } = useBooking();
+  return (
+    <label>
+      Date
+      <input ref={handles.dateInput} type="date" value={view.date}
+             onChange={e => commands.setDate(e.target.value)} />
+    </label>
+  );
+}
+function Actions({ children }: { children: React.ReactNode }) {
+  return <div role="group" aria-label="Actions">{children}</div>;
+}
+function Confirm() {
+  const { view, commands } = useBooking();
+  return <button type="button" disabled={view.isSaving} onClick={commands.confirm}>Confirm</button>;
+}
+
+export const Booking = { Provider: BookingContext, Frame, DateField, Actions, Confirm };
 ```
 
-Keep a render prop for the case where the parent must hand data back to the caller's markup, for example a list that supplies each item to a custom row: `<List data={items} renderItem={item => <Row item={item} />} />`. If you only use a render prop to place a fixed piece of content, use children.
+The hook throws a clear error outside the provider, so a misplaced part fails in development, not as a blank screen. Menus, tabs, dialogs, listboxes and comboboxes follow the WAI-ARIA authoring practices; prefer the platform's own element where one exists.
 
-## State: lift it, hide it, give it an interface
+## Move shared state to a provider
 
-1. **Lift state into a provider** when siblings outside the main component need to read or change it (a preview next to the input, a button in a dialog footer). Do not sync it up with an effect (it lags and duplicates), and do not read it through a ref on submit (it hides the data flow).
-2. **Let only the provider know how state is stored.** The UI parts read the context. They do not know whether it is local state, a store, or a server sync. Then the same UI works with different state sources.
-3. **Define the context as an interface with three parts:** `state` (what to show), `actions` (what can happen), `meta` (refs and other non-render details). Any provider that implements it can drive the same UI. This is dependency injection in React form.
+1. **Lift state into a provider** when something outside the main component needs it: a live preview, a summary card, a button in a dialog footer. Do not copy it upward with an effect (it lags and duplicates). Do not read it through a ref on submit (it hides the data flow).
+2. **Only the provider knows where state lives.** The parts read the context. They do not know whether it is local state, a store or a server sync, so the same parts work with different sources.
+3. **Give the context three parts:** `view` (what to show), `commands` (what can happen), `handles` (refs and other things that are not rendered). Any provider that fills this shape can drive the same parts. The names are ours; keep one set of names in the project.
 
 ```tsx
-interface ComposerContextValue {
-  state: { input: string; isSubmitting: boolean };
-  actions: { update: (fn: (s: State) => State) => void; submit: () => void };
-  meta: { inputRef: React.RefObject<HTMLInputElement> };
+// A throwaway form: plain component state
+function LocalBookingProvider({ children }: { children: React.ReactNode }) {
+  const [date, setDate] = useState("");
+  const [guests, setGuests] = useState(1);
+  const dateInput = useRef<HTMLInputElement | null>(null);
+  const value: BookingContextValue = {
+    view: { date, guests, isSaving: false },
+    commands: { setDate, setGuests, confirm: () => submitLocal(date, guests) },
+    handles: { dateInput },
+  };
+  return <BookingContext value={value}>{children}</BookingContext>;
 }
 ```
 
-Provider A may use `useState` for a throwaway form. Provider B may use a shared store and a sync hook for a channel. The input, footer and submit parts are the same for both.
+A second provider could keep the same shape on top of a shared store with autosave. `DateField` and `Confirm` do not change.
 
-## Newer React notes
+## Children or render props
 
-Check the project's React version. Only use these if it supports them.
+Use `children` and named child components for composition. Callers read it like markup.
 
-- In React 19 and later, `ref` is an ordinary prop for function components, so `forwardRef` is no longer needed in new code, and `use(Context)` can replace `useContext` (and can be called conditionally). On older versions keep `forwardRef` and `useContext`.
-- Do not mass-migrate working code to the newer form in a feature change.
+```tsx
+<Booking.Frame>
+  <PromoBanner />
+  <Booking.DateField />
+  <Booking.Actions>
+    <Booking.Confirm />
+    <CancelLink />
+  </Booking.Actions>
+</Booking.Frame>
+```
+
+Keep a render prop when the parent must hand data back into the caller's markup, for example a virtual list that gives each visible row's data to a custom row. If a render prop only places a fixed piece of content, use children.
+
+## Newer React
+
+Check the project's React version. Use these only where it supports them, and do not migrate working code in a feature change.
+
+- Where `ref` is an ordinary prop for function components, `forwardRef` is not needed in new code. On older versions keep `forwardRef`.
+- Where a context object can be rendered directly (as in `<BookingContext value={...}>`), use it. On older versions write `<BookingContext.Provider value={...}>`.
+- Where `use(Context)` exists it can replace `useContext`, and it may be called conditionally. Verify against the React documentation for the installed version.
 
 ## Review checklist
 
-- [ ] No component with more than two or three booleans that change structure.
-- [ ] Complex components expose parts, not a pile of `renderX` props.
-- [ ] Variants are named components.
-- [ ] State shared outside the component lives in a provider. No effect that syncs state upward.
-- [ ] UI parts depend on a context interface, not on a specific store.
+- [ ] No component has more than two or three flags that change structure.
+- [ ] A complex component exposes parts, not a pile of `renderX` props.
+- [ ] Every mode is a named component.
+- [ ] State needed outside the component lives in a provider. No effect copies state upward.
+- [ ] Parts depend on the context shape, not on a particular store.
 - [ ] The hook that reads the context throws outside its provider.

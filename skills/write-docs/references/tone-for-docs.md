@@ -1,109 +1,104 @@
 # Tone for documents: plain, concrete, true
 
-Read this for the prose pass on any document: a README, a decision record, a how-to, a commit body, release text, an instruction file. Technical writing is read by people who want to do something. Everything here serves that reader: say the fact, name the actor, show the command, stop.
+Read this for the prose pass on any document: a README, a decision record, a how-to, a commit body, release text, an instruction file. People read technical text to get something done. Every rule below serves that reader.
 
-This reference was written from scratch. Its ideas come from reading a published set of rules on machine-sounding prose (see `SOURCES.md`, "Informed by"); no text was copied.
+This file was written from scratch in our own words. It is informed by reading several published style guides, none of which is copied (see `SOURCES.md`, "Informed by").
 
 ## 1. The standard
 
-1. **Concrete over abstract.** "Cuts startup from 4 s to 1.2 s on the sample project" beats "dramatically improves performance".
-2. **A named actor.** Say who or what does the thing: "The proxy retries twice", "we removed the old endpoint". Passive voice is fine when the actor is unknown or unimportant ("the server was restarted at 03:00"), not as a default that hides who did what.
-3. **Facts you can check.** A number has a source and a condition. A claim about the code was checked against the code.
-4. **The least words that carry it.** Cut a sentence, then check whether anything is lost. If not, it stays cut.
-5. **Voice allowed.** Plain does not mean lifeless. Keep a real voice if the project has one. Do not flatten a precise word just because it is uncommon.
+1. **Say the specific thing.** "Startup dropped from 4 s to 1.2 s on the sample project" tells the reader something. "Much faster startup" does not.
+2. **Put someone in the sentence.** "The proxy retries twice." "We removed the v1 endpoint." The passive is right when nobody in particular did it ("the disk was full at 03:00"), and wrong when it hides who made a choice.
+3. **Claim only what you checked.** A figure comes with its source and conditions. A statement about code comes from reading that code.
+4. **Cut until it hurts, then stop.** Remove a sentence and ask what the reader lost. If nothing, leave it out.
+5. **Keep a voice.** Plain is not the same as flat. If the project already writes with some character, keep it. Do not swap a precise word for a common one only because it is rarer.
 
-## 2. Patterns to cut
+## 2. Habits that make text read as padded
 
-Look for clusters, not single instances. One of these is nothing. Several together make a text read as padded or generated.
+One habit on its own is harmless. Look for several in one passage: that is what makes a text feel filled in rather than written.
 
-| Pattern | Example | Instead |
+| Habit | Sample | Write instead |
 |---|---|---|
-| Inflated words | unlock, elevate, empower, seamless, robust, cutting-edge, revolutionary, game-changer, journey, landscape (abstract) | The concrete thing the feature does |
-| Significance inflation | "marks a pivotal moment", "a testament to", "ushers in a new era" | Say what changed |
-| Unsupported trust claims | "trusted by thousands", "industry-leading", "world-class" | Name a real customer or number, or cut |
-| Weasel attribution | "experts say", "studies show", "many believe" | Name the source or cut |
-| Authority tropes | "at its core", "what really matters is", "fundamentally" | State the point |
-| Signposting | "let's dive in", "here's what you need to know", "in this section we will explore" | Start with the content |
-| Chat leftovers | "I hope this helps", "let me know if you have questions", "great question" | Delete |
-| Fake candour | "honestly?", "real talk", "here's the thing" | Say it |
-| Temporal runway | "in today's fast-paced world", "in an ever-evolving landscape" | Begin with the subject |
-| Forced triples | "innovation, inspiration and insights" when there are two real items | Use the count the content has |
-| Formula contrasts | "it's not just X, it's Y"; tacked-on fragments such as "no guessing" | State what it is |
-| Aphorisms | "X is the language of Y" | State the claim precisely |
-| Staccato drama | a run of fragments to build a punchline | One plain sentence |
-| Takeaway theatre | "read that again", "the message is clear", "let that sink in" | Let the fact stand |
-| Synonym cycling | "the checkout, the process, the flow" for one thing | Repeat the clearest word |
-| False ranges | "from first click to final invoice and everything between" | List what it handles |
-| Mind verbs for tools | "the dashboard understands your needs" | What it displays or does |
-| Upbeat closers | "the future looks bright" | End on the last real fact |
-| Filler | "in order to", "due to the fact that", "it is important to note that" | "to", "because", cut |
-| Stacked hedges | "could potentially perhaps" | One qualifier where uncertainty is real |
+| Inflated words | leverage, harness, streamline, turnkey, best-in-class, state-of-the-art, game-changing | Say what the thing does or measures |
+| Importance by decree | "plays a crucial role in", "a key milestone", "heralds a shift" | Say what changed and for whom |
+| Vague authority | "research suggests", "it is widely known", "many teams find" | Name the source, or drop the sentence |
+| Announcing instead of saying | "This section covers...", "Let's take a closer look at" | Start with the content |
+| Assistant chatter | "Certainly!", "Hope this clarifies", "Feel free to reach out" | Delete |
+| Throat-clearing | "It is worth noting that", "Needless to say", "As you may know" | Say the thing; if it is worth noting, noting it is enough |
+| Opening with the era | "Since the dawn of cloud computing", "In the modern software world" | Begin with the subject of the page |
+| Threes by reflex | a list padded to three items because three sounds complete | Use as many items as there are |
+| Contrast set-ups | "less a tool than a philosophy", "not merely X but Y" | State what it is |
+| Rotating names | "the job, the task, the run, the pipeline" for one thing | Pick one name, repeat it |
+| Software with a mind | "the engine knows", "the tool thinks about your files" | What it reads, writes or decides, by rule |
+| A moral at the end | "Ultimately, clear docs benefit everyone." | Stop at the last useful fact |
+| Padded phrases | "in order to", "due to the fact that", "at this point in time" | "to", "because", "now" |
+| Hedges in a pile | "might possibly in some cases" | One hedge, where the doubt is real |
+| Sweeping scope | "everything from sign-up to the last report" | List what it covers |
 
-Formatting habits that read as machine-made:
+Formatting habits with the same effect:
 
-- Bold on many terms in a paragraph. Use bold for the rare thing the reader must not miss; two or three terms per paragraph at most; never whole sentences.
-- A bolded label at the start of every list item that repeats the item. Use a plain list.
-- Every word capitalised in list items. Use sentence case.
+- Bold scattered through a paragraph. Reserve it for the one thing the reader must not miss, a few words at most.
+- A bold lead-in on every bullet that repeats the bullet. Use a plain list.
+- Title Case On Every Item. Use sentence case.
 - Emoji in headings or bullets. Leave them out.
-- Quotation marks around ordinary words (scare quotes). Quote only real quotations, titles and terms being defined.
-- ALL CAPS for emphasis inside a paragraph. Build emphasis into the sentence.
-- Em dashes as a connector. A period, comma, colon or parentheses nearly always reads better.
+- Quotation marks around ordinary words. Quote only real quotations, titles and defined terms.
+- Capital letters for emphasis. Build the emphasis into the sentence.
+- Long dashes used as a joint in every other sentence. A full stop, comma, colon or parentheses usually reads better.
 
-## 3. Never invent
+## 3. Details you did not get from the source
 
-A made-up specific is worse than a vague statement, because it looks honest. Do not add a number, name, date, quote, version, benchmark or citation that is not in the source or given by the person. When a sentence needs a real detail you do not have:
+A made-up detail is worse than a vague sentence, because it looks careful. Do not add a figure, a name, a date, a quotation, a version, a benchmark or a reference that neither the source nor the person gave you. When a sentence seems to need a detail you lack, choose one:
 
-- ask for it; or
-- write the plain version without it; or
+- ask for it;
+- write the sentence without it;
 - write "not documented" and say where you looked.
 
-When you do not know a fact, say you do not know it. Do not fill the gap with a plausible guess.
+If you do not know a fact, say so in the text.
 
-## 4. What to keep
+## 4. What to leave alone
 
-Do not "clean" these. They are signs of care, and over-editing destroys them.
+Editing can remove the marks of careful writing. Keep:
 
-- Technical repetition that keeps terms stable (the same word for the same thing).
-- Precise vocabulary, even if long.
-- One short emphatic sentence where it lands a real point.
-- Different sentence lengths. Alternating short and long reads like a person.
-- Real qualifiers ("on Linux only", "when the cache is warm").
-- Specific, unusual detail: a real error message, a real path, a real number.
-- Honest mixed judgements ("works for our case; fails above 10,000 rows").
-- Quotations, titles and examples where a phrase is being discussed, not used.
-- A person's own voice sample, when the person gives one. Match its habits instead of scrubbing them.
+- repeated technical terms, so the same word always names the same thing;
+- precise vocabulary, even when long;
+- a short sentence that lands a real point;
+- a mix of long and short sentences;
+- true qualifiers ("Linux only", "once the cache is warm");
+- unusual specifics: the exact error text, a real path, a real figure;
+- honest mixed verdicts ("fine for our load; slow past 10,000 rows");
+- quotations, and examples where a phrase is being discussed rather than used;
+- the person's own writing, when they supply a sample: match it, do not scrub it.
 
-Perfect grammar, formal register or a dry style are not evidence of anything. A few transition words are not a tell. Do not rewrite text because it merely sounds polished.
+Correct grammar, a formal tone or a dry style prove nothing about who wrote a text. A few linking words are not a problem. Do not rewrite a passage only because it sounds polished.
 
 ## 5. Terms and consistency
 
-- One name per thing across code, documents, messages and the interface. Pick the name the code uses.
-- Define a term once, at first use, in a sentence, and use it unchanged afterwards.
-- Keep a short glossary when a project has terms that outsiders will not know; link to it instead of re-defining.
-- Same order of sections in documents of the same kind. A reader who knows one decision record can scan any other.
-- Dates as `YYYY-MM-DD`. Units written with a space (`4 s`, `200 MB`). Versions written the way the project writes them.
+- One name per thing across code, documents, messages and the interface; use the name the code uses.
+- Define a term in a sentence the first time it appears, then keep it unchanged.
+- For a project with its own vocabulary, keep a short glossary and link to it.
+- Documents of one kind share one section order, so a reader who has seen one can scan the next.
+- Dates as `YYYY-MM-DD`; a space between number and unit (`4 s`, `200 MB`); versions written as the project writes them.
 
 ## 6. Layout for scanning
 
-- The answer to the reader's first question comes first.
-- A table for facts that share a shape (three or more items with the same fields). Prose when two short facts would be shorter that way.
-- A list for steps and parallel items; numbered when order matters.
-- A code block for anything typed. Inline code for names, flags and paths.
-- Short paragraphs, one idea each. Headings that say what the section answers.
-- A callout (note, warning) sparingly, for the thing that would hurt the reader if missed.
+- Answer the reader's first question first.
+- Use a table when three or more items share the same fields; use a sentence when two short facts are shorter that way.
+- Steps and parallel items go in a list, numbered when the order matters.
+- Anything the reader types goes in a code block; names, flags and paths go in inline code.
+- Short paragraphs, one idea each. Headings that name the question the section answers.
+- A callout is for the one thing that would hurt the reader if missed.
 
-## 7. A short draft-audit-final loop
+## 7. The three-pass review
 
-1. **Draft** plainly. Read it aloud, or imagine it read aloud: does it sound like a person who knows the subject?
-2. **Audit** with two questions. What makes this read as padded or generated? Does it state any fact, name, number, date or citation that is not in the source? Fix what you find; a fabricated specific is a defect even when it sounds natural.
-3. **Final.** Check qualifiers survived, commands still run, links resolve.
+1. **Write** it plainly. Imagine it read aloud by someone who knows the subject: does it sound like them?
+2. **Read it as a sceptic.** Ask: where is this text padded, and which sentence only fills space? Which figure, name, date or reference is not in the source? Fix each. An invented detail is a defect even when it sounds natural.
+3. **Finish.** Confirm that true qualifiers survived, commands still run, and links still resolve.
 
 ## 8. Checks
 
-- [ ] No inflated words, filler, signposting, chat leftovers or upbeat closers.
-- [ ] Each sentence has a clear actor where one exists.
-- [ ] No number, name, date or quote that lacks a source; gaps are stated as gaps.
-- [ ] Terms are consistent; each is defined once.
-- [ ] Bold, quotation marks, capitals and lists are used sparingly and for a reason.
-- [ ] Real qualifiers and precise vocabulary were kept.
+- [ ] No inflated words, announcements, assistant chatter, throat-clearing or closing morals.
+- [ ] Every sentence that has an actor names it.
+- [ ] No figure, name, date or quotation without a source; gaps are stated as gaps.
+- [ ] One name per thing, defined once.
+- [ ] Bold, quotation marks, capitals and lists are few and each has a reason.
+- [ ] True qualifiers and precise words were kept.
 - [ ] No emoji.

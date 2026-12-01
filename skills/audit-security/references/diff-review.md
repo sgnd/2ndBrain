@@ -1,6 +1,9 @@
+License of this file: CC BY-SA 4.0
+Author: Trail of Bits. Source: https://github.com/trailofbits/skills (commit 149d7b21f406). License: https://creativecommons.org/licenses/by-sa/4.0/
+
 # Diff review
 
-License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is adapted from Trail of Bits, "skills" repository (https://github.com/trailofbits/skills), commit 149d7b21f4067765b82e67029730b42d228ef4b4: the `differential-review` skill and its `methodology.md`, `adversarial.md` and `patterns.md`. Changes: made language-neutral (the source's examples are mostly smart contracts), removed the step that checks out the baseline commit in the working tree, removed pointers to other plugins and agents, made the report file optional, tied severity to the anchors in the `audit-security` skill, shortened. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `audit-security` skill is under MIT except the files that say otherwise.
+This file is adapted from the Trail of Bits "skills" repository at the commit above: the `differential-review` skill and its `methodology.md`, `adversarial.md` and `patterns.md`. Changes: made language-neutral (the source's examples are mostly smart contracts), removed the step that checks out the baseline commit in the working tree, removed pointers to other plugins and agents, made the report file optional, tied severity to the anchors in the `audit-security` skill, shortened. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `audit-security` skill is under MIT except the files that say otherwise.
 
 Security review of a pull request, a commit range or a diff. It adds history, reach and test coverage to the general method in `../SKILL.md`.
 
@@ -90,7 +93,7 @@ git diff --name-only <base>..<head> | grep test        # test changes
 rg -n "<changed function name>" <test dirs>
 ```
 
-Raise the risk when:
+Raise the risk when (the numbers here and in Phase 4 are rules of thumb from the source; adjust them to the codebase):
 
 - a new function has no test (medium becomes high);
 - validation changed but its tests did not (high);

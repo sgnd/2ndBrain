@@ -39,12 +39,12 @@ Execution Time: 450.500 ms
 |---|---|---|
 | `Seq Scan` on a large table with a selective filter | No usable index | Check `indexes.md`; propose an index from the filter and sort columns |
 | `Seq Scan` on a small table | Fine. The planner is right: a scan beats an index for a few pages. | Leave it |
-| `Index Scan` but many heap fetches, slow | Index not selective, or not covering | Composite or covering index; check the visibility map with `vacuum` |
+| `Index Scan` but many heap fetches, slow | Index not selective, or not covering | Composite or covering index; check the visibility map (a `vacuum` fixes it: ask the person first) |
 | `Rows Removed by Filter` very large with an index scan | The index covers only part of the predicate | Composite index with the equality columns first |
 | `Sort Method: external merge  Disk` | `work_mem` too small for this sort | Raise `work_mem` for this session only, or add an index that gives the order |
 | `Nested Loop` with a high `loops` count and slow inner scan | Missing index on the join column, or a bad row estimate | Index the join column; check estimates |
 | `Hash Join` spilling (`Batches: >1`) | `work_mem` too small for the hash | Same as the sort case |
-| Estimated rows far from actual | Stale or too coarse statistics, correlated columns | `analyze`; `create statistics`; raise the statistics target on skewed columns |
+| Estimated rows far from actual | Stale or too coarse statistics, correlated columns | `analyze`; `create statistics`; raise the statistics target on skewed columns (each is a change to the database: ask the person first) |
 | `Bitmap Heap Scan` with `Recheck Cond` and lossy blocks | `work_mem` small | Same |
 | `Filter` using a function on the column | Non-searchable predicate | Rewrite the predicate or add an expression index |
 | Parallel nodes with little gain | Small table, or contended workers | Usually leave alone |
@@ -62,7 +62,7 @@ Execution Time: 450.500 ms
 
 - `random_page_cost`: the default of 4.0 assumes spinning disks. On solid-state storage 1.1 is common, which makes index scans more attractive.
 - `effective_cache_size`: a hint, not an allocation. About 50 to 75% of memory.
-- Statistics: `alter table t alter column c set statistics 500;` (up to 1000) for skewed columns, then `analyze`. `create statistics s (dependencies, ndistinct, mcv) on a, b from t;` then `analyze` for correlated columns.
+- Statistics (ask the person first; each statement changes the table's settings or its stored statistics and takes a lock): `alter table t alter column c set statistics 500;` (the maximum is 10000) for skewed columns, then `analyze`. `create statistics s (dependencies, ndistinct, mcv) on a, b from t;` then `analyze` for correlated columns.
 - Change these per session or per table first, globally last, and ask before changing server settings.
 
 ## Checks

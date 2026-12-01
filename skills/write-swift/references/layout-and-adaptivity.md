@@ -1,6 +1,6 @@
 # Layout that adapts: windows, safe areas, size classes, text size
 
-Read this when you lay out a screen, work on iPad or Mac windows, change safe-area behaviour, or support new device shapes such as folding phones. Treat the window as something that changes shape while the app runs.
+Read this when you lay out a screen, work on iPad or Mac windows, change safe-area behaviour, or support new device shapes. Treat the window as something that changes shape while the app runs.
 
 Accessibility and visual design are their own skills (`check-accessibility`, `design-interface`). This file keeps the layout and code side.
 
@@ -10,7 +10,7 @@ Accessibility and visual design are their own skills (`check-accessibility`, `de
 - Choosing layouts by size class
 - Flexible frames and measuring
 - Safe areas
-- Resizable windows, iPad, folding devices
+- Resizable windows, iPad, new device shapes
 - Dynamic Type and text size
 - Localisation in layout
 - Accessibility essentials in code
@@ -50,9 +50,9 @@ Accessibility and visual design are their own skills (`check-accessibility`, `de
 - Do not apply `GeometryProxy.safeAreaInsets` on top of content that already respects the safe area.
 - Content that should extend behind a sidebar or bar can use the background extension effect, where available, instead of hiding part of an image under the bar.
 
-## Resizable windows, iPad, folding devices
+## Resizable windows, iPad, new device shapes
 
-- iPad windows resize freely. Folding phones change their available space when opened and closed, and have two displays with different shapes. New device shapes follow the same rules: size classes, system containers, safe areas.
+- iPad windows resize freely. New device shapes follow the same rules: size classes, system containers, safe areas.
 - Use `TabView`, `NavigationSplitView`, system toolbars and system sheets. They adapt around folds, cameras and bars. Custom bars do not.
 - Do not hard-code positions or sizes of folds, cameras or bars. If the SDK in use offers reserved-region geometry for fold and camera areas, read it from the geometry of the view, check the `@available` declaration, and keep a fallback layout. Add that handling only for a custom full-screen layout that overlaps, or when testing shows overlap.
 - Do not choose the technique from the device name. Classify the screen by structure:

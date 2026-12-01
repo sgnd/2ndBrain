@@ -145,7 +145,7 @@ func (db *DB) conn() (*sql.DB, error) {
 ## WaitGroup and errgroup
 
 - `WaitGroup`: wait only. Newer Go versions add `wg.Go(func(){...})`, which does `Add` and `Done` for you. Check the `go` line.
-- `errgroup.WithContext`: wait, return the first error, cancel the other goroutines through the derived context. `SetLimit(n)` bounds the number running.
+- `errgroup.WithContext`: wait, return the first error, cancel the other goroutines through the derived context. `g.SetLimit(n)` bounds the number running. Use it only if the module already requires `golang.org/x/sync`: adding a module needs the person's yes. Otherwise use `sync.WaitGroup`, an error channel with room for every goroutine's error, and a semaphore channel.
 
 ```go
 g, ctx := errgroup.WithContext(ctx)
@@ -180,9 +180,17 @@ func pool(ctx context.Context, jobs <-chan Job, n int) <-chan Result {
     for i := 0; i < n; i++ {
         go func() {
             defer wg.Done()
-            for j := range jobs {
+            for {
                 select {
-                case out <- process(j):
+                case j, ok := <-jobs:
+                    if !ok {
+                        return // jobs closed: no more work
+                    }
+                    select {
+                    case out <- process(j):
+                    case <-ctx.Done():
+                        return
+                    }
                 case <-ctx.Done():
                     return
                 }

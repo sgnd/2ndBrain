@@ -42,7 +42,7 @@ For a failure that appears only in the project's test suite, find the polluter b
 
 ## Failures that happen only under a runner
 
-When a script fails inside a build tool, a CI job, a harness or a scheduler but passes by hand, do not edit the script with temporary hacks you may forget. Add tracing from outside, through the environment the runner already passes on. For shell scripts that means turning on command tracing for every shell the runner starts and sending the trace to one file that outlives the runner's temporary folders. Run the failing pipeline once with that on. The last traced line is where it died. Remove the setting afterwards.
+When a script fails inside a build tool, a CI job, a harness or a scheduler but passes by hand, do not edit the script with temporary hacks you may forget. Add tracing from outside, through the environment the runner already passes on. For shell scripts that means turning on command tracing for every shell the runner starts and sending the trace to one file that outlives the runner's temporary folders. Run the failing pipeline once with that on. The last traced line is where it died. Command tracing prints every expanded command, including tokens and passwords that were passed as arguments or variables: keep the trace file on this machine, redact it before you show or paste any of it, delete it when you are done, and remove the setting afterwards.
 
 ## When the bug is in someone else's environment
 

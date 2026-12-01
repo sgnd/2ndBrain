@@ -5,6 +5,8 @@ description: Read while writing or changing code that takes outside input, holds
 
 # secure-code
 
+License: MIT, except `references/defaults-and-footguns.md`, which is CC BY-SA 4.0 (see `SOURCES.md`).
+
 Most security bugs are written, not designed. They come from a default that fails open, a value trusted because of the channel it arrived on, a secret that reached a log, or a dependency nobody read. This skill keeps four promises while you write:
 
 1. Every value that crosses a trust boundary is parsed into a typed, checked value at that boundary, and only the checked value goes further.
@@ -107,12 +109,12 @@ Worked examples for each of these: `references/hardening-patterns.md`.
 A flag's name says what it is for; its unset value says what production does. Judge the unset value.
 
 - Security switches default to on. Debug, introspection, verbose errors and test endpoints default to off and bind to loopback.
-- Probe every option at its edges: `0`, empty string, `null`, empty list, negative numbers, very large numbers. Decide what each means and reject the ones that would disable a control (`timeout=0` meaning "never expires", `max_attempts=0` meaning "unlimited", an empty key meaning "skip verification").
-- Validate configuration, do not just default it. A constructor with a good default that accepts `md5` or a lifetime of `0` from a caller is still a footgun.
+- For each setting you add, write down what its smallest, blank, absent and out-of-range values do. If one of them quietly switches a protection off, refuse that value when the setting is loaded. Typical traps: an upload cap of `0` that the code reads as "no cap", a minimum password length of `0`, a webhook signing secret left blank that turns into "accept unsigned calls".
+- Check a security setting whenever it is set, not only when it is missing. A safe default does not help if the setter accepts a cipher you retired or a key shorter than your floor; those calls get an error.
 - Reject dangerous combinations at load time (for example TLS required for clients, but an "internal" listener without TLS bound to every interface).
 - Do not let callers choose algorithms, modes or key types where one safe choice exists. Where a choice is needed, take it from server configuration, never from the message being verified.
-- Give distinct security concepts distinct types (key, nonce, ciphertext, signature, user ID, tenant ID), so swapping them is a compile error, not a silent bug.
-- Fail loudly. A verification function returns an error or raises; it does not return `true` on a missing key or malformed input. An empty catch block around a security operation is a bypass.
+- Values that look alike but must never be mixed up get their own small wrapper types: a tenant ID and a user ID, an encryption key and a signing key, raw text and already-escaped HTML. Passing one where the other belongs then fails at build time instead of in production.
+- A check that cannot finish says no. When a verifier meets a missing key or input it cannot parse, it returns an error the caller has to handle; it never answers "valid". Code that catches and ignores an exception from a permission or signature check turns every failure into a pass.
 
 The full catalogue of fail-open defaults, footgun APIs and their tests: `references/defaults-and-footguns.md` (CC BY-SA 4.0).
 
@@ -132,7 +134,7 @@ The full catalogue of fail-open defaults, footgun APIs and their tests: `referen
 - Never reuse a nonce with the same key. Generate nonces randomly or from a counter the library manages.
 - When a crypto call fails, fail closed. An error path that continues without encryption or without verification is the bug.
 - Compare MACs, tokens, password hashes and API keys with a constant-time function, not `==`. A plain comparison stops at the first differing byte and leaks how much matched. The per-language function is listed in `references/defaults-and-footguns.md`.
-- Do not branch, index a table or divide on secret values in code you own that handles key material; leave that code to a vetted library.
+- Timing leaks are not limited to comparisons. If you notice you are writing low-level arithmetic over key bytes yourself, stop and use a vetted library for that part; the reasons are in `references/defaults-and-footguns.md`.
 
 ### Step 7: Treat every new dependency as code you are about to run
 
@@ -188,7 +190,7 @@ For each boundary you named in Step 1, add at least one test that tries the abus
 - [ ] Every protected path checks authorization on the specific resource, and all doors to the same effect do.
 - [ ] No secret in source, config, arguments, URLs, logs, error text, test fixtures that ship, or model context. The staged-diff check prints no file names you cannot explain.
 - [ ] A missing required secret or setting stops startup; no fallback values.
-- [ ] Every new option was probed at `0`, empty, `null` and negative; none disables a control.
+- [ ] Every new setting has a written meaning for its smallest, blank, absent and out-of-range values; none of them switches a protection off.
 - [ ] Secret comparisons are constant time; randomness for security uses the secure source.
 - [ ] Destructive file operations check resolved root, depth and ownership before running.
 - [ ] Server-side URL fetches pass the allowlist and the connect-time address check; redirects are off or re-checked.

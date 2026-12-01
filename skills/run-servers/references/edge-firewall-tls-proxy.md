@@ -27,22 +27,41 @@ Find out what is in front of the host as well: a cloud provider's security group
 
 ### Safe change procedure
 
-1. Read the current ruleset; save it: `sudo nft list ruleset > /root/ruleset-<UTC time>.nft` (or `iptables-save`). Say where the copy is.
+1. Read the current ruleset and save it as a revert file. The file must start with `flush ruleset`, because the output of `nft list ruleset` alone only adds tables when it is loaded, and a new table with a drop policy would stay in force. The redirect `>` runs as your own user, so write through `tee`:
+   ```bash
+   { echo 'flush ruleset'; sudo nft list ruleset; } | sudo tee /root/revert-<UTC time>.nft >/dev/null
+   sudo test -s /root/revert-<UTC time>.nft && sudo nft -c -f /root/revert-<UTC time>.nft && echo revert file ok
+   ```
+   `nft -f` loads a file as one transaction, so the flush and the load happen together or not at all. On an iptables host save with `sudo iptables-save | sudo tee /root/revert-<UTC time>.rules >/dev/null` (and `ip6tables-save`); `iptables-restore` replaces the tables unless you pass `--noflush`. Say where the copy is.
 2. Write the new rules to a file, and check syntax without applying: `sudo nft -c -f new.nft`.
 3. Confirm the file contains an allow rule for your own SSH source and for the services that must stay up.
-4. Arrange the revert before you apply (rules in `SKILL.md`, section 4, move 4). Examples: `sudo systemd-run --on-active=5min --unit=revert-fw nft -f /root/ruleset-<time>.nft`, or on Debian-family systems `iptables-apply` which reverts unless you confirm. Ask the person before scheduling it.
-5. Apply. In a second terminal, open a new SSH session. Test each required service from outside.
-6. Cancel the revert (`sudo systemctl stop revert-fw.timer`) only after step 5 passes.
-7. Persist the rules the way the distribution expects (`/etc/nftables.conf` and the `nftables` service, `iptables-persistent`, or ufw's own store). Reboot behaviour is part of the change: say whether it was tested.
+4. Ask the person, then test the revert before you rely on it (section "Test the revert first" below).
+5. Arrange the revert for the real change (rules in `SKILL.md`, section 4, move 4): `sudo systemd-run --on-active=5min --unit=revert-fw nft -f /root/revert-<time>.nft`. On Debian-family systems `iptables-apply` also reverts unless you confirm. Check that the timer exists: `systemctl list-timers revert-fw.timer`.
+6. Apply. In a second terminal, open a new SSH session. Test each required service from outside.
+7. Cancel the revert (`sudo systemctl stop revert-fw.timer`) only after step 6 passes.
+8. Persist the rules the way the distribution expects (`/etc/nftables.conf` and the `nftables` service, `iptables-persistent`, or ufw's own store). Reboot behaviour is part of the change: say whether it was tested. A transient timer does not survive a reboot.
 
-Do not use the `iptables -F; iptables -X` or `flush ruleset` pattern on a remote host without the revert in place. On a Docker host a flush also removes Docker's NAT rules and breaks every container's networking.
+Do not use the `iptables -F; iptables -X` or `flush ruleset` pattern on a remote host without the revert in place. On a Docker host a flush also removes Docker's NAT rules and breaks every container's networking; the revert file restores them only if they were in the saved ruleset (iptables-legacy rules do not show in `nft list ruleset`, so check which backend the host uses).
+
+### Test the revert first
+
+A revert that has never run is a guess. With the person's yes, and while you are still connected with a working rule set, prove the mechanism on a harmless change:
+
+```bash
+sudo systemd-run --on-active=2min --unit=revert-fw-test nft -f /root/revert-<time>.nft
+sudo nft add table inet revert_probe          # harmless: an empty table
+sudo nft list tables | grep revert_probe      # present now
+# wait 2 minutes, then:
+sudo nft list tables | grep revert_probe      # gone: the revert restored the saved state
+```
+
+If the probe table is still there, do not apply the real change: the revert does not work on this host. Also keep a second way in (provider console or another session) until the real change has passed step 6.
 
 ### ufw (when the host already uses it)
 
 ```bash
 sudo ufw status numbered
-sudo ufw allow from 203.0.113.0/24 to any port 22 proto tcp   # before enabling
-sudo ufw limit 22/tcp
+sudo ufw limit from 203.0.113.0/24 to any port 22 proto tcp   # allowed only from this range, rate limited; before enabling
 sudo ufw allow 443/tcp
 sudo ufw enable                      # only after the SSH allow rule exists
 sudo ufw delete <number>             # remove a rule; check the number first
@@ -62,17 +81,17 @@ table inet filter {
     ct state invalid drop
     iif "lo" accept
     ip protocol icmp icmp type { echo-request, destination-unreachable, time-exceeded } limit rate 10/second accept
-    ip6 nexthdr icmpv6 accept
+    meta l4proto ipv6-icmp accept
     tcp dport 22 ip saddr { 203.0.113.0/24 } ct state new limit rate 6/minute accept
     tcp dport { 80, 443 } accept
-    counter log prefix "nft-drop: " limit rate 5/minute
+    counter limit rate 5/minute log prefix "nft-drop: "
   }
   chain forward { type filter hook forward priority 0; policy drop; }
   chain output  { type filter hook output  priority 0; policy accept; }
 }
 ```
 
-This starts with `flush ruleset`, so use it only through the procedure above. Allow ICMPv6 fully: neighbour discovery needs it. Add a rule for the monitoring system if one scrapes the host. Replace the example network with the real management range.
+This starts with `flush ruleset`, so use it only through the procedure above. In the last rule the statements run left to right: the counter counts every dropped packet and the limit then throttles the log lines (verify the statement order against nft(8) for your version). Allow ICMPv6 fully: neighbour discovery needs it. Add a rule for the monitoring system if one scrapes the host. Replace the example network with the real management range.
 
 ### Audit questions
 
@@ -113,13 +132,15 @@ The source guidance warned at 30 days and went critical at 7. With automatic ren
 Ask the person before installing certbot, and name the version from the distribution. Then:
 
 ```bash
-sudo certbot certonly --nginx -d example.com -d www.example.com     # issue
+sudo certbot certonly --nginx --test-cert -d example.com -d www.example.com   # staging run first
+sudo certbot certonly --nginx -d example.com -d www.example.com               # real issue, after the staging run works
 sudo certbot renew --dry-run                                         # test renewal (uses the staging server)
 systemctl list-timers | grep -i certbot                              # renewal timer present and scheduled
 sudo certbot certificates                                            # what is managed, expiry
 ```
 
-- Test new setups against the staging endpoint (`--test-cert`) first: production has rate limits, and a loop of failed attempts locks you out for a week.
+- The first run registers an account with the certificate authority, sends an email address to it and accepts its terms of service on the person's behalf. Ask the person first, use the email address they give, and do not add `--agree-tos`, `-m` or `--non-interactive` yourself to get past the prompt.
+- Test new setups against the staging endpoint (`--test-cert`) first: production has rate limits, and repeated failed attempts hit them (some limits last a week; verify the current limits on the authority's rate-limit page).
 - Renewal needs the challenge to work: port 80 reachable for HTTP-01, or DNS API access for DNS-01 (wildcards need DNS-01).
 - The renewal must reload the services that use the certificate. A deploy hook does it: `--deploy-hook "systemctl reload nginx"`, or a script in `/etc/letsencrypt/renewal-hooks/deploy/`. A renewed file that the process never re-reads leaves the old certificate in use until it expires.
 - Serve `fullchain.pem`, not `cert.pem`. A missing intermediate works in a browser that caches it and fails in `curl` and mobile clients.
@@ -132,7 +153,7 @@ sudo certbot certificates                                            # what is m
 - Allow TLS 1.2 and 1.3 only.
 - Take the current "intermediate" profile from the Mozilla server-side TLS guidelines for cipher lists, instead of copying lists from articles (they age). Ask the person for the current profile text or mark the list as unverified.
 - `ssl_prefer_server_ciphers off;` with modern profiles: clients choose among equally strong options. (One of the source skills had `on` and another `off`; `off` is the current recommendation.)
-- OCSP stapling: Let's Encrypt has announced it is ending OCSP support, so stapling is pointless for its certificates. Check your authority's current position before enabling.
+- OCSP stapling: Let's Encrypt has ended its OCSP service (verify the date on its site), so stapling is pointless for its certificates. Check your authority's current position before enabling.
 - HSTS: `Strict-Transport-Security: max-age=63072000; includeSubDomains` only after every subdomain serves HTTPS, because browsers will refuse plain HTTP for the whole period. Add `preload` only on a deliberate decision: removal from the preload list takes months.
 - Redirect HTTP to HTTPS in a separate `server` block, and keep `/.well-known/acme-challenge/` reachable when HTTP-01 is in use.
 - To test a configuration from outside without special tools, `openssl s_client -connect host:443 -tls1_2` and `-tls1_3` show whether each version negotiates. A public scanner gives a fuller grade; the person decides whether to send the hostname to it.
@@ -144,7 +165,7 @@ sudo certbot certificates                                            # what is m
 ```bash
 sudo nginx -t                    # syntax and file check, run before every reload
 sudo systemctl reload nginx      # graceful: keeps connections, applies the new config
-nginx -T | less                  # the full merged configuration
+sudo nginx -T | head -200            # the full merged configuration (pipe to grep -n to find a directive)
 tail -n 50 /var/log/nginx/error.log
 ```
 
@@ -253,4 +274,4 @@ An IP allowlist is a second layer. The application still authenticates.
 | Real client address missing in logs | Forwarded headers not used by the app | Configure the app's trusted-proxy setting |
 | Certificate renewed but browser shows the old one | Service not reloaded | Deploy hook with `systemctl reload nginx` |
 
-Traefik or another proxy: the same questions apply (what is exposed, who terminates TLS, which headers are trusted, where limits live). Do not expose a proxy dashboard or the Docker socket without authentication; mount the Docker socket read-only and only if you must.
+Traefik or another proxy: the same questions apply (what is exposed, who terminates TLS, which headers are trusted, where limits live). Do not expose a proxy dashboard without authentication. Treat the Docker socket as root on the host: a read-only mount (`:ro`) only stops the file from being replaced, it does not limit the Docker API, so a container that can reach the socket can start a privileged container and own the host whatever the mount flag says. What does limit it is not mounting the socket at all, or putting a filtering socket proxy in between that allows only the few API calls the tool needs (verify the proxy's own documentation and its pinned version, and ask the person before adding one).

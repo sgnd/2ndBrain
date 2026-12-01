@@ -1,6 +1,6 @@
 # Swift concurrency
 
-Read this when you write or fix code with `async`/`await`, tasks, actors, `@MainActor`, `Sendable`, or when the compiler reports a concurrency diagnostic. This file is written in our own words and is informed by several public Swift concurrency guides (see `SOURCES.md`). Compiler behaviour changes between Swift releases: confirm what your compiler does before you rely on a detail here.
+Read this when you write or fix code with `async`/`await`, tasks, actors, `@MainActor`, `Sendable`, or when the compiler reports a concurrency diagnostic. Adapted from AvdLee/Swift-Concurrency-Agent-Skill (MIT, pin 3b1580d8398e; the settings table, the task entry rule, the escape-hatch rule and the diagnostics table follow it); changed by us. See `SOURCES.md`. Compiler behaviour changes between Swift releases: confirm what your compiler does before you rely on a detail here.
 
 ## Contents
 
@@ -27,7 +27,7 @@ The same code means different things under different settings. Before you read a
 
 | Setting | Where |
 |---|---|
-| Swift language mode | Xcode: Swift Language Version. SwiftPM: `swiftLanguageVersions` or the `-swift-version` flag. The `swift-tools-version` comment is not a reliable proxy |
+| Swift language mode | Xcode: Swift Language Version. SwiftPM: `swiftLanguageVersions` in older package tools versions, `swiftLanguageModes` in newer ones (check the tools version of `Package.swift`), or the `-swift-version` flag. The `swift-tools-version` comment is not a reliable proxy |
 | Strict concurrency level | Xcode: `SWIFT_STRICT_CONCURRENCY`. SwiftPM: the strict concurrency feature flag |
 | Default actor isolation | Xcode: `SWIFT_DEFAULT_ACTOR_ISOLATION`. SwiftPM: `defaultIsolation` |
 | Upcoming features | Xcode: `SWIFT_UPCOMING_FEATURE_*`. SwiftPM: `enableUpcomingFeature`. A feature that changes how non-isolated async functions run is the most important one |
@@ -61,7 +61,7 @@ Prefer structured concurrency (`async let`, task groups) over unstructured `Task
 - **Errors.** A `Task` that throws and nobody awaits swallows its error. Handle errors inside the task or keep the handle and read its value.
 - **Delays and retries.** Separate waiting from the UI change. The sleep belongs off the main actor, the state change on it. Use `Task.sleep(for:)`, not the nanoseconds form.
 - **`Task.detached`** drops actor context, priority and task locals. Use it rarely, and say why.
-- **Discarding task groups** for fire-and-forget children that you do not collect (for example several notification streams).
+- **Discarding task groups** (`withDiscardingTaskGroup`) for fire-and-forget children that you do not collect (for example several notification streams).
 
 ```swift
 await withTaskGroup(of: Item.self) { group in
@@ -76,7 +76,7 @@ await withTaskGroup(of: Item.self) { group in
 - **Reentrancy.** An actor method that awaits can be re-entered while it is suspended, so state may change across the `await`. Make decisions on state after the last `await`, or re-check. Do not assume an `if` before an `await` still holds after it.
 - `@MainActor` is not a blanket fix for diagnostics. Say why the code is UI-bound. A model that does network and parsing should not be main-actor isolated just to silence a warning.
 - `MainActor.assumeIsolated` is an assertion that you are already there. It crashes if you are not. Use it only when an old API guarantees it.
-- Isolated conformances (`extension Foo: @MainActor Protocol`) say a protocol requirement runs on the main actor. Prefer them to marking things `nonisolated` when the requirement really is main-actor work.
+- Isolated conformances (`extension Foo: @MainActor Protocol`) say a protocol requirement runs on the main actor. They are a recent compiler feature: check that your compiler has them. Prefer them to marking things `nonisolated` when the requirement really is main-actor work.
 - `nonisolated` on a method removes actor isolation. It may only touch immutable state or call other nonisolated code.
 - Isolated parameters (`isolation: isolated (any Actor)? = #isolation`) let a generic async function run on the caller's actor.
 - If the project sets main-actor default isolation, `MainActor.run` is often unnecessary. Check before you add it.
@@ -95,14 +95,14 @@ A value is `Sendable` when it can cross an isolation boundary safely.
 - Prefer immutable values and clear boundaries to escape hatches.
 - `@unchecked Sendable`, `nonisolated(unsafe)` and `@preconcurrency` each need a written invariant (what makes it safe) and a plan to remove them. Without both, do not add them.
 - A non-Sendable value can move across a boundary when the compiler can prove no other reference remains (region-based isolation). If it complains, either keep use inside one domain or copy the data into a Sendable value type.
-- Some closures run off the main actor even in UI code: `Shape.path(in:)`, `visualEffect`, `Layout` methods, the transform of `onGeometryChange`. They need `Sendable` captures; copy the values you need into the capture list.
+- Some closures are not main-actor isolated and may be called off the main thread, even in UI code: `Shape.path(in:)`, `visualEffect`, `Layout` methods, the transform of `onGeometryChange`. They need `Sendable` captures; copy the values you need into the capture list.
 
 ## Bridging old code
 
 - Callback API to async: `withCheckedContinuation` or `withCheckedThrowingContinuation`. Resume exactly once on every path. A missing resume hangs the caller; a double resume crashes.
 - Delegate or repeating callback to a stream: `AsyncStream` or `AsyncThrowingStream`, with a termination handler that removes the observer.
 - When an API offers both a closure and an `async` form, use the `async` one.
-- Replace `DispatchQueue.main.async` with a `@MainActor` function or `await MainActor.run`. Replace `DispatchQueue.global()` work with an `async` function that is not main-actor isolated.
+- Replace `DispatchQueue.main.async` with a `@MainActor` function or `await MainActor.run`. Replace `DispatchQueue.global()` work with an `async` function that runs off the main actor: mark it `@concurrent`, or `nonisolated` where the project has not turned on the upcoming feature that makes nonisolated async functions run on the caller's actor (see step zero). With that feature on, a plain `nonisolated` async function stays on the caller's actor.
 - The synchronous `XCTest` wait (`wait(for:)`) is unavailable in async contexts: use `await fulfillment(of:)` or Swift Testing.
 
 ## Streams
@@ -116,7 +116,7 @@ A value is `Sendable` when it can cross an isolation boundary safely.
 
 - A UI-facing model is `@MainActor @Observable`. Read and write it from the main actor.
 - To work with it from another isolation domain, `await` the read, or pass a Sendable snapshot (a struct), not the model.
-- Offload the heavy part to a function that is not main-actor isolated, return a value, and assign on the main actor.
+- Offload the heavy part to a function that runs off the main actor (`@concurrent`, or `nonisolated` where the project has not turned on the feature described under "Bridging old code"), return a value, and assign on the main actor.
 - Where a stream of changes of observable properties is needed, newer SDKs give an `Observations` sequence. Otherwise combine `withObservationTracking` with an `AsyncStream`.
 - Migration from `ObservableObject`: replace `@Published` with plain properties, `@StateObject` with `@State`, and `@ObservedObject` with a plain parameter or `@Bindable`.
 

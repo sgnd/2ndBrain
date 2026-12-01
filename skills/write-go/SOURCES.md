@@ -1,41 +1,39 @@
 # Sources of write-go
 
-License of this skill: MIT
+License of this skill: MIT, except the files listed here under CC BY-SA 4.0: none
 
 ## Adapted from
 
 | Source | Skill or file | Commit | License | What we took | What we changed |
 |---|---|---|---|---|---|
-| affaan-m/ECC | `skills/golang-patterns/SKILL.md` | 4adeee6732a12d1540f49a4d50a38ce8c97f9a53 | MIT (Affaan Mustafa, 2026) | The shape of the idiom table, small-interface and consumer-side interface examples, functional options example, worker-pool example, allocation habits (preallocate, builder), the pooled-buffer aliasing warning | Rewritten in our own order and words. Dropped the loop-variable copies (`tt := tt`, `i, url := i, url`) because the `go` line decides; replaced `interface{}` with `any`; replaced the graceful-shutdown example (it used `signal.Notify` and `log.Fatalf`) with `signal.NotifyContext` and a returned error; dropped the `gosimple` lint config (the linter was merged into `staticcheck` in newer golangci-lint) and the generic `.golangci.yml` block; dropped ECC-specific wording |
-| affaan-m/ECC | `skills/golang-testing/SKILL.md` | 4adeee6732a12d1540f49a4d50a38ce8c97f9a53 | MIT (Affaan Mustafa, 2026) | Table-driven test with error cases, golden-file test shape with an `-update` flag, fuzz test with a stated property, sub-benchmarks by size, `httptest` table, the list of `go test` commands, the flaky-test habit of `-count=N` | Rewritten. Dropped the "write tests FIRST" rule (process belongs to `test-code`), the fixed coverage-target table (100 / 90 / 80 percent) and the `-tags=!generate` coverage tip (it does not do what it says), and the GitHub Actions YAML (belongs to `ship-releases`). Fixed the fuzz example so the property is a real round trip. Added the warning to review regenerated golden files |
+| affaan-m/ECC | `skills/golang-patterns/SKILL.md` | 4adeee6732a1 | MIT (Affaan Mustafa, 2026) | The shape of the idiom table, small-interface and consumer-side interface examples, functional options example, worker-pool example, allocation habits (preallocate, builder), the pooled-buffer aliasing warning | Rewritten in our own order and words. Dropped the loop-variable copies (`tt := tt`, `i, url := i, url`) because the `go` line decides; replaced `interface{}` with `any`; replaced the graceful-shutdown example (it used `signal.Notify` and `log.Fatalf`) with `signal.NotifyContext` and a returned error; dropped the `gosimple` lint config (the linter was merged into `staticcheck` in newer golangci-lint) and the generic `.golangci.yml` block; dropped ECC-specific wording |
+| affaan-m/ECC | `skills/golang-testing/SKILL.md` | 4adeee6732a1 | MIT (Affaan Mustafa, 2026) | Table-driven test with error cases, golden-file test shape with an `-update` flag, fuzz test with a stated property, sub-benchmarks by size, `httptest` table, the list of `go test` commands, the flaky-test habit of `-count=N` | Rewritten. Dropped the "write tests FIRST" rule (process belongs to `test-code`), the fixed coverage-target table (100 / 90 / 80 percent) and the `-tags=!generate` coverage tip (it does not do what it says), and the GitHub Actions YAML (belongs to `ship-releases`). Fixed the fuzz example so the property is a real round trip. Added the warning to review regenerated golden files |
+| samber/cc-skills-golang | `skills/golang-error-handling` (SKILL.md and three reference files) | d68d80aec298 | MIT (Samuel Berthe, 2026; `LICENSES/samber__cc-skills-golang.txt`) | The log-or-return rule, `%w` versus `%v` at boundaries, `errors.Is`/`As`/`Join`, low-cardinality log messages, panic and recover at goroutine edges | Reworded and reordered into `references/errors.md`. Library advice (an external errors package) left out; standard library first |
+| samber/cc-skills-golang | `skills/golang-safety` (SKILL.md, `nil-safety.md`, `slice-map-safety.md`) | d68d80aec298 | MIT (same) | The typed-nil trap, the nil behaviour table, append aliasing and the full slice expression, subslice retention, defensive copies, numeric truncation, `defer` in loops, zero-value design | Reworded into `references/safety.md`. Nil receivers: treated as a bug by default (see "Where sources disagreed"). The numeric truncation example corrected to a variable |
+| samber/cc-skills-golang | `skills/golang-concurrency` (SKILL.md and three reference files) | d68d80aec298 | MIT (same) | The goroutine lifecycle questions, channel ownership and direction, buffer sizing, `time.After` in loops, the sync primitive table, WaitGroup versus errgroup, pipeline shapes | Reworded into `references/concurrency.md`. The worker pool now selects on `ctx.Done()` for every receive; errgroup only where the module already has it |
+| samber/cc-skills-golang | `skills/golang-cli` (SKILL.md) | d68d80aec298 | MIT (same) | The Cobra root command settings (`SilenceUsage`, `SilenceErrors`, `PersistentPreRunE`), config precedence, the exit code table, stdout versus stderr, testing commands with `OutOrStdout` | Reworded into `references/cli.md`. Cobra and Viper are named as common choices, not requirements |
+| samber/cc-skills-golang | `skills/golang-testing` (SKILL.md and reference files) | d68d80aec298 | MIT (same) | Test file naming after the source file, assertion-object scope leaking into subtests, `testing/synctest`, integration build tags, the list of `go test` commands | Reworded into `references/testing.md`. Coverage treated as a ratchet set by the project |
+| samber/cc-skills-golang | `skills/golang-security` (SKILL.md, and the writing part of `checklist.md`) | d68d80aec298 | MIT (same) | The trust-boundary questions, the trace-the-data rule, the quick defence table, HTTP server timeouts, the checklists | Reworded into `references/secure-go.md` (the writing-time half only) |
 
-The copyright line of ECC is kept in `LICENSES/` of this library.
+The copyright lines of the MIT sources above are kept in `LICENSES/` of this library (`affaan-m__ECC.txt`, `samber__cc-skills-golang.txt`).
 
 ## Informed by (read, not copied)
 
 | Source | Skill or file | Commit | License | What we learned |
 |---|---|---|---|---|
-| samber/cc-skills-golang (our copy `golang-error-handling`) | SKILL.md and three reference files | d68d80aec298e1b74b37c2a472c002b5217248b3 (as vendored) | Header says MIT, repository not cloned here, license not checked | Log-or-return rule, `%w` versus `%v` at boundaries, `errors.Is`/`As`/`Join`, low-cardinality log messages, panic and recover at goroutine edges |
-| samber/cc-skills-golang (our copy `golang-safety`) | SKILL.md, `nil-safety.md`, `slice-map-safety.md` | same | same | Typed-nil trap, nil behaviour table, append aliasing and the full slice expression, subslice retention, defensive copies, numeric truncation, `defer` in loops, zero-value design |
-| samber/cc-skills-golang (our copy `golang-concurrency`) | SKILL.md and three reference files | same | same | Goroutine lifecycle questions, channel ownership and direction, buffer sizing, `time.After` in loops, sync primitive table, WaitGroup versus errgroup, pipeline shapes |
-| samber/cc-skills-golang (our copy `golang-cli`) | SKILL.md | same | same | Cobra root command settings (`SilenceUsage`, `SilenceErrors`, `PersistentPreRunE`), config precedence, exit code table, stdout versus stderr, testing commands with `OutOrStdout` |
-| samber/cc-skills-golang (our copy `golang-testing`) | SKILL.md and reference files | same | same | Test file naming after the source file, assert-object scope leaking into subtests, `testing/synctest`, integration build tags, listing of `go test` commands |
-| samber/cc-skills-golang (our copy `golang-security`) | SKILL.md, `checklist.md` (the writing part only) | same | same | Trust-boundary questions, trace-the-data rule, the quick defence table, HTTP server timeouts, checklists |
 | go.dev documentation (general knowledge) | n/a | n/a | n/a | Standard library behaviour the rules rest on |
-
-All of the samber text was rewritten from scratch in our own words. No sentence is copied.
 
 ## Written by us
 
 - The whole method (the eight numbered steps), the "follow the repository first" block and the rule not to raise the `go` line.
 - The worked example (one function, five findings) and the "where to start" table.
 - The "what this skill does not cover" table and the tie-break with `test-code`.
-- The `sync.Once` example that keeps the error (the source example discarded the error from `sql.Open`).
+- The `sync.Once` example that keeps the error (the samber example discarded the error from `sql.Open`).
 - The advice to ask before installing any tool and to name a pinned version.
 - The flaky-test checklist and the review notes on regenerated golden files.
 - The `secure-go.md` reference as a whole (compact writing-time version; the audit half stays with `audit-security`).
 
-## Resolved contradictions
+## Where sources disagreed
 
 | Question | Sources | Choice and reason |
 |---|---|---|
@@ -50,9 +48,8 @@ All of the samber text was rewritten from scratch in our own words. No sentence 
 
 - Go release-specific claims (new APIs said to exist in future Go versions, such as a generally available goroutine-leak profile, extra `synctest` helpers, a new `httptest` server constructor): we cannot verify them, and a skill should not state them as fact. The text says "where the `go` line has it" instead.
 - Fixed statements about which Go version is current.
-- ECC and samber cross-references to their own other skills and tools (`ecc` CLI, `ultracode`, `ultrathink`, orchestration modes, sub-agent fan-out recipes): not portable, and they steer an agent to a specific harness.
+- Cross-references in ECC and samber to their own other skills and tools (`ecc` CLI, `ultracode`, `ultrathink`, orchestration modes, sub-agent fan-out recipes): not portable, and they steer an agent to a specific harness.
 - Persona and mode headers of the samber skills ("You are a Go reliability engineer", audit fan-out with five sub-agents): style, not content. Audit work belongs to `audit-security`.
 - Install lines for `gotests`, `govulncheck`, `gosec` with `@latest`: our rules say never tell the agent to run an unpinned install. The text says ask first and name a pinned version.
 - The detailed cryptography, network, cookies, third-party leak and threat-modeling reference files of `golang-security`: audit-side material, assigned to the audit writer.
-- `wshobson/agents` (`go-concurrency-patterns`): the brief assigns nothing from that repository to this skill. We read nothing of it.
 - The third-party testing libraries' own API guides (assertion libraries, mock generators, leak checkers): choices belong to the repository.

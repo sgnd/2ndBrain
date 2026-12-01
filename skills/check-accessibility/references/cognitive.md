@@ -2,7 +2,7 @@
 
 For people with cognitive, learning and neurological differences, including attention, memory, reading, anxiety and acquired conditions. These help everyone, and they matter most for sign-in, forms, errors, onboarding and anything with a time limit. Use the project's voice and glossary first.
 
-Adapted from the `cognitive-accessibility` skill of `accessibility-agents` (MIT), without its question phases and findings format. The criteria are from WCAG 2.2 and the W3C guidance on making content usable for people with cognitive and learning disabilities. See `../SOURCES.md`.
+Adapted from the `cognitive-accessibility` skill of Community-Access/accessibility-agents (MIT), without its question phases and findings format. The criteria are from WCAG 2.2 and the W3C guidance on making content usable for people with cognitive and learning disabilities. See `../SOURCES.md`.
 
 ## 1. Plain language
 
@@ -40,8 +40,8 @@ Keep what the person typed. See `forms-and-errors.md`.
 
 ## 4. Time
 
-- Timing adjustable (2.2.1, A): warn at least 20 seconds before expiry, let people request more time (at least ten times the default) or turn the limit off. Exceptions: real-time events and essential limits, or limits over 20 hours.
-- Findings pattern: a session that expires with no warning fails. A warning with no way to extend fails. A very short timeout (under five minutes) for a non-financial app is a warning.
+- Timing adjustable (2.2.1, A): offer at least one of three options. Turn off: the limit can be switched off. Adjust: the limit can be set to a range of at least ten times the default. Extend: warn at least 20 seconds before expiry, let the person extend with a simple action, and allow it at least ten times. Exceptions: real-time events, essential limits, and limits over 20 hours.
+- Findings pattern: a session that expires with no warning fails. A warning with no way to extend fails. A very short timeout (under five minutes, our own threshold and not a criterion) for a non-financial app is a warning.
 - Pause, stop, hide (2.2.2, A): auto-updating, blinking, scrolling and auto-advancing content has a mechanism. Blinking over five seconds has a stop. Auto-advance stops when the person interacts with it.
 - Do not interrupt critical forms with pop-ups, fly-ins or notifications.
 

@@ -48,7 +48,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # pull requests share a group per branch; every push to the default branch gets its own group
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -112,6 +113,8 @@ Check generated or copied "security" workflows for this pattern before using the
 
 **Required checks and path filters.** A workflow that is skipped because of a workflow-level `paths:` filter never reports its checks, and a required check that never reports leaves the pull request waiting forever. Either always run a small workflow that reports, or gate **jobs** with `if:` conditions (a job skipped by `if` reports as passing for required-check purposes) and a change-detection job that decides what runs.
 
+Two traps follow. First, a required job that is skipped because a job it `needs:` failed also reports as passing, so a failing pull request can merge. The fix is a final "gate" job that `needs` all the others, runs with `if: always()`, and fails unless every `needs.*.result` is `success` (or `skipped`, for jobs that may legitimately be skipped); make only the gate required. Second, a workflow concurrency group replaces an older run that is still pending when a newer one queues, even with `cancel-in-progress: false`, so a default-branch run can be dropped when merges land in quick succession; give each default-branch push its own group, as in the example above, so every merge commit keeps a run.
+
 ## 5. Deployment strategy in the pipeline
 
 - **Preview environments** per pull request for manual checks, with throwaway data.
@@ -153,7 +156,7 @@ Look for: no dependency cache, no `concurrency` cancellation, triggers broader t
 2. Concurrency cancellation for superseded runs.
 3. Removing duplicate coverage before merging jobs together.
 4. Narrowing triggers safely (path filters at job level, see section 4).
-5. Reducing the matrix to match risk: the full matrix for release candidates and compatibility changes, a single representative leg for ordinary changes.
+5. Reducing the matrix to match risk: the full matrix for release candidates and compatibility changes, a single representative leg for ordinary changes. A matrix leg that is a required check must keep reporting (skip it at job level with `if:` and gate through the aggregator job in section 4), because a required check named after a leg that no longer runs stays pending forever. Dropping a required leg is a reviewed change the person agrees to.
 6. Parallelising independent jobs on the critical path.
 
 Do not merge jobs blindly: separate jobs often keep the pipeline shorter.

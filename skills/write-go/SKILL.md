@@ -17,7 +17,7 @@ Go rewards boring, explicit code. Most Go bugs come from a small set of traps: a
 
 Library names in this skill are examples, never requirements. Before you apply any rule:
 
-1. Read `go.mod`. The `go` line sets which language features and standard library APIs exist. Do not use an API newer than that line, and do not raise the line to make your code compile.
+1. Read `go.mod`. The `go` line is the oldest Go the module promises to build with. Do not use a language feature or an API newer than that line, and do not raise the line to make your code compile. APIs named in this skill may be newer than the module's `go` line: check before you use one.
 2. Read the linter config if there is one (`.golangci.yml`, `staticcheck.conf`) and the CI file. Your code has to pass what CI runs.
 3. Read two or three neighbouring files in the package. Match their naming, error style, logging and test layout.
 4. Use the standard library first. A new third-party module needs a reason, and you ask the person before you add one.
@@ -63,7 +63,7 @@ Before you write `go`, answer:
 |---|---|
 | Wait for goroutines, errors not needed | `sync.WaitGroup` |
 | Wait, collect the first error, cancel siblings | `errgroup.WithContext` (from `golang.org/x/sync`, if the repo already has it) |
-| Bound the number of goroutines | `errgroup.SetLimit(n)` or a semaphore channel |
+| Bound the number of goroutines | `g.SetLimit(n)` on an `errgroup.Group`, or a semaphore channel |
 | Hand data between goroutines | Channel; send values, not shared pointers |
 | Protect a struct's fields | `sync.Mutex`; keep the lock short; never hold it across I/O |
 | Counter or flag | Typed atomics (`atomic.Int64`, `atomic.Bool`) |
@@ -120,7 +120,7 @@ func FetchAll(urls []string) map[string][]byte {
 | 4 | `time.Sleep` stands in for waiting | Use `errgroup` or `WaitGroup`; no sleeps as synchronisation |
 | 5 | No context, no timeout, no bound on goroutines | `http.NewRequestWithContext`, a client timeout, `SetLimit` |
 
-A repaired version takes a context, returns `(map[string][]byte, error)`, uses `errgroup.WithContext` with `SetLimit`, has each goroutine write to its own slot (or sends results over a channel), closes the body, and caps the body size with `io.LimitReader`. The full pattern is in `references/concurrency.md` under "WaitGroup and errgroup".
+A repaired version takes a context, returns `(map[string][]byte, error)`, uses `errgroup.WithContext` with `g.SetLimit` if the module already requires `golang.org/x/sync` (otherwise `sync.WaitGroup` plus a buffered channel for results and errors, and a semaphore channel for the bound), has each goroutine write to its own slot (or sends results over a channel), closes the body, and caps the body size with `io.LimitReader`. The full pattern is in `references/concurrency.md` under "WaitGroup and errgroup".
 
 ## Where to start for common tasks
 
@@ -159,7 +159,7 @@ A repaired version takes a context, returns `(map[string][]byte, error)`, uses `
 | Reading a diff and deciding what to ask for | `review-code` |
 | CI pipelines and release versioning | `ship-releases` |
 
-When this skill and `test-code` disagree about process, `test-code` wins. On Go details (how to write the test), this skill wins.
+When this skill and `test-code` disagree about process, `test-code` wins. On Go details (how to write the test), this skill wins. The library `README.md` ("Which skill wins when two overlap") holds the full rules.
 
 ## Reference files
 

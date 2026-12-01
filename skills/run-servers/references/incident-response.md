@@ -55,7 +55,7 @@ Read-only listings, saved to a location off the host, each with a time from the 
 | SSH keys and sudo rights | `ls -la ~/.ssh /home/*/.ssh`, `cat` of public `authorized_keys` files only, `sudo -l -U <user>` |
 | Recently changed files in sensitive places | `find /etc /usr/local/bin /usr/local/sbin -type f -newermt "<date>" -ls` |
 | Files in world-writable temp locations | `find /tmp /var/tmp /dev/shm -type f -ls` |
-| Logs | Copy `/var/log/auth.log` (or `journalctl --since ... > file`), web server logs, the app log |
+| Logs | Copy `/var/log/auth.log` (or stream the journal straight off the host to your own machine, `ssh <host> 'sudo journalctl --since ...' > local-file`, so the evidence is not written onto the suspect disk), web server logs, the app log |
 | Integrity | `sha256sum` of what you copied, recorded in the log |
 
 Rules for this step:
@@ -128,7 +128,7 @@ Never print the credential while you do this. Refer to it by its provider identi
 2. Is it everywhere or one place? (One region, one host, one customer.)
 3. Resource exhaustion: disk (`df -h`, `df -i`), memory, file descriptors, database connections, queue depth, certificate expiry, clock skew.
 4. Dependency state: database, cache, object store, third-party API status pages (ask the person to check them).
-5. Roll back the last change if one is a plausible cause and rollback is safe (not after an irreversible migration).
+5. Roll back the last change if one is a plausible cause and rollback is safe (not after an irreversible migration). Say the command and wait for the person's yes.
 6. Verify from outside, and watch for the same fault returning.
 
 For network faults use `connectivity-triage.md`.

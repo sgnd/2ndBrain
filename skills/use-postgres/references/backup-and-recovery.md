@@ -2,6 +2,8 @@
 
 Merged from `backup-recovery` of the PlanetScale `postgres` skill (MIT) and the PostgreSQL parts of `database-backups` (BagelHole/DevOps-Security-Agent-Skills, MIT). The MySQL, MongoDB, S3-upload and mail-alert parts of the second source were left out. Credential handling, the roles dump, the restore-test checks and the recovery procedure are ours. See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 **A backup is not real until you have restored it.** Test recovery on a schedule.
 
 Scheduling, host access, storage and incident handling on the server are in `run-servers`. This file covers the Postgres side.
@@ -53,18 +55,22 @@ pg_dumpall --globals-only > /backups/postgres/globals_$(date +%Y%m%d).sql
 
 The globals file contains password hashes: protect it like the dumps. If you cannot recreate roles first, restore with `--no-owner --no-privileges` and reapply grants.
 
-Restore:
+Restore. Ask the person first, and get the name of the throwaway host from them. `createdb` and `pg_restore` take their server from the environment when `-h` is missing, and that may be production: a "throwaway" restore into production copies all the data onto the live server. So every command below names the host, and you check where you are before the first one.
 
 ```bash
-# Into an empty throwaway database
-createdb restore_check
-pg_restore -d restore_check --exit-on-error -j 4 /backups/postgres/mydb_20260101_020000.dump
+# <throwaway host> is the throwaway instance, never a production host. Check it first:
+psql -h <throwaway host> -d postgres -Atc "select inet_server_addr(), inet_server_port(), current_setting('data_directory')"
+# Stop if this is not the throwaway instance. Then, into an empty throwaway database:
+createdb -h <throwaway host> restore_check
+pg_restore -h <throwaway host> -d restore_check --exit-on-error -j 4 /backups/postgres/mydb_20260101_020000.dump
 
 # One table
-pg_restore -d restore_check -t customer /backups/postgres/mydb_20260101_020000.dump
+pg_restore -h <throwaway host> -d restore_check -t customer /backups/postgres/mydb_20260101_020000.dump
 ```
 
-`--clean --if-exists` drops objects before recreating them: use it only against a target you meant to overwrite. Logical backups are slow on large databases, and the data is as old as the dump.
+To undo a restore into the throwaway instance, drop `restore_check` there (`dropdb -h <throwaway host> restore_check`) after the person agrees.
+
+`--clean --if-exists` drops objects before recreating them: use it only against a target you meant to overwrite, and ask the person first. Logical backups are slow on large databases, and the data is as old as the dump.
 
 ## Physical backups and point-in-time recovery (PITR)
 
@@ -76,9 +82,9 @@ pg_basebackup -D /backups/postgres/base_$(date +%Y%m%d) --wal-method=stream \
   --checkpoint=fast -Ft -z -P
 ```
 
-The role that takes it needs the `replication` attribute. Use a dedicated role and a password file.
+`pg_basebackup` only reads the database, but it writes a full copy to disk and adds load: ask the person first on a busy server, and check the free space of the target. The role that takes it needs the `replication` attribute. Use a dedicated role and a password file.
 
-A manual alternative is `pg_backup_start()`, copy the data directory, `pg_backup_stop()`, and write out the returned `backup_label`. It is easy to get wrong: prefer `pg_basebackup` or a tool.
+A manual alternative is `pg_backup_start()` (named `pg_start_backup()` before PG15), copy the data directory, `pg_backup_stop()` (`pg_stop_backup()` before PG15), and write out the returned `backup_label`. It is easy to get wrong: prefer `pg_basebackup` or a tool.
 
 ### WAL archiving
 
@@ -97,9 +103,9 @@ archive_command = '<command that copies %p to safe storage as %f>'
 
 1. Restore the base backup into the empty data directory, with the right ownership and mode.
 2. Provide the WAL: set `restore_command` to fetch archived segments, for example by the tool's command.
-3. Set the target in the configuration: `recovery_target_time = '2026-01-15 14:30:00+00'` (or `recovery_target_xid`, or `recovery_target_name`), and `recovery_target_action = 'pause'` so you can check the data before you promote.
+3. Set the target in the configuration: `recovery_target_time = '2026-01-15 14:30:00+00'` (or `recovery_target_xid`, or `recovery_target_name`), and `recovery_target_action = 'pause'` so you can check the data before you promote (it pauses for inspection only while `hot_standby` is on; otherwise it acts like `shutdown`).
 4. Create an empty `recovery.signal` file in the data directory and start the server. It replays WAL up to the target.
-5. Check the data. If it is the state you want, promote with `select pg_promote();`. If not, stop the server and start recovery again from the base backup with an earlier target (a recovery that has been promoted cannot go back).
+5. Check the data. If it is the state you want, promote with `select pg_promote();` (ask the person first). If not, stop the server and start recovery again from the base backup with an earlier target (a recovery that has been promoted cannot go back).
 6. Take a new base backup straight after, as the timeline has changed.
 
 Rehearse this before you need it. Choose the target just before the mistake: a time or, better, a transaction id or restore point.
@@ -117,7 +123,7 @@ Rehearse this before you need it. Choose the target just before the mistake: a t
 Encrypt backups at rest and in transit. A deduplicating encrypted tool such as restic works for dump files, or use the encryption of your backup tool or storage. The key and the repository password come from the secret store, not from a shell export you print:
 
 ```bash
-# Prune policy example: keep 7 daily, 4 weekly, 6 monthly
+# ask first: this deletes backups for good. Prune policy example: keep 7 daily, 4 weekly, 6 monthly
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 ```
 
@@ -129,7 +135,7 @@ Do it weekly for the active database, and after any change to backup tooling. Us
 
 1. Take the newest backup, and the globals file.
 2. Start an empty instance of the same major version.
-3. Restore roles, then the data. Use `--exit-on-error` so a failure stops the test.
+3. Restore roles, then the data, with `-h <throwaway host>` on every command (see "Restore" above), and ask the person first. Use `--exit-on-error` so a failure stops the test.
 4. Compare with the source. Do not check that "some rows exist": compare row counts of the important tables with the source taken at about the same moment (they will differ by recent writes, so state the tolerance), check the newest timestamp in the busiest table against the backup time, and run a few application-level queries or the application's own smoke test.
 5. For PITR, restore to a chosen time and check that a row written before it is present and one written after is absent.
 6. Time the whole thing. That is your measured RTO.
@@ -138,8 +144,8 @@ Do it weekly for the active database, and after any change to backup tooling. Us
 
 ```bash
 # Shape of the check (run against the throwaway instance, credentials from a password file)
-psql -d restore_check -Atc "select count(*) from customer;"
-psql -d restore_check -Atc "select max(created_at) from customer_order;"
+psql -h <throwaway host> -d restore_check -Atc "select count(*) from customer;"
+psql -h <throwaway host> -d restore_check -Atc "select max(created_at) from customer_order;"
 ```
 
 ## Common failures

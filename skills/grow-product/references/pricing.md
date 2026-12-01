@@ -154,7 +154,7 @@ Choose 8 to 15 features. Show sets of four or five. Ask which is most important 
 
 ## 10. Raising prices
 
-**Signs it is time.** Market: competitors raised prices; prospects do not blink at the price; people say "it is so cheap". Business: very high conversion (over about 40 percent for self-serve), very low monthly churn (under about 3 percent), healthy unit economics. Product: much value added since the last price; the product is more mature.
+**Signs it is time.** Market: competitors raised prices; prospects do not blink at the price; people say "it is so cheap". Business: very high conversion (over about 40 percent for self-serve) and very low monthly churn (under about 3 percent); both figures are practitioner rules of thumb, so compare them with your own data, healthy unit economics. Product: much value added since the last price; the product is more mature.
 
 **Treat it as a rollout, not a switch.**
 
@@ -171,13 +171,13 @@ Expect and accept some churn. The customers most likely to leave over a justifie
 
 Above the fold: a clear plan comparison, the recommended plan marked, a monthly and annual switch, a button on every plan. Common elements: a feature table, "who each plan is for", an FAQ, an annual saving note, a money-back promise if you offer one, trust marks.
 
-Psychology (use honestly): anchoring (show a higher plan to make the middle one feel sensible); a decoy effect (the middle plan should be the best value); charm prices (49 against 50) suit value-focused products, round prices suit premium. Never show a fake "was" price or a false deadline.
+Psychology (use honestly): anchoring (show a higher plan to make the middle one feel sensible); do not add a plan whose only job is to steer the choice: a decoy (an inferior option added so that another looks better) sits close to the dark patterns that rule 5 bans, so we describe it and do not use it. Charm prices (49 against 50) against round prices are a hypothesis to test with your own buyers, not a rule. Never show a fake "was" price or a false deadline.
 
 ### Teardown: score a live page on two sides
 
 Use when the person wants a page audited for clarity and for whether people and machines can read it. (For conversion work, see `convert-pages.md`.)
 
-Why machines matter: buyers increasingly ask an AI assistant "what is the best X and what does it cost?" before they visit a site. A price that sits in an image, appears only after scripts run, or hides behind "contact us" cannot be quoted. The assistant recommends and quotes the competitor whose price it can read.
+Why machines matter: some buyers ask an AI assistant "what is the best X and what does it cost?" before they visit a site. A price in text can be quoted by an assistant; a price that sits in an image, appears only after scripts run, or hides behind "contact us" cannot.
 
 **The paste test.** Give the page address to an assistant that can browse, or paste the rendered text, and ask: "What are the plans and prices?" If it cannot answer fully and correctly, assistants fetching the page may struggle too. This is a rule of thumb, not proof that every tool fails.
 

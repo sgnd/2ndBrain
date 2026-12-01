@@ -1,8 +1,10 @@
 # Review rubric
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 For reviewing a screen, a flow or a change to either. The bar for reporting is evidence. The bar for "approve" is that you inspected what you claim to have inspected.
 
-Adapted from the `impeccable` critique rubric and audit references (Apache-2.0, changed). The engine calls, report storage and command routing of that source are left out. The escalation list and the cheaper-fix order are written in our own words, informed by a review skill whose license we could not check. See `../SOURCES.md`.
+This file adapts the critique rubric and audit references of that source (the engine calls, report storage and command routing are left out) and, from jakubkrehel/skills (the better-interface skill, MIT, pin 672ae44ace6a), the escalation list and the cheaper-fix order. See `../SOURCES.md`.
 
 ## 1. Scope and evidence
 

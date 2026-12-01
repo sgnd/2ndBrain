@@ -13,10 +13,10 @@ A typical order for Claude Code, from the broadest to the narrowest:
 1. A managed or organisation-wide file (installed by the administrator).
 2. The user's own file in their home configuration folder (and rule files there).
 3. Every `CLAUDE.md` from the filesystem root down to the working directory, concatenated root first, plus the project one (`./CLAUDE.md` or `./.claude/CLAUDE.md`).
-4. A local, uncommitted file next to each (for personal notes about one project; add it to the ignore file).
+4. A local, uncommitted file next to each (for personal notes about one project; add it to the ignore file; whether your tool reads one is version-dependent, so verify against its documentation).
 5. Rule files under the project's configuration folder; a rule file can carry a path scope in its header so it loads only for matching files.
 
-Files in subdirectories load on demand when the agent works there. A tool may read `AGENTS.md` only when no tool-specific file exists. Check how your tools treat them, and avoid keeping two files that say the same thing.
+Files in subdirectories load on demand when the agent works there. A tool may read `AGENTS.md` only when no tool-specific file exists (verify against the tool's current documentation). Check how your tools treat them, and avoid keeping two files that say the same thing.
 
 Where the layers meet:
 
@@ -26,7 +26,7 @@ Where the layers meet:
 
 ## 2. Imports
 
-Many tools let one file import another (`@path/to/file`), resolved from the importing file, to a limited depth (four hops in the source's check). Imports inside code spans and fenced blocks are ignored. A **broken import fails silently**: the instruction is simply missing. After you add or move an imported file, check that the path resolves, that nothing is circular, and that the chain is within the depth.
+Many tools let one file import another (`@path/to/file`), resolved from the importing file, to a limited depth (the depth differs between tools and versions; check the tool's current documentation). Imports inside code spans and fenced blocks are ignored. A **broken import fails silently**: the instruction is simply missing. After you add or move an imported file, check that the path resolves, that nothing is circular, and that the chain is within the depth.
 
 ## 3. Size
 

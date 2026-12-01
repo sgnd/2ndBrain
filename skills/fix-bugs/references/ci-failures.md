@@ -16,7 +16,7 @@ With the host's command-line tool (for GitHub, `gh`) or the pasted log:
 
 Record the commit under test, the runner image and the time. A failure on an older commit is a different problem from a failure on the current head.
 
-Read check state as structured data (status and conclusion fields), not as streamed text. Piping a watch command or a test run through `head` or `tail` swallows the real exit code and can show a failed or still-running job as green.
+Read check state as structured data (status and conclusion fields), not as streamed text. Piping a watch command or a test run through `head` or `tail` swallows the real exit code (the pipeline reports the last command's code unless the shell has `pipefail` on) and can show a failed or still-running job as green.
 
 ## Step 2: Read from the first error
 

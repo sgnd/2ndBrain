@@ -1,6 +1,6 @@
 # Writing secure Go
 
-This is the part of Go security that you apply while you write. It is not an audit. For reviewing a diff or a whole codebase, use `audit-security`. For habits that apply to every language (secrets, dependency policy), use `secure-code`. Where those skills and this one differ, the stricter rule stands.
+This is the part of Go security that you apply while you write. It is not an audit. For reviewing a diff or a whole codebase, use `audit-security`. For habits that apply to every language (secrets, dependency policy), use `secure-code`. Where those skills and this one differ, the stricter rule stands (see "Which skill wins when two overlap" in the library `README.md`).
 
 ## Contents
 
@@ -63,13 +63,13 @@ cmd := exec.CommandContext(ctx, "git", "log", "--", path)
 ## Files and paths
 
 - Joining a user-supplied name to a base with `filepath.Join` and checking `strings.HasPrefix` after `Clean` is not safe on its own (symlinks, `..`, prefix collisions such as `/data` and `/data-old`).
-- Prefer `os.Root` (confines all access under one directory) where the `go` line has it. Otherwise: `filepath.IsLocal`, resolve symlinks, compare with `filepath.Rel`, and reject any result starting with `..`.
+- Prefer `os.Root` (confines all access under one directory) where the `go` line has it. Otherwise: `filepath.IsLocal`, resolve symlinks, compare with `filepath.Rel`, and reject any result starting with `..`. This is a check followed by a use: it is not safe if other people can change the tree between the check and the open.
 - Create files with the narrowest mode (`0o600` for private data, `0o644` for public). Create temp files with `os.CreateTemp`, not a fixed name in `/tmp`.
 - Archives (zip, tar) from outside: check every entry name against the root, limit the total unpacked size and the file count.
 
 ## Crypto and randomness
 
-- Never write your own cipher or protocol. Use `crypto/aes` with GCM (`cipher.NewGCM`) and a fresh random nonce per message, or `golang.org/x/crypto` primitives.
+- Never write your own cipher or protocol. Use `crypto/aes` with GCM (`cipher.NewGCM`) and a fresh random nonce per message (random nonces are safe only for a bounded number of messages per key: rotate the key well before that bound, or use a library that manages nonces), or `golang.org/x/crypto` primitives.
 - `math/rand` is for simulations. Tokens, session ids, nonces and keys use `crypto/rand`.
 - Password hashing: Argon2id or bcrypt with a cost chosen for the hardware. Not MD5, SHA-1 or a plain SHA-256.
 - Compare MACs and secrets with `hmac.Equal` or `subtle.ConstantTimeCompare`.

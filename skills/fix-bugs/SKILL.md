@@ -165,7 +165,7 @@ The same shape of bug usually sits in other places. Write down the pattern (the 
 ## 4. When it does not work
 
 - **The same symptom is still there after a fix.** Stop. The hypothesis was unfinished. Read the path again from the start before you touch code.
-- **Three hypotheses or three fixes have failed.** Stop. A pattern of fixes that each reveal a new problem somewhere else means the design is wrong, not the last idea. Write a handover: the symptom in one sentence, each hypothesis with how you tested it and why it died, the evidence you collected, what is still unknown and what you need. Then question the structure, and discuss it with whoever owns the decision before fix number four.
+- **Three hypotheses or three fixes have failed.** Stop. A pattern of fixes that each reveal a new problem somewhere else means the design is wrong, not the last idea. Write a handover: the symptom in one sentence, each hypothesis with how you tested it and why it died, the evidence you collected, what is still unknown and what you need. Then question the structure. Fix number four waits for the decision of whoever owns it: send them the handover and ask the person first. Only work that does not depend on that decision goes on meanwhile.
 - **A number you keep tuning** (a spacing, a timeout, a threshold) has been changed three times and is still wrong. The problem is structural. Replace the loose values with one named constant and find the constraint that was missing.
 - **You cannot find a cause.** Do not call it "environment" until you have shown it. If it truly is environmental, timing or outside your control, say what you checked, add the handling that makes sense (a retry, a timeout, a clear error message) and add logging that will catch it next time. Most "no root cause" cases are an investigation that stopped early.
 - **A tool or service you depend on fails.** Find out why before you switch to another one (is it running, is the key valid, is the config right).
@@ -180,7 +180,7 @@ Tick every line or say why not.
 - [ ] The change is the smallest complete one: callers, tests, fixtures, docs and generated files that depend on it are updated.
 - [ ] If the text that a generated file is built from changed (a catalog, a golden file, a schema, a lockfile), I regenerated it and read the diff.
 - [ ] I searched for the same pattern elsewhere and reported what I found.
-- [ ] If I merged the base branch into mine after the last run, I built and vetted again before saying ready.
+- [ ] If I merged the base branch into mine after the last run, I built and ran the checks again before saying ready.
 - [ ] Debug logging and throwaway files are gone.
 - [ ] The report names what I ran, what I did not run, and what I could not run.
 - [ ] No claim in the report uses "should", "probably" or "seems to" about something I could have run.
@@ -190,7 +190,7 @@ Tick every line or say why not.
 - **A test that passes on one operating system proves nothing about another.** Temporary folders sit under the home folder on one system and elsewhere on another. Some file systems ignore letter case and some do not. Path separators, line endings, locale and time zone differ. When the fix touches paths, files, processes or text encoding, say which systems you ran it on, and leave the rest to CI or to a person, named.
 - **Generated files follow their source.** Catalogs, golden files, snapshots, schemas and lockfiles are rebuilt when the text they are made from changes. A stale generated file makes a correct fix look broken, or a broken one look fine. A regenerated golden file proves consistency with the code, not that the output is right: check it against an independent expectation.
 - **A red check is rerun once at most.** One rerun is allowed to test a specific guess that the failure was transient. If it is red again, it is a bug, not a flake: stop rerunning and diagnose. A green rerun does not show the cause is gone, so say what changed.
-- **After you merge the base branch into yours, build and vet again before saying ready.** Your last green run was on a different tree.
+- **After you merge the base branch into yours, build and run the checks again before saying ready.** Your last green run was on a different tree.
 - **"Not run" is said out loud.** Never let a reader assume a check ran because you did not mention it.
 - **The observation beats the log.** If the reporter sees the bug and your log says it cannot happen, you probed the wrong path. Treat the gap as an unobserved path.
 - **A fix that matches only the reporter's setup is not a fix.** Say whether it changes the default experience for everyone or only one configuration, and prefer fixing the default.

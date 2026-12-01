@@ -15,11 +15,13 @@ An index speeds reads and costs on every write, in disk and in memory. Add one f
 
 1. Index foreign key columns. Postgres does not.
 2. Index the columns in `where`, `join` and `order by` of queries that matter.
-3. Do not over-index. Each index slows inserts, updates and deletes and uses space. A published benchmark that is cited in one source saw throughput fall by more than half when a table went from 7 to 39 indexes.
+3. Do not over-index. Each index slows inserts, updates and deletes and uses space. Measure on your own workload: write throughput falls as the index count rises.
 4. Confirm with the plan that the index is used.
 5. Name indexes consistently: `{table}_{column}_idx`.
 
 ## Composite indexes
+
+The `create index` statements in this file are examples. Creating an index changes the database: ask the person first, and in a real migration use `create index concurrently` (`migrations.md`).
 
 When queries filter on several columns, one composite index beats several single-column ones.
 
@@ -32,7 +34,7 @@ create index orders_status_created_idx on orders (status, created_at);
 
 Order of columns: put columns compared with equality first, and the range or sort column last. Among several equality columns, put first the one every query uses, and then the more selective. (One source says "most selective first". That is a tiebreaker among equality columns, not a general rule: an unselective equality column ahead of a range still works, while a range column ahead of an equality column stops the later columns from narrowing the scan.)
 
-An index on `(a, b)` makes a separate index on `(a)` redundant.
+An index on `(a, b)` makes a separate index on `(a)` redundant, unless `(a)` is unique or backs a constraint (the constraint needs its own index), or the smaller index is wanted for scans of `a` alone. Ask the person first before dropping either.
 
 ## Partial indexes
 
@@ -106,7 +108,7 @@ Treat the rows as candidates. A replica's index usage is recorded on the replica
 ```sql
 select schemaname || '.' || tablename as table_name,
        array_agg(indexname) as duplicate_indexes,
-       pg_size_pretty(sum(pg_relation_size((schemaname || '.' || indexname)::regclass))) as total_size
+       pg_size_pretty(sum(pg_relation_size((quote_ident(schemaname) || '.' || quote_ident(indexname))::regclass))) as total_size
 from pg_indexes
 where schemaname not in ('pg_catalog', 'information_schema')
 group by schemaname, tablename,
@@ -118,7 +120,7 @@ Some "duplicates" differ in operator class, collation, predicate or sort order a
 
 ### Invalid indexes
 
-A failed `create index concurrently` leaves an index that is still maintained on every write but never used for reads. `create index concurrently if not exists` silently does nothing if the invalid one exists, so look and drop first.
+A failed `create index concurrently` leaves an index that is still maintained on every write but never used for reads. `create index concurrently if not exists` silently does nothing if the invalid one exists, so look first, and drop the invalid index before retrying (ask the person first).
 
 ```sql
 select s.schemaname, s.relname, s.indexrelname
@@ -161,7 +163,7 @@ select relname, round(100.0 * n_tup_hot_upd / nullif(n_tup_upd, 0), 1) as hot_pc
 from pg_stat_user_tables where n_tup_upd > 0 order by n_tup_upd desc;
 ```
 
-Levers: `fillfactor` 70 to 80 on write-heavy tables, do not index columns that change often, use partial indexes to narrow scope.
+Levers (changing `fillfactor` is a change to the table: ask the person first): `fillfactor` 70 to 80 on write-heavy tables, do not index columns that change often, use partial indexes to narrow scope.
 
 ### Write cost
 

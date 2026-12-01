@@ -2,6 +2,8 @@
 
 Adapted from `storage-layout`, `memory-management-ops` and `process-architecture` of the PlanetScale `postgres` skill (MIT). Rewritten by us. See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 Connection and `work_mem` sizing is in `connections.md`. This file covers where data lives and which memory settings exist.
 
 ## The data directory (PGDATA)
@@ -30,13 +32,14 @@ When a row grows beyond about 2 kB, large values are compressed or moved into a 
 | `external` | Move out of line, no compression: for already-compressed data |
 | `main` | Compress and keep in line if possible |
 
-`alter table t alter column c set storage external;` changes it for new data. A toast table bloats like any table and needs vacuum. `select *` reads the large values too, so select only the columns you need. Move large, rarely read columns to a separate table.
+`alter table t alter column c set storage external;` changes it for new data (ask the person first: it is a change to the table and takes a lock). A toast table bloats like any table and needs vacuum. `select *` reads the large values too, so select only the columns you need. Move large, rarely read columns to a separate table.
 
 ## Fillfactor
 
 `fillfactor` says how full each page is packed (default 100). A lower value (70 to 90) leaves room on the page for updates that stay on the same page (HOT updates, which skip index work and cause less bloat). Use it on update-heavy tables. Keep 100 for insert-only and read-mostly tables.
 
 ```sql
+-- ask first: it changes the table's settings and takes a lock
 alter table orders set (fillfactor = 80);   -- applies to new pages; a rewrite is needed for old ones
 ```
 
@@ -59,7 +62,7 @@ Disk above 80% is at risk and above 90% is critical: vacuum may fail, and so may
 | Area | Setting | Notes |
 |---|---|---|
 | Shared | `shared_buffers` | The main cache, shared by all processes. A change needs a restart. |
-| Per operation, per process | `work_mem` | Sorts, hashes, joins. Changeable per session. Hash operations may use `hash_mem_multiplier` (default 2.0) times this. |
+| Per operation, per process | `work_mem` | Sorts, hashes, joins. Changeable per session. Hash operations may use `hash_mem_multiplier` (default 2.0 on PG15 and later, 1.0 on PG13 and 14) times this. |
 | Maintenance | `maintenance_work_mem` | Vacuum, index builds, adding foreign keys. Can be 1 to 2 GB. Cap autovacuum with `autovacuum_work_mem`. |
 | Temporary tables | `temp_buffers` | 8 MB per session by default |
 | Planner hint only | `effective_cache_size` | Not allocated. About 50 to 75% of memory. |

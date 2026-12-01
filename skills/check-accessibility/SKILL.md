@@ -5,6 +5,8 @@ description: Read before building, auditing or fixing anything people see or tou
 
 # Check accessibility
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 This skill makes an interface usable by people who navigate by keyboard, screen reader, voice, switch, zoom, large text, reduced motion or high contrast. It is a method for building it right and for auditing what exists. It reports each failure against a criterion and a task a person cannot finish, and it fixes the cause, not the symptom.
 
 Use the project's own tokens, components and conventions before any value from this skill. A project's accessible component (a dialog, a menu, a focus ring) is the first choice. Numbers here are the requirement or a starting point where the project has none.
@@ -36,7 +38,7 @@ State what you check: a component, a screen, a flow, an email. Name the platform
 
 Automated checks find only part of the real problems and cannot judge keyboard or screen reader behavior. Run them to find the obvious ones, then do the walks. Tools that fetch packages need the person's yes first. Pin versions. Do not report a clean run as conformance.
 
-- Web: an axe-based command line (for example `@axe-core/cli` at a pinned version) and an HTML-rule checker such as `pa11y` at a pinned version, or the browser's built-in audit panel and accessibility tree.
+- Web: the browser's built-in audit panel and accessibility tree first. A command-line checker (an axe-based one, or an HTML-rule checker such as `pa11y`) only after the person says yes. Write the exact version in the command you show them, taking it from the project's lockfile if the tool is already a dependency, and run nothing unpinned.
 - Apple: the Accessibility Inspector audit in Xcode, and an accessibility audit in UI tests where the project has them.
 - Group findings by severity: critical (blocks a screen reader entirely: empty buttons, missing names on informative images), serious (low contrast, missing labels), moderate (heading skips, redundant ARIA), minor. Check each one is real by inspecting the element. Discard false positives.
 

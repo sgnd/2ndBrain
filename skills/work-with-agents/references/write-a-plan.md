@@ -113,7 +113,7 @@ Fix problems inline. No second review is needed.
 
 ## 9. Handoff
 
-After saving and self-reviewing, give the plan to the person and ask them to review it. Do not start work before they confirm it says what they want.
+After saving and self-reviewing, give the plan to the person and ask them to review it. Wait for their confirmation that it says what they want before you start the work; this is one of the points where an agent waits (do other useful work meanwhile).
 
 If they have not chosen how to run it, recommend one and say why in one sentence (how much the tasks depend on each other's interfaces, how many there are, what a mistake would cost):
 

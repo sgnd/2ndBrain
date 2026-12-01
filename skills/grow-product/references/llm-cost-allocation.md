@@ -43,7 +43,7 @@ Each is a place where "tokens times the input price" is wrong. Check the provide
 
 - **Cache writes** are priced above normal input, and may have more than one duration class. **Cache reads** are priced below normal input, at a rate that differs by model. Use the per-model figure, never a fixed ratio.
 - **Uncached input counts** may or may not include cache tokens, depending on the provider. Read the field definition. Do not add cache tokens and price them all at the input rate.
-- **Batch** work is cheaper and stacks with caching. If batch rows were priced at full rate, the overstatement equals the batch-priced amount, not the full amount.
+- **Batch** work is cheaper and stacks with caching. If batch rows were priced at full rate, the overstatement is the full-rate cost minus the batch-rate cost. That equals the batch-priced amount only when the batch discount is 50 percent (full rate is twice the batch rate); with another discount, compute it from the real rates.
 - **Long prompts** may cost more per token above a size threshold, and a report that aggregates per bucket may hide which requests crossed it.
 - **Data location options** can add a surcharge on every token class.
 - **Premium speed or priority modes** have their own prices that a public price book may lack. Add overrides, or the rows stay flagged. Requests under a capacity commitment may show usage but no token cost, because the fee is billed separately.

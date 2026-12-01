@@ -5,6 +5,10 @@ description: Read before designing, building, restyling or reviewing the look an
 
 # Design an interface
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+Adapted from anthropics/skills, `frontend-design` (Apache-2.0); changed by us.
+
 This skill turns "make this screen" or "this screen feels off" into decisions that can be defended: what leads, how it groups, what it says in every state, how it moves, and why it does not look like a template. It works for web pages and for native Apple apps.
 
 ## 0. Use the project first
@@ -76,7 +80,7 @@ Roles, not swatches. Details: `references/color-and-themes.md`.
 
 Polish only after the interaction is sound. Details: `references/surfaces-and-icons.md`.
 
-- Concentric corners: outer radius is inner radius plus padding.
+- Concentric corners: outer radius is inner radius plus padding plus border width.
 - Depth carries meaning (layering, state), not decoration. One elevation scale.
 - One icon family and stroke per surface. Icons take their color from text color.
 - Hover styling only where hover exists.
@@ -167,7 +171,7 @@ These are defaults, not bans: a brief that asks for one earns it. When the axis 
 | Technical docs and README text | `write-docs` |
 | Module boundaries and API design | `design-system-of-code` |
 
-If two skills disagree on how a UI should behave for keyboard, screen reader or contrast, `check-accessibility` wins. On how it looks, the project's design system wins, then this skill.
+If two skills disagree on how a UI should behave for keyboard, screen reader or contrast, `check-accessibility` wins (the library `README.md` lists which skill wins where two overlap). On how it looks, the project's design system wins, then this skill.
 
 ## Reference files
 

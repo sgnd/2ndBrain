@@ -1,6 +1,6 @@
 # Over-fetching: find and fix queries that move more data than they use
 
-Adapted from the egress-optimization reference of the `neon-postgres` skill (neondatabase/agent-skills, Apache-2.0). Changed by us: the vendor-specific notes, the infrastructure-as-code section and the caching service link were removed, the pagination advice was changed to keyset, the safety rules were tied to `SKILL.md`, and the examples were renamed. See `../SOURCES.md`.
+Adapted from neondatabase/agent-skills, the egress-optimization reference of the `neon-postgres` skill (Apache-2.0); changed by us: the vendor-specific notes, the infrastructure-as-code section and the caching service link were removed, the pagination advice was changed to keyset, the safety rules were tied to `SKILL.md`, and the examples were renamed. See `../SOURCES.md`.
 
 Most high data-transfer bills, slow pages and busy networks come from the application fetching more than it uses. Work in four steps: diagnose which queries move the most data, analyse the code behind them, fix the patterns, then verify that nothing broke and the transfer dropped.
 
@@ -44,7 +44,7 @@ from pg_stat_statements where calls > 0
 order by calls desc limit 10;
 ```
 
-Longest running (not a direct measure of transfer, but it finds problem queries during a spike):
+Longest running (not a direct measure of transfer, but it finds problem queries during a spike; `total_exec_time` is the column name from PG13, older versions call it `total_time`):
 
 ```sql
 select query, calls, rows as total_rows,

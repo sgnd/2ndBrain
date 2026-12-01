@@ -1,8 +1,12 @@
 # Apple platforms: iOS, iPadOS, macOS
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+API names here are pointers; confirm each against Apple's documentation for the project's deployment target.
+
 For SwiftUI and UIKit (and AppKit where noted). Use the project's accessible components and helpers first. Native first applies here too: a system control already carries names, traits, text scaling, focus and keyboard behavior, and a custom view has to rebuild each of them.
 
-The modifier and property tables are adapted from the `kb-mobile-accessibility` skill of `accessibility-agents` (MIT, SwiftUI and UIKit parts only). The target and appearance checks use `impeccable` native audit text (Apache-2.0, changed) and `ui-ux-pro-max` (MIT). The sections on Dynamic Type, Reduce Motion and display settings, Voice Control, Switch Control, keyboard and the test matrix are written by us because no source covered them. API names change between OS versions: check each one against Apple's documentation for the lowest version you ship to, and say so when you cannot. See `../SOURCES.md`.
+The modifier and property tables are adapted from the `kb-mobile-accessibility` skill of Community-Access/accessibility-agents (MIT, SwiftUI and UIKit parts only). The target and appearance checks adapt the native audit text of the first source above and text of nextlevelbuilder/ui-ux-pro-max-skill (MIT). The sections on Dynamic Type, Reduce Motion and display settings, Voice Control, Switch Control, keyboard and the test matrix are written by us because no source covered them. Names and minimum OS versions change: check each one against Apple's documentation for the lowest version you ship to, and say so when you cannot. See `../SOURCES.md`.
 
 ## 1. What to check on a native screen
 
@@ -46,6 +50,8 @@ SwiftUI modifiers:
 | `.accessibilityRepresentation { }` | Presents a custom control as a standard one |
 | `.accessibilityIgnoresInvertColors()` | Keeps images and video natural when Smart Invert is on |
 
+The rotor, focus and representation modifiers, and newer traits such as a toggle trait, need newer OS versions than the rest. Check the minimum version of each against the project's target before using it.
+
 UIKit properties:
 
 | Property | Notes |
@@ -87,7 +93,7 @@ Rules:
 - A value adjusted by a slider or stepper is adjustable (swipe up and down) with a spoken value.
 - Rotor entries for long, sectioned content (headings, links, custom items).
 - Announce changes that matter without moving focus:
-  - SwiftUI (recent OS versions): post an announcement notification with the message.
+  - SwiftUI, on recent OS versions: a SwiftUI announcement API exists (look for `AccessibilityNotification.Announcement` in Apple's documentation and confirm its minimum OS). On older targets use the UIKit call below.
   - UIKit: `UIAccessibility.post(notification: .announcement, argument: "...")`. After a layout change that adds or removes elements, post `.layoutChanged` (with the element to focus). After a whole new screen, `.screenChanged`.
   - Keep announcements short. Do not announce on every frame or every keystroke.
 - Never rely on a visual toast alone: pair it with an announcement. Never move VoiceOver focus into a toast.
@@ -100,11 +106,11 @@ People set a text size in Settings, and some use the larger accessibility sizes.
 
 Rules:
 
-1. Use the system text styles (large title, title, headline, body, callout, subheadline, footnote, caption) so text follows the setting. SwiftUI: `.font(.body)`. UIKit: `UIFont.preferredFont(forTextStyle:)` with `adjustsFontForContentSizeCategory = true`.
+1. Use the system text styles (large title, the title levels, headline, body, callout, subheadline, footnote and the caption levels) so text follows the setting. SwiftUI: `.font(.body)`. UIKit: `UIFont.preferredFont(forTextStyle:)` with `adjustsFontForContentSizeCategory = true`.
 2. A custom font scales through the type metrics: SwiftUI `Font.custom(_, size:, relativeTo:)` or a scaled metric, UIKit `UIFontMetrics(forTextStyle:).scaledFont(for:)`. A fixed point size ignores the setting.
-3. Values that belong with text scale too: icon size, padding that frames text, row height. SwiftUI `@ScaledMetric`. UIKit `UIFontMetrics.scaledValue(for:)`. Row heights are minimums, not fixed.
+3. Values that belong with text scale too: icon size, padding that frames text, row height. SwiftUI `@ScaledMetric`. UIKit `scaledValue(for:)` called on an instance (`UIFontMetrics.default` or `UIFontMetrics(forTextStyle:)`). Row heights are minimums, not fixed.
 4. Let text wrap. No fixed line limit of one where the content matters. Do not rely on `minimumScaleFactor` to shrink text to fit, because it defeats the setting. Use it only for short, non-essential labels, and say so.
-5. Reflow, do not clip. When the setting gets large, a horizontal row of label and value becomes a vertical stack. SwiftUI: read `dynamicTypeSize` from the environment and switch layout when it is an accessibility size, or use a view that picks the layout that fits. UIKit: change the stack axis when `traitCollection.preferredContentSizeCategory.isAccessibilityCategory`.
+5. Reflow, do not clip. When the setting gets large, a horizontal row of label and value becomes a vertical stack. SwiftUI: read `dynamicTypeSize` from the environment and switch layout when it is an accessibility size, or use a view that picks the first layout that fits (look up `ViewThatFits` and confirm its minimum OS). UIKit: change the stack axis when `traitCollection.preferredContentSizeCategory.isAccessibilityCategory`.
 6. Items that cannot grow (tab bar and toolbar items, a segmented control) use the large content viewer, so a long press shows them large. SwiftUI: `.accessibilityShowsLargeContentViewer()`. UIKit: the large content viewer interaction and `UILargeContentViewerItem`.
 7. Capping the range is a last resort and must be justified: SwiftUI `.dynamicTypeSize(...DynamicTypeSize.xxxLarge)` on a specific constrained element (a tab bar), never on a whole screen to avoid the work. Say what you capped and why.
 8. Test at the default, at the largest standard size, and at the largest accessibility size. Also test with Bold Text on.
@@ -122,15 +128,15 @@ Respond to each setting that applies. Read it from the environment (SwiftUI) or 
 | Setting | SwiftUI environment | UIKit | What to do |
 |---|---|---|---|
 | Reduce Motion | `accessibilityReduceMotion` | `UIAccessibility.isReduceMotionEnabled`, with the status-did-change notification | Replace parallax, zoom, large slides, spring overshoot and autoplaying animation with crossfades or a short opacity change. Keep the transitions that explain what changed, tone them down |
-| Prefer Cross-Fade Transitions | none | `UIAccessibility.prefersCrossFadeTransitions` | Use a crossfade for view transitions |
-| Auto-Play Video Previews | none | system-level | Do not autoplay looping video where the person turned it off |
+| Prefer Cross-Fade Transitions | no environment value known here: check the target SDK | `UIAccessibility.prefersCrossFadeTransitions` | Use a crossfade for view transitions |
+| Auto-Play Video Previews | no environment value known here: check the target SDK | `UIAccessibility.isVideoAutoplayEnabled` (confirm) | Do not autoplay looping video where the person turned it off |
 | Reduce Transparency | `accessibilityReduceTransparency` | `UIAccessibility.isReduceTransparencyEnabled` | Use solid fills instead of blur materials |
 | Increase Contrast | `colorSchemeContrast` | `UIAccessibility.isDarkerSystemColorsEnabled` | Use stronger colors and borders. System colors adapt |
 | Bold Text | `legibilityWeight` | `UIAccessibility.isBoldTextEnabled` | Layout survives wider glyphs. Custom text follows |
 | Differentiate Without Color | `accessibilityDifferentiateWithoutColor` | `UIAccessibility.shouldDifferentiateWithoutColor` | Add a shape, icon or label to anything shown by color |
 | Button Shapes | `accessibilityShowButtonShapes` | `UIAccessibility.buttonShapesEnabled` | Show a button shape or underline |
-| On/Off Labels | none | `UIAccessibility.isOnOffSwitchLabelsEnabled` | Custom toggles show a label |
-| Smart Invert | n/a | `accessibilityIgnoresInvertColors` | Mark photos and video so they are not inverted |
+| On/Off Labels | no environment value known here: check the target SDK | `UIAccessibility.isOnOffSwitchLabelsEnabled` | Custom toggles show a label |
+| Smart Invert | `.accessibilityIgnoresInvertColors()` modifier | `accessibilityIgnoresInvertColors` | Mark photos and video so they are not inverted |
 | Dark appearance | `colorScheme` | trait collection | Design and test it separately |
 
 Rules:
@@ -147,7 +153,7 @@ Rules:
 Voice Control lets people operate the device by speaking: "Tap Send", "Show numbers", "Show names", "Show grid", "Scroll down", dictation into text fields.
 
 - The spoken name of a control is its accessibility label. It must contain the visible text. A button that shows "Send" and is labeled "Submit message" cannot be activated by saying "Tap Send".
-- Add alternative names with `.accessibilityInputLabels([...])` (UIKit `accessibilityUserInputLabels`) for controls whose label is long or differs from what people will say. The first is the primary.
+- Add alternative names with `.accessibilityInputLabels([...])` (UIKit `accessibilityUserInputLabels`) for controls whose label is long or differs from what people will say.
 - Controls without names show up only with numbers. Give every control a name, so people do not have to use "Show numbers" for everything.
 - Names are unique on a screen where you can manage it. Several controls named "More" make people disambiguate.
 - Gesture-only actions cannot be spoken. Give a visible control or a custom action. A swipe action should also appear on a named element.
@@ -171,10 +177,10 @@ Switch Control scans the screen and lets a person act with one or two switches (
 
 ## 9. Keyboard, pointer and the Mac
 
-- Full Keyboard Access (iOS and iPadOS, in Settings under Accessibility) and hardware keyboards: every control is focusable and operable. Tab moves focus, Space activates. Custom views that act as controls need to be focusable. SwiftUI: `.focusable()` and `@FocusState`. Provide visible focus. Provide keyboard shortcuts for common actions (`.keyboardShortcut`, menu commands on iPad and Mac).
+- Full Keyboard Access (iOS and iPadOS, in Settings under Accessibility) and hardware keyboards: every control is focusable and operable. Tab moves focus, Space activates. Custom views that act as controls need to be focusable. SwiftUI: `.focusable()` and `@FocusState` (both need a recent OS version on iOS: check the target). Provide visible focus. Provide keyboard shortcuts for common actions (`.keyboardShortcut`, menu commands on iPad and Mac).
 - Do not conflict with system and assistive shortcuts. Document yours in the menu bar or a help screen.
 - Pointer: hover feedback where a pointer exists (iPad and Mac). Never put a function only behind hover.
-- macOS: every control reachable by keyboard and VoiceOver, labels on toolbar items, the menu bar carries the full command set with shortcuts, resizable windows with sensible minimum sizes, sidebar items are real list items. Respect system accessibility display preferences through the AppKit workspace properties.
+- macOS: every control reachable by keyboard and VoiceOver, labels on toolbar items, the menu bar carries the full command set with shortcuts, resizable windows with sensible minimum sizes, sidebar items are real list items. Respect system accessibility display preferences through the display-option properties of `NSWorkspace` (confirm the exact names in Apple's documentation).
 - Catalyst and iPad apps on Mac get the keyboard and pointer for free only if you built for them.
 
 ## 10. Targets, gestures and layout
@@ -205,7 +211,7 @@ Name the evidence you used for each claim.
 | SwiftUI previews | Show a view at an accessibility text size, in dark, in right to left: set the dynamic type size, color scheme and layout direction on the preview environment | Layout only |
 | Simulator | Breadth across devices, text sizes and appearance. The simulator command line can set content size and appearance (check its help for the option names) | No VoiceOver, no real touch, no real performance |
 | A real device | VoiceOver, Voice Control, Switch Control, Full Keyboard Access, haptics, gestures | Slower, needs setup |
-| UI test accessibility audit | An automated audit inside the project's UI tests, where the OS version supports it | Finds only part of the problems |
+| UI test accessibility audit | An automated audit inside the project's UI tests, where the Xcode and OS version support it (look for `performAccessibilityAudit` in Apple's documentation and confirm) | Finds only part of the problems |
 
 Test matrix for a screen: VoiceOver on, Voice Control on, Switch Control on, the largest accessibility text size, Bold Text on, Reduce Motion on, Increase Contrast on, Reduce Transparency on, dark appearance, light appearance, right to left if localized, a hardware keyboard with Full Keyboard Access, a small phone and a large one, an iPad window of phone width. Do the main flow in each. Write down what you did not run.
 

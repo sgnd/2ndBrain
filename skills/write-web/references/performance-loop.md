@@ -152,7 +152,7 @@ A neutral change is a revert. You will maintain the code forever and got nothing
 
 ## The ledger
 
-Reverted work leaves no trace in version control, so the same dead idea gets tried again. Keep a short list in the PR text or in a `PERF.md`:
+Reverted work leaves no trace in version control, so the same dead idea gets tried again. Keep a short list in the PR text. Add a file such as `PERF.md` only if the person agrees:
 
 | Idea | Baseline to result | Verdict | Why |
 |---|---|---|---|
@@ -181,7 +181,7 @@ CSS                           under about 50 KB gzipped
 Image above the fold          under about 200 KB each
 Fonts                         under about 100 KB total
 API response, 95th percentile under about 200 ms
-Interactive on a mid-range phone on 4G   under about 3.5 s
+LCP on a mid-range phone on 4G         under about 2.5 s (an example; set it with the person)
 ```
 
 Write the number and the reason together. A budget with no reason gets deleted by the next person who hits it. If the site fails a budget today, start from today's value and do not let it get worse (a ratchet), then lower it as you improve.

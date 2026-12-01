@@ -1,5 +1,7 @@
 # Recurring failure patterns
 
+Adapted from tw93/waza `hunt` (`references/failure-patterns.md`, MIT, Copyright (c) 2026 Tw93, pin b944ba7b815f); changed by us: regrouped, reworded, product-specific entries left out, entries added. See `SOURCES.md`.
+
 Read this when a first fix did not hold, when a class of bug keeps coming back, or when the symptom looks like state or environment rather than syntax. Each entry has the signals that suggest it and the checks that confirm or kill it. Treat an entry as a hypothesis to test, not a diagnosis.
 
 ## State and caching

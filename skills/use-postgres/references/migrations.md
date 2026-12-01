@@ -18,25 +18,29 @@ The design view (order of steps, gates, interface changes) is in the `design-sys
 - Write migration files. Do not apply them to a shared or production database unless the person asked, and then tell them exactly what you ran.
 - Rehearse on a throwaway database restored from a backup.
 - Show the person the lock each statement takes (table below) and the `lock_timeout` you set.
-- Never print a connection string. Ask before anything that takes a strong lock on a busy table, drops anything, or creates an extension.
+- Never print a connection string. Ask the person first before any statement that changes data, drops anything, resets statistics, creates an extension or takes a strong lock on a table that is in use. Each such statement below carries the words "ask first".
 
 ## Locks: what each statement takes
 
 | Statement | Lock | Notes |
 |---|---|---|
-| `add column` without default, or with a constant default | `access exclusive`, held briefly | No table rewrite on PG11 and later. Still waits for open transactions on the table. |
+| `add column` without default, or with a constant default | `access exclusive`, held briefly | No table rewrite without a default. With a constant default, PG11 and later do not rewrite either (older versions do). Still waits for open transactions on the table. |
 | `add column` with a volatile default (`clock_timestamp()`, `gen_random_uuid()`) | `access exclusive` for the whole rewrite | Add the column without a default, then backfill, then set the default |
 | `add column ... not null` with no default on a populated table | Fails with `not_null_violation` (23502) | Add nullable, backfill, then enforce |
 | `alter column type` | `access exclusive`, usually a full rewrite | Some changes need no rewrite (for example widening `varchar(n)`, or `varchar` to `text`). Otherwise use expand and contract. |
 | `alter column set not null` | `access exclusive`, scans the table | Avoid the scan with the recipe below |
-| `add constraint ... check` or `foreign key` | Blocks writes while it validates | Use `not valid`, then `validate constraint` |
+| `add constraint ... check` | `access exclusive` (blocks reads too), and a full scan to validate unless `not valid` | Use `not valid` (the lock is then brief), then `validate constraint` |
+| `add constraint ... foreign key` | `share row exclusive` on both tables (blocks writes on both), and a scan to validate unless `not valid` | Use `not valid`, then `validate constraint` |
 | `validate constraint` | `share update exclusive` | Reads and writes continue |
 | `create index` | `share`: blocks writes for the whole build | Use `concurrently` |
 | `create index concurrently` | `share update exclusive` | Cannot run in a transaction block. Takes about twice as long. Leaves an invalid index if it fails. |
 | `drop index` | `access exclusive` | Use `drop index concurrently` |
 | `alter table ... rename ...` | `access exclusive`, brief | Breaks old code. Use expand and contract. |
 | `drop column` | `access exclusive`, brief (metadata only) | The space is reclaimed later. Remove all code references first. |
-| `vacuum full`, `cluster`, `reindex` (plain) | `access exclusive` for a long time | Avoid on live tables. `reindex ... concurrently` exists for indexes. |
+| `vacuum full`, `cluster` | `access exclusive` on the table for a long time | Avoid on live tables |
+| `reindex` (plain) | `share` on the table (blocks writes) and `access exclusive` on the index, for the whole rebuild | Use `reindex ... concurrently` |
+
+Ask the person first before running any statement of this table on a database that is in use. That includes the `concurrently` and `validate` forms: they take weaker locks, but they still change the database.
 
 Avoiding a rewrite does not avoid the lock. `access exclusive` conflicts with everything, including plain `select`. Worse, while your statement waits for the lock, every later query on that table queues behind it. A migration that waits behind one long-running transaction can freeze the application.
 
@@ -54,8 +58,10 @@ Put these at the top of each migration (inside the transaction use `set local`).
 ### Add a column
 
 ```sql
-alter table app_user add column avatar_url text;                       -- fine
-alter table app_user add column is_active boolean not null default true; -- constant default: fine on PG11+
+-- ask first: access exclusive, brief
+alter table app_user add column avatar_url text;
+-- ask first: access exclusive, brief; a constant default does not rewrite the table on PG11 and later
+alter table app_user add column is_active boolean not null default true;
 ```
 
 If the column needs a volatile default, add it plain, backfill in batches, then `alter column ... set default`.
@@ -63,6 +69,7 @@ If the column needs a volatile default, add it plain, backfill in batches, then 
 ### Set not null on an existing column, without a long lock
 
 ```sql
+-- ask first (every statement in this recipe): the first and the third take access exclusive, brief
 -- 1. A check that Postgres can validate without blocking writes
 alter table app_user add constraint app_user_email_not_null
   check (email is not null) not valid;
@@ -77,6 +84,7 @@ alter table app_user drop constraint app_user_email_not_null;
 ### Add a foreign key or check on a big table
 
 ```sql
+-- ask first: share row exclusive on both tables, brief with not valid
 alter table customer_order
   add constraint customer_order_customer_fk
   foreign key (customer_id) references customer (customer_id) not valid;
@@ -88,18 +96,19 @@ Index the referencing column (`concurrently`).
 ### Add an index without blocking writes
 
 ```sql
--- In its own migration, outside a transaction
+-- ask first: share update exclusive, long build; in its own migration, outside a transaction
 create index concurrently if not exists customer_order_customer_id_idx
   on customer_order (customer_id);
 ```
 
-After it finishes check `indisvalid` (`indexes.md`). If a failed attempt left an invalid index, drop it before retrying: `if not exists` silently skips when an invalid index of that name exists.
+After it finishes check `indisvalid` (`indexes.md`). If a failed attempt left an invalid index, drop it before retrying (ask the person first; use `drop index concurrently`): `if not exists` silently skips when an invalid index of that name exists.
 
 Many tools wrap each file in a transaction, and `create index concurrently` fails inside one ("cannot run inside a transaction block"). Put it in a file by itself and use the tool's option for "no transaction" (or an equivalent). Do not put it in the same file as an `alter table`. Check how your tool batches statements before you rely on it.
 
 For a unique constraint or primary key on a big table, build the unique index concurrently first, then attach it:
 
 ```sql
+-- ask first: both statements change the table; the second takes access exclusive, brief
 create unique index concurrently customer_email_key on customer (email);
 alter table customer add constraint customer_email_unique unique using index customer_email_key;
 ```
@@ -109,6 +118,7 @@ alter table customer add constraint customer_email_unique unique using index cus
 `add constraint if not exists` is not valid syntax. If a script must be rerunnable, check the catalogue first:
 
 ```sql
+-- ask first: the statement inside takes access exclusive, brief
 do $$
 begin
   if not exists (
@@ -128,7 +138,7 @@ Prefer a migration that runs exactly once, and keep this for scripts that must b
 Use expand, migrate, contract. Keep the old column authoritative until readers move.
 
 ```sql
--- 1. Expand (migration 1)
+-- 1. Expand (migration 1; ask first: access exclusive, brief)
 alter table app_user add column display_name text;
 
 -- 2. Deploy application v2: reads username, writes BOTH columns in the same statement.
@@ -146,7 +156,7 @@ where display_name is distinct from username;
 -- 6. After the window: stop backfill workers; move constraints and indexes to the new
 --    column; deploy v4 using only display_name; wait for old-column users to drain.
 
--- 7. Contract (its own later migration)
+-- 7. Contract (its own later migration; ask first: it drops data and cannot be undone without a backup)
 alter table app_user drop column username;
 ```
 
@@ -162,7 +172,7 @@ Treat it as a rename: add a new column of the new type, dual write, backfill in 
 
 1. Remove every reference in code, queries, views, reports and jobs. Deploy.
 2. Measure that nothing reads it (statement statistics, logs).
-3. Drop in its own, later migration. A drop cannot be undone without a backup.
+3. Drop in its own, later migration, and ask the person first. A drop cannot be undone without a backup.
 
 Check for views, multi-column constraints and indexes that depend on the column before you drop it: the drop fails, or with `cascade` silently removes them. Never add `cascade` without reading what it will remove.
 
@@ -172,14 +182,14 @@ Check for views, multi-column constraints and indexes that depend on the column 
 
 ### Changing a function
 
-`create or replace function` with a different argument list creates a second function (an overload) and does not replace the old one. Drop the old signature if you do not want both.
+`create or replace function` with a different argument list creates a second function (an overload) and does not replace the old one. Drop the old signature if you do not want both (ask the person first: callers of the old signature break).
 
 ## Backfill in batches
 
 One `update` across millions of rows holds locks for its whole run, writes a huge amount of WAL, and bloats the table. Instead, drive batches by key range from a script or the application, each in its own short transaction:
 
 ```sql
--- One batch. The bounds come from the driver: min and max ids of the table, stepped.
+-- One batch (ask first: it changes data). The bounds come from the driver: min and max ids of the table, stepped.
 begin;
 set local lock_timeout = '2s';
 update app_user
@@ -225,7 +235,7 @@ rollback;
 drop table demo;
 ```
 
-Running it is a write to the database session only, and it creates a temporary table. Do it on a rehearsal database.
+Running it is a write to the database session only, and it creates and drops a temporary table. Do it on a rehearsal database, and ask the person first before running it on any server that is in use.
 
 ## Anti-patterns
 

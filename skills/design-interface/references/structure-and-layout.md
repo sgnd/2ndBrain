@@ -1,8 +1,10 @@
 # Structure and layout
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 Grouping, reading order, density, responsive and adaptive behavior, and mirrored (right-to-left) layout. Use the project's spacing scale and breakpoints first. Numbers here apply where it has none.
 
-Some text in this file is adapted from the `impeccable` layout and adapt references (Apache-2.0, changed) and from `ui-ux-pro-max` (MIT). See `../SOURCES.md`.
+This file adapts that source's layout and adapt references, and also text from nextlevelbuilder/ui-ux-pro-max-skill (MIT) and jakubkrehel/skills (the better-layout skill, MIT, pin 672ae44ace6a). See `../SOURCES.md`.
 
 ## 1. Diagnose before moving boxes
 
@@ -69,7 +71,7 @@ Common failures and fixes:
 
 ## 5. Responsive structure
 
-Mobile first: base styles for the narrow case, `min-width` queries for more. Let content choose the breakpoints: start narrow, stretch until it breaks, add a breakpoint there. Three usually do (about 640, 768, 1024 px). Use `clamp()` for fluid values between them, and container queries for a component that appears in different places. Write queries in `rem` or `em` so a larger browser font size switches layout when the text needs it.
+Mobile first: base styles for the narrow case, `min-width` queries for more. Let content choose the breakpoints: start narrow, stretch until it breaks, add a breakpoint there. If nothing else guides you, widths near 640, 768 and 1024 px are a common fallback, not a rule. Use `clamp()` for fluid values between them, and container queries for a component that appears in different places. Write queries in `rem` or `em` so a larger browser font size switches layout when the text needs it.
 
 Hold the expanded structure until it stops fitting, then collapse. Test the smallest and largest supported sizes first.
 
@@ -100,7 +102,7 @@ Never put a function behind hover. Touch cannot hover.
 - Translations grow, and short strings grow proportionally more: a one-word button is the riskiest label on the screen. Budget 30 to 40 percent extra. Test with a pseudo-locale and a long-string language such as German.
 - Never park a critical action where zoom, resize or scroll can clip it. Keep it in the normal flow or in stable chrome.
 - Buttons get width from their content with a minimum, not a fixed width.
-- Anything with 50 or more items is virtualized or paginated. Say which.
+- A long list is virtualized or paginated when its measured rendering cost, or its length, demands it. Say which, and say what you measured.
 
 ## 7. Mirrored layout (right-to-left)
 
@@ -114,6 +116,8 @@ Write direction-dependent layout as start and end, not left and right.
 | `left`, `right` on positioned boxes | `inset-inline-start`, `inset-inline-end` |
 | `text-align: left` | `text-align: start` |
 | `float: left` | `float: inline-start` |
+
+Newer logical values such as `float: inline-start` are not supported everywhere: check browser support against the project's targets before relying on one.
 
 Rules:
 
@@ -155,14 +159,14 @@ button, [role="button"] { user-select: none; -webkit-user-select: none; }
 @media (hover: hover) and (pointer: fine) { /* all :hover rules */ }
 ```
 
-Use the theme colors that match the top of your page, not the brand color. Replace the hex values with the project's tokens.
+Use the theme colors that match the top of your page, not the brand color. Replace the hex values with the project's tokens. The `interactive-widget` viewport value is honored by some browsers only: check support for the project's targets and treat it as an enhancement.
 
 | Symptom | Cause and fix |
 |---|---|
 | Hover state stays after a tap | Touch fakes hover. Gate hover rules with `(hover: hover) and (pointer: fine)`. Give touch users press feedback through `:active` |
 | Gray flash on tap | Set `-webkit-tap-highlight-color: transparent` once, then make sure every tappable has its own `:active` state |
 | App shell has the wrong height | `100vh` is the largest viewport. Use `100dvh` for an app shell that tracks the browser chrome and `100svh` for a hero that must never overflow. `lvh` is almost never wanted |
-| Page zooms into an input | iOS zooms when an input text is under 16px. Set 16px. Never disable zoom with `user-scalable=no` or `maximum-scale=1` |
+| Page zooms into an input | iOS Safari has zoomed the page when an input's text is under 16px (verify on the versions you target). Set 16px. Never disable zoom with `user-scalable=no` or `maximum-scale=1` |
 | Tap feels laggy | Feedback on pointer down, not on click. `touch-action: manipulation` removes double-tap delay |
 | Pull-to-refresh or page bounce hijacks scroll | `overscroll-behavior: none` on the root and `contain` on inner scrollers. Do not use a `touchmove` handler that calls `preventDefault` |
 | Content under the notch | `viewport-fit=cover` plus `env(safe-area-inset-*)` on fixed bars and sheets |

@@ -132,15 +132,16 @@ Other rules for deletion:
 ## 6. Atomic writes and idempotence
 
 ```bash
-atomic_write() {                       # usage: some_command | atomic_write /path/to/file
-  local target=$1 tmpfile
-  tmpfile=$(mktemp "$(dirname -- "$target")/.tmp.XXXXXX") || return 1
-  if cat >"$tmpfile" && mv -- "$tmpfile" "$target"; then return 0; fi
-  rm -f -- "$tmpfile"; return 1
-}
+target=/path/to/file
+tmpfile=$(mktemp "$(dirname -- "$target")/.tmp.XXXXXX") || exit 1
+trap 'rm -f -- "$tmpfile"' EXIT
+some_command >"$tmpfile"                     # with set -e a failing producer stops here, before the rename
+chmod --reference="$target" -- "$tmpfile" 2>/dev/null || true     # GNU; keeps the old mode (mktemp makes 0600)
+chown --reference="$target" -- "$tmpfile" 2>/dev/null || true     # GNU; needs root to change the owner
+mv -- "$tmpfile" "$target"
 ```
 
-The temporary file is in the target's directory so `mv` is a rename on one filesystem, which is atomic. A reader sees the old file or the new, never half of one.
+The producer writes into the temporary file directly, and the rename happens only when it succeeded. Do not feed the file from a pipe (`some_command | cat > tmp && mv`): when the producer fails halfway the `cat` still succeeds, and the half-written output replaces the target (`pipefail` reports the failure only after the `mv` has run). The temporary file is in the target's directory so `mv` is a rename on one filesystem, which is atomic: a reader sees the old file or the new, never half of one. On macOS, copy the mode and owner with `stat` and `chmod`/`chown` instead.
 
 Idempotent actions check state first: `[[ -d "$d" ]] || mkdir -p "$d"`, `grep -qxF "$line" "$file" || printf '%s\n' "$line" >>"$file"`. A script that is safe to run twice is safe to retry after a failure.
 

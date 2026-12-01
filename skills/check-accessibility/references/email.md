@@ -1,10 +1,10 @@
 # Accessible HTML email
 
-Email renders under tight limits: little CSS, no script, and every client differs. Use the project's email templates and its email tool first. Adapted from the `email-accessibility` and `kb-email-accessibility` skills of `accessibility-agents` (MIT). See `../SOURCES.md`.
+Email renders under tight limits: little CSS, no script, and every client differs. Use the project's email templates and its email tool first. Adapted from the `email-accessibility` and `kb-email-accessibility` skills of Community-Access/accessibility-agents (MIT). See `../SOURCES.md`.
 
 ## 1. Constraints
 
-Support changes. The table is a snapshot from a public email-support site as read in the source, so retest the features you rely on there before depending on them.
+Support changes. The table is an undated snapshot of a public email-support site, as read in our source (reviewed 2026-12-01). Recheck every cell you rely on on the public site before depending on it, and recheck the Outlook for Windows `role` and `aria-label` cells first, which look doubtful.
 
 | Feature | Gmail | Outlook for Windows | Apple Mail | Yahoo | Outlook.com |
 |---|---|---|---|---|---|

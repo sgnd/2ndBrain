@@ -69,7 +69,7 @@ WantedBy=multi-user.target
 
 Decisions behind it:
 
-- **`Wants=` before `Requires=`.** `Requires=postgresql.service` stops your service whenever the database restarts. Use it only when your service cannot survive without the dependency, and then add `After=` too. Ordering (`After=`) and dependency (`Wants`, `Requires`) are separate; you usually need both.
+- **`Wants=` before `Requires=`.** `Requires=postgresql.service` stops or restarts your service together with the database (an explicit stop or restart of the required unit reaches yours; check systemd.unit(5)). Use it only when your service cannot survive without the dependency, and then add `After=` too. Ordering (`After=`) and dependency (`Wants`, `Requires`) are separate; you usually need both.
 - **`Type=notify` only if the program calls `sd_notify`.** Otherwise systemd waits until the timeout. Use `simple` for a foreground program, `forking` only for a classic daemon that forks.
 - **`StartLimit*` belong in `[Unit]`** in current systemd. Some older guides put them in `[Service]`.
 - **`StateDirectory=` and `LogsDirectory=`** create `/var/lib/myapp` and `/var/log/myapp` with the right owner, and they stay writable under `ProtectSystem=strict`. Prefer them to `ReadWritePaths=` for the program's own data.
@@ -88,7 +88,7 @@ Decisions behind it:
 ## 4. Changing a unit
 
 1. `sudo systemctl cat <unit>`; copy the file or drop-in you will change.
-2. Prefer a drop-in over editing the packaged unit: `sudo systemctl edit <unit>` creates `/etc/systemd/system/<unit>.d/override.conf`. To revert, delete the file.
+2. Prefer a drop-in over editing the packaged unit. `systemctl edit` opens an interactive editor, which you cannot drive, so write the file yourself: `sudo mkdir -p /etc/systemd/system/<unit>.d`, then write `/etc/systemd/system/<unit>.d/override.conf` with `sudo tee` (the content shown to the person first). (`systemctl edit --stdin` exists in newer systemd versions: verify with `systemctl --version`.) To revert, delete the file.
 3. `systemd-analyze verify` the unit.
 4. `sudo systemctl daemon-reload`. Without it systemd runs the old definition and `status` warns that the unit changed on disk.
 5. `sudo systemctl restart <unit>` (needs the person's yes for production). Then `systemctl is-active`, the log, and a real request.

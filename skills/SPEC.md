@@ -78,7 +78,7 @@ Credit is not optional and it is not enough on its own: the license decides what
 |---|---|---|
 | MIT, BSD, ISC, Apache-2.0 | Copy and adapt text | Name the source and its license in the skill's `SOURCES.md`; keep the copyright line in `LICENSES/`; for Apache-2.0 say that we changed it |
 | CC BY 4.0 | Copy and adapt text | Name the author, link the source and the license, say what changed |
-| CC BY-SA 4.0 | Copy and adapt text | The same, and the adapted text stays under CC BY-SA 4.0: such a skill says so at its top and is not mixed into a skill under another license |
+| CC BY-SA 4.0 | Copy and adapt text | The same, and the adapted text stays under CC BY-SA 4.0. It lives in a reference file of its own whose first line is `License of this file: CC BY-SA 4.0`, with the author and a link to the source. It is never mixed into a file under MIT; the skill's `SKILL.md` describes the method in our own words and points to that file |
 | CC BY-NC, no license, "all rights reserved", source-available | Do NOT copy or adapt its text | Read it, learn from it, write our own text from scratch; list it in `SOURCES.md` under "Informed by" with a link |
 
 Each skill's `SOURCES.md`:
@@ -86,7 +86,7 @@ Each skill's `SOURCES.md`:
 ```
 # Sources of <skill-name>
 
-License of this skill: <MIT | CC BY-SA 4.0>
+License of this skill: MIT, except the files listed here under CC BY-SA 4.0: <files, or "none">
 
 ## Adapted from
 

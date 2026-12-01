@@ -1,8 +1,12 @@
 # Interface copy
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+Adapted from anthropics/skills, `frontend-design` (Apache-2.0); changed by us.
+
 Words in an interface exist to make it easier to understand and use. They are design content, not decoration. Bring the same minimalism to copy that you bring to spacing and color. For marketing and conversion copy read `grow-product`. For product voice, follow the project's own voice and glossary.
 
-Adapted from the `impeccable` clarify reference (Apache-2.0, changed) and the writing section of the `frontend-design` skill (Apache-2.0, changed). Informed by the Web Interface Guidelines of `vercel-labs/agent-skills` (no license found, so written in our own words). See `../SOURCES.md`.
+This file adapts the clarify reference of the first source and the writing section of the second, and the plain-language checks of Community-Access/accessibility-agents (MIT) and the better-writing skill of jakubkrehel/skills (MIT, pin 672ae44ace6a). Informed by, but not copied from, the web design guidelines of vercel-labs/agent-skills (no license, so its passages were rewritten from scratch). See `../SOURCES.md`.
 
 ## 1. Read the whole path
 
@@ -31,7 +35,6 @@ For each state decide: the one fact the person needs now; the action available n
 - One name per concept through the whole flow. The button that says "Publish" produces a message that says "Published".
 - Name nav items for their contents ("Progress", "Library"), not vague umbrellas.
 - Destructive actions name the object and the consequence. Prefer undo to confirmation when recovery is safe. When you must confirm, put the action name on both the message and the button, not "Yes", "No", "OK" or "Submit".
-- Specific button labels beat generic ones ("Save API key", not "Continue").
 
 ### Forms
 
@@ -62,7 +65,7 @@ An actionable error answers three things: what failed, why (when known and usefu
 
 - Voice stays consistent. Tone adapts to the moment. Plain verbs, sentence case, active voice, no filler. Keep a short glossary when inconsistency spans the product ("sign in" or "log in", not both).
 - Plain language: aim for sentences of 15 to 20 words, flag anything past 25. Avoid double negatives, idioms, Latin abbreviations and legal phrasing.
-- Numerals for counts ("8 deployments"). Second person, avoiding first person in product UI.
+- Write counts as digits ("12 unread messages", not "twelve"). Talk to the person as "you". Do not make the product speak as "I" or "we" unless the project's voice already does.
 - Write complete translatable messages, not concatenated fragments. Keep variables and numbers structured so translators can reorder them. Allow expansion rather than abbreviating early.
 - Alt text conveys the image's information. Use empty alt for decoration. Screen-reader names match the visible label and outcome.
 - Do not rely on punctuation, color or iconography alone to carry a message.

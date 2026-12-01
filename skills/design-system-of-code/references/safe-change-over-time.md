@@ -38,7 +38,7 @@ Once new-only writes begin, the old column may be stale. Do not restart the back
 
 ## Rules
 
-1. **Additive first, destructive last and alone.** Adding a nullable column, a table or an index is safe in any release. Dropping and renaming get their own release after nothing refers to the old shape.
+1. **Additive first, destructive last and alone.** Adding a nullable column or a table is safe in any release when the migration takes its lock with a short `lock_timeout` so it cannot queue every later query behind a long transaction, and an index is built `concurrently`; a plain index build blocks writes for the whole build (mechanics and exact lock levels: `use-postgres`, `references/migrations.md`; ask the person first before any change that takes such a lock). Dropping and renaming get their own release after nothing refers to the old shape.
 2. **Old and new code are both valid at every step.** Check this by asking, for each step, "what if the previous version of the code is still running?" and "what if the next one is?".
 3. **Schema change and the code that needs it never ship in one deploy.**
 4. **A way back for every step, tested.** Write the reverse of each migration and run both directions on a copy of realistic data before merging. Where a reverse would destroy data written since (a rollback that drops the new column), the way back in production is a new forward change, not the reverse. Say which applies.

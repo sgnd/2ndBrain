@@ -38,7 +38,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 | A check is never turned off, a test never skipped, a limit never raised, a rule never silenced to make a branch pass. | The check was written for a reason. If it is wrong, fix the check in its own change, reviewed. |
 | Times in a report come from the clock (`date -u`, the CI run's timestamps), not from memory. | "About twenty minutes" hides a stuck job or a wrong order of events. |
 | The person decides on push, merge, tag, publish and deploy. You prepare them and ask. | These are shared and hard to undo. A past yes covers that action, not the next one. |
-| Hooks are not bypassed (`--no-verify`, `--no-gpg-sign`, `commit -n`). | A hook that fails is information. Fix what it found. |
+| Hooks are not bypassed (`--no-verify`, `commit -n`) and commit signing is not turned off (`--no-gpg-sign`). | A hook that fails is information. Fix what it found. |
 
 ## 3. Method
 
@@ -47,7 +47,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 3. **Run the project's own checks locally** (the commands in its documentation or CI file) for fast feedback. Say which you ran and the result. This does not replace CI.
 4. **Group related work.** When several branches or fixes belong together, merge them into one batch branch locally, one at a time: read each diff, merge it, run the checks, then the next. Push the batch only when the person asks, as one pull request whose description lists what it contains. Steps: `references/commits-and-branches.md`, section 4.
 5. **Read CI per check.** When a check is red, do not retry and do not edit the workflow. Fetch the failing job's log, read from the first error, classify (bug, flaky, environment, pipeline), compare with the default branch, choose one action. Method: `references/diagnose-red-check.md`. For the code fix itself use `fix-bugs`.
-6. **Merge on checked green.** Read the check conclusions as data (`gh pr checks <n> --json name,state,conclusion`), not from a log tail or a hope. Required checks pass, reviews done. The person merges, or says in advance that you may.
+6. **Merge on checked green.** Read the check conclusions as data (`gh pr checks <n> --json name,state,bucket,workflow`; `bucket` is pass, fail, pending, skipping or cancel; the field list differs between `gh` versions, so confirm it with `gh pr checks --help` first), not from a log tail or a hope. Required checks pass, reviews done. The person merges, or says in advance that you may.
 7. **Read the default branch after the merge.** Find the run for the merge commit (match the commit id, not just the newest run), and read its conclusion. A red default branch is fixed before anything else is merged on top.
 8. **Run a release pre-mortem.** Imagine the release failed in production; list what went wrong; sort into blocking, fast follow, track; clear every blocker. `references/pre-release-checklists.md`, section 2.
 9. **Write the release notes and changelog against the code.** Draft from the diff between the previous tag and the candidate, then build the claim ledger: each sentence, the evidence, keep, cut or move. `references/release-notes.md`.

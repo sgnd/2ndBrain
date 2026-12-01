@@ -165,7 +165,7 @@ function Results({ query }) {
 | Page copy, conversion, search optimisation | `grow-product` |
 | Reviewing a diff | `review-code` |
 
-When this skill and `check-accessibility` disagree on accessibility, the stricter rule stands. When it disagrees with `design-interface` about a visual value, the project's design system decides.
+When this skill and `check-accessibility` disagree on accessibility, the stricter rule stands. When it disagrees with `design-interface` about a visual value, the project's design system decides. The library `README.md` ("Which skill wins when two overlap") holds the full rules.
 
 ## Reference files
 

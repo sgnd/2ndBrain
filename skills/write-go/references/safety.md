@@ -107,7 +107,7 @@ Do the same on the way in: if you store a slice a caller gave you, copy it, or d
 
 ## Numbers
 
-- Converting a wider integer to a narrower one wraps silently (`int32(int64(3_000_000_000))` is negative). Check the range first when the value comes from outside.
+- Converting a wider integer to a narrower one wraps silently (with `n := int64(3_000_000_000)`, `int32(n)` is negative; the same conversion of a constant does not compile). Check the range first when the value comes from outside.
 - Integer division and modulo by zero panic. Float division by zero gives `Inf` or `NaN`.
 - Floats are not exact: `0.1+0.2 != 0.3`. Compare with a tolerance, or avoid floats for money (use integer minor units or a decimal type).
 - `len` returns `int`. Converting to a smaller type for a size field needs the same range check.

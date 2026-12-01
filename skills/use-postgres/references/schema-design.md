@@ -54,22 +54,25 @@ Other types worth knowing: arrays for short ordered lists you query by element (
 - Add `not null` to every column where a value is semantically required.
 - `alter table ... add constraint if not exists` is not valid syntax. For repeatable scripts check `pg_constraint` first (a `do` block) or write the migration so it runs once.
 
-Find foreign keys with no index:
+Find single-column foreign keys with no index that starts with the key column (a foreign key is helped only by an index whose first column is the key column):
 
 ```sql
-select c.conrelid::regclass as table_name, a.attname as fk_column
+select c.conrelid::regclass as table_name, c.conname as foreign_key, c.conkey[1] as column_number
 from pg_constraint c
-join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
 where c.contype = 'f'
+  and cardinality(c.conkey) = 1
   and not exists (
     select 1 from pg_index i
-    where i.indrelid = c.conrelid and a.attnum = any (i.indkey)
+    where i.indrelid = c.conrelid
+      and i.indkey[0] = c.conkey[1]   -- indkey counts from 0, conkey from 1
   );
 ```
 
-This is a read-only check. It also lists a foreign key whose index starts with a different column. Read the result before you add anything.
+This is a read-only check. It does not look at multi-column foreign keys: for those, compare the leading columns of each index of the table with the key's columns by hand (`pg_constraint.conkey`, `pg_index.indkey`). Read the result before you add anything, and creating the index is a change: ask the person first.
 
 ## Example tables
+
+These statements create objects. Ask the person first before you run any of them on a database that is in use.
 
 ```sql
 create table customer (
@@ -107,7 +110,7 @@ create index profile_theme_idx on profile (theme);
 
 **Update-heavy tables.** Each update writes a new row version. Keep frequently changed columns in a narrow separate table, set `fillfactor` to 70 to 90 so updates can stay on the same page (a heap-only tuple, HOT, which skips index maintenance), and do not index columns that change often (`status`, `updated_at`) unless a query needs them.
 
-**Insert-heavy tables.** Keep indexes to the minimum, use `copy` or multi-row inserts, partition by time or key to spread the load and make retention cheap, and consider `unlogged` tables for staging data you can rebuild (they are fast and not crash safe). Drop indexes before a very large initial load and recreate them after.
+**Insert-heavy tables.** Keep indexes to the minimum, use `copy` or multi-row inserts, partition by time or key to spread the load and make retention cheap, and consider `unlogged` tables for staging data you can rebuild (they are fast and not crash safe). Dropping indexes before a very large initial load and recreating them after is faster, but it is a change that can only be undone by a rebuild: ask the person first.
 
 **Upserts.** `on conflict (a, b)` needs a unique index on exactly those columns (a partial index only works if you repeat its predicate). `do nothing` is cheaper than `do update` when nothing needs to change. Reference `excluded.col` for the proposed value and update only columns that changed.
 
@@ -138,7 +141,7 @@ create table event_2026_01 partition of event
 - **Range** for time series. **List** for discrete values (tenant, region), with a `default` partition for unmatched values. **Hash** for even spread when there is no natural key.
 - A unique constraint on a partitioned table must include the partition key. Global uniqueness on other columns is not available.
 - Create future partitions ahead of time so inserts do not fail. An extension such as `pg_partman` can automate creation and cleanup. Ask before you install it.
-- Detach with `alter table ... detach partition ... concurrently` (PG14 and later) to avoid a strong lock on the parent. Dropping a partition deletes its data for good: ask first.
+- Detach with `alter table ... detach partition ... concurrently` (PG14 and later) to avoid a strong lock on the parent; ask the person first. Dropping a partition deletes its data for good: ask first.
 - Make sure queries filter on the partition key so pruning works.
 - Use declarative partitioning, not table inheritance.
 - Retrofitting partitioning later is a migration with a copy. Decide early for tables you expect to grow large.

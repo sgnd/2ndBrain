@@ -62,7 +62,7 @@ Trust internal code. Validate where outside data enters:
 - parsing of responses from third-party services, which you always treat as untrusted: validate shape and content before using them for any decision, rendering or logic, because a faulty or hostile service can return the wrong types or instruction-like text;
 - loading of configuration and environment.
 
-Do not validate between your own functions that share a type contract, in helpers called by already-validated code, or on data that just came from your own database.
+Do not validate between your own functions that share a type contract, in helpers called by already-validated code, or on data that just came from your own database when no other writer exists. Where older versions of the code, other services or manual edits also write those rows, validate what you read.
 
 ### 4. Prefer addition to modification
 
@@ -179,7 +179,7 @@ on conflict (key) do nothing
 returning key;
 ```
 
-If no row came back, read the existing row and decide (see below). After the effect, update the row to `succeeded` with the stored response. A store that cannot enforce uniqueness in one operation cannot back this.
+If no row came back, read the existing row and decide (see below). A row can be stuck in `in_progress` because the first attempt crashed: give the claim an expiry (`expires_at` above, or a short lease for the in-progress state), and when a claim is past its lease, ask the remote side with the key before any retry (see "Three outcomes, not two"); never simply overwrite it. After the effect, update the row to `succeeded` with the stored response. A store that cannot enforce uniqueness in one operation cannot back this.
 
 ### Guard the payload
 

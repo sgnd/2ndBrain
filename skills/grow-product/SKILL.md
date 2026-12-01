@@ -128,6 +128,7 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 | Contrast, keyboard and screen-reader checks | `check-accessibility` |
 | Page speed and rendering performance in code | `write-web` |
 | Documents for developers: READMEs, decision records | `write-docs` |
+| Changelogs, release notes, store "what's new" text, versioning | `ship-releases` |
 | Splitting growth work between agents, keeping plans in files, handing over | `work-with-agents` |
 | Legal text, tax and regulated claims | a qualified person |
 | Paid advertising accounts, cold outreach lists, scraping, conversion pixels | not covered here. They involve spending, personal data or running outside code |

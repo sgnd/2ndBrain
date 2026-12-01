@@ -1,3 +1,5 @@
+Parts of this file (the options, consequences and review structure, and the notes on honest options) are adapted from the markdown-mermaid-writing skill by Clayton Young / Superior Byte Works, LLC (Apache-2.0, https://github.com/SuperiorByteWorks-LLC/agent-project), as distributed in K-Dense-AI/scientific-agent-skills at commit 4c84072e38c3; changed by us. See `SOURCES.md`.
+
 # Decision records (ADRs)
 
 Read this when you record why a technical choice was made, when someone asks "why is it like this?", or when you are about to change a decision that already has a record. Decisions go stale faster than code. Six months on, someone will ask why you chose this; if nobody remembers, the choice is as good as random. A decision record keeps the reasoning.
@@ -11,7 +13,7 @@ Write a record when the decision:
 - was a real trade-off between options that reasonable people would argue about;
 - will be cited by later work.
 
-Do not write one for obvious choices, throwaway prototypes, or things the code makes plain. A ten-minute record prevents a two-hour debate about the same question later.
+Do not write one for obvious choices, throwaway prototypes, or things the code makes plain. A short record saves a long debate about the same question later.
 
 ## 2. Match the project first
 
@@ -58,8 +60,7 @@ We will <do X>. Two or three sentences on the core reason: which criteria matter
 - What it is.
 - Pros.
 - Cons.
-- Rejected because: a concrete reason ("the migration would take three sprints and delay the
-  launch"), not "it was not good enough".
+- Rejected because: a reason a reader can check ("it cannot store the audit trail we are required to keep"), not a verdict such as "worse".
 
 ### Option C: <name> (if there is one)
 ...
@@ -78,7 +79,7 @@ volume passes N per second").
 Notes on the parts:
 
 - **Context first.** A record without the situation cannot be judged later. Write for someone who was not there.
-- **Present options honestly.** A straw man ("MongoDB: bad") wastes the record. If you cannot say why Option B was rejected, you have not finished the analysis. Include an option "do nothing" when it is real.
+- **Treat each option fairly.** An option written only to lose teaches the reader nothing. If you cannot say why Option B was rejected, the analysis is not finished. Include "do nothing" when it is a real choice.
 - **Consequences include the bad.** A record with only benefits is advocacy.
 - **Alternatives rejected for reasons that may change** (cost, a missing feature) say so, so a later reader can see when to look again.
 - **A decision matrix** (criteria with weights, options scored) helps when many criteria compete. Skip it when two criteria decide it. Scores without reasons add nothing.

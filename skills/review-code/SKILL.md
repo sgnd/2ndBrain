@@ -102,7 +102,7 @@ Before you write a finding down:
 - re-read the lines; confirm the caller exists, the value can really be empty, the code really is unused;
 - check the callers, guards, types and tests that reach the code, and drop the finding if they rule it out;
 - ask whether this change introduced it, or whether it was already there before (rule 3);
-- for a "high" or "critical" finding, also say why the existing guards (validation, type system, upstream catch, framework default) do not already prevent it. If you cannot show that, lower it or drop it;
+- for a blocker, also say why the existing guards (validation, type system, upstream catch, framework default) do not already prevent it. If you cannot show that, lower it or drop it;
 - read the commit message and the author's intent before you call a change a regression. A deliberate decision is not a defect;
 - a shortcut marked in a comment with its limit and its trigger to revisit is a decision, not a finding, unless the real load already crosses the limit.
 
@@ -113,10 +113,10 @@ A defect is a class, not a line. Search for the same pattern at the other places
 The shape, the severity words and a worked example are in `references/writing-findings.md`. In short:
 
 - Start with a status line: what you reviewed (base, head), the depth, and the verdict.
-- Findings first, grouped by importance (must fix, should fix, nice to have), numbered across groups so that an author can say "fix 2 and 5".
+- Findings first, grouped by severity (blocker, should fix, nit), numbered across groups so that an author can say "fix 2 and 5".
 - Each finding has a place (file and line), the concrete case, why it matters, and the smallest fix in words.
 - Order by leverage. A few findings you are sure of beat a long list. If one structural problem and ten small ones exist, the structural problem is the review.
-- Label severity so the author knows what is required: required, optional, informational.
+- Label each finding with one of the three severity words (blocker, should fix, nit) so the author knows what is required. The table is in `references/writing-findings.md`; use no other scale.
 - When findings cluster on one root cause (the same kind of bug patched again and again, a simple problem made complicated), stop listing patches. Give a verdict on the approach first (keep, adjust, replace, not enough information) and compare a real alternative only if it removes the whole class of problem at a fair cost.
 - End with the verdict, a "not checked" line, and the verification you ran.
 
@@ -127,7 +127,7 @@ Check the author's story and your own:
 - What was run? Did the build, the tests, the type check and the linters pass? Was a screen or a command output looked at where that matters?
 - Every verification claim in your review must name a command that you ran in this session, or be marked as reused evidence with the commit and inputs it came from.
 - A doc that says "CI checks this" is a claim. Read the workflow: a check that runs on only one side (local or CI) means a green run on the other side predicts nothing.
-- If the base branch was merged into the change after the last run, build and vet again before you say the change is ready.
+- If the base branch was merged into the change after the last run, build and run the checks again before you say the change is ready.
 - If the change alters text that generated files are built from (catalogs, golden files, schemas, lockfiles, mirrored copies), the generated files must be regenerated and included. A reviewer checks the generated diff, not only the source.
 - Read CI as structured state (status and conclusion), not as streamed text cut with `head` or `tail`, which hides the real exit code.
 - A test result from one operating system says nothing about another. If the change touches paths, files, case, line endings or encodings, ask what ran where.
@@ -139,7 +139,7 @@ One task gets at most three review and fix rounds. From the second round, review
 
 ## 4. Asking for a review
 
-Give a fresh reviewer exactly what it needs and nothing of your own thinking: what was built, what it should do, the base and head commits, how you verified it, and what you are unsure about. Ask for a verdict in the same shape as step 8. Handle what comes back by severity: fix required items now, fix important items before moving on, note small items. If you think the reviewer is wrong, answer with reasoning and with evidence from code or tests. The request template, the description of a pull request (what changed, evidence, how risky it is to merge) and the notes for reviewing a change you wrote yourself are in `references/requesting-and-describing.md`.
+Give a fresh reviewer exactly what it needs and nothing of your own thinking: what was built, what it should do, the base and head commits, how you verified it, and what you are unsure about. Ask for a verdict in the same shape as step 8. Handle what comes back by severity: fix blockers now, fix should-fix items before moving on, note nits. If you think the reviewer is wrong, answer with reasoning and with evidence from code or tests. The request template, the description of a pull request (what changed, evidence, how risky it is to merge) and the notes for reviewing a change you wrote yourself are in `references/requesting-and-describing.md`.
 
 ## 5. Answering a review
 

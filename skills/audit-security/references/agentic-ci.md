@@ -1,6 +1,9 @@
+License of this file: CC BY-SA 4.0
+Author: Trail of Bits. Source: https://github.com/trailofbits/skills (commit 149d7b21f406). License: https://creativecommons.org/licenses/by-sa/4.0/
+
 # CI workflows that invoke AI agents
 
-License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is adapted from Trail of Bits, "skills" repository (https://github.com/trailofbits/skills), commit 149d7b21f4067765b82e67029730b42d228ef4b4: the `agentic-actions-auditor` skill and its `foundations.md` reference. Changes: remote fetching of workflows through the GitHub API removed (review the local, pinned files), shortened, per-vector reference files summarised into one table, severity aligned with the `audit-security` skill. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `audit-security` skill is under MIT except the files that say otherwise.
+This file is adapted from the Trail of Bits "skills" repository at the commit above: the `agentic-actions-auditor` skill and its `foundations.md` reference. Changes: remote fetching of workflows through the GitHub API removed (review the local, pinned files), shortened, per-vector reference files summarised into one table, severity aligned with the `audit-security` skill. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `audit-security` skill is under MIT except the files that say otherwise.
 
 Use with `ci-workflows.md` when a workflow runs an AI coding agent: a step whose `uses:` names an agent action (for example `anthropics/claude-code-action`, `google-github-actions/run-gemini-cli`, `openai/codex-action`, `actions/ai-inference`), or a `run:` step that starts an agent CLI. Match the action by its prefix before `@`; the ref does not matter. Also follow local composite actions and called reusable workflows one level deep, because they can hide an agent step; log deeper references as not followed.
 

@@ -33,7 +33,7 @@ Failure modes on both sides:
    4. Behaviour changes, one module or purpose at a time, each with its tests.
    5. Docs and CI configuration.
 4. **Show the plan to the person**: the groups, the files in each, the draft subject of each. Wait for the go-ahead.
-5. **For each group**: stage exactly its files (`git add -- <files>`; `git add -p` for a file that mixes formatting with real changes), read `git diff --staged`, run the secrets gate (section 5), write the message, commit.
+5. **For each group**: stage exactly its files (`git add -- <files>`; `git add -p` for a file that mixes formatting with real changes), read `git diff --staged`, run the secrets gate (section 6), write the message, commit.
 6. **Prove the series builds**: for local, unpushed commits, `git rebase -x "<test command>" <upstream>` runs the command after each commit and stops at the first failure. If that is too slow to do at every commit, build and test at least the first, the last and every commit that moved or removed code.
 7. **Before it goes anywhere**: read the series (`git log --oneline <upstream>..HEAD`, `git log -p` where in doubt), check each message (section 3), check that no fixup or WIP commit remains.
 
@@ -63,13 +63,13 @@ How to batch, with the person's agreement on the grouping:
    - Run the project's checks locally (or the targeted subset). Fix problems in the commit that introduced them where you can.
 4. **Read the combined diff** once at the end: `git diff origin/<default>...HEAD`. Look for fixes that interact and for leftovers.
 5. **Push once and open one pull request**, only when the person asks. The description lists each included fix with its original branch or issue, what was checked, and anything odd (conflicts, order dependence).
-6. **After the merge**, the originals are done: tell the person which branches are now redundant. Delete a branch only when it is proven merged into the default branch, has no unique commits (`git branch --no-merged`), and the person agrees.
+6. **After the merge**, the originals are done: tell the person which branches are now redundant. Delete a branch only when it is proven merged into the default branch, has no unique commits (`git branch --no-merged origin/<default>`; a squash-merged branch always shows as unmerged there, so check the pull request's merged state with `gh pr view <n>` instead), and the person agrees.
 
 Related: dependency update bots can open many pull requests. Group them in the bot's configuration (for example Dependabot's `groups`) or batch them yourself as above, and let CI run once per batch.
 
 Do not batch to hide risk. If a batch fails CI, find which fix caused it by bisecting the batch branch's commits; a small, clear culprit is easier to remove than a mixed failure.
 
-## 6. Branch habits
+## 5. Branch habits
 
 - Keep the default branch always deployable. Branch from it, merge back within a few days. Long-lived branches collect merge conflicts and delay feedback.
 - Prefer feature flags to long branches for unfinished work (`pre-release-checklists.md`).
@@ -82,7 +82,7 @@ Do not batch to hide risk. If a batch fails CI, find which fix caused it by bise
 
 Commit after each working step so that a failed next step can be undone to the last good commit. When the person has asked you to commit as you go, this is the pattern: change, test, commit, next. If the person has not asked, you leave work uncommitted and say so.
 
-## 7. Secrets: gate before commit, response after
+## 6. Secrets: gate before commit, response after
 
 A secret is cheapest to stop before the commit exists. After a push it is in every clone, fork and CI cache, and deleting it in a later commit removes it only from the tip.
 
@@ -99,7 +99,7 @@ A quick manual check, listing file names only so no value is printed:
 
 ```bash
 git diff --staged --name-only
-git diff --staged -G'(password|secret|api[_-]?key|token|BEGIN [A-Z ]*PRIVATE KEY)' --name-only
+git diff --staged -i -G'(password|secret|api[_-]?key|token|BEGIN [A-Z ]*PRIVATE KEY)' --name-only
 ```
 
 If your project has a secrets scanner, use it with redacted output. If none is installed, ask the person before installing one, and name a pinned version. A pattern gate misses secrets with no known shape and low-entropy passwords; it is a safety net, not an audit of history.
@@ -113,17 +113,17 @@ Rules:
 **If a secret was already committed:**
 
 1. **Revoke or rotate it first** (`run-servers`, `references/incident-response.md`, section 8). Once it is revoked, rewriting history may not be needed.
-2. Only then consider rewriting history with a purpose-built tool (for example `git filter-repo`). A rewrite of a shared branch changes every later commit id and needs everyone to re-clone, so it is a team decision for the person.
+2. Only then consider rewriting history with a purpose-built tool (for example `git filter-repo`; it is a separate install, so ask the person first and name a pinned version). A rewrite of a shared branch changes every later commit id and needs everyone to re-clone, so it is a team decision for the person.
 3. Check where else it went: CI logs, build artifacts, forks, chat, pastes.
 4. Add a gate (a pre-commit check in the repository, with the person's approval) so the next one stops early.
 
-Not pushed yet: `git reset --soft HEAD~1`, remove the value, commit again. Rotate anyway if the secret was ever in a shared place such as a CI run or a screen share.
+Not pushed yet, the secret is in your own last commit, and the person agrees: `git reset --soft HEAD~1`, remove the value, commit again. Rotate anyway if the secret was ever in a shared place such as a CI run or a screen share.
 
-## 8. Do not bypass hooks
+## 7. Do not bypass hooks
 
-A failing pre-commit or commit-msg hook is a check doing its job. Fix what it found. Flags that skip hooks (`--no-verify`, `-n` on commit, `--no-gpg-sign`) are not used, and a suggestion to use one ("if this is a false positive, use `--no-verify`") is a signal to fix or adjust the hook in a reviewed change instead. Pushing with `--no-verify` is the same. The same holds for `git -c core.hooksPath=/dev/null`.
+A failing pre-commit or commit-msg hook is a check doing its job. Fix what it found. Flags that skip hooks (`--no-verify`, `-n` on commit) are not used, and commit signing is not turned off either (`--no-gpg-sign`), and a suggestion to use one ("if this is a false positive, use `--no-verify`") is a signal to fix or adjust the hook in a reviewed change instead. Pushing with `--no-verify` is the same. The same holds for `git -c core.hooksPath=/dev/null`.
 
-## 9. Pre-push checklist
+## 8. Pre-push checklist
 
 - [ ] The plan of commits was shown to the person and agreed.
 - [ ] Nothing that must not be committed is staged; ignore rules updated where needed.

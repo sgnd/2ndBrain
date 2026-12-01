@@ -1,4 +1,8 @@
-> **License notice.** This file is adapted from the `mutation-testing` skill of Trail of Bits (repository `trailofbits/skills`, commit 149d7b21f4067765b82e67029730b42d228ef4b4), which is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). This file is therefore also licensed under CC BY-SA 4.0. Changes we made: the text was rewritten to be tool-neutral and shorter; the smart-contract and blockchain material, the tool-specific configuration chapters and the report template were removed or condensed; examples were replaced with general ones; the order of sections was changed. Nothing here implies that Trail of Bits endorses this text. The rest of the `test-code` skill is MIT; this file is not mixed into it, and anyone who reuses this file must keep this notice and the CC BY-SA 4.0 license.
+License of this file: CC BY-SA 4.0
+
+Author of the source text: Trail of Bits. Source: https://github.com/trailofbits/skills, folder `plugins/mutation-testing/skills/mutation-testing/`, commit 149d7b21f406. License: https://creativecommons.org/licenses/by-sa/4.0/
+
+This file is adapted from that text and stays under CC BY-SA 4.0. Changes we made: the text was rewritten to be tool-neutral and shorter; the smart-contract and blockchain material, the tool-specific configuration chapters and the report template were removed or condensed; examples were replaced with general ones; the order of sections was changed. Nothing here implies that Trail of Bits endorses this text. The rest of the `test-code` skill is MIT; this file is not mixed into it, and anyone who reuses this file must keep this notice and the CC BY-SA 4.0 license.
 
 # Mutation testing
 

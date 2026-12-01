@@ -2,77 +2,74 @@
 
 Read this when you add or review comments, document a public function or interface, or document an HTTP API. A comment is a note to the next maintainer. It earns its place when it says something the code cannot: the reason, the constraint, the trap.
 
-## 1. When to comment
+## 1. What a comment is for
 
-Comment the **why**, not the what.
+A comment carries what a reader cannot get from the code and the names: the reason behind a choice, a limit that is not visible, a danger.
 
-```go
-// Bad: restates the code.
-// Increment the counter by one.
-counter++
+```python
+# Weak: says again what the line says.
+# Add one to retries.
+retries += 1
 
-// Good: explains an intent that is not visible.
-// The window opens on the first request after the previous one expired, not on a
-// clock schedule. Known gap: a client can spend the full limit just before a reset
-// and again just after.
-if now.Sub(windowStart) > windowSize {
-	counter = 0
-	windowStart = now
-}
+# Useful: gives the reason, which no line of code can.
+# The upstream service answers 503 for about two seconds while it reloads its
+# config, so the first retry waits that long. Shorter waits just fail again.
+time.sleep(RELOAD_GRACE_SECONDS)
 ```
 
-Comments that earn their place explain:
+Worth a comment:
 
-- business rules and the intent behind them;
-- architectural decisions (point to the decision record for the long form: "see 0007");
-- security considerations;
-- performance trade-offs;
-- concurrency behaviour (what is guarded by which lock, what may be called from which goroutine or thread);
-- protocol details and external contracts;
-- workarounds (what is being worked around, and when it can go);
-- edge cases and assumptions;
-- legal and licence notices.
+- the reason for a rule that looks arbitrary (a business rule, a legal limit, a contract with another system);
+- a choice that has a better-looking alternative that was tried and failed, with a pointer to the decision record for the long story ("see 0007");
+- a hazard: what breaks, and how it shows, if someone changes this line;
+- who may call this, from which thread, holding which lock, and who owns the memory afterwards;
+- a workaround: what it works around, and the condition under which it can be removed;
+- a format or protocol detail copied from an outside specification;
+- an assumption the code relies on that nothing checks;
+- a speed or memory trade made on purpose;
+- a security or licence note that must stay with this code.
 
-```go
-// Stripe may retry webhook deliveries for up to three days.
-// Ignore duplicate events using the event ID.
+```python
+# The payment provider may deliver the same webhook more than once, for days
+# after the first attempt. Ignore an event whose id is already stored.
 ```
 
-## 2. When not to comment
+## 2. What to leave out
 
-- Code that explains itself: `func total(items []Item) int` needs no "calculates the total".
-- A comment that repeats the next line, the declaration or the signature.
-- Step narration (`// Step 1: validate`, `// Step 2: process`, `// Finally, return`). If the flow is hard to follow, restructure the code.
-- Empty labels (`// Main logic`, `// Helper function`, `// Error handling`, `// Note: this is important`). A label names a category, not a fact.
-- Vague TODOs (`// TODO: improve this`, `// add more validation`). A TODO names a specific task with enough context to act on, or it goes.
-- Decorative banners (`// ======== ROUTES ========`), all-caps shouting, box drawing, emoji.
-- End markers (`} // end if`, `# end of function`).
-- Commented-out code. Delete it; version control has it.
-- A comment on every line. When everything is commented nothing stands out. One short comment per logical block, and none where the block needs none.
+A comment that fails the test in section 1 is noise, and noise hides the notes that matter. Cut these:
 
-Do not leave a TODO for something you could just do now.
+| Kind | Looks like | Do this instead |
+|---|---|---|
+| Echo | the comment repeats the next line, the type or the function name | Delete it |
+| Narrated flow | numbered or "first, then, finally" notes down a function | Delete them; if the flow is hard to follow, split the function and name the parts |
+| Heading with no content | "main logic", "helpers", "error handling", "important" | Delete it, or say the one fact that makes it important |
+| Wish | "could be better", "needs more checks" | Delete it, or write the task: what, where, why |
+| Decoration | rows of `=` or `-`, capitalised banners, box drawing, emoji | One plain line, or nothing |
+| Closing marker | a note after a brace saying which block just ended | Delete it; shorten the block if it is too long to see its start |
+| Dead code | code in comment form | Delete it; version control has it |
+| Blanket commenting | a note on every line | One note per logical block, and no note where the block is clear |
 
-## 3. How a comment should read
+A task note is acceptable when it names the task and gives enough context for someone else to do it. If you can do the task now, do it instead of leaving a note.
 
-- **Short.** One line; two when the second carries a new fact. A paragraph that stacks reasons, history and issue numbers around one fact buries the fact. Keep the constraint (the platform trap, the silent failure, the protocol rule); drop the issue number, the version history and the reasoning chain.
-- **Natural.** Sentence case, a developer's voice, not a formal report: `// Validate credentials before issuing a token.`, not "This function is responsible for validating whether...".
-- **True.** Update or delete a comment when the code changes. A stale comment is worse than none.
+## 3. Writing the comment
+
+- **Brief.** One line. Two lines when the second adds a different fact. A long block that wraps history, issue numbers and arguments around one constraint hides the constraint. Keep the constraint and the reason; leave the ticket number, the release history and the chain of reasoning to the commit message or the decision record.
+- **Spoken, not formal.** Write as one developer leaves a note for another: `# Reject empty names before the lookup.` rather than "This routine is tasked with verifying that the supplied name is non-empty prior to lookup."
+- **Current.** Change or delete a comment in the same commit as the code it describes. A comment that is wrong is worse than a missing one.
 - **Plain.** No emoji, no capitals for emphasis.
-- A comment that is correct but long is still too long. Value is not length.
+- **Length is not worth.** A note can be true and useful and still be three lines too long; shorten it, and keep the fact.
 
-When your task is to clean up comments, change only comments. Never touch executable code, identifiers, imports, formatting or whitespace. If in doubt, leave it. Keep real documentation (business rules, edge cases, assumptions, algorithms, limits, side effects, API behaviour, security notes) even when it looks verbose; shorten it, do not strip it.
+When the task is only to tidy comments, change only comments: leave code, names, imports, spacing and formatting alone, and if you are unsure whether something is a comment worth keeping, keep it. Do not shorten real documentation (rules, limits, side effects, algorithms, API behaviour, security notes) into nothing; shorten its wording and keep its facts.
 
 ## 4. Known gotchas, close to the code
 
 Put the warning where the trap is:
 
-```ts
-/**
- * Call before the first render. After hydration it causes a flash of unstyled
- * content, because the theme context is not available during server rendering.
- * See decision 0003 for the reasoning.
- */
-export function initializeTheme(theme: Theme): void { /* ... */ }
+```go
+// Open must be called before the first Read. A Read on a closed Store returns
+// no error and an empty result, because the cache is filled by Open and the
+// zero value looks like a valid empty cache. See decision 0003.
+func (s *Store) Open(path string) error { /* ... */ }
 ```
 
 A gotcha comment states the condition, the symptom, and the reason. Add a link to the decision record if one exists.
@@ -88,21 +85,18 @@ Use the language's own doc-comment convention (Go doc comments, Swift documentat
 - side effects, blocking behaviour, thread safety, ownership of passed values;
 - an example that works.
 
-```ts
-/**
- * Creates a task.
- *
- * @param input Task data; `title` is required, 1 to 200 characters.
- * @returns The created task with its server-generated id and timestamps.
- * @throws ValidationError if the title is empty or too long.
- * @throws AuthenticationError if the user is not signed in.
- *
- * @example
- * const task = await createTask({ title: "Buy groceries" });
- */
+```go
+// ParseDuration reads a length of time such as "90s" or "1h30m".
+//
+// The unit is required: "90" is an error. A negative value is accepted and
+// returned as is, so callers that need a positive duration must check it.
+// It returns ErrSyntax for text it cannot read and ErrRange when the value
+// does not fit in 64 bits of nanoseconds.
+//
+//	d, err := ParseDuration("1h30m") // 90 minutes
 ```
 
-Do not repeat the signature in prose (`@param price The price.`). If the name and type already say it, leave it out and spend the words on rules and edge cases.
+Do not restate what the signature already says (a parameter documented as "the name" when it is called `name`). If the name and type say it, leave it out and spend the words on rules, limits and edge cases.
 
 Check each documented behaviour against the code. Run the example.
 
@@ -134,7 +128,7 @@ paths:
 ## 7. Checks
 
 - [ ] Each comment says something the code does not (a reason, a constraint, a trap).
-- [ ] No banner, no step narration, no empty label, no vague TODO, no emoji, no commented-out code.
+- [ ] None of the kinds in section 2: no echo, no narrated flow, no heading with no content, no wish, no decoration, no closing marker, no dead code.
 - [ ] Comments are short and in plain sentence case; nothing is stale.
 - [ ] Gotchas sit next to the code they warn about.
 - [ ] Public interfaces document purpose, parameters where needed, results, errors, side effects and a working example.

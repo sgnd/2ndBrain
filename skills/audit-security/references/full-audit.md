@@ -29,7 +29,7 @@ Shared files, written only by the parent: run metadata, `architecture.md`, the c
 
 ## Execution safety
 
-Target code (builds, tests, fixtures, fuzzers, browsers, emulators) runs only inside an OS-enforced sandbox with all of: no external network (isolated loopback only for a local client and server), an empty environment from an allowlist with a scratch-local home and temp, the target and toolchain read-only, writes only to the agent's scratch folder, and low limits on CPU, memory, processes, file size, disk and wall-clock time. If any control cannot be enforced, do not run: record the missing capability as a `needs validation` blocker and give a safe plan.
+Target code (builds, tests, fixtures, fuzzers, browsers, emulators) runs only with the person's agreement and only inside an OS-enforced sandbox with all of: no external network (isolated loopback only for a local client and server), an empty environment from an allowlist with a scratch-local home and temp, the target and toolchain read-only, writes only to the agent's scratch folder, and low limits on CPU, memory, processes, file size, disk and wall-clock time. If any control cannot be enforced, do not run: record the missing capability as a `needs validation` blocker and give a safe plan.
 
 Never install dependencies or let a build fetch them. Never probe deployed endpoints, external services, shared infrastructure, real identities or live control planes. Never test availability against a shared process, publish anything, alter a release or spend paid quota.
 

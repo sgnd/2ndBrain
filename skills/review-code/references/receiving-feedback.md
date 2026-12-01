@@ -96,7 +96,7 @@ Reply in the comment thread, not as a new top-level comment. Quote the facts you
 
 ## 10. After the fixes
 
-- A fix applied after a review voids the earlier verdict. Run the checks again. If you merged the base branch, build and vet again before you say ready.
+- A fix applied after a review voids the earlier verdict. Run the checks again. If you merged the base branch, build and run the checks again before you say ready.
 - If the comments showed a class of problem, search for its siblings.
 - If a generated file depends on the text you changed, regenerate it.
 - Say plainly what you did not run.

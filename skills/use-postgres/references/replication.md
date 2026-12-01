@@ -2,6 +2,8 @@
 
 Adapted from `replication` of the PlanetScale `postgres` skill (MIT). Rewritten and extended by us. See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 ## Streaming replication
 
 Physical replication sends the WAL from a primary to standbys. A standby can serve read-only queries (a hot standby). It needs the same major version and architecture, and ideally the same minor version.
@@ -14,10 +16,11 @@ Slots are physical (streaming) or logical (logical replication). A slot keeps WA
 
 Controls:
 
+- Changing any of these settings needs the person's yes: ask first.
 - `max_slot_wal_keep_size` caps the WAL one slot may hold back (an invalidated slot then forces a resync, which is better than a full disk).
 - `idle_replication_slot_timeout` invalidates idle slots on PG18 and later.
 - `wal_keep_size` is a simpler way to keep some WAL without a slot.
-- Drop an inactive slot you are sure is dead: `select pg_drop_replication_slot('name');`. Confirm with the person first, because dropping an active or needed slot breaks a consumer.
+- Drop an inactive slot you are sure is dead: `select pg_drop_replication_slot('name');`. Ask the person first, because dropping an active or needed slot breaks a consumer and cannot be undone.
 
 ```sql
 select slot_name, slot_type, active,
@@ -29,7 +32,7 @@ from pg_replication_slots;
 
 | `synchronous_commit` | Waits for | Use |
 |---|---|---|
-| `off` | Nothing | Non-critical writes. A crash can lose about the last 600 ms of commits (no corruption). |
+| `off` | Nothing | Non-critical writes. A crash can lose up to three times `wal_writer_delay` of the latest commits (600 ms with the default of 200 ms), with no corruption. |
 | `local` | Local WAL flush only | Local durability, no standby wait |
 | `remote_write` | The standby's operating system buffer | Risk of loss if the standby's operating system crashes |
 | `on` (default) | The standby's WAL on disk when `synchronous_standby_names` is set; otherwise like `local` | The level to use or higher for high availability |
@@ -41,8 +44,8 @@ Postgres never commits unless the required standbys confirm, so there is no inco
 
 ## Failover
 
-- `select pg_promote();` (PG12 and later) or `pg_ctl promote` turns a standby into a primary. It is one way: the promoted server cannot rejoin as a standby without a rebuild.
-- `pg_rewind` can resync the old primary to the new one faster than a full rebuild. It needs `wal_log_hints = on` or data checksums.
+- `select pg_promote();` (PG12 and later) or `pg_ctl promote` turns a standby into a primary (ask the person first). It is one way: the old primary cannot rejoin as a standby without `pg_rewind` or a rebuild.
+- `pg_rewind` can resync the old primary to the new one faster than a full rebuild (it changes the old primary's files: ask the person first). It needs `wal_log_hints = on` or data checksums.
 - After promotion: change the connection strings (or the pooler's target), rebuild the old primary as a standby, and repoint the other standbys.
 - Promotion and failover are decisions for the person, never a reflex of an agent. Check the old primary is really down before you promote: two primaries cause split brain.
 

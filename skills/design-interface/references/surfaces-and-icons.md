@@ -1,8 +1,10 @@
 # Surfaces and icons
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 Polish for radius, depth, edges, materials and icons. It applies after the interaction is sound, and a polish finding never outranks a broken interaction. Use the project's radius, elevation and icon set first. A deliberate convention (a style with no shadows) is a choice. The same detail done two ways inside one project is a defect.
 
-Parts adapted from the `hallmark` interaction reference (MIT) and `emil` apple-design (MIT). The values for concentric radius, image outlines and icon strokes are written in our own words, informed by a polish skill whose license we could not check. See `../SOURCES.md`.
+This file also adapts text from nutlope/hallmark (interaction reference, MIT), emilkowalski/skills (apple-design, MIT) and jakubkrehel/skills (the better-ui skill, MIT, pin 672ae44ace6a: the concentric radius formula, image outlines and icon stroke values). See `../SOURCES.md`.
 
 ## 1. Corners
 
@@ -66,7 +68,7 @@ Use one radius per nesting level, drawn from a scale. Do not give every element 
 ## 7. Hover
 
 - Put hover-only styling behind `(hover: hover) and (pointer: fine)`. On touch, `:hover` latches after a tap and reads as a stuck selected state.
-- Hover, active and focus states increase emphasis relative to rest. Do not define one without the others.
+- Design hover, pressed and focus together, so that each reads as clearly stronger than the resting state. A control with one of them missing looks half finished.
 - Hover is a hint, never the only way to reach a function. A "..." menu that appears only on hover is unreachable on touch and by keyboard.
 
 ## 8. Scroll containment

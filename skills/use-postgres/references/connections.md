@@ -1,6 +1,8 @@
 # Connections, pooling and memory per connection
 
-Merged from the `conn-` rules of `supabase-postgres-best-practices` (MIT), `pgbouncer-configuration`, `process-architecture` and `memory-management-ops` of the PlanetScale `postgres` skill (MIT) and the pooled-versus-direct note of `neon-postgres` (neondatabase/agent-skills, Apache-2.0, changed by us). See `../SOURCES.md`.
+Merged from the `conn-` rules of `supabase-postgres-best-practices` (MIT), `pgbouncer-configuration`, `process-architecture` and `memory-management-ops` of the PlanetScale `postgres` skill (MIT) and, adapted from neondatabase/agent-skills (Apache-2.0; changed by us), the pooled-versus-direct note of `neon-postgres`. See `../SOURCES.md`.
+
+Settings and their versions change between releases; confirm against the documentation of the version you run.
 
 ## Why connections are expensive
 
@@ -72,12 +74,13 @@ Store both URLs in the secret store the project uses. Do not print them.
 Idle connections waste slots. An idle-in-transaction session holds locks and blocks vacuum for the whole database.
 
 ```sql
+-- ask first (every statement here): they change server settings and the reload applies them to every session
 alter system set idle_in_transaction_session_timeout = '30s';  -- 30 seconds to 5 minutes
 alter system set idle_session_timeout = '10min';
 select pg_reload_conf();
 ```
 
-These are server settings: ask before changing them. In a pooler: `server_idle_timeout = 60`, `client_idle_timeout = 300`.
+These are server settings: ask the person first before changing them. `idle_session_timeout` exists from PG14, and behind a pooler it ends the pooler's server connections, which the pooler then has to reopen: test it with the pool in place. In a pooler: `server_idle_timeout = 60`, `client_idle_timeout = 300`.
 
 ## work_mem multiplication
 
@@ -85,7 +88,7 @@ These are server settings: ask before changing them. In a pooler: `server_idle_t
 
 `work_mem * operations_per_query * (parallel_workers + 1) * connections`
 
-(hash operations can use `hash_mem_multiplier`, default 2.0, times `work_mem`). Example: 128 MB `work_mem`, two sorts and one hash join, two parallel workers, 100 connections: 2 sorts at 128 MB is 256 MB, one hash join at 128 MB times 2 is 256 MB, so 512 MB per process, times 3 processes is about 1.5 GB per query, times 100 connections is about 150 GB. It is rare for all to hit the limit together, but high concurrency with large data approaches it, and it is a common cause of out-of-memory kills in containers. Plan with a 1.5 to 2 times safety margin.
+(hash operations can use `hash_mem_multiplier`, default 2.0 on PG15 and later and 1.0 on PG13 and 14, times `work_mem`). Example: 128 MB `work_mem`, two sorts and one hash join, two parallel workers, 100 connections: 2 sorts at 128 MB is 256 MB, one hash join at 128 MB times 2 is 256 MB, so 512 MB per process, times 3 processes is about 1.5 GB per query, times 100 connections is about 150 GB. It is rare for all to hit the limit together, but high concurrency with large data approaches it, and it is a common cause of out-of-memory kills in containers. Plan with a 1.5 to 2 times safety margin.
 
 Rules:
 
@@ -102,7 +105,7 @@ Rules:
 |---|---|
 | `too many clients already` | Pool; find idle connections and leaks; do not just raise the limit |
 | High memory or out-of-memory kills | Lower `work_mem`; pool; set `statement_timeout`. Look for `killed process` in the system log. |
-| A stuck query | `pg_cancel_backend(pid)` first, then `pg_terminate_backend(pid)`. Ask first: ending a session aborts its transaction. |
+| A stuck query | `pg_cancel_backend(pid)` first, then `pg_terminate_backend(pid)`. Ask the person first before either: cancelling or ending a session aborts its work. |
 | Slow connection set-up | Use a pool or persistent connections |
 | `pg_dump: too many clients` | Backups compete with the pool: schedule off peak or give the backup its own reserved slot |
 

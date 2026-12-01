@@ -32,7 +32,7 @@ Follow the repository first. Do not add a framework to a tool that does not have
 ```
 mytool/
   cmd/mytool/
-    main.go       only calls Execute and maps the error to an exit code
+    main.go       only calls Execute (defined in root.go, same package) and maps the error to an exit code with exitCode
     root.go       root command, global flags, config init
     serve.go      one file per subcommand
     version.go
@@ -52,9 +52,9 @@ With Cobra the settings that matter:
 
 ```go
 func main() {
-    if err := cmd.Execute(); err != nil {
+    if err := Execute(); err != nil {
         fmt.Fprintln(os.Stderr, "error:", err)
-        os.Exit(cmd.ExitCode(err))
+        os.Exit(exitCode(err))
     }
 }
 ```
@@ -63,7 +63,7 @@ func main() {
 
 - Persistent flags apply to every subcommand (`--config`, `--verbose`). Local flags belong to one command.
 - Mark required flags as required, and say which flags exclude each other, in the framework's own way, so the error is the framework's, not yours.
-- Validate positional arguments with the framework's validators (`NoArgs`, `ExactArgs(n)`, `MinimumNArgs`, `RangeArgs`) rather than hand-counting.
+- Validate positional arguments with the framework's validators (`NoArgs`, `ExactArgs(n)`, `MinimumNArgs(n)`, `RangeArgs(min, max)`) rather than hand-counting.
 - Provide completion for flag values and arguments that have a known set.
 - Flag names: lowercase with hyphens. Short flags only for the common ones.
 - Destructive commands take a `--dry-run` where it makes sense and ask for confirmation in a terminal, with a flag to skip the prompt for scripts. The person decides, so do not make the skipping flag the default.

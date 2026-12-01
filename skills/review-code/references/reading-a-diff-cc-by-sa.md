@@ -1,4 +1,8 @@
-> **License notice.** This file is adapted from the `differential-review` skill of Trail of Bits (repository `trailofbits/skills`, commit 149d7b21f4067765b82e67029730b42d228ef4b4; its general method only, not its security half) and from the five-step branch review in the `review-pr` test fixture of the same repository. Both are licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). This file is therefore also licensed under CC BY-SA 4.0. Changes we made: the security-specific phases, the attack scenarios, the report template and the references to other skills of that repository were removed; the method was made language-neutral, shortened and reordered; some thresholds were adjusted and are marked as ours. Nothing here implies that Trail of Bits endorses this text. The rest of the `review-code` skill is MIT; this file is not mixed into it, and anyone who reuses this file must keep this notice and the CC BY-SA 4.0 license.
+License of this file: CC BY-SA 4.0
+
+Author of the source text: Trail of Bits. Source: https://github.com/trailofbits/skills, commit 149d7b21f406: the `differential-review` skill under `plugins/differential-review/skills/differential-review/` (general method only, not its security half) and the five-step branch review in the `review-pr` test fixture, which sits in the repository at `plugins/code-improver/tests/fixtures/pr-review-toolkit/` and reads as Trail of Bits' own text. License: https://creativecommons.org/licenses/by-sa/4.0/
+
+This file is adapted from that text and stays under CC BY-SA 4.0. Changes we made: the security-specific phases, the attack scenarios, the report template and the references to other skills of that repository were removed; the method was made language-neutral, shortened and reordered. The thresholds (20 and 200 files, about a month, about 20 lines, the caller counts 1 to 5, 6 to 20, 21 to 50 and over 50) are the source's, not ours. The risk levels in this file rate how much attention a changed function needs; they are not finding severities, which are in `writing-findings.md`. Nothing here implies that Trail of Bits endorses this text. The rest of the `review-code` skill is MIT; this file is not mixed into it, and anyone who reuses this file must keep this notice and the CC BY-SA 4.0 license.
 
 # Reading a diff against its history, its callers and its tests
 
@@ -61,7 +65,7 @@ Check for re-added code too: search the history for the text being added. A patt
 
 Compare the production files changed with the test files changed. For each changed or new function, look for a test that exercises it.
 
-Rules for raising your concern (these numbers are our adjustments to a simple rule, not exact limits):
+Rules for raising your concern (these numbers are the source's, a rule of thumb and not exact limits):
 
 | Situation | Effect |
 |---|---|

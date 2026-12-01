@@ -1,5 +1,7 @@
 # SwiftUI performance: read the code first, then measure
 
+Adapted from openai/plugins `build-ios-apps` `swiftui-performance-audit` (MIT; the plugin's `.codex-plugin/plugin.json` line 12 declares `"license": "MIT"`), twostraws/SwiftUI-Agent-Skill and AvdLee/SwiftUI-Agent-Skill (both MIT); changed by us. See `SOURCES.md` for pins.
+
 Read this when a screen is slow, scrolling drops frames, CPU is high, memory grows, the UI hangs, or a review asks about performance. The method: classify the symptom, review the code for known causes, ask for runtime evidence when the code does not explain it, fix one thing, measure again.
 
 ## Contents
@@ -66,11 +68,11 @@ When several smells appear, fix in this order of impact:
 
 ## Lists and rows
 
-- Use `LazyVStack`/`LazyHStack` in scroll views with many children. Nested lazy stacks inside scroll views are loaded on demand on recent systems.
+- Use `LazyVStack`/`LazyHStack` in scroll views with many children. Nested lazy stacks inside scroll views are loaded on demand on recent systems; check the SDK, because on older targets they may load eagerly.
 - **Pass each row its element.** A row that gets the store plus an id or index searches the collection, so it depends on the whole collection and one change updates all rows.
 - If rows own observable models, create each model once and keep it. `BookmarkRow(model: BookmarkModel(bookmark: b))` inside `ForEach` builds a new model on every update.
 - **Constant top-level views per element.** In `List` and lazy containers, every element must produce the same number and kind of top-level views, normally exactly one. A bare `if`, `if`/`else` or `switch` at the top of a row breaks it, even when each branch yields one view. SwiftUI then runs every row's `body` to count views, and the cost grows with the list. Wrap such content in a container such as `VStack`. To leave elements out, filter the collection before `ForEach`. A ternary is fine when only modifier values differ.
-- To find offenders, run the app with the launch argument `-LogForEachSlowPath YES`. It logs the affected `ForEach` instances.
+- To find offenders, the sources name the launch argument `-LogForEachSlowPath YES`, which logs the affected `ForEach` instances. It is not in Apple's documentation and may be removed in a later SDK: try it, and if it prints nothing, find the offenders by reading the rows.
 - Cheap inline transforms (a `prefix(n)` of a ready array) are fine. The rule is about work that grows with the collection or allocates new elements.
 
 ## Frequent changes
@@ -79,7 +81,7 @@ When several smells appear, fix in this order of impact:
 - Convert a raw measurement into a coarse stored property in the model (`hasReachedEnd`). Converting it inside `body` still subscribes the view to every raw update.
 - For scroll-driven looks (fade, scale, rotate), use `scrollTransition` or `visualEffect`: they avoid re-evaluating `body`. Keep state only when the scroll position also drives logic. For thresholds, use the scroll geometry change callback and extract only the value you need.
 - A view whose `body` is expensive and that reads a value only for `onChange` can move that read into a small modifier so the body is not re-evaluated for data it does not show. Do this only when the cost is established.
-- Some closures may be called off the main thread (`Shape.path(in:)`, `visualEffect`, `Layout`, `onGeometryChange` transform). Copy the values they need into the capture list.
+- Some closures are not main-actor isolated and may be called off the main thread (`Shape.path(in:)`, `visualEffect`, `Layout` methods, the transform of `onGeometryChange`). Copy the values they need into the capture list.
 
 ## Images
 
@@ -92,7 +94,7 @@ When several smells appear, fix in this order of impact:
 
 These make code more complex. Use them after a measurement shows excessive updates, and never as a style rule.
 
-- Pass up to three fields individually instead of the whole struct. With four or more, pass the struct. This does not apply to observable objects, whose properties are tracked separately.
+- When a view reads only a few fields of a struct, passing those fields individually can avoid updates for unrelated changes. The sources give "up to three fields, then pass the struct" as a rule of thumb, not a measured limit: measure. This does not apply to observable objects, whose properties are tracked separately.
 - Do not change a struct into a class only to avoid comparison cost.
 - When one fast-changing field inside an observed struct invalidates unrelated readers, move that field into its own stored property.
 - Where many views consume a small part of a large model and still update too often, extract that part into its own `@Observable` and pass it directly.
@@ -123,7 +125,7 @@ Running scripts or tools that record traces is a decision for the person. Name t
 
 ## Hang tiers
 
-Apple's hang terminology gives a common language for how long the main thread was unresponsive:
+These are the labels and thresholds one of our sources (AvdLee's trace-analysis notes) gives for how long the main thread was unresponsive. They are not quoted from an Apple page and Instruments may change them: verify against Apple's documentation on hangs before you cite them as Apple's terms.
 
 | Name | Longer than |
 |---|---|
@@ -135,23 +137,25 @@ Apple's hang terminology gives a common language for how long the main thread wa
 
 ## Report template
 
+Use this shape for a performance note. Keep each part to a line or two.
+
 ```
-Summary
-One short paragraph: the most likely bottleneck, and whether it is code-backed or trace-backed.
+Bottom line
+The likeliest cause, and whether the code or a recording supports it.
 
-Findings (ordered by impact)
-1. Title
-   Symptom: what the person sees
-   Likely cause: root cause
-   Evidence: code reference or profile evidence
-   Fix: the specific change
-   Validation: what to measure afterwards
+Problems, most costly first
+1. Name of the problem
+   What is slow: what the person sees or measures
+   Why: the root cause
+   Where: file and line, or the recording and the lane
+   Change: the specific edit
+   How we will know: what to measure after the edit
 
-Metrics (only if you have them)
-CPU, dropped frames or hitches, memory peak: before, after, notes
+Numbers (leave out if there are none)
+CPU, dropped frames, memory peak: before, after, how each was taken
 
-Next step
-One action: apply a fix, capture a better trace, or validate on a device.
+Do next
+One step: apply the fix, record a better trace, or try it on a device.
 ```
 
 ## Checklist

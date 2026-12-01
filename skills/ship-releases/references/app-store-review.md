@@ -49,14 +49,14 @@ The store's published guidelines change over time. Do not quote a guideline numb
 - Digital goods and features use in-app purchase.
 - Paywall text states the price, recurrence, trial length and how to restore.
 - Restore purchases works and is visible.
-- No pushing users to an external payment for digital features.
-- Do not write "free" or other price words in the app name, subtitle, keywords, screenshots or previews, even when the app is free (including text rendered inside a screenshot's UI, such as a button label).
+- Pushing users to an external payment for digital features: the rules depend on the storefront and change often. Verify the current rules for each storefront with the person; do not state a rule from memory.
+- Reviewers have rejected for this (unverified against the current guidelines): do not write "free" or other price words in the app name, subtitle, keywords, screenshots or previews, even when the app is free (including text rendered inside a screenshot's UI, such as a button label).
 
 **Accounts**
 
 - If an account is required, the app explains why.
 - If accounts can be created, deletion is reachable in the app.
-- Third-party social sign-in brings the Sign in with Apple requirement.
+- Third-party login may bring a requirement to offer an equivalent privacy-focused login option (Sign in with Apple is one such option). Verify the current login guideline with the person.
 
 **User-generated content** (check each against actual code paths)
 
@@ -96,7 +96,7 @@ Every finding cites at least one of: file path and line range, class or function
 | P2 | Risky pattern, unclear compliance, quality concern |
 | P3 | Nice to have |
 
-Typical P0 or P1: crash on launch; a permission requested with no usage string; a subscription paywall with no restore; external payment for a digital feature; a login wall with no explanation or demo path; the reviewer cannot reach the core value without special setup and no notes.
+Typical P0 or P1: crash on launch; a permission requested with no usage string; a subscription paywall with no restore; a login wall with no explanation or demo path; the reviewer cannot reach the core value without special setup and no notes.
 
 Typical P2 or P3: better empty states, clearer onboarding text, offline handling, a "why we ask" screen before a permission prompt.
 

@@ -9,6 +9,9 @@ Security of application code (injection, secrets, dependencies) is in `secure-co
 The application connects as a role that can do only what it must. Not the owner of the tables, and never a superuser. A flaw in the application then cannot drop tables or read what the role cannot see.
 
 ```sql
+-- Ask the person first before running any statement of this block: roles, grants and revokes change who can
+-- read and write what, and a revoke from public can break an application that is running. Undo a grant with the
+-- matching revoke, and a revoke with the matching grant: write both down before you run either.
 -- Roles that cannot log in, holding sets of privileges
 create role app_readonly nologin;
 grant usage on schema public to app_readonly;
@@ -41,6 +44,7 @@ Notes:
 RLS enforces row access in the database, so a missing filter in the application does not expose everyone's data.
 
 ```sql
+-- ask first: enabling row-level security changes what every non-owner role sees, at once
 alter table customer_order enable row level security;
 alter table customer_order force row level security;   -- apply it to the table owner as well
 
@@ -66,7 +70,7 @@ Use `set local` or `set_config(..., true)`, not a session-level `set`: with a tr
 - Superusers and roles with `bypassrls`.
 - The table owner, unless you `force row level security`.
 - Views, unless declared `with (security_invoker = true)` (PG15 and later). A plain view runs with the view owner's rights, so it can expose rows the caller could not read directly. On older versions revoke access to the view from the application role, or place it in a schema the role cannot use.
-- `security definer` functions run as their owner and bypass RLS on any table they read.
+- `security definer` functions run as their owner, so they bypass RLS when that owner is a superuser, has `bypassrls`, or owns the table without `force row level security`.
 
 ### Policy rules
 
@@ -91,15 +95,16 @@ Use the same form for `current_setting(...)`: `(select nullif(current_setting('a
 
 ### Security definer functions
 
-A function declared `security definer` runs with its creator's privileges and bypasses RLS on whatever it touches. That makes it useful for an internal lookup and dangerous if misused.
+A function declared `security definer` runs with its owner's privileges, and so bypasses RLS on the tables where the owner bypasses it (see "Who bypasses RLS"). That makes it useful for an internal lookup and dangerous if misused.
 
 - Never add `security definer` just to clear a permission error. It removes access control and does not fix the cause. Prefer `security invoker` (the default).
-- Postgres grants `execute` on new functions to `public`, so a `security definer` function is callable by every role unless you revoke it. Put such functions in a schema the application role cannot reach by name, revoke `execute` from `public`, and grant it only to the roles that need it.
+- Postgres grants `execute` on new functions to `public`, so a `security definer` function is callable by every role unless you revoke it. Put such functions in a schema of their own, revoke `execute` from `public`, and grant it only to the roles that need it. If a policy calls the function, the querying role also needs `usage` on that schema, or every query on the table fails with "permission denied for schema": grant that `usage` and nothing more on the schema. A schema that application roles cannot use at all is possible only for functions that are called from other `security definer` functions, not from policies.
 - Always `set search_path = ''` (or a fixed, schema-qualified path) in the function definition, and schema-qualify every object in the body. Otherwise a caller can plant an object with the same name earlier in the search path.
 - Check the caller's identity inside the body when the result depends on it.
 - A function used in a policy runs with the privileges of the querying role, which needs `execute` on it. After you revoke and grant, test a `select` as the application role on a table whose policy calls the function. A "permission denied for function" means a grant is missing.
 
 ```sql
+-- ask first: this creates a function that runs with its owner's rights, and changes who can call it
 create function private.is_team_member(p_team_id bigint)
 returns boolean
 language sql
@@ -114,6 +119,7 @@ as $$
 $$;
 revoke execute on function private.is_team_member(bigint) from public;
 grant  execute on function private.is_team_member(bigint) to app_user;
+grant  usage   on schema private to app_user;   -- needed because a policy calls the function
 ```
 
 ## Test the policies as the application role

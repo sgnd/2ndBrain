@@ -2,11 +2,13 @@
 
 Merged from `monitoring` of the PlanetScale `postgres` skill (MIT) and the `monitor-pg-stat-statements` and `monitor-vacuum-analyze` rules of `supabase-postgres-best-practices` (MIT). The health-check table and the safety rules are ours. See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 Every query here only reads, apart from the items marked as needing a yes.
 
 ## The first stop: logs
 
-Postgres says a lot when something is wrong. Read the server log before you theorise. Settings that make the log useful (changing them needs a yes):
+Postgres says a lot when something is wrong. Read the server log before you theorise. Settings that make the log useful (changing them needs the person's yes, so ask first):
 
 | Setting | Suggested | Why |
 |---|---|---|
@@ -42,7 +44,7 @@ select datname, stats_reset from pg_stat_database where datname = current_databa
 
 ## Useful read-only queries
 
-Slowest statements by total time:
+Slowest statements by total time (the columns `total_exec_time` and `mean_exec_time` are named so from PG13; older versions call them `total_time` and `mean_time`):
 
 ```sql
 select calls,

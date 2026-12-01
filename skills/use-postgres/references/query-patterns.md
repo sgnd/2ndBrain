@@ -25,7 +25,7 @@ select * from app_user
 where created_at >= '2026-01-01' and created_at < '2026-01-02';
 ```
 
-If you must filter on an expression, create an expression index that matches the query exactly: `create index on app_user (lower(email));` serves `where lower(email) = $1` and nothing else.
+If you must filter on an expression, create an expression index that matches the query exactly: `create index on app_user (lower(email));` (ask the person first: it blocks writes while it builds) serves `where lower(email) = $1` and nothing else.
 
 `like '%word%'` cannot use a b-tree index. Use text search or a trigram index (`text-search-and-jsonb.md`).
 
@@ -90,6 +90,8 @@ order by created_at desc, id desc limit 20;
 Needs an index on `(created_at desc, id desc)` or one the planner can scan backwards. Include a unique tiebreaker (the id) in both the sort and the cursor, or rows repeat or vanish between pages. `offset` is fine for small, bounded lists that people jump through by page number.
 
 ## Insert or update, atomically
+
+The `insert`, `update` and `create index` statements from here to the end of this file are patterns for application code. They change data or take locks: ask the person first before you run any of them against a database.
 
 A select-then-insert is a race: two requests both find nothing, both insert, one fails.
 

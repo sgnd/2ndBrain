@@ -2,6 +2,8 @@
 
 Adapted from `wal-operations` of the PlanetScale `postgres` skill (MIT). Rewritten and extended by us. See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 ## What the WAL is
 
 Postgres writes every change to the write-ahead log (WAL, in `pg_wal/`) before it changes the data files. At `commit` it flushes the WAL to disk and reports success. The data files are brought up to date later. WAL segments are 16 MB by default (fixed when the cluster is created). WAL records are written for all changes, including those of transactions that roll back.
@@ -32,7 +34,7 @@ select num_timed, num_requested, write_time, sync_time, buffers_written
 from pg_stat_checkpointer;      -- PG17 and later
 ```
 
-On PG16 and earlier the checkpoint counters are in `pg_stat_bgwriter` (`checkpoints_timed`, `checkpoints_req`). On PG17 they moved to `pg_stat_checkpointer` and the columns were renamed. Writes made directly by backends are in `pg_stat_io`:
+On PG16 and earlier the checkpoint counters are in `pg_stat_bgwriter` (`checkpoints_timed`, `checkpoints_req`). On PG17 they moved to `pg_stat_checkpointer` and the columns were renamed. Writes made directly by backends are in `pg_stat_io` (PG16 and later):
 
 ```sql
 select writes from pg_stat_io
@@ -72,7 +74,7 @@ On a crash, Postgres replays the WAL from the last checkpoint. Longer checkpoint
 
 ## Changing these settings
 
-They are server settings. Ask before you change them, and say which need a restart (`wal_level` and `shared_buffers` do) and which only a reload (`max_wal_size` and `checkpoint_timeout` do; `select pg_reload_conf();`). Look up each one in `pg_settings.context` (`postmaster` needs a restart, `sighup` a reload).
+They are server settings. Ask the person first before you change them, and say which need a restart (`wal_level` and `shared_buffers` do) and which only a reload (`max_wal_size` and `checkpoint_timeout` do; `select pg_reload_conf();`: a reload is a change too, so ask the person first). Look up each one in `pg_settings.context` (`postmaster` needs a restart, `sighup` a reload).
 
 ## Checks
 

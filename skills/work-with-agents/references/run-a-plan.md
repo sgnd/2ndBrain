@@ -23,12 +23,7 @@ Ruling: <what you decided> - <why> - <what it costs if wrong>
 
 A wrong ruling costs rework that the person can see and undo. A session parked on a question costs their whole day and buys nothing. Deviating from the plan without a recorded ruling is a decision made in secret.
 
-Only four things stop you. For these, stop and ask, with your recommendation:
-
-1. An irreversible or destructive operation.
-2. A security-sensitive action.
-3. A side effect outside the work area that the project's rules say to ask about first: a merge, a push to a shared branch, a publish, a deploy, a payment.
-4. A plan so broken that every way forward is a guess.
+Only the four stops in `SKILL.md` ("What may stop you, and what may not") stop you. For these, stop and ask, with your recommendation. In particular a push, a merge, a publish, a release, a deploy, a payment, a deletion and sending anything out always stop for the person, whatever the project's rules say.
 
 While you wait for an answer, do other useful work (see `coordinate-and-hand-over.md`).
 
@@ -156,7 +151,7 @@ When every task is complete:
 
 Before you delete anything, collect every ledger line that contains `Ruling:` (pre-flight rulings, parked findings, breaker decisions, final rulings), in the order you made them, each with what it costs if wrong, and put them in your final message under "Rulings I made". The list is complete: if the ledger has a ruling, the list has it. Also list "Deferred minors". Your final message is the only place the decisions you took for the person, and the findings you chose not to act on, reach them.
 
-When the final review is clean and its fixes are saved, remove the workspace files you created for this plan, since the history is now the record. Only your own files. Another plan's folder is not yours.
+When the final review is clean and its fixes are saved, and the work is committed, you may remove the workspace files you created for this plan, since the history is now the record. Only your own files. Another plan's folder is not yours. If the work is not committed (the person's rules did not allow it), the ledger is the only record of the base and the files: keep it until the person has accepted the work, and ask before deleting any workspace file.
 
 Do not merge, push, publish or deploy. Say what is ready and let the person decide.
 

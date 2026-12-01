@@ -95,9 +95,10 @@ Notes on options:
 ### Apply procedure (lockout-safe)
 
 1. Keep session A open. Confirm key login already works for your user from another session (B), and that `sudo` works.
+   If the block sets `AllowGroups`, check before you reload that the group exists (`getent group ssh-users`) and that every account that logs in is in it: each administrator, and each automation, deploy and backup account (`id <user>`). Anyone missing is locked out the moment sshd reloads, and session A does not help them. Ask the person for the list of accounts that use SSH.
 2. Copy: `sudo cp -p /etc/ssh/sshd_config.d/10-hardening.conf{,.bak}` if replacing, or note that the new file is new.
 3. Validate: `sudo sshd -t`. A non-zero exit or any output means stop.
-4. Reload, not restart: `sudo systemctl reload ssh` (or `sshd`). Existing sessions stay up.
+4. Reload, not restart: `sudo systemctl reload ssh` (or `sshd`). Existing sessions stay up. On Ubuntu 22.10 and later sshd is started by a socket unit (`ssh.socket`): a change to the listen address or port lives in that unit, not in sshd_config. Verify on the person's release.
 5. From a new terminal (session C), log in with the key. Also test that password login is refused: `ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no user@host` must fail.
 6. Only now close A. To undo: delete the drop-in, `sshd -t`, reload.
 

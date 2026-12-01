@@ -1,8 +1,12 @@
 # Taste and originality
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+Adapted from anthropics/skills, `frontend-design` (Apache-2.0); changed by us.
+
 How to avoid the generated look: a floor of rules every page keeps, a plan-then-review pass, and rules for marketing and company pages. This is about decisions, not decoration. When the brief or the project's design system pins a direction, follow it exactly. The brief's own words win, including when it asks for one of the looks below. The rules for app screens are lighter than for marketing pages, and section 5 says which apply where.
 
-Adapted from the `frontend-design` skill (Apache-2.0 per its own license file, changed), the `hallmark` floor and brand rules (MIT) and the `taste-skill` house rules and checklist (MIT). The scripts, dealing steps, dealt palettes, asset kits and hook of those sources are left out. See `../SOURCES.md`.
+The craft floor bans come from pbakaus/impeccable. Also adapted from the `frontend-design` skill of anthropics/skills (Apache-2.0 per its own license file; changed by us), nutlope/hallmark (floor and brand rules, MIT), Leonxlnx/taste-skill (house rules and checklist, MIT), miqdadbadjuber/anti-slop (the slop tells and dashboard defaults, MIT, pin 6437589dbe16) and VoltAgent/awesome-design-md (the comparison checklist, MIT, pin fcc702849322). The scripts, dealing steps, dealt palettes, asset kits and hook of those sources are left out. See `../SOURCES.md`.
 
 ## 1. Ground it in the subject
 
@@ -57,9 +61,9 @@ Rules that hold for every page, whatever the style. The brief can override a sty
 | # | Rule |
 |---|---|
 | 1 | Every color and every font goes through a token declared once. No literal color or `font-family` past the token block |
-| 2 | No `transition: all`. No animating `width`, `height`, `top` or `left` |
+| 2 | No `transition: all`. No animating `width`, `height`, `top` or `left`, except a measured accordion height (see `motion.md`) |
 | 3 | Never one italic word inside a roman heading |
-| 4 | Clip horizontal overflow on both `html` and `body` with `clip` rather than `hidden`, and do not use `100vw` for widths |
+| 4 | Find and fix the element that overflows sideways first. Only as a last guard clip horizontal overflow on both `html` and `body` with `clip` rather than `hidden` (check browser support), and do not use `100vw` for widths |
 | 5 | Grid tracks that hold images use `minmax(0, 1fr)`. Display headings can break long words and shrink |
 | 6 | Every interactive element has a visible `:focus-visible` state that appears instantly |
 | 7 | Every animation has a reduced-motion fallback, and content is visible with scripting off |
@@ -68,10 +72,10 @@ Rules that hold for every page, whatever the style. The brief can override a sty
 | 10 | No middle-dot meta strings, no arrow glued to link text, no decorative status dots |
 | 11 | No purple-to-blue gradient, no card inside a card, no emoji as an icon, no hand-drawn browser or OS window |
 | 12 | The hero's headline, one sentence and the primary action are all visible without scrolling at 1280 by 800 |
-| 13 | About 80 words on any one screen. The hero's text is the headline, one sentence and its actions |
-| 14 | The container is capped and centered: at very wide screens the gutters grow, the measure and the grids do not |
+| 13 | Marketing pages only: about 80 words on any one screen. The hero's text is the headline, one sentence and its actions |
+| 14 | Marketing pages only: the container is capped and centered. At very wide screens the gutters grow, the measure and the grids do not |
 
-Marketing rule 9 and 12 are about marketing pages. In app UI a tracked small-caps section label may be part of the system, and the first screen shows the work, not a headline. The project's own design system decides.
+Rules 9, 12, 13 and 14 are marketing rules. In app UI a tracked small-caps section label may be part of the system, and the first screen shows the work, not a headline. The project's own design system decides.
 
 ## 6. Pages for a company, shop or place
 
@@ -83,7 +87,7 @@ Use for landing and company sites. Skip for app screens.
 4. **The hero fits the first screen.** A headline of seven words or fewer, one sentence of about twelve words or fewer, one or two actions. The picture ends inside the hero or clearly bleeds on purpose. Never a first screen cut by a visual at the fold.
 5. **Plain words.** The h1 names the category and the buyer or the place. One hard fact on the first screen. A noun in every heading. Buttons are a verb and an object. A heading's grey second half is its own sentence. No slogan, no stock line.
 6. **Real facts only.** Addresses: street and district only, no postcode or coordinates unless the client gave them. No registry or tax numbers, no phone number in a real format unless supplied. Assumed facts (opening hours, prices) are marked as assumed. A form says it sends only if it does.
-7. **A hover and press layer on everything linkable**: a linked card lifts about 2px, a photo zooms 1.02 to 1.03 inside its frame, buttons step 1px on hover and press 1px down with a scale near 0.985, underlines draw, with 120 to 180ms and a single ease-out. No tilt, no carousels, no timed tabs, no bounce.
+7. **A hover and press layer on everything linkable**: a linked card lifts about 2px, a photo zooms 1.02 to 1.03 inside its frame, buttons step 1px on hover and press 1px down with a scale near 0.985 (a marketing-page exception to the 0.95 to 0.98 band in `motion.md`), underlines draw, with 120 to 180ms and a single ease-out. No tilt, no carousels, no timed tabs, no bounce.
 8. **Scrolling moves nothing** except an authored moment inside its own section. No card that fades in as it scrolls, no parallax on text, no scroll-jacking.
 9. **Shader effects and scenes only on technical subjects** (software, AI, developer tools, gaming, hardware). A cafe, bakery, guesthouse or shop gets photographs.
 10. **Equal weight is a bug.** One primary button style, one container width, one column gap, one radius per nesting level, and no more centered heading groups than left-aligned ones.
@@ -91,7 +95,7 @@ Use for landing and company sites. Skip for app screens.
 12. **A logo or known product icon keeps its own full colors.** Never a drawn look-alike.
 13. **Never a stand-in or placeholder left on a finished page.**
 
-Before building a design from scratch, compare it with how real, well-made sites in the same category handle the same job (where the action sits, what sections they are built around, how they end), and write down each gap. Take the level of detail and the decisions they made explicit. Never copy a brand's colors, fonts, logo, wording or layout signature. A page that could be mistaken for another company's is a defect.
+Before building a design from scratch, compare it with how real, well-made sites in the same category handle the same job (where the action sits, what sections they are built around, how they end), and write down each gap. Take from them the depth of detail and the choices they state openly. Never copy a brand's colors, fonts, logo, wording or layout signature. A page that could be mistaken for another company's is a defect.
 
 ## 7. Content honesty
 

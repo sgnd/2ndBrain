@@ -1,6 +1,8 @@
 # Web audit: WCAG 2.2 AA checklist, test script, report
 
-Use as the minimum baseline. Automated tools are a smoke test and do not prove keyboard or screen-reader behavior. Adapted from the `accessibility-engineering` skill and its checklist (MIT) and from the Web Interface Guidelines idea of a terse reviewer's list, written in our own words where the source license was not found. Criterion numbers are from WCAG 2.2. See `../SOURCES.md`.
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+Use as the minimum baseline. Automated tools are a smoke test and do not prove keyboard or screen-reader behavior. This file adapts the `accessibility-engineering` skill and checklist of addyosmani/agent-skills (MIT) and the audit text of the source named above. Criterion numbers are from WCAG 2.2. See `../SOURCES.md`.
 
 ## 1. Checklist by area
 
@@ -32,7 +34,7 @@ Use as the minimum baseline. Automated tools are a smoke test and do not prove k
 - [ ] Color is not the only cue.
 - [ ] Text resizes to 200 percent. Content reflows at 320 CSS px wide without two-dimensional scrolling, except for tables, maps and code, which scroll inside their own container (1.4.10).
 - [ ] Text spacing overrides (line height 1.5, paragraph spacing 2 times, letter spacing 0.12em, word spacing 0.16em) do not cut off content (1.4.12).
-- [ ] Content on hover or focus (tooltips) can be dismissed without moving the pointer, stays visible when hovered, and persists until dismissed (1.4.13).
+- [ ] Content on hover or focus (tooltips) can be dismissed without moving the pointer, stays visible while hovered, and remains until the person dismisses it, moves hover or focus away, or its information is no longer valid (1.4.13).
 - [ ] Nothing flashes more than three times per second (2.3.1).
 
 ### Forms (1.3.5, 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.7, 3.3.8)
@@ -60,7 +62,7 @@ Use as the minimum baseline. Automated tools are a smoke test and do not prove k
 - [ ] Path, multi-finger and drag gestures have a single-pointer alternative (2.5.1, 2.5.7).
 - [ ] Actions fire on release, so they can be cancelled by moving off the control (2.5.2).
 - [ ] The accessible name contains the visible label (2.5.3, label in name).
-- [ ] Targets are at least 24 by 24 CSS px, or spaced so a 24px circle centered on each undersized target touches no other target. Exceptions: an equivalent control exists, inline text links, a user-agent control, or the size is essential (2.5.8). Our design target is 44 by 44.
+- [ ] Targets are at least 24 by 24 CSS px, or spaced so a 24px circle centered on each undersized target touches no other target and does not meet another undersized target's circle. Exceptions: an equivalent control exists, inline text links, a user-agent control, or the size is essential (2.5.8). Our design target is 44 by 44.
 - [ ] Decorative layers that cover controls take no pointer events.
 
 ### Media
@@ -102,7 +104,7 @@ Name the real pairs you used (for example "Safari with VoiceOver on macOS") or w
 | Moderate | Confusion or extra effort | Heading level skips, redundant ARIA, a vague error |
 | Minor | Small friction, or an enhancement | Missing language on an inner element |
 
-Items that are high severity on sight, once confirmed: a control with no accessible name; a keyboard-reachable control with no visible focus; a pointer path with no keyboard path; motion that ignores reduced motion; content or a control clipped or unreachable at 320px or 200 percent zoom; a failing text pair; meaning by color alone; a destructive action with no confirm, undo or distinct treatment; truncated content with no way to the full value; an error with no recovery.
+Items that are Critical or Serious on sight, once confirmed: a control with no accessible name; a keyboard-reachable control with no visible focus; a pointer path with no keyboard path; motion that ignores reduced motion; content or a control clipped or unreachable at 320px or 200 percent zoom; a failing text pair; meaning by color alone; a destructive action with no confirm, undo or distinct treatment; truncated content with no way to the full value; an error with no recovery.
 
 ## 4. Report format
 
@@ -139,7 +141,7 @@ One root cause is one row with every location listed. Cap the list. Say what you
 - An `img` with no `alt`.
 - `aria-label` text that omits the visible label.
 - `aria-hidden` on or above a focusable element.
-- `maximum-scale=1` or `user-scalable=no`.
+- A viewport tag that blocks zoom (`maximum-scale=1`, `user-scalable=no`).
 - `transition` or animation with no reduced-motion guard.
 - A form control with no label.
 - A submit button disabled by an invalid state.

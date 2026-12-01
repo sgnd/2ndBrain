@@ -364,6 +364,70 @@
       "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
       "license": "NONE",
       "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "jakubkrehel/skills",
+      "url": "https://github.com/jakubkrehel/skills",
+      "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "miqdadbadjuber/anti-slop",
+      "url": "https://github.com/miqdadbadjuber/anti-slop",
+      "commit": "6437589dbe16b664f2f4e09ec93d66ab3452b3b5",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "cloudflare/skills",
+      "url": "https://github.com/cloudflare/skills",
+      "commit": "ff191de7d903788eceaf516a514ae7d3b56b924a",
+      "license": "Apache-2.0",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "samber/cc-skills-golang",
+      "url": "https://github.com/samber/cc-skills-golang",
+      "commit": "d68d80aec298e1b74b37c2a472c002b5217248b3",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "AvdLee/Swift-Concurrency-Agent-Skill",
+      "url": "https://github.com/AvdLee/Swift-Concurrency-Agent-Skill",
+      "commit": "3b1580d8398e0b5408b3bf0bada0e941a1cfc642",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "tw93/waza",
+      "url": "https://github.com/tw93/waza",
+      "commit": "b944ba7b815f0c6fec21049e42e7d16efb2da565",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "VoltAgent/awesome-design-md",
+      "url": "https://github.com/VoltAgent/awesome-design-md",
+      "commit": "fcc70284932276d085f01ef9f83edde90b1258cb",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "ehmo/platform-design-skills",
+      "url": "https://github.com/ehmo/platform-design-skills",
+      "commit": "38dad6e1e3c7f0c430a87903b3237f52922e0f4c",
+      "license": "MIT",
+      "reviewed": "2026-11-20",
+      "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
     }
   ]
 }

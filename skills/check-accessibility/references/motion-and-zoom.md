@@ -1,6 +1,8 @@
 # Motion, timing, zoom and text size on the web
 
-Use the project's motion tokens and zoom behavior first. Adapted from the `emil` reduced-motion text (MIT), the `accessibility-engineering` checklist (MIT) and the `design-system-auditor` motion notes (MIT), with the rest in our own words, informed by a skill whose license we could not check. See `../SOURCES.md`. Apple text size and motion settings are in `apple-platforms.md`. Motion design values are in `design-interface` (`motion.md`).
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
+Use the project's motion tokens and zoom behavior first. This file adapts the reduced-motion text of emilkowalski/skills (MIT), the `accessibility-engineering` checklist of addyosmani/agent-skills (MIT), the `design-system-auditor` motion notes of Community-Access/accessibility-agents (MIT) and the better-accessibility skill of jakubkrehel/skills (MIT, pin 672ae44ace6a), and the impeccable audit text named above. See `../SOURCES.md`. Apple text size and motion settings are in `apple-platforms.md`. Motion design values are in `design-interface` (`motion.md`).
 
 ## 1. Reduced motion
 
@@ -12,7 +14,7 @@ Reduced motion targets vestibular triggers, not feedback. It means fewer and gen
 | Autoplaying video, GIFs, looping decoration | Smooth scrolling becomes an instant jump | Instant state changes (hover color, focus ring) |
 | Spinning or large movement across the screen | Auto-rotating carousels start paused | Brief functional feedback (a button press) |
 | Full-viewport moving backgrounds | Large moving objects become semi-transparent while moving | |
-| Slow looping oscillation (about one cycle in five seconds) | Abrupt brightness jumps are eased (dark to light theme) | |
+| Slow looping oscillation (our rule of thumb: about one cycle in five seconds) | Abrupt brightness jumps are eased (dark to light theme) | |
 
 ```css
 .card { /* static styles */ }
@@ -41,11 +43,11 @@ Policy:
 ## 2. Moving, blinking and timed content
 
 - Moving, blinking or scrolling content that starts automatically and lasts longer than five seconds, next to other content, needs a visible pause, stop or hide control (2.2.2). Auto-updating content needs one however long it runs, and a control for the update frequency counts.
-- Muted looping decoration counts. A looping hero video needs the pause control and stops under reduced motion.
-- A carousel stops on focus, on hover, and under reduced motion, and has previous and next buttons.
-- Auto-dismissal suits low-stakes confirmations only. A toast that carries an action or an error stays until dismissed. Where a toast must time out, give it at least five seconds, and pause the timer while it is hovered or focused.
+- A muted looping video used as decoration is still moving content: it needs a pause control, and it stands still when the person has asked for less motion.
+- An auto-advancing carousel pauses while it is focused or hovered, stays still under the reduced-motion setting, and offers previous and next buttons.
+- Auto-dismissal is for low-stakes confirmations only. A message that holds an action, or reports a failure, stays until the person closes it. If one must expire, show it for at least five seconds (our default, not a WCAG number) and stop its timer while it is hovered or focused.
 - Critical information never lives only in a timed element. A vanished toast with the only link to an undo is data loss on a schedule.
-- Time limits (2.2.1): warn, and let people extend or turn them off.
+- Time limits (2.2.1): offer at least one of three options. Turn off: the person can switch the limit off. Adjust: the person can set it to a range of at least ten times the default. Extend: the person is warned at least 20 seconds ahead, can extend with a simple action, and can do so at least ten times. See `forms-and-errors.md`.
 - Flashing: nothing flashes more than three times in any second (2.3.1).
 - Do not move focus into a toast.
 
@@ -55,7 +57,7 @@ Policy:
 - Content reflows at 320 CSS px wide with no horizontal scrolling for text (1.4.10). That is a 1280px window at 400 percent. Two-dimensional content (data tables, maps, code blocks) scrolls inside its own container.
 - Text containers use `min-height`, never `height`, so growing text does not clip.
 - Write media queries in `rem` or `em` where the codebase allows. At a larger browser font size such a query switches to the narrow layout when the text needs it, and a `px` query does not.
-- Never set `maximum-scale=1` or `user-scalable=no`. Fix iOS input zoom with a 16px input font size instead.
+- Leave browser zoom alone: no `maximum-scale=1` or `user-scalable=no` in the viewport tag. If a phone browser zooms in when an input gets focus, give the input a font size of 16px or more instead of blocking zoom (this is iOS Safari behavior; verify it on the version you target).
 - Do not size text in a way that ignores the user's font size (root `px`).
 - Non-text content: do not rely on zooming into a bitmap. Use real text.
 
@@ -79,9 +81,9 @@ Check: no fixed-height boxes holding text, no `overflow: hidden` on text boxes, 
 - Path-based and multi-finger gestures (pinch, swipe, multi-finger tap) need a single-pointer alternative (2.5.1).
 - Drag needs a single-pointer alternative, such as move-up and move-down buttons on a sortable row, or a menu on a kanban card (2.5.7).
 - Actions fire on pointer release (2.5.2), so a mistaken press can be cancelled by moving off the control.
-- Set `touch-action: none` only on the surface that implements its own gestures. At page level it removes scrolling.
+- Use `touch-action: none` only on a surface that handles its own gestures. On a page-level element it turns off scrolling for the whole page.
 - An element that looks clickable is clickable across its whole visible extent.
-- Hit areas: expand a small visible element with a pseudo-element on the label or button, or give the box a minimum size. Do not let expanded areas overlap another control. Decorative layers that cover controls take no pointer events.
+- Hit area: make a small control easier to hit with padding, a minimum size, or a pseudo-element stretched over its button or label. The enlarged area must not cover a neighboring control, and a decorative layer above a control must let pointer events through.
 
 ## 7. Checks
 

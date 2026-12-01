@@ -82,6 +82,8 @@ Stagger releases rather than shipping every announcement at once. Reuse what wor
 
 ## 8. From shipped code to announcements
 
+This section turns what shipped into marketing drafts. Changelogs and release notes are `ship-releases`.
+
 Most updates never get marketed, because the engineers wrote for each other and marketing hears late. An agent that can read the product repository can close that gap each week: read what shipped, decide what is worth saying, and draft it in customer language.
 
 **Inputs** for the chosen window (usually a week, or since the last release tag): merged change requests with their descriptions and linked issues (these explain why better than commit messages); the commit list for anything merged without a request; the changed files where a title does not show the effect for users; release notes or tags; and which features are live for customers, against merged behind a switch. Only announce what customers can use today. Anything behind a flag, in internal beta or not deployed waits.
@@ -110,11 +112,7 @@ Group the visible changes by size (section 7). Several medium changes with one t
 - [Minor] Fixed ... (changes #131, #134)
 
 ### Changelog entry
-## <version or date>
-### Added
-- <customer-facing description>
-### Changed
-### Fixed
+Written with `ship-releases`, `references/release-notes.md` (format, headings, claim ledger).
 
 ### Drafts
 - Blog post: working title, angle, who it is for
@@ -129,7 +127,7 @@ Group the visible changes by size (section 7). Several medium changes with one t
 - <query or comparison the change makes winnable>
 ```
 
-Use standard changelog headings: Added, Changed, Deprecated, Removed, Fixed, Security. Changelog: one line per change, in customer terms, past or present tense, with a link to docs for anything not obvious. Blog post (major only): the customer's problem, what changed, how to use it with screenshots, who it is for. Email: lead with the change for that segment; one button to the feature. Social: one concrete detail per post with a screenshot or a short clip. Release titles follow the project's own rule.
+The changelog and the release notes themselves (format, headings, claim ledger, store "what's new" text) belong to `ship-releases`, `references/release-notes.md`; this section covers the marketing drafts built on them. Blog post (major only): the customer's problem, what changed, how to use it with screenshots, who it is for. Email: lead with the change for that segment; one button to the feature. Social: one concrete detail per post with a screenshot or a short clip. Release titles follow the project's own rule.
 
 Drafts are staged for a person to review and send.
 
@@ -155,7 +153,7 @@ Forms and conversions
 Search
 - [ ] Every page has a unique title, meta description and one main heading
 - [ ] Canonical tags point to the production domain, not staging
-- [ ] Staging is blocked from indexing or password-protected, and production is not. The most common launch-day failure is shipping the staging block
+- [ ] Staging is blocked from indexing or password-protected, and production is not. A common launch-day failure is shipping the staging block
 - [ ] The robots file allows what should be indexed; the sitemap lists production addresses
 - [ ] Structured data validates (see `structured-data.md`)
 - [ ] For a move: the redirect map is loaded and tested on a sample of old addresses

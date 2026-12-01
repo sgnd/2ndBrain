@@ -88,9 +88,13 @@ Details and examples are in `references/writing-good-tests.md`. The short rules:
 - When mock setup is more than half of the test, switch to an integration test with real parts.
 - Test your boundary, not the framework's. Constructors, getters, constants and plain forwarding earn tests only when they validate, normalize, default, derive, enforce or cause a side effect.
 
-### Step 5: Use properties when the code has a shape
+### Step 5: Look for a rule that must hold for every input
 
-An example test checks one point. A property checks a rule across many generated inputs. It pays when the code has an inverse (encode and decode), an invariant, an oracle, idempotence or an order. If the code has none of these, example tests are correct and saying so is a valid result. See `references/property-based-testing-cc-by-sa.md` for the catalog, how to write strategies, how to tell a wrong property from a real bug, and how to rearrange code so a property can be tested.
+Some code carries a rule that holds whatever the input is: decoding what was encoded returns the original, running a cleanup twice gives the same result as running it once, a fast version agrees with a slow reference, a result comes back sorted. For such code, state the rule once and let a generator try many inputs, instead of picking a few by hand.
+
+Where you find no such rule, a few well-chosen example tests are the right tool. In that case, write in your report that you looked for a rule and chose examples.
+
+How to choose rules, shape the generators, judge whether a failing run is a bug in the code or in the rule, and rearrange code so a rule can be tested: `references/property-based-testing-cc-by-sa.md` (under CC BY-SA 4.0, see the top of that file). Installing a property-testing library is the person's decision, so ask first.
 
 ### Step 6: Check that the test can fail
 

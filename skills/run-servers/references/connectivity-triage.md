@@ -54,7 +54,7 @@ A successful lookup does not prove the address is reachable. `dig` may not use t
 
 ```bash
 ping -c 5 <destination>                       # ICMP may be filtered
-traceroute -n -q 1 -m 20 <destination>        # or: mtr -rwzc 10 <destination> if present
+traceroute -n -q 1 -m 20 <destination>        # or: mtr -rwc 10 <destination> if present
 nc -vz -w 5 <host> <port>                     # does the TCP port accept connections
 ```
 

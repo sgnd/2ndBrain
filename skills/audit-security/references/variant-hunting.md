@@ -1,6 +1,9 @@
+License of this file: CC BY-SA 4.0
+Author: Trail of Bits. Source: https://github.com/trailofbits/skills (commit 149d7b21f406). License: https://creativecommons.org/licenses/by-sa/4.0/
+
 # Variant hunting
 
-License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). This file is adapted from Trail of Bits, "skills" repository (https://github.com/trailofbits/skills), commit 149d7b21f4067765b82e67029730b42d228ef4b4: the `variant-analysis` skill and its `root-cause.md`, `searching.md`, `triage.md` and `reporting.md` references. Changes: shortened, the parallel workflow command removed, pointers to other plugins removed, the severity rule for unreachable variants aligned with the `audit-security` skill (see "Unreachable today"), a Go example added. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `audit-security` skill is under MIT except the files that say otherwise.
+This file is adapted from the Trail of Bits "skills" repository at the commit above: the `variant-analysis` skill and its `root-cause.md`, `searching.md`, `triage.md` and `reporting.md` references. Changes: shortened, the parallel workflow command removed, pointers to other plugins removed, the severity rule for unreachable variants aligned with the `audit-security` skill (see "Unreachable today"), a Go example added. You may share and adapt this file under the same license, with credit to Trail of Bits and to this project. The rest of the `audit-security` skill is under MIT except the files that say otherwise.
 
 Find the other instances of a bug you already found. One root cause usually has several instances, and they are rarely in the module where the first one was.
 

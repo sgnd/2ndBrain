@@ -75,7 +75,7 @@ Classify each dependency of the cluster you are shaping:
 
 One adapter means a seam you only imagine. Two adapters (real and test, for example) make it real. Do not add a port without a second adapter you can name. Do not expose an internal seam through the public interface only because a test uses it.
 
-When you deepen, replace tests, do not stack them: delete the old unit tests of the shallow pieces once tests exist at the new interface. Tests that must change whenever the body changes are testing past the interface.
+When you deepen, replace tests, do not stack them: list the old unit tests of the shallow pieces as candidates for retirement once tests exist at the new interface. Deleting them is a separate approved batch with a retirement card filled in first (`test-code`, `references/auditing-tests.md`): ask the person first, and never delete tests as a side effect of this change. Tests that must change whenever the body changes are testing past the interface.
 
 Details and the dependency categories in full: `references/deep-modules.md`.
 

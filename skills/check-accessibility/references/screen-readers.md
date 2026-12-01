@@ -1,6 +1,6 @@
 # Screen readers: names, announcements, alt text, simulation
 
-Use the project's components first. Adapted from the `screen-reader-lab` skill of `accessibility-agents` (MIT) for the simulation method, and the `accessibility-engineering` checklist (MIT). The rest is written in our own words, informed by a screen-reader reference we could not check the license of. See `../SOURCES.md`.
+Use the project's components first. Adapted from the `screen-reader-lab` skill of Community-Access/accessibility-agents (MIT) for the simulation method, the `accessibility-engineering` checklist of addyosmani/agent-skills (MIT) and the better-accessibility skill of jakubkrehel/skills (MIT, pin 672ae44ace6a: the ordered decision for announcing a change and the rules after it). See `../SOURCES.md`.
 
 ## 1. Hiding text from sight but not from the reader
 

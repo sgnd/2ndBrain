@@ -31,7 +31,7 @@ Read this before you add a property wrapper, a model class, a binding or an envi
 | Window-specific state (selected tab, path) | `@State` at the scene root, or `@SceneStorage` | See "Scenes and windows" |
 | A user setting stored on disk | `@AppStorage` in a view | Not in a model class (see below) |
 
-Pre-iOS 17 targets still need `ObservableObject` with `@StateObject` (owner) and `@ObservedObject` (injected). Use them only when the deployment target or an existing architecture requires it. Check the project's deployment target first.
+If the project's deployment target is older than the first SDK that has `@Observable` (check its `@available` declaration), it still needs `ObservableObject` with `@StateObject` (owner) and `@ObservedObject` (injected). Use them only when the deployment target or an existing architecture requires it. Check the project's deployment target first.
 
 ## Observable models
 
@@ -39,7 +39,7 @@ Pre-iOS 17 targets still need `ObservableObject` with `@StateObject` (owner) and
 - Observation tracks reads per stored property. A computed property records every stored property its getter reads, so a getter does not narrow the dependency.
 - A struct stored property is one dependency. If a view reads `session.user.name`, it also updates when `session.user.email` changes. When one field changes often, store it as its own property on the model.
 - Reading one element of a stored array subscribes to the whole array. A row that gets the parent model plus an index depends on the whole collection, so one edit updates every row. Pass the row its element.
-- Give custom value types stored in a model `Equatable` conformance. The generated setter then skips notifications for writes that do not change the value. An array is `Equatable` only if its elements are.
+- Give custom value types stored in a model `Equatable` conformance. In recent Swift releases the generated setter then skips notifications for writes that do not change the value (check the toolchain). An array is `Equatable` only if its elements are.
 - To narrow a computed result, store it and refresh it from `didSet` of each input. Use this only for a measured problem, and cover every update path or the UI goes stale.
 - A model that many views read in small parts can be split into smaller `@Observable` objects. Do this for a measured problem, not because a model has many properties.
 
@@ -52,7 +52,7 @@ Pre-iOS 17 targets still need `ObservableObject` with `@StateObject` (owner) and
 
 ## Passing data down
 
-- Pass the specific values a view reads, not a big config object. With three fields or fewer, pass them individually so unrelated changes do not update the view.
+- Pass the specific values a view reads, not a big config object. As a rule of thumb from the sources, pass a few fields individually so unrelated changes do not update the view, and measure before you rely on a count.
 - Do not push a very large value through many layers: whole-value comparison on each parent update is expensive. Pass a smaller value, or the model that owns the data. Do not turn a struct into a class just to avoid comparison.
 - Rows get their element. Rows that own separate observable models get models that were created once and are kept, not rebuilt inside `body`.
 
@@ -60,7 +60,7 @@ Pre-iOS 17 targets still need `ObservableObject` with `@StateObject` (owner) and
 
 - Prefer a binding projected from `@State`, `@Binding` or `@Bindable` (including key paths) over `Binding(get:set:)` in `body`. A closure binding allocates on every pass and cannot be compared, which causes extra updates.
 - For a conversion, add a writable computed property on the model and bind to it (`$model.distanceInMiles`). For a lookup with a parameter, a labelled subscript works (`$model[scoreFor: player]`).
-- A binding that a view reacts to must be declared `@Binding`. A plain `let x: Binding<T>` is not tracked, so external changes may not reach the view. It often fails only in release builds.
+- A binding that a view reacts to must be declared `@Binding`. A plain `let x: Binding<T>` is not tracked, so external changes may not reach the view. It may behave differently between debug and release builds.
 - Do not swap a binding setter for `onChange` without checking what changes. A setter runs on every write through that binding, including equal-value writes. `onChange` runs when the observed value changes, including programmatic changes. When no equivalent is clear, leave the custom binding.
 - Numeric text fields: bind a numeric value with a format (`TextField("Score", value: $score, format: .number)`) and set the keyboard type to match. The keyboard modifier alone does not parse input.
 

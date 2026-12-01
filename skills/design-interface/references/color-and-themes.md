@@ -1,8 +1,10 @@
 # Color and themes
 
+Adapted from pbakaus/impeccable (Apache-2.0); changed by us.
+
 Roles first, then values. Light and dark parity is its own section because it is where most themes fail. Use the project's tokens and notation first. A consistent hex system beats hex with `oklch()` scattered through it. For a new system, `oklch()` is the best default because lightness and chroma move predictably.
 
-Parts adapted from `hallmark` dark-mode and brand-truth references (MIT), the `impeccable` colorize reference (Apache-2.0, changed) and `ui-ux-pro-max` pro-rules (MIT). The ramp rules in sections 1 and 2 are written in our own words, informed by a color skill whose license we could not check. See `../SOURCES.md`.
+This file also adapts text from nutlope/hallmark (dark-mode and brand-truth references, MIT), nextlevelbuilder/ui-ux-pro-max-skill (pro-rules, MIT) and jakubkrehel/skills (the better-colors skill, MIT, pin 672ae44ace6a; the ramp and token rules in sections 1 and 2). See `../SOURCES.md`.
 
 ## 1. A system is roles
 
@@ -71,7 +73,7 @@ Dark mode is a second, equally designed rendering of the same system, not `filte
 | Token | Dark derivation |
 |---|---|
 | Canvas | Very dark, tinted toward the anchor hue (lightness about 12 to 18 percent in OKLCH terms, chroma 0.008 to 0.015). Not pure black |
-| Raised surfaces | Lighter than the canvas: about +3 percent lightness per elevation level. Light themes step darker, dark themes step lighter |
+| Raised surfaces | Lighter than the canvas: about +3 percent lightness per elevation level. Light themes usually show elevation with a shadow or a border instead of a different fill |
 | Ink (text) | Very light, tinted (about 92 to 96 percent). Not pure white |
 | Secondary text, muted | Re-space the steps between the new canvas and ink so the hierarchy reads evenly |
 | Separators | About 26 to 34 percent lightness. Check against the raised surface too, not only the canvas |
@@ -91,7 +93,7 @@ Rules that change in dark:
 - Dividers and borders must stay visible in both themes. A hairline that disappears in one theme is a defect.
 - Scrims and modal overlays: measure the composed result against the real background, do not reuse one opacity.
 - Pick one switching mechanism (the OS preference or a class or attribute), and use it throughout. Setting tokens under both an OS media query and a class invites conflicts.
-- Set `color-scheme: light dark` so form controls and scrollbars follow. Match `theme-color` to the page top. Style native `<select>` backgrounds explicitly for platforms that ignore the scheme.
+- Set `color-scheme: light dark` so form controls and scrollbars follow. Set the browser `theme-color` meta value to the page's top color in each theme. Where a dropdown list ignores the scheme on some platform, give it its own background and text color, and test it there.
 - Increased-contrast preferences need their own value per theme, not one override for both.
 - Suppress transitions during the theme switch (disable, force a style flush, restore on the next frame), or every color transition fires at once and the switch smears. Avoid a flash of the wrong theme: read the stored choice before first paint.
 - Choose light or dark by the use scene (who, where, in what ambient light), not by product category.

@@ -95,7 +95,7 @@ struct RecipeSearch: Tool {
         var limit: Int
     }
 
-    func call(arguments: Arguments) async throws -> ToolOutput {
+    func call(arguments: Arguments) async throws -> ToolOutput {  // verify the return type in the SDK
         let hits = await Recipes.search(arguments.searchTerm, limit: arguments.limit)
         return .string(hits.map { "- \($0.name)" }.joined(separator: "\n"))
     }
@@ -104,6 +104,7 @@ struct RecipeSearch: Tool {
 let session = LanguageModelSession(tools: [RecipeSearch()])
 ```
 
+- **Verify before you copy.** The tool example and the streaming example below come from a third-party guide, not from Apple's documentation, and are unverified here. Check `Tool.call(arguments:)` (its return type may be an associated `Output` type instead of `ToolOutput`) and the element type of `streamResponse(to:generating:)` (it may be a snapshot wrapper with a `.content` property instead of the partial value itself) in the SDK you build against. All other API names on this page need the same check.
 - A tool runs your code with model-chosen arguments. Validate them and bound them (limits, allowed values). A tool that deletes, sends or pays must ask the person first. Do not give the model such a tool without a confirmation step in the UI.
 - Catch the session's tool-call error to handle a failing tool, and show a plain message.
 
@@ -121,7 +122,7 @@ var body: some View {
         .task {
             do {
                 let stream = session.streamResponse(to: prompt, generating: TripIdeas.self)
-                for try await snapshot in stream { partial = snapshot }
+                for try await snapshot in stream { partial = snapshot }  // verify: may need snapshot.content
             } catch {
                 failure = error.localizedDescription
             }

@@ -23,7 +23,7 @@ Then, as needed:
 ```text
 Scope:          on target | drift: <what> | incomplete: <what>
 Risk path:      none | <which path> (human review done | pending)
-Findings:       <n> must fix, <n> should fix, <n> nice to have; <n> already there before
+Findings:       <n> blocker, <n> should fix, <n> nit; <n> already there before
 Tests:          <n> new; mutation probe: caught | missed (<case>) | not tried
 Siblings:       <n> same-shape places checked
 Verified:       <command> -> pass | fail (run by me | reused from <commit>)
@@ -34,27 +34,21 @@ When the review wrote files or touched state, end with the real output of `git s
 
 ## Severity words
 
-| Word | Meaning | What the author does |
-|---|---|---|
-| Critical | Blocks the merge: security hole, data loss, broken main flow | Fix before merge |
-| Required (no prefix) | A real defect inside the intended behavior | Fix before merge, or defer in writing with a reason |
-| Optional or Consider | A suggestion that may be worth doing | The author decides |
-| Nit | Minor taste: naming, formatting | May ignore |
-| FYI | Information for later | No action |
+One scale for everything in this skill: reports, requests, replies and the budget of rounds. Findings are grouped under these three words, in this order.
 
-Three words used for budgets in a loop of rounds:
+| Word | Meaning | What the author does | Rounds |
+|---|---|---|---|
+| Blocker | The intended case is wrong: a security hole, data loss or loss of secrets, a broken main flow, a test that would fail, production that breaks | Fixes before merge; the change is not ready while one is open | Fixed on every round, or named when the rounds run out |
+| Should fix | A real defect a caller will meet inside the intended behavior: risky code with no test, real slowness, duplication, a function that mixes jobs, code that should not exist | Fixes now if it is in the diff; files it and defers it in writing, with a reason, if it is in code the change did not touch | Counted, but does not block alone |
+| Nit | Everything else: naming, formatting, small speedups, a suggestion the author may decide on, information for later, "I would have done it differently" | May ignore | A note, never a reason for another round |
 
-- **Blocker:** the intended case is wrong; a test would fail, production breaks, or data or secrets are lost. Fixed on every round, or named when the rounds run out.
-- **Should:** a real bug a caller will meet inside the intended case. Fixed now if it is in the diff; filed and deferred if it is in code the change did not touch.
-- **Nit:** everything else, including "I would have done it differently". A note, never a reason for another round.
+A finding already there before the change is marked as such and never holds the change.
 
 Reaching the cap of rounds approves nothing: a standing blocker is reported, not waved through. If the fixes of a round grew the diff past what the request needs, cut that growth first.
 
 ## Groups
 
-1. **Must fix:** bug, security, data loss, breaks under the expected load.
-2. **Should fix:** risky code with no test, real slowness, duplication, a function that mixes jobs, code that should not exist.
-3. **Nice to have:** small speedups, shorter forms.
+Group the findings under the three severity words above, blockers first. Do not invent a fourth group.
 
 Skip empty groups. Number findings across all groups. A review can list at most about 20 findings; if smaller ones were left out, say how many.
 
@@ -131,7 +125,7 @@ Do not pick one winner across the axes. That is the ranking the split exists to 
 - Comment on code, not on people.
 - If the author has full context and disagrees, give your reason once. For a matter of taste defer to the author; for a bug keep the finding open.
 - When you cannot tell whether code is a bug, say what evidence would decide it.
-- If a review leaves a medium or high finding open, the change is not ready, whatever the checks say.
+- If a review leaves a blocker open, the change is not ready, whatever the checks say. A should-fix item left open is named in the report with its reason.
 
 ## When two reviewers disagree
 

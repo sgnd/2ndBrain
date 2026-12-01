@@ -1,8 +1,10 @@
+Adapted from cloudflare/skills (Apache-2.0); changed by us.
+
 # Code that runs on an edge or isolate runtime
 
-Read this when the code runs in a short-lived, request-driven runtime with small memory and CPU limits: an edge function, a serverless handler, a worker in an isolate. These runtimes share a set of traps. The examples use the common module-handler shape (`fetch(request, env, ctx)`). Names of platform features differ: read the platform's own documentation and generated types, and follow the repository's configuration first.
+Read this when the code runs in a short-lived, request-driven runtime with small memory and CPU limits: an edge function, a serverless handler, a worker in an isolate. These runtimes share a set of traps. The examples use the common module-handler shape (`fetch(request, env, ctx)`). Names of platform features differ: where a term is specific to one platform, the text says so and gives Cloudflare Workers only as an example. Read the platform's own documentation and generated types, and follow the repository's configuration first.
 
-This file is written in our own words and informed by public platform guidance (see `SOURCES.md`). Limits and flags change: check the project's installed versions and the platform's documentation for current numbers, and say when you could not.
+Three parts (the baseline list, the keep-alive and request-state rules, and the serialisation table) are adapted from the cloudflare/skills `workers-best-practices` skill (Apache-2.0, pin in `SOURCES.md`); we changed them to be vendor-neutral and rewrote the code. Limits and flags change: check the project's installed versions and the platform's documentation for current numbers, and say when you could not.
 
 ## Contents
 
@@ -25,15 +27,15 @@ This file is written in our own words and informed by public platform guidance (
 
 Before you write or review a handler, read:
 
-1. The runtime configuration file: compatibility date or flags, bindings, observability settings.
+1. The runtime configuration file: the runtime version or compatibility setting (on Cloudflare Workers, the compatibility date and flags), bindings, observability settings.
 2. The generated type definitions for the environment, and the platform types the project installs. A newer type package does not override the configured runtime target.
 3. The project's existing checks (type-check, tests inside the runtime, floating-promise lint).
 
-Use today's compatibility date for a new service. For an existing one, treat updating the date as maintenance: read what changed and run the relevant tests. Judge old behaviour by its configured date and flags.
+For a new service, use the setting the platform's own scaffolding tool writes, or ask the person: do not guess the date. For an existing service, treat changing the setting as maintenance: read what changed and run the relevant tests. Judge old behaviour by the configured setting.
 
 ## Request and response bodies
 
-Memory is small (tens of megabytes to a few hundred, depending on platform). Buffering an unbounded body (`await response.text()`, `await request.arrayBuffer()`) can crash the handler.
+Memory is small. Read the platform's documented limit before you design around a number. Buffering an unbounded body (`await response.text()`, `await request.arrayBuffer()`) can crash the handler.
 
 - Pass bodies through as streams: `return new Response(upstream.body, upstream)`.
 - Transform with a stream transform, not by reading the whole body.
@@ -45,15 +47,15 @@ Memory is small (tens of megabytes to a few hundred, depending on platform). Buf
 A promise that is not awaited, returned or attached to the runtime's background-work hook is floating. The runtime may end the request before it finishes, and its error is lost.
 
 - Await work you need before responding.
-- For work after the response (analytics, cache writes, webhooks), hand the promise to the platform's "keep alive until done" hook on the execution context. Background time is limited.
-- Call the hook as a method on its object. Destructuring it loses the receiver and throws "illegal invocation".
+- For work after the response (analytics, cache writes, webhooks), hand the promise to the platform's "keep alive until done" hook on the execution context (on Cloudflare Workers, `ctx.waitUntil`). Background time is limited.
+- Call the hook as a method on its object. On some platforms, destructuring it loses the receiver and throws "illegal invocation".
 
 ```ts
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const data = await handle(request, env);
-    ctx.waitUntil(recordAnalytics(env, data)); // not awaited, but tracked
-    return Response.json(data);
+    const result = await handle(request, env);
+    ctx.waitUntil(logUsage(env, result)); // not awaited, but tracked
+    return Response.json(result);
   },
 };
 ```
@@ -62,7 +64,7 @@ Turn on the project's floating-promise lint rule if it has one.
 
 ## Request state
 
-Isolates are reused across requests. A mutable variable at module scope that a handler assigns leaks data between requests and can trigger "cannot perform I/O on behalf of a different request" errors.
+Isolates are reused across requests. A mutable variable at module scope that a handler assigns leaks data between requests. On some platforms it also causes errors such as "cannot perform I/O on behalf of a different request".
 
 - Pass request state down through function arguments.
 - Module scope is for constants and for caches that are safe to share (and keyed correctly).
@@ -77,23 +79,23 @@ Isolates are reused across requests. A mutable variable at module scope that a h
 
 - Use the platform's connection pooling or proxy for external databases. Do not open a fresh TCP and TLS connection to a regional database on every request.
 - Create the client per request and let the pool underneath manage connections, if that is the platform's model.
-- A service that runs several sequential queries against one regional database should run near that database (explicit placement) instead of near the user. Ask for the database's region if it is not in the config, and check handler eligibility and deployed latency.
+- A service that runs several sequential queries against one regional database may do better running near that database than near the user, if the platform offers placement control. Ask for the database's region if it is not in the config, read the platform's documentation for which handlers can be placed, and compare request latency before and after.
 - Schema and query advice: `use-postgres`.
 
 ## Secrets, randomness and comparison
 
 - Keep secrets in the platform's secret store, not in source or the config file.
 - Use the platform's crypto API for random values: `crypto.randomUUID()` for ids, `crypto.getRandomValues()` for bytes. `Math.random()` is predictable.
-- Compare secrets (tokens, signatures) in constant time. Hash both values to a fixed size first so a length difference does not leak:
+- Compare secrets (tokens, signatures) in constant time. Hash both values to a fixed size first so a length difference does not leak, then compare the digests with the platform's constant-time function. That function is not part of the Web Crypto standard: Cloudflare Workers adds `crypto.subtle.timingSafeEqual`, Node has `crypto.timingSafeEqual`. Read the platform's documentation for the name:
 
 ```ts
-async function verify(provided: string, expected: string): Promise<boolean> {
-  const enc = new TextEncoder();
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest("SHA-256", enc.encode(provided)),
-    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+async function sameSecret(given: string, stored: string): Promise<boolean> {
+  const bytes = new TextEncoder();
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", bytes.encode(given)),
+    crypto.subtle.digest("SHA-256", bytes.encode(stored)),
   ]);
-  return crypto.subtle.timingSafeEqual(a, b); // use the platform's equivalent if the name differs
+  return constantTimeEqual(x, y); // the platform's own constant-time comparison
 }
 ```
 
@@ -107,14 +109,19 @@ async function verify(provided: string, expected: string): Promise<boolean> {
 ```ts
 try {
   return Response.json(await handle(request, env));
-} catch (error) {
-  console.error(JSON.stringify({ message: "unhandled error", path: new URL(request.url).pathname,
-    error: error instanceof Error ? error.message : String(error) }));
-  return Response.json({ error: "Internal server error" }, { status: 500 });
+} catch (err) {
+  console.error(JSON.stringify({
+    event: "request_failed",
+    path: new URL(request.url).pathname,
+    reason: err instanceof Error ? err.message : String(err),
+  }));
+  return Response.json({ error: "Something went wrong" }, { status: 500 });
 }
 ```
 
 ## Types and configuration
+
+The bullets below use Cloudflare Workers terms (entrypoints, durable objects, `this.env`) as the example. On another runtime, find the equivalent in its documentation.
 
 - Generate the environment type from the configuration with the platform's type generator. Do not hand-write an `Env` interface that can drift. Re-run the generator when a binding is added or renamed.
 - Every binding has a specific type. No `any`, `unknown` or `Record<string, unknown>` on bindings. Types that take generic parameters (queues, durable object namespaces, RPC service bindings) include them.
@@ -127,7 +134,7 @@ try {
 
 ## Serialisation boundaries
 
-One rule does not fit every boundary. Check each API.
+One rule does not fit every boundary. Check each API. The rows name Cloudflare Workers features as examples; other platforms have their own boundaries and contracts.
 
 | Boundary | Check |
 |---|---|
@@ -145,7 +152,7 @@ Runtimes limit CPU time per request, memory, subrequest count, and body size. He
 
 ## Observability
 
-Turn on logs and traces when you prepare a service for production, and check that the setting you flip actually enables traces (sometimes a nested setting). Log structured JSON with a fixed message and changing parts as fields. Set sampling for the traffic. Flag missing logs in a review.
+Turn on logs and traces when you prepare a service for production. Read the platform's documentation for the exact setting names, and confirm by sending a test request and finding its trace. Log structured JSON with a fixed message and changing parts as fields. Set sampling for the traffic. Flag missing logs in a review.
 
 ## Testing
 
@@ -161,4 +168,4 @@ Run tests inside the runtime with real bindings where the platform offers a test
 - [ ] Errors are handled explicitly and logged as structured lines.
 - [ ] The environment type is generated. No `any` on bindings or handlers.
 - [ ] Each serialisation boundary was checked on its own.
-- [ ] Limits and the compatibility date were checked against the installed versions.
+- [ ] Limits and the compatibility setting were checked against the installed versions.

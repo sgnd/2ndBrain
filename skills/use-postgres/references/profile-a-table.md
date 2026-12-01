@@ -1,6 +1,6 @@
 # Profile a table and check how fresh its data is
 
-Adapted from the `profiling-tables` and `checking-freshness` skills of astronomer/agents (Apache-2.0). Changed by us: the SQL was rewritten from a warehouse dialect for Postgres, the pipeline-scheduler steps were removed, large-table shortcuts using planner statistics and sampling were added, and rules for private data and safe running were added. See `../SOURCES.md`.
+Adapted from astronomer/agents, the `profiling-tables` and `checking-freshness` skills (Apache-2.0); changed by us: the SQL was rewritten from a warehouse dialect for Postgres, the pipeline-scheduler steps were removed, large-table shortcuts using planner statistics and sampling were added, and rules for private data and safe running were added. See `../SOURCES.md`.
 
 Goal: a profile that a new colleague can use to understand a table: what it holds, how big and how fresh it is, what the columns look like, and what looks wrong.
 
@@ -40,7 +40,7 @@ from pg_class c
 where c.oid = 'public.customer_order'::regclass;
 ```
 
-`reltuples` is as fresh as the last `vacuum` or `analyze` (-1 means never analysed). For an exact count, which scans the table, ask or confirm the table is small: `select count(*) from customer_order;`
+`reltuples` is as fresh as the last `vacuum` or `analyze` (-1 means never analysed on PG14 and later; older versions show 0). For an exact count, which scans the table, ask or confirm the table is small: `select count(*) from customer_order;`
 
 ## Step 3: Column statistics
 
@@ -89,7 +89,7 @@ from <table>;
 
 ```sql
 select min(col) as earliest, max(col) as latest,
-       date_part('day', max(col) - min(col)) as range_days,
+       date_part('day', max(col) - min(col)) as range_days,   -- for a date column the difference is already an integer: use max(col) - min(col)
        count(*) filter (where col is null) as null_count
 from <table>;
 ```

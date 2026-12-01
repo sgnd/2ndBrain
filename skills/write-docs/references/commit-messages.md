@@ -24,7 +24,7 @@ Leave a blank line after the subject. Wrap lines at about 72 characters. The bod
 
 Also say: what you did not change on purpose; what could surprise a reader (a behaviour change, a migration, a new dependency); how you checked it (a test that now exists, a command you ran). Only claim a check you ran.
 
-A body that lists the files touched repeats the diff. A body that only says "fix bug" says nothing. A body is expected for a change of about 40 lines or more or four files or more; it can be skipped for dependency bumps, formatting, docs, tests, CI and reverts.
+A body that lists the files touched repeats the diff. A body that only says "fix bug" says nothing. As a rule of thumb (the default threshold of one commit linter), a body is expected for a change of about 40 lines or more or four files or more; it can be skipped for dependency bumps, formatting, docs, tests, CI and reverts.
 
 Example:
 

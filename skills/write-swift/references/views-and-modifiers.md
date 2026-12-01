@@ -45,7 +45,7 @@ Other structure rules:
 
 ```swift
 struct Card<Content: View>: View {
-    @ViewBuilder let content: Content   // newer toolchains name the builder @ContentBuilder; same type
+    @ViewBuilder let content: Content   // newer toolchains may offer @ContentBuilder: check the SDK
     var body: some View { VStack { content }.padding() }
 }
 ```
@@ -76,15 +76,15 @@ if isUnavailable { Text("Hello").opacity(0.4) } else { Text("Hello") }
 
 ## Controls and small API choices
 
-- Tappable things are `Button`. Use `onTapGesture` only when you need the tap location or count, and then add the button trait for VoiceOver.
+- Tappable things are `Button`. Use `onTapGesture` only when you need the tap location or count, and then add the button trait for VoiceOver and a keyboard route (`check-accessibility` holds the full rule).
 - An icon with text next to it: `Label`. A title with a value: `LabeledContent`, which also lays out controls in a `Form`.
 - Empty or no-result screens: `ContentUnavailableView` (and its search variant).
 - Prefer a `TextField` with a vertical axis over `TextEditor` unless full-screen editing is needed: it supports a placeholder. Set a minimum height with `lineLimit(5...)`.
 - Tab selection binds to an enum, not an integer or a string.
 - Prefer system hierarchical styles (secondary, tertiary) to manual opacity.
-- Use `RoundedRectangle` as is: its default corner style is already continuous.
+- Use `RoundedRectangle` as is: its default corner style is continuous in the SDKs the sources checked. Check the initialiser's default in the SDK you use.
 - Put fonts, spacing, colours and animation timings in one shared set of constants or a design-system module so the app looks uniform. Avoid scattered literal values. This skill does not choose the values: see `design-interface`.
-- A `ScrollView` with an opaque, static, solid background can use the visible content background to help scroll-edge rendering.
+- Verify in the SDK before you rely on it: the sources say a `ScrollView` with an opaque, static, solid background may benefit from `scrollContentBackground(.visible)` for scroll-edge rendering. Check that the modifier and value exist for your target, or leave it out.
 - To draw a view into an image, use `ImageRenderer`.
 
 ## Previews

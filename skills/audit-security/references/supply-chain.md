@@ -10,7 +10,7 @@ Use when the target resolves dependencies, builds from outside contributions, ru
 - Follow integrity across every handoff: source identity, resolved inputs, build worker, artefact identity, test result, signature or attestation, promotion, update consumer.
 - A checksum fetched from the same place as the artefact proves nothing independent. Name the trusted root and what happens when verification fails.
 - Registry, branch protection, hosted runner and signing-service settings are usually not in the repository. If one decides a finding, it is `needs validation`.
-- Keep three outcomes apart for every check on a dependency: checked and clean, checked and flagged, not checked (with the reason). A fact you could not check is neither a risk nor a pass, and a report of "no findings" covers only what was checked.
+- A dependency you could not look at is not a clean dependency. Write "not checked" and why next to it, so that "no findings" in the report speaks only for what you actually read.
 
 ## Classes
 
@@ -42,7 +42,7 @@ For each added or upgraded dependency:
 
 1. Is it needed? Could the standard library or an existing dependency do it?
 2. Is the version exact and in the lockfile? Did the lockfile change in ways the manifest change does not explain (new transitive packages, changed resolved URLs or integrity hashes)?
-3. Does the package, or anything it pulls in, run install scripts? Read them at the exact version without installing (`npm pack pkg@1.2.3`, then read `package.json` scripts and entry files; for Python, read `setup.py` and build hooks of the source distribution).
+3. Does the package, or anything it pulls in, run install scripts? Read them at the exact version without installing. If the package is not already on the machine, getting it is a network fetch: ask the person first (the audit fetches nothing on its own). For npm use a registry spec with an exact version and scripts off, `npm pack pkg@1.2.3 --ignore-scripts`, then read `package.json` scripts and entry files; a git or tarball spec would run the package's `prepare` script. For Python, download the source distribution file itself (the `.tar.gz` listed on the package index page) and read `setup.py`, `pyproject.toml` and build hooks; never get it through `pip download` or `pip install`, which can build it and run `setup.py`.
 4. Who publishes it, how many people can publish, how old is this release, and does the repository link match the package? A release published hours ago, a new maintainer, or a name one typo away from a popular package all deserve a stop.
 5. Does the native audit report a known advisory for this version, and is the vulnerable code reachable? (Triage tree: `secure-code`, `references/hardening-patterns.md`, section 14.)
 
@@ -54,7 +54,7 @@ Search manifests and config for settings that change where code comes from:
 
 - Python: `--index-url`, `--extra-index-url` (the extra index is searched too, which enables dependency confusion), `pip.conf`, `[[tool.uv.index]]`, direct URL and VCS requirements.
 - JavaScript: `registry=` and scoped registries in `.npmrc`, `resolutions`, `overrides`, `git+` and tarball URLs in `package.json`.
-- Go: `GOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOPRIVATE`, `GOFLAGS=-insecure`, `replace` directives in `go.mod`.
+- Go: `GOPROXY` (including `direct` and `off`), `GONOPROXY`, `GOPRIVATE`, `GOSUMDB` (including `off`), `GONOSUMDB`, `GOINSECURE`, and `replace` directives in `go.mod`. Verify the list against `go help environment` for the Go version in use.
 - Containers: base images by tag rather than digest; registries other than the expected one.
 - Anything: `curl ... | sh` style installers in scripts, Dockerfiles and docs.
 
@@ -94,14 +94,14 @@ When a repository vendors skills, plugins or MCP tool definitions as files, reco
 
 ## Responding to a compromised dependency
 
-When an advisory or a maintainer says a version you might consume is malicious, work in this order. Every command below reads or pins; none runs the suspect package.
+When an advisory or a maintainer says a version you might consume is malicious, work in this order. The audit reads and recommends; every command below only reads, and none runs the suspect package. Changing manifests, stopping deployments and rotating secrets are the person's actions: write them as recommendations and act on them only when the person tells you to.
 
-1. **Contain.** Pin the last known good version exactly in every affected manifest and lockfile. Stop deployments of builds made since the bad version was published.
+1. **Contain.** Recommend pinning the last known good version exactly in every affected manifest and lockfile, and holding deployments of builds made since the bad version was published. List the files and pipelines concerned.
 2. **Measure exposure.** Find where and when the bad version entered: `npm ls <pkg>`, the lockfile entries, `git log -p -- <lockfile>` for the time window, CI logs for builds that resolved it, developer machines that installed it. List every repository in the organisation that depends on it.
 3. **Look for indicators.** Search the installed copy, CI caches and build outputs for the advisory's indicators (hosts, file names, strings) and for unexpected install scripts. Read, do not execute.
 4. **Treat secrets as exposed.** Any secret available to a machine or CI job that installed the bad version during the window must be rotated. That includes CI tokens, cloud keys, registry tokens, SSH keys on developer machines. Rotation is the person's action; list what needs it.
 5. **Notify.** Write a short incident note: package, affected versions, affected systems, status, actions taken, what others must do (do not deploy builds from the window, review logs for that window, rotate listed secrets).
-6. **Replace or fork** if the maintainer account itself was compromised: depend on a reviewed copy of the last good version from a source you control, pinned by commit.
+6. **Replace or fork** if the maintainer account itself was compromised: recommend depending on a reviewed copy of the last good version from a source the person controls, pinned by commit.
 7. **Prevent the next one:** lockfile-only installs in CI, install scripts blocked by default, actions and images pinned by SHA or digest, a waiting period before adopting brand-new releases, dependency review on every pull request.
 
 ## Release provenance

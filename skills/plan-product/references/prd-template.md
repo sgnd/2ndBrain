@@ -20,7 +20,7 @@ Think these through first. They stay out of the document.
 2. How will we know it worked?
 3. What is the smallest first version that tests it?
 
-If the problem, the target people or the success measure is missing, ask: up to three short questions in one message, each with your recommended answer. Ask only what only the person knows. Write the document after the answers. If the person says to go ahead without them, write it and mark those gaps as assumptions.
+If the problem, the target people or the success measure is missing, ask once: send all the questions in one round, numbered, each with your recommended answer, and ask only what only the person knows. Then write the draft on your recommendations, mark each one as an assumption, and change course if the answers differ. Do not wait idle, and do not hand the plan on or publish it until the person has confirmed it.
 
 Research freely where it helps: market, alternatives, rules, what changed recently. Name the source next to each claim. A finding goes into the document only if it changes a decision. Everything else goes in your reply as notes.
 
@@ -34,7 +34,7 @@ Research freely where it helps: market, alternatives, rules, what changed recent
 
 **4. Objective.** What it is and why it matters to customers and to the company. One line on fit with the strategy, if relevant. One to three key results, each measurable, in the form "from X to Y by date".
 
-**5. Market segments** (always). For whom are we building? Define segments by the problem or job, not by demographics. Focus version one on two or three segments at most. List constraints.
+**5. Market segments** (always). For whom are we building? Define segments by the problem or job, not by demographics. Focus version one on one or two segments, because a first version that serves many segments is hard to test and serves none well. List constraints.
 
 **6. Value propositions** (always, one per segment). Six parts, starting from the customer and naming the alternatives:
 

@@ -1,6 +1,6 @@
 # Keyboard, focus, names and ARIA
 
-Native elements first. Use the project's accessible components first. Adapted in part from the `accessibility-agents` references on shortcut conflicts and on flex and grid text runs (MIT). The rest is written in our own words, informed by a web interface review list and an accessibility skill whose licenses we could not check. See `../SOURCES.md`.
+Native elements first. Use the project's accessible components first. This file adapts the references on shortcut conflicts and on flex and grid text runs of Community-Access/accessibility-agents (MIT) and the better-accessibility skill of jakubkrehel/skills (MIT, pin 672ae44ace6a). Where a rule also appears in the web design guidelines of vercel-labs/agent-skills (no license), it was rewritten from scratch here. See `../SOURCES.md`.
 
 ## 1. The rules of ARIA
 
@@ -23,13 +23,13 @@ A "button" that navigates is a styled link. A "link" that performs an action is 
 
 ## 3. Focus rings
 
-- Show focus for keyboard and assistive focus with `:focus-visible`, not bare `:focus`, so a mouse click on a button does not flash a ring. Text inputs show it for the mouse too.
-- Never remove an outline without a verified replacement. Hard failures: `:focus { outline: none }`, `outline: 0`, an outline color of `transparent`, and removing both box-shadow and outline on focus.
+- Draw the ring with `:focus-visible` rather than plain `:focus`: it appears for keyboard and assistive-technology focus, and a mouse click on a button stays quiet. Text fields are the exception, because they show it for every kind of focus.
+- Do not strip the focus indicator unless a measured replacement takes its place. Each of these removes it: `outline: none` or `outline: 0` on focus, an outline whose color is `transparent`, and clearing both outline and box-shadow in the focus state.
 - Preference order: keep the browser's own indicator and add `outline-offset: 2px`, then a custom ring from the project's verified focus token.
 - A custom ring is about 2px wide with a 2px offset, and 3:1 against every color it touches (the component fill, the page, images, gradients, hover and selected states). `currentColor` and brand colors pass only if you measure the rendered result.
 - Where a design needs a ring that works on light and dark, define a token per theme and check each.
 - In forced-colors mode keep the default adjustment or use a system color such as `Highlight`. Use `forced-color-adjust: none` only after checking the control stays perceivable.
-- Group focus with `:focus-within` when a wrapper should light up while an inner input has focus.
+- When a wrapper around an input should show the focus (a search box with an icon inside it), put the ring on the wrapper with `:focus-within`.
 - Inputs: use an inset ring (negative offset) so it never collides with a neighbor.
 - Focus Appearance (2.4.13) is AAA: the indicator area at least the area of a 2px perimeter of the control, and 3:1 between the focused and unfocused pixels. It is a good target, not a requirement.
 
@@ -84,7 +84,7 @@ Tabs, menus, toolbars and radio groups occupy one Tab stop. The active item has 
 - On close, return focus to the trigger, or to the nearest logical container if the trigger is gone.
 - Escape dismisses whatever opened last: tooltip, then menu, then dialog.
 - Popover API or equivalent for light dismissal. Never render a popover inside an `overflow: hidden` ancestor that clips it.
-- Tooltips shown on hover or focus must be dismissible without moving the pointer, stay while hovered, and persist until dismissed (1.4.13). They are not the only place for essential information.
+- Tooltips shown on hover or focus must be dismissible without moving the pointer, stay visible while hovered, and remain until the person dismisses them, moves hover or focus away, or their information is no longer valid (1.4.13). They are not the only place for essential information.
 
 ### Route changes in single-page apps
 
@@ -122,7 +122,7 @@ Custom shortcuts must not collide with the operating system, assistive technolog
 
 ## 9. Accessible names
 
-Precedence: `aria-labelledby`, then `aria-label`, then the native label (`<label>`, content, `alt`, `<legend>`, `<caption>`), then `title`.
+The order in which a name is computed is listed once, in `screen-readers.md` (section 6).
 
 - Prefer visible text or `aria-labelledby` over `aria-label`. An invisible label drifts out of date and translation tools treat it inconsistently.
 - Icon-only buttons have a name, and the icon is hidden: `<button aria-label="Close"><svg aria-hidden="true">...</svg></button>`.
@@ -158,7 +158,7 @@ Native `disabled` removes a control from the tab order, blocks activation and is
 
 Two inline spans can read as one phrase. Make their parent a flex or grid container and the same markup can reach assistive technology differently:
 
-- The phrase splits. Every in-flow child of a flex or grid container becomes an item and is laid out as its own block. WebKit exposes each separately, and VoiceOver on iOS in Safari stops on each, so a message header of an author and a time costs a swipe per piece.
+- The phrase splits. Every in-flow child of a flex or grid container becomes an item and is laid out as its own block. In the source's testing WebKit exposes each separately and VoiceOver on iOS in Safari stops on each (behavior can change between releases: recheck), so a message header of an author and a time costs a swipe per piece.
 - The words glue together. A run of only white space between flex or grid children is not rendered, so the text the browser exposes has no space between them. Adjacent items can be spoken as one word ("Ada6:37 PM").
 
 Neither shows on screen, because `gap` draws the visual space. Engines differ, so a desktop Chrome check can miss both. Confirm in Safari with VoiceOver, on iOS, or in the Accessibility Inspector, which lists the elements VoiceOver stops on.

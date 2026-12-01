@@ -2,13 +2,15 @@
 
 Merged from `mvcc-vacuum` and `mvcc-transactions` of the PlanetScale `postgres` skill (MIT) and `monitor-vacuum-analyze` of `supabase-postgres-best-practices` (MIT). See `../SOURCES.md`.
 
+Settings and their versions change between releases; confirm against the documentation of the version you run.
+
 ## What MVCC does to tables
 
 Each `update` writes a new version of a row and marks the old one dead. Each `delete` marks a row dead. Dead rows pile up until `vacuum` reclaims their space for reuse. Each transaction that writes gets a 32-bit transaction id (XID). Comparison is circular, so about 2 billion (2^31) is the real danger distance. `vacuum` must freeze old row versions, which marks them as visible to everyone, before the counter wraps.
 
 ## Wraparound: the failure to avoid
 
-If old rows are not frozen and the counter wraps, they appear to be "in the future" and vanish from every query. The data is still on disk but invisible, which looks like total data loss. To prevent it Postgres warns from about 1.4 billion and stops accepting writes near 2 billion. The recovery is a vacuum in single-user mode that can take hours or days on a large database.
+If old rows are not frozen and the counter wraps, they appear to be "in the future" and vanish from every query. The data is still on disk but invisible, which looks like total data loss. To prevent it Postgres starts to warn when the oldest transaction id is some tens of millions of transactions from the limit, and it refuses new write transactions when only a few million remain. The exact figures and the recovery steps are in the manual section "Preventing Transaction ID Wraparound Failures" of the version you run; they have changed between releases, so read that section instead of trusting a number here. Recovery is a vacuum of the oldest tables (older manuals call for single-user mode). It can take hours or days on a large database, and it is a change that needs the person's yes: ask first.
 
 Monitor the age every day (read-only):
 
@@ -34,7 +36,7 @@ Do not disable autovacuum. It is the protection against wraparound.
 
 | Command | Lock | Effect |
 |---|---|---|
-| `vacuum` | `share update exclusive`: does not block reads or writes | Marks dead space reusable. Does not shrink the file in most cases. |
+| `vacuum` | `share update exclusive`: does not block reads or writes | Marks dead space reusable. Does not shrink the file in most cases. Ask the person first on a busy server: it adds I/O load. |
 | `vacuum full` | `access exclusive` for the whole run | Rewrites the table and returns space to the operating system. A last resort: ask first. |
 | `pg_repack` or `pg_squeeze` (extensions) | Short locks | Online bloat removal, needs about twice the disk and (for `pg_repack`) a primary key. Ask before installing. |
 
@@ -42,22 +44,21 @@ Do not disable autovacuum. It is the protection against wraparound.
 
 ## When autovacuum starts a table
 
-A table is vacuumed when its dead rows exceed
+A table is vacuumed when its dead rows exceed `autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor * reltuples`. Newer releases may add a cap on that trigger for very large tables. To see whether your server has one, run `show autovacuum_vacuum_max_threshold;` (an error means it does not exist on your version).
 
-`min(autovacuum_vacuum_max_threshold, autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor * reltuples)`
-
-(`autovacuum_vacuum_max_threshold`, default 100 million, exists on PG18 and later and caps the trigger for huge tables). Insert-only tables are also vacuumed, so that they get frozen, when inserts exceed `autovacuum_vacuum_insert_threshold + autovacuum_vacuum_insert_scale_factor * reltuples * pct_not_frozen` (PG13 and later).
+Tables that only receive inserts are also vacuumed, so that their rows get frozen, when inserts exceed `autovacuum_vacuum_insert_threshold + autovacuum_vacuum_insert_scale_factor * reltuples`. Insert-triggered autovacuum exists from PG13; later releases changed how that trigger counts pages that are already frozen, so read the release notes of the version you run before you rely on the formula.
 
 The default scale factor of 0.2 means a 100-million-row table waits for 20 million dead rows. Tune large or hot tables one by one, not globally:
 
 ```sql
+-- ask first: changing a table's storage parameters takes a brief lock
 alter table orders set (
   autovacuum_vacuum_scale_factor = 0.02,      -- vacuum at 2% dead rows (default 20%)
   autovacuum_analyze_scale_factor = 0.02      -- analyse at 2% changed rows (default 10%)
 );
 ```
 
-Other per-table levers: `autovacuum_vacuum_cost_delay` (default 2 ms; 0 on fast storage) and `autovacuum_vacuum_cost_limit` (default effectively 200; 1,000 to 2,000 on fast storage). Changing a table's storage parameters takes a brief lock: it is a change, so ask.
+Other per-table levers: `autovacuum_vacuum_cost_delay` (default 2 ms; 0 on fast storage) and `autovacuum_vacuum_cost_limit` (default effectively 200; 1,000 to 2,000 on fast storage). Changing a table's storage parameters takes a brief lock: it is a change, so ask the person first.
 
 Principles:
 
@@ -69,7 +70,7 @@ Principles:
 
 A single long-running transaction stops vacuum from removing dead rows across the whole database, whatever table it touches. Result: bloat, more disk, slower queries, cold caches. An "idle in transaction" connection is the most common operational MVCC problem.
 
-- Set `idle_in_transaction_session_timeout` (30 seconds to 5 minutes).
+- Set `idle_in_transaction_session_timeout` (30 seconds to 5 minutes). Changing a server setting needs the person's yes: ask first.
 - A replication slot, a prepared transaction or a standby with `hot_standby_feedback` can also hold the oldest-transaction horizon back. Check them (`pg_replication_slots`, `pg_prepared_xacts`) when vacuum cannot clean up although no long transaction shows.
 
 ```sql
