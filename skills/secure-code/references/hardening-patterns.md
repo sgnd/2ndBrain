@@ -285,19 +285,19 @@ If a secret is ever committed or pushed: tell the person at once to rotate it fi
 
 Finding where a leaked key appears in history, without reading or printing it:
 
-1. Ask the person for the first 4 to 6 and the last 4 characters of the key, or the provider's key ID (the ID names the key; it does not unlock anything). Do not ask for the whole value. If they paste the whole value anyway, do not use it.
-2. If the project already has a secret scanner (a pre-commit config, a CI job), run that first and read only its report of file, commit and line. Check its config for a flag that prints the match and turn that off.
-3. If it has none, search with the pattern you were given, listing commits only. Both commands print no matching text:
+1. Choose the search pattern so that it is not the secret. For a long random key (about 32 characters or more) ask the person for the first 4 to 6 and the last 4 characters. For anything shorter (a password, a short token) a prefix and suffix would give away most of it, so ask for the provider's key ID, the variable name or the file name instead. A key ID such as an `AKIA...` AWS access key ID names the key and does not unlock anything; the secret access key that goes with it is the part never to ask for. Do not ask for the whole value. If they paste it anyway, do not use it.
+2. If the project already has a secret scanner (a pre-commit config, a CI job), look up its redaction option first and pass it on the command line before the first run (for example `gitleaks ... --redact`). Do not edit the project's config to do this. If you do not know the flag for that scanner, ask the person before running it, because a scanner that prints the match has already put the key in the transcript. Read only its report of file, commit and line.
+3. If it has none, search with the pattern you were given. The commands below print no matching text:
 
 ```bash
-# commits whose added or removed lines match the pattern, all branches and tags
-git log --all --format='%H' -G'AKIA1234.*WXYZ' | head -50
+# commit hashes whose added or removed lines match the pattern, all branches and tags
+git log --all --format='%H' -G'<prefix>.*<suffix>'
 
-# file names and line numbers only, for one commit
-git grep -n -l -E 'AKIA1234.*WXYZ' <commit>
+# commit:file:line for one commit; cut drops the matching text after the third colon
+git grep -n -I -E '<prefix>.*<suffix>' <commit> | cut -d: -f1-3
 ```
 
-   Use `-l` or `--name-only`, never a plain `git grep` or `git log -p`, which print the line. Keep the pattern out of shell history and logs where you can, for example by reading it from a file the person made. Check stashes, other remotes and tags too: `--all` covers branches and tags but not stashes.
+   Never run a plain `git grep` without the `cut`, or `git log -p`, which print the line. The pattern lands in shell history, so it must be only the non-secret part (a prefix or a key ID), never the whole key. `--all` covers branches, tags and remote-tracking branches, and of the stashes only the newest one. Stash entries need a separate search: run the same `git grep ... | cut` once per entry (`stash@{0}`, `stash@{1}`, ...), and check other remotes after fetching them.
 4. Report a table: file, commit, line number, branch or tag. Never the value, and not the pattern either if it is long enough to identify the key.
 5. If the search finds nothing, say that the pattern was not found, not that the key was never committed: a short pattern can miss an encoded or split copy.
 6. Installing a scanner to do this job follows the install rule in `SKILL.md`: show the exact command with the pinned version, and wait for the person to confirm it.
