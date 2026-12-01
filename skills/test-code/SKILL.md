@@ -183,7 +183,8 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 | Need | Skill |
 |---|---|
 | Finding why something fails, root cause, a red CI check | `fix-bugs` |
-| Reading a change, judging whether its tests are enough, asking for a review | `review-code` |
+| Reading a change and judging whether its tests are enough | `review-code` |
+| Asking for a review, answering review comments | `get-reviewed` |
 | Test layout for one language or a user interface framework | `write-go`, `write-swift`, `write-web` |
 | Security testing, fuzzing for vulnerabilities, supply chain | `audit-security` |
 | Pipeline configuration and release gates | `ship-releases` |
