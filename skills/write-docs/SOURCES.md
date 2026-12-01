@@ -45,8 +45,8 @@ Every source was read as text at the commit shown. No source script, hook, plugi
 - Chinese-language trigger words in the readme-polish header: not needed in an English skill.
 - The emoji-on-headings house style and "one emoji per node" of markdown-mermaid-writing: our skills do not use emoji.
 - The `allowed-tools` header, the citation blocks and the K-Dense promotion in the Mermaid skill: they pre-approve tools or advertise.
-- Managed-settings, MCP allowlists, adoption tracking and telemetry from coding-agent-rollout: policy for a team's agent configuration, not documentation. `work-with-agents` may use them.
-- `SKILL-MECHANICS.md` of writing-for-agents: belongs to `work-with-agents`.
+- Managed-settings, MCP allowlists, adoption tracking and telemetry from coding-agent-rollout: policy for a team's agent configuration, not documentation. `set-agent-permissions` may use them.
+- `SKILL-MECHANICS.md` of writing-for-agents: belongs to `write-a-skill`.
 - The Composio `changelog-generator`: no license; informed `ship-releases` only.
 
 ## Where sources disagreed
