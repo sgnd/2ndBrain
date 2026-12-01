@@ -30,7 +30,7 @@ While you wait for an answer, do other useful work (see `coordinate-and-hand-ove
 ## 3. Set up
 
 1. Work in an isolated area (a separate branch or work folder), never directly on the main line, unless the person says to.
-2. **Keep a ledger.** A conversation does not survive compaction. Controllers that lost their place have re-dispatched whole sequences of finished work, which is the most expensive failure seen. Keep a ledger file next to the plan. Its first line names the plan it belongs to:
+2. **Keep a ledger.** A conversation does not survive compaction. Controllers that lost their place have re-dispatched whole sequences of finished work, which is the most expensive failure seen. Keep a ledger file next to the plan, named `ledger.md` unless the project has a pattern of its own (default names: `plan-in-files.md`, section 2). Its first line names the plan it belongs to:
 
 ```
 # Ledger - plan: <path to the plan>
@@ -58,7 +58,7 @@ Say little between steps. The ledger and the results carry the record.
 
 - Extract the task's full text into a brief file. The brief is the single source of requirements, with exact values.
 - Your dispatch holds: one line on where the task fits; the path of the brief, introduced as "read this first, it is your requirements with exact values"; interfaces and decisions from earlier tasks that the brief cannot know; your resolution of any gap you noticed; the report path and the report contract (see `brief-an-agent.md`).
-- Name the report file after the brief (`task-3-brief` gives `task-3-report`).
+- Name the report file after the brief (`briefs/task-3-brief.md` gives `briefs/task-3-report.md`).
 - Do not paste earlier summaries into a later dispatch. A dispatch describes one task.
 - Carry a pointer to any finding an earlier task parked in the same area.
 - Record the worker's identity: fix rounds 1 to 3 resume it.

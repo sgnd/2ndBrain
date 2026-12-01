@@ -153,7 +153,7 @@ The worker returns, in under about fifteen lines:
 | Changes | Commits or files, short |
 | Test summary | One line, for example "14 of 14 pass, output clean" |
 | Concerns | What it doubts |
-| Report path | Where the full report is |
+| Report path | Where the full report is (default `briefs/task-<n>-report.md`, see `plan-in-files.md`, section 2) |
 
 The full report holds: what was done (or attempted), what was tested and the output, red and green evidence if test-first was required, files changed, self-review findings, concerns. After review findings, the worker appends a fix report to the same file: what changed, which tests cover it, the command, the output. Reviewers do not rerun for it. The report is the evidence.
 

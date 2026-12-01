@@ -16,13 +16,27 @@ Use this pattern for tasks of three or more steps, research, building something,
 
 ## 2. Three files per task
 
-Keep them together in one folder named for the task. Follow the naming and layout of the project. If it has none, use a task folder with these three files.
+Keep them together in one folder named for the task. Follow the naming and layout of the project. If it has none, use a task folder with these three files and the default names below.
 
 | File | Holds | Update it |
 |---|---|---|
 | `plan` | Goal, phases with status, the next step, decisions with reasons, errors | After each phase, and whenever the next step changes |
 | `findings` | What you learned: requirements, research results, decisions with reasons, resources | Straight after any discovery |
 | `progress` | A dated log of what you did, files changed, test results, errors | Throughout the work |
+
+### Default names and places
+
+Where the project has a pattern for such files, use it. Where it has none, use these names, all inside the one task folder:
+
+| File | Name | Who writes it |
+|---|---|---|
+| Plan, findings, progress | `plan.md`, `findings.md`, `progress.md` | The agent that owns the task |
+| Ledger of a plan being run | `ledger.md`, next to `plan.md` (see `run-a-plan.md`) | The controller only |
+| Brief for one worker task | `briefs/task-<n>-brief.md` | The controller |
+| Report of that worker | `briefs/task-<n>-report.md`, the same name with `report` for `brief` | The worker; a fix round adds to the same file |
+| Review package of a task | `briefs/task-<n>-package.md` | The controller |
+
+A coordinator's state file is not in the task folder. It lives in the person's notes and is described in `coordinate-and-hand-over.md`, section 3.
 
 ### The plan file
 
