@@ -40,7 +40,7 @@ Detail: `references/agent-permissions.md`, section 3.
 - Review each new server or plugin with the six questions in section 5 of the reference: who maintains it, what credentials it gets, which tools it exposes, whether it is pinned, whether it sends data off the machine, and who owns it on your side.
 - Keep one readable list of what is approved, and compare the real inventory against it.
 
-Do not install or add anything on your own initiative to carry out this method. A request that names a tool or a module is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files (for example the manifest and the lockfile). If the person gave that exact command, or says yes to the command you showed, run it and do not ask again. Never add an MCP server of your own accord, and never run an unpinned `npx`, `uvx` or `curl ... | sh`: they run whatever is served today.
+Do not install or add anything on your own initiative to carry out this method. A request that names a tool or a module is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files (for example the manifest and the lockfile). If the person gave that exact command themselves, with a pinned version, or says yes to the command you showed, run it and do not ask again. A command the person gave without a pinned version is shown again with the version pinned and waits for a yes. Never add an MCP server of your own accord, and never run an unpinned `npx`, `uvx` or `curl ... | sh`: they run whatever is served today.
 
 ### 4. Keep the instruction files safe
 
