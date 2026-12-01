@@ -83,7 +83,7 @@ Decisions behind it:
 - Put them in a file only root can read: `sudo install -m 0600 -o root -g root /dev/null /etc/myapp/env`, then the person fills it. systemd reads `EnvironmentFile=` as root, so the service user needs no access.
 - Do not write secrets in `Environment=` lines of a unit: `systemctl show` and `systemctl cat` print them, and unit files are often world-readable.
 - For stronger isolation use `LoadCredential=name:/etc/myapp/secret`, which hands the file to the service in a private directory (`$CREDENTIALS_DIRECTORY`).
-- A secret that must live in a repository is encrypted first with a tool such as SOPS with an age key; the key lives off the repository. Adding such a tool follows the install rule in `SKILL.md`: show the exact command with the pinned version and what changes on the host, and run it when the person gave that exact command or says yes to the one shown, without asking again.
+- A secret that must live in a repository is encrypted first with a tool such as SOPS with an age key; the key lives off the repository. Adding such a tool follows the install rule in `SKILL.md`: show the exact command with the pinned version and what changes on the host, and run it when the person gave that exact command with a pinned version, or says yes to the one shown, without asking again.
 
 ## 4. Changing a unit
 
