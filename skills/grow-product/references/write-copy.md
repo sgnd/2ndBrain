@@ -1,6 +1,6 @@
 # Write page copy
 
-Read this when writing or rewriting copy for a homepage, landing page, pricing page, feature page or about page. For editing a draft that exists, read `edit-copy.md`. For the patterns that make text read as machine-written, read `ai-tells.md`.
+Read this when writing or rewriting copy for a homepage, landing page, pricing page, feature page or about page. For editing a draft that exists, read `edit-copy.md`. For the patterns that make text read as machine-written, read `ai-tells.md`. For sample lines by page type, button and headline formulas, read `copy-samples-by-page.md`. For tone, humor, plain words and transitions, read `copy-words-and-tone.md`.
 
 ## 1. Before writing
 

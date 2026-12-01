@@ -77,7 +77,7 @@ Order problems before features. Use the right tool for the job:
 | Understanding what delights or only satisfies | Kano | Must-be, performance, attractive, indifferent. Understanding only, not ranking |
 | Requirements for a fixed release | MoSCoW | Must, should, could, won't. Use with care: it comes from project management, not product discovery |
 
-Details, worked numbers and the traps are in `references/prioritize-and-roadmap.md`. Three rules hold for every method:
+Details, worked numbers and the traps are in `references/prioritize-and-roadmap.md`. When you have no customer data, the items are one person's own tasks, the main question is risk, or several people must agree on several criteria, use the Eisenhower matrix, impact against effort, risk against reward or the weighted decision matrix in `references/prioritize-with-matrices.md`, which also holds a blank template for each method. Three rules hold for every method:
 
 - Score alone first, or collect votes before the discussion, so the loudest opinion does not anchor the rest.
 - A score is a way to start the conversation. If the order surprises you, find out why before you change the numbers.
@@ -150,6 +150,7 @@ Write down the decisions taken (what, why, how to undo), the assumptions still o
 | `references/understand-the-problem.md` | The problem is vague: interview rounds, jobs to be done, customer profile, opportunity tree, assumptions, competitor analysis |
 | `references/market-research.md` | A plan needs a market size, a competitor table, or a claim with a number |
 | `references/prioritize-and-roadmap.md` | Ordering work, rewriting a roadmap, picking a metric, the strategy canvas, triaging requests |
+| `references/prioritize-with-matrices.md` | No customer data, one person's own tasks, risk is the main question, or several people must agree on several criteria: Eisenhower, impact against effort, risk against reward, weighted decision matrix, and blank templates for all nine methods |
 | `references/slice-into-tickets.md` | Turning a plan into tickets |
 | `references/test-the-plan.md` | Assumptions, red-team, pre-mortem, a worked example, the gate before launch |
 | `SOURCES.md` | Where each part came from, under which license |

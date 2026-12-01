@@ -29,6 +29,7 @@ That file is adapted from a CC BY-SA 4.0 source, says so in its first line and h
 - Unpinned MCP and plugin runners as a dependency rule; pin actions and images by SHA or digest.
 - The "checks before done" list and the "not covered" table pointing to the other skills of this library.
 - Resource limits as a writing step (Step 10).
+- The "Go code:" pointers in Steps 2, 3, 5, 6, 8, 10 and 11 and in section 7: they name the nine `write-go/references/secure-go-*.md` files (adapted from golang-security in `write-go`, credited in `write-go/SOURCES.md`). No text of that source is copied into this skill.
 - The webhook steps in Step 2 and section 18 of `references/hardening-patterns.md` (raw-body signature, timestamp window, event-ID dedupe, answer fast). Written from general practice; no source covered them.
 - The examples in Step 4 of `SKILL.md` (upload cap, password length, blank webhook secret; tenant and user IDs, key kinds, escaped HTML).
 

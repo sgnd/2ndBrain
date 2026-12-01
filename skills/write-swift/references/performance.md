@@ -2,7 +2,7 @@
 
 Adapted from openai/plugins `build-ios-apps` `swiftui-performance-audit` (MIT; the plugin's `.codex-plugin/plugin.json` line 12 declares `"license": "MIT"`), twostraws/SwiftUI-Agent-Skill and AvdLee/SwiftUI-Agent-Skill (both MIT); changed by us. See `SOURCES.md` for pins.
 
-Read this when a screen is slow, scrolling drops frames, CPU is high, memory grows, the UI hangs, or a review asks about performance. The method: classify the symptom, review the code for known causes, ask for runtime evidence when the code does not explain it, fix one thing, measure again.
+Read this when a screen is slow, scrolling drops frames, CPU is high, memory grows, the UI hangs, or a review asks about performance. For the cost of async code itself (suspensions, actor queues, task counts) read `concurrency-memory-and-performance.md`. The method: classify the symptom, review the code for known causes, ask for runtime evidence when the code does not explain it, fix one thing, measure again.
 
 ## Contents
 

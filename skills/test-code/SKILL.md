@@ -115,7 +115,28 @@ A mutation nothing catches means the behavior is unprotected or the test says no
 
 **Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. A request that names a tool is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files (the manifest and the lockfile, for example). If the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes. See `references/mutation-testing-cc-by-sa.md`; where that file says to ask before installing a tool, the rule in this paragraph applies.
 
-Scope a mutation run to the files or functions the change touched. A run over the whole codebase is the person's decision, because it can take hours. For how to plan the run (count the mutants, time the tests, read each survivor) follow "Plan the campaign" in `references/mutation-testing-cc-by-sa.md`.
+Scope a mutation run to the files or functions the change touched. A run over the whole codebase is the person's decision, because it can take hours. For how to plan the run (count the mutants, time the tests, read each survivor) follow "Setting up a campaign" in `references/mutation-testing-cc-by-sa.md`.
+
+The method of a campaign, in short:
+
+1. Aim at source code you own only, and count the mutants and the test time before you run. A long estimate is trimmed before the run, not after.
+2. Read every survivor at its mutation site. It is either a gap in the tests, a change that cannot alter behavior (an equivalent mutant, proved from types and control flow, never assumed), or unresolved with a stated missing fact.
+3. Rank the gaps by what the mutated code does (security, money, business rule, logging), not by the mutation operator.
+4. For each real gap name the test that should have caught it, say why it did not, and say what to add.
+5. When the question is whether the code behind the survivors is wrong, treat survivors as places to look and reproduce the bug before you call it one.
+
+Where each part lives:
+
+| Part of the campaign | File |
+|---|---|
+| Plan, results, equivalence, short tiers, excuses to reject | `references/mutation-testing-cc-by-sa.md` |
+| Tool settings and the checks before a run (mewt, muton) | `references/mutation-configuration-cc-by-sa.md` |
+| A campaign that is too long: what to trim and how | `references/mutation-optimization-cc-by-sa.md` |
+| The procedure for analyzing a set of results | `references/mutation-analyzing-results-cc-by-sa.md` |
+| The long tier criteria and the layout of a written report | `references/mutation-report-and-severity-cc-by-sa.md` |
+| Hunting real bugs behind the survivors | `references/mutation-bug-hunter-cc-by-sa.md` |
+
+The mewt and muton files name commands that may be out of date, so check the tool's own help. Run a campaign on a copy of the code, not on the live checkout.
 
 Also try:
 
@@ -197,5 +218,10 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 | `references/writing-good-tests.md` | You write or change a test, add a mock, or build a fixture |
 | `references/property-based-testing-cc-by-sa.md` | The code has an inverse, invariant, oracle or order; or you review a property test; or one failed |
 | `references/mutation-testing-cc-by-sa.md` | You set up mutation testing or read its results |
+| `references/mutation-configuration-cc-by-sa.md` | You configure a mewt or muton campaign and check it before it runs |
+| `references/mutation-optimization-cc-by-sa.md` | The campaign estimate is too long, or the person wants it faster |
+| `references/mutation-analyzing-results-cc-by-sa.md` | You are given campaign results and must separate real gaps from equivalent mutants |
+| `references/mutation-report-and-severity-cc-by-sa.md` | You rank survivors in detail, or the person wants a written report |
+| `references/mutation-bug-hunter-cc-by-sa.md` | You use the survivors to find real bugs, with a reproduction |
 | `references/flaky-and-slow-tests.md` | A test fails sometimes, waits on time, or the suite is slow |
 | `references/auditing-tests.md` | You judge existing tests, plan to delete some, or audit a suite or CI for false greens and cost |

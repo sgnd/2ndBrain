@@ -20,6 +20,21 @@ Read this when you write or fix code with `async`/`await`, tasks, actors, `@Main
 - Diagnostics table
 - Hard rules
 - Checklist
+- Deeper files
+
+## Deeper files
+
+This file is the short version. Each topic below has a file with the long version.
+
+| Topic | File |
+|---|---|
+| Swift 6 migration: habits, order, tools, common warnings | `concurrency-migration.md` |
+| Core Data with actors and tasks | `concurrency-core-data.md` |
+| Streams, buffering, back-pressure, the async algorithms, Combine mapping | `concurrency-async-sequences.md` |
+| Lint rules and async tests | `concurrency-linting-and-testing.md` |
+| Retain cycles in tasks, threads, performance of async code | `concurrency-memory-and-performance.md` |
+| `@Observable` with actors, streams of property changes | `concurrency-observation.md` |
+| Terms | `concurrency-glossary.md` |
 
 ## Step zero: read the project settings
 

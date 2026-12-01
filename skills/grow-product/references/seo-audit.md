@@ -74,6 +74,8 @@ Readable and descriptive; natural keywords; consistent structure; few parameters
 
 Check when the site serves more than one language or region. Mistakes can stop whole language versions from being indexed or drag down quality signals for the whole site.
 
+This section is the base checklist. For the decisions behind it (which versions to make, codes, where to place the tags, the fallback entry, translated metadata, the audit order), read `seo-international.md`.
+
 **Language tags (hreflang).** Three equivalent places: HTML link elements in the head, HTTP headers, or the sitemap. If you use more than one, they must agree, or the engine drops that pair.
 
 Check for:

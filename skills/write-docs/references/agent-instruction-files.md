@@ -43,7 +43,7 @@ Everything resident is sent with every request. A 25,000-token instruction file 
 - **Personal preferences**: they go in the user layer or the local file.
 - **Facts the environment provides**: the content of a manifest, command output, a directory listing. They go stale.
 - **Copies of other documents.** Point to them.
-- **Instructions that hand an agent permission to skip a check**, or to commit, merge, push, publish, deploy, pay, delete or send on its own, beyond the standing yeses the team decided and wrote down (see `set-agent-permissions`). An explicit request from the person is already the yes for exactly that action, so the file does not need to grant more.
+- **Instructions that hand an agent permission to skip a check**, or to commit, merge, push, publish, deploy, pay, delete or send on its own, beyond the yeses given in advance that the team decided and wrote down (a yes given in advance is a written permission for a named kind of action, so the agent does not ask each time; see `set-agent-permissions`). An explicit request from the person is already the yes for exactly that action, so the file does not need to grant more.
 
 A committed settings file with literal secrets, and a committed local override file, are findings in any review.
 
@@ -54,7 +54,7 @@ A committed settings file with literal secrets, and a committed local override f
 - Conventions that no tool enforces and that an agent would otherwise guess: naming, file layout, writing style, language.
 - The reasons behind choices that look odd, and traps that no configuration reveals.
 - Where decisions are recorded (a pointer to the decision records).
-- Which irreversible actions (pushes, merges, deletes, spending, anything visible to others) are standing yeses the team decided, and which the agent does only on an explicit request for exactly that action, and what counts as wider than a request (another branch, a force push, more files, another audience). A project may add actions that need their own yes; it does not remove a check the person asked for.
+- Which irreversible actions (pushes, merges, deletes, spending, anything visible to others) have a yes given in advance by the team, and which the agent does only on an explicit request for exactly that action, and what counts as wider than a request (another branch, a force push, more files, another audience). A project may add actions that need their own yes; it does not remove a check the person asked for.
 - A short list of "if you are about to X, read Y" pointers (`writing-for-agents.md`, section 1).
 
 A rule that a tool can enforce (a linter, a type checker, a hook, a test) is better enforced by the tool than by a sentence. Write the rule down only where it cannot be checked mechanically, or to explain the check.
@@ -65,7 +65,7 @@ A rule that a tool can enforce (a linter, a type checker, a hook, a test) is bet
 - [ ] Every import resolves and is within the depth the tool allows.
 - [ ] The file is short enough to carry on every turn; the rest sits behind pointers.
 - [ ] No credentials, no machine-specific paths, no personal preferences.
-- [ ] It states which irreversible actions are standing yeses and which the agent does only on an explicit request, and what counts as wider than a request.
+- [ ] It states which irreversible actions have a yes given in advance and which the agent does only on an explicit request, and what counts as wider than a request.
 - [ ] It does not restate what a script, a config file or the directory layout already shows.
 - [ ] Each rule can be followed the same way every run, and has a completion criterion where it is a step.
 - [ ] Details of the tool (paths, depth, limits) were checked against its current documentation, or are marked unverified.

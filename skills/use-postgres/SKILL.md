@@ -76,7 +76,7 @@ Quick defaults (reasons and exceptions in `references/schema-design.md`):
 | Partitioning | when maintenance or retention follows a key and the table is large; not before |
 | Several customers in one database | a `tenant_id` on every tenant-owned table, in the keys and in the leading column of the indexes; isolation tested as the application role (`references/schema-design.md`, "Multi-tenant tables") |
 
-Normalise to third normal form first. Denormalise only for a read path you have measured.
+Normalise to third normal form first. Denormalise only for a read path you have measured. Wrong-and-right examples for types, keys and names: `references/examples-schema.md`.
 
 ### 2. Write a query
 
@@ -89,7 +89,7 @@ Normalise to third normal form first. Denormalise only for a read path you have 
 7. Push aggregation into SQL. Do not fetch whole tables to sum them in the application.
 8. Parameterise. Do not build SQL by joining strings with user input, because the input can then change the statement (injection).
 
-More patterns, including the data-transfer audit: `references/query-patterns.md` and `references/over-fetching.md`.
+More patterns, including the data-transfer audit: `references/query-patterns.md` and `references/over-fetching.md`. Wrong-and-right examples for indexes: `references/examples-indexes.md`.
 
 ### 3. A query is slow
 
@@ -113,11 +113,11 @@ Every schema change is a migration file in the project's tool, not a manual chan
 
 ### 5. Connections
 
-Each connection is a server process using memory. Put a pooler between the application and the database for anything with many clients, keep `max_connections` modest, and set timeouts for idle transactions. In transaction-mode pooling, session state does not survive: named prepared statements, `set`, advisory session locks, `listen` and temporary tables break. Use a direct connection for migrations, dumps and replication. See `references/connections.md`.
+Each connection is a server process using memory. Put a pooler between the application and the database for anything with many clients, keep `max_connections` modest, and set timeouts for idle transactions. In transaction-mode pooling, session state does not survive: named prepared statements, `set`, advisory session locks, `listen` and temporary tables break. Use a direct connection for migrations, dumps and replication. See `references/connections.md`, and `references/examples-connections.md` for wrong-and-right examples.
 
 ### 6. Concurrency
 
-Keep transactions short and free of network calls. Take locks in a consistent order. Use `for update skip locked` for queues. Retry on serialization failures and deadlocks. See `references/concurrency-and-locking.md`.
+Keep transactions short and free of network calls. Take locks in a consistent order. Use `for update skip locked` for queues. Retry on serialization failures and deadlocks. See `references/concurrency-and-locking.md`, and `references/examples-locking.md` for advisory locks and queue workers.
 
 ### 7. Security and roles
 
@@ -183,6 +183,10 @@ To profile a table (size, nulls, distinct counts, ranges, duplicates, freshness)
 | `references/schema-design.md` | You design or review tables, types, keys, constraints, partitions |
 | `references/query-patterns.md` | You write or review queries and data access |
 | `references/over-fetching.md` | Data transfer is high, or queries return more than they use |
+| `references/examples-schema.md` | You want wrong-and-right examples for column types, primary keys and names |
+| `references/examples-indexes.md` | You want wrong-and-right examples for a missing index, a foreign key index or an index type |
+| `references/examples-connections.md` | You want wrong-and-right examples for the connection limit, pooling or prepared statements behind a pool |
+| `references/examples-locking.md` | You want wrong-and-right examples for advisory locks or queue workers |
 | `references/explain.md` | You read a plan, or must justify an index |
 | `references/indexes.md` | You choose, review or audit indexes |
 | `references/text-search-and-jsonb.md` | You search text or query semi-structured data |
