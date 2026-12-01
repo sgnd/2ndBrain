@@ -24,7 +24,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 
 | Source | Skill or file | Commit | License | What we learned |
 |---|---|---|---|---|
-| Our earlier vendored copy of `postgres-best-practices` | Same text as the Supabase files above | c9be0e931b79 | MIT | The base we improved on. Its description claimed coverage of triggers, queues, vector search and `pg_restore`, which none of its 34 reference files has. We do not claim them. |
+| supabase/agent-skills: the copy of `postgres-best-practices` we used before this library | Same text as the Supabase files above | c9be0e931b79 | MIT | The base we improved on. Its description claimed coverage of triggers, queues, vector search and `pg_restore`, which none of its 34 reference files has. We do not claim them. |
 
 ## Written by us
 
@@ -51,7 +51,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 - The MySQL, MongoDB, S3, lifecycle, cron, mail alert and unified-script parts of `database-backups`, and the `infrastructure/databases/postgresql` skill of the same repository (it suggests listening on all interfaces and a plaintext password in a connection string).
 - The Prisma, Drizzle, Kysely and Django sections of `database-migrations`.
 - Everything in `deprecation-and-migration` outside the schema section.
-- The ECC plugin as a whole (hooks and an installer): only the one skill's text was used, as the audit advised.
+- The ECC plugin as a whole (hooks and an installer): only the one skill's text was used, because our safety review of that repository (the method in `review-a-skill`) advised against the rest.
 - The `pgcrypto crypt()` password-hashing advice of `postgresql-table-design`.
 
 ## Where sources disagreed
@@ -65,7 +65,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 | Table naming | PlanetScale: singular. wshobson and Supabase: plural. | Either, one per database, following what exists. Reserved words are avoided. |
 | Pagination | Neon reference uses `offset`; Supabase and PlanetScale use keysets. | Keyset for large or deep lists, with a tiebreaker; `offset` only for small bounded lists. |
 | Down path | addyosmani: tested down path. ECC: forward only in production. | Write and test the reverse on a copy; in production roll forward when a reverse would destroy new data. |
-| `idle_replication_slot_timeout` | PlanetScale says PG17. | We say PG18. The chief confirmed on 2026-12-01 that the setting exists from PostgreSQL 18. The other version claims in the references are well established; the two that were not certain (the autovacuum cap and the insert-trigger formula) were rewritten so that they do not depend on a version, and the wraparound figures were replaced by a pointer to the manual. |
+| `idle_replication_slot_timeout` | PlanetScale says PG17. | We say PG18: confirmed against the PostgreSQL 17 and 18 documentation on 2026-12-01 (the setting exists from PostgreSQL 18). The other version claims in the references are well established; the two that were not certain (the autovacuum cap and the insert-trigger formula) were rewritten so that they do not depend on a version, and the wraparound figures were replaced by a pointer to the manual. |
 | Revoking `execute` on a helper function used in a policy | The Supabase example revokes from the role that runs the policy. | Not kept. We say to revoke from `public`, grant to the roles that need it, and test as the application role; a missing grant shows as "permission denied for function". A later review found that a policy also needs `usage` on the schema of the function; that rule was added in `references/security-and-roles.md`. |
 | Foreign key cascade "locks the table" | Supabase foreign-key rule | Not kept as stated. We say that without an index on the referencing column, deletes and updates of the parent scan the child table. |
 | Hash indexes | Supabase lists them as slightly faster for equality | Kept as "rarely better than a b-tree". |

@@ -2,7 +2,7 @@
 
 License of this skill: MIT, except the files listed here under CC BY-SA 4.0: `references/diff-review.md`, `references/verify-findings.md`, `references/variant-hunting.md`, `references/agentic-ci.md`
 
-Those four files are adapted from a CC BY-SA 4.0 source, say so in their first line and hold no MIT text. `SKILL.md` (Steps 5, 6, 7 and the agent sentence of Step 9) describes each of those methods in a few sentences of our own and points to the file that holds it; it keeps no Trail of Bits wording. `references/supply-chain.md` keeps none either: its "not checked" rule is written in our own words.
+Those four files are adapted from a CC BY-SA 4.0 source, say so in their first line and hold no MIT text. Their names carry no `-cc-by-sa` ending (other files link to them by these names), so this list and their first lines are the record. `SKILL.md` (Steps 5, 6, 7 and the agent sentence of Step 9) describes each of those methods in a few sentences of our own and points to the file that holds it; it keeps no Trail of Bits wording. `references/supply-chain.md` keeps none either: its "not checked" rule is written in our own words.
 
 ## Adapted from
 
@@ -19,7 +19,7 @@ Those four files are adapted from a CC BY-SA 4.0 source, say so in their first l
 | Source | Skill or file | Commit | License | What we learned |
 |---|---|---|---|---|
 | trailofbits/skills | `plugins/audit-context-building/skills/audit-context-building/SKILL.md`; `plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor/SKILL.md` | 149d7b21f406 | CC BY-SA 4.0 | Map before hunting; per-function "what it assumes and whether anything enforces it", with unenforced assumptions as the best leads (`SKILL.md` Step 2). A dependency that could not be checked is not clean (`supply-chain.md`, "Discipline"). Written in our own words; no wording kept. |
-| samber/cc-skills-golang | `skills/golang-security/SKILL.md` (review half; our earlier text copy) | d68d80aec298 | MIT | Review mode starts at the changed files and follows call sites and data flows into adjacent code; trace data origin and upstream validation before flagging. Written in our own words. Its DREAD scores and the "always report with adjusted severity" rule were not used (see "Where sources disagreed"). |
+| samber/cc-skills-golang | `skills/golang-security/SKILL.md` (review half; read from the copy we used before this library, at this commit) | d68d80aec298 | MIT | Review mode starts at the changed files and follows call sites and data flows into adjacent code; trace data origin and upstream validation before flagging. Written in our own words. Its DREAD scores and the "always report with adjusted severity" rule were not used (see "Where sources disagreed"). |
 | mukul975/Anthropic-Cybersecurity-Skills | `skills/detecting-malicious-npm-packages/SKILL.md`, `skills/verifying-build-provenance-with-slsa-sigstore/SKILL.md`, `skills/auditing-mcp-servers-for-tool-poisoning/SKILL.md`, `skills/implementing-secret-scanning-with-gitleaks/SKILL.md` | 54a798831d22 | Apache-2.0 | Download-and-read triage of packages with scripts off and the signs of a malicious package; signature verification must pin the signer identity (a `.*` identity pattern proves nothing); remote MCP endpoints need authentication; rotation before history cleanup. Written in our own words. |
 | addyosmani/agent-skills | `skills/security-and-hardening` | e997ac5b9a74 | MIT | Dependency audit triage by reachability; reviewing new packages beyond advisories. Kept in `secure-code` and pointed to from `supply-chain.md` to avoid two copies. |
 

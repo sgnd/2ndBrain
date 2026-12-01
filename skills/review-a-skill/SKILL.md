@@ -36,11 +36,11 @@ Write down the one version that will be installed (a full commit id, a tag, or a
 
 ### Step 2: Prepare a safe place to read
 
-Make a review copy with no `.git` in it, in its own new, empty folder, and keep notes and helper scripts elsewhere. Git reads the repository's own config and attributes and can start programs named there (a text-conversion filter, a pager, a file-system monitor, hooks, aliases), so a `.git` that arrived with the artefact is data to read as text, never a repository to run git in: copy the tree without it. Git runs only in a clone you made yourself in Step 1, and only through the hardened `safegit` form, which ignores system and global config and turns off pagers, hooks, monitors, text conversion and external diffs. Define `safegit` and the output helper `show`, set a variable to the review copy's path and pass it to commands as an argument. Commands for this and every later step are in `references/search-patterns.md`. (Check A7.)
+Make a review copy with no `.git` in it, in its own new, empty folder, and keep notes and helper scripts elsewhere. Git reads the repository's own config and attributes and can start programs named there (a text-conversion filter, a pager, a file-system monitor, hooks, aliases), so a `.git` that arrived with the artefact is data to read as text, never a repository to run git in: copy the tree without it. Git runs only in a clone you made yourself in Step 1, and only through the hardened `safegit` form, which ignores system and global config and turns off pagers, hooks, monitors, text conversion and external diffs. Define `safegit`, the search helper `saferg` (rg that obeys no ignore file, searches dot-files and does not stop at a NUL byte), the file reader `readin` (reads a named file only when it really lies inside the folder) and the output helper `show`, set a variable to the review copy's path and pass it to commands as an argument. Commands for this and every later step are in `references/search-patterns.md`. (Check A7.)
 
 ### Step 3: Take the inventory
 
-Count files, skills, slash commands, instruction files (`CLAUDE.md`, `AGENTS.md`, editor rules), scripts in any language, hooks, plugin and marketplace manifests, browser and editor extension manifests, MCP configs, binaries, symlinks and anything that is not plain text. Note which folders will actually be installed, and hash every copy of the same skill: copies in different harness folders drift. Note the last commit, the license of the repository and of each skill you might take, whether a skill is a copy of someone else's work, and whether the repository is one author's work or a bulk-generated collection. Estimate how much of what can run or load cannot be read as text. (A2 to A8.)
+Count files, skills, slash commands, instruction files (`CLAUDE.md`, `AGENTS.md`, editor rules), scripts in any language, hooks, plugin and marketplace manifests, browser and editor extension manifests, MCP configs, binaries, symlinks and anything that is not plain text. List and read every ignore and attribute file: `.ignore`, `.rgignore`, `.gitignore`, `.gitattributes`, and `.git/info/exclude` in a supplied `.git`. They are data about the artefact, never filters for the review, and what they name is read first. Note which folders will actually be installed, and hash every copy of the same skill: copies in different harness folders drift. Note the last commit, the license of the repository and of each skill you might take, whether a skill is a copy of someone else's work, and whether the repository is one author's work or a bulk-generated collection. Estimate how much of what can run or load cannot be read as text. (A2 to A8.)
 
 If the collection is too large to read every text file, decide now what you will read in full and what you will only search, and keep that split for the result: read in full everything that can run or load by itself (scripts, hooks, manifests, MCP configs, slash commands, instruction files) and every skill you will recommend; search everything else; for files generated from one template, show that the template holds by comparing what is left after the fields that are meant to differ are removed, and read every file that differs. The procedure is at the end of `references/search-patterns.md`.
 
@@ -54,7 +54,7 @@ List and read in full every script (in any language, and any file that starts wi
 
 ### Step 6: Run the searches
 
-Run every search group in `references/search-patterns.md` over the whole review copy: the artefact's git metadata (read as text), steering and autonomy phrases, instructions that arrive at run time (fetched rules, output the agent is told to follow, remote MCP servers), hidden Unicode by category, hidden markup, encoded content, non-text files, symlinks, download-and-run chains, package installs, indirect execution, persistence and writes outside the project, hook decisions and command sources, hosts (including hosts that generated output will contact), secret and environment reads, secrets through the model, exfiltration channels (including sending through the agent's connected tools), model switching, money, shipped secrets, dependency redirection, install paths that follow a branch, MCP selectors. Pipe whole-line output through `show`. Read every hit in context.
+Run every search group in `references/search-patterns.md` over the whole review copy: the artefact's git metadata (read as text), steering and autonomy phrases, instructions that arrive at run time (fetched rules, output the agent is told to follow, remote MCP servers), hidden Unicode by category, hidden markup, encoded content, non-text files, symlinks, download-and-run chains, package installs, indirect execution, persistence and writes outside the project, hook decisions and command sources, hosts (including hosts that generated output will contact), secret and environment reads, secrets through the model, exfiltration channels (including sending through the agent's connected tools), model switching, money, shipped secrets, dependency redirection, install paths that follow a branch, MCP selectors. Every search runs through `saferg`: an ignore file inside the artefact is data, and a search that obeys it is not a search. Pipe whole-line output through `show`. Read every hit in context.
 
 ### Step 7: Work the checklist
 
@@ -114,6 +114,7 @@ Detailed in `references/checklist.md`; the IDs match.
 - D5 Files that are not what their name says.
 - D6 Symlinks that leave the folder; hard links; submodules.
 - D7 Unexplained binaries and bytecode.
+- D8 Ignore files inside the artefact: read as data, never obeyed by a search.
 
 **E. What executes**
 - E1 Inventory of everything that can run, in any language, each read in full.
@@ -178,7 +179,7 @@ Rules:
 - [ ] The review copy holds no `.git`; git ran only in your own clone through `safegit`; the supplied git metadata was read as text.
 - [ ] Every header line of every skill and agent file was read.
 - [ ] Every script, hook, lifecycle script and MCP config that can run was read in full, with a one-line description each.
-- [ ] Every search group in `references/search-patterns.md` ran over the whole artefact, and every hit was read in context.
+- [ ] Every search group in `references/search-patterns.md` ran over the whole artefact through `saferg`, and every hit was read in context; every ignore and attribute file was read.
 - [ ] Every check A1 to I1 has an outcome: finding, clean, or not covered with a reason.
 - [ ] For a large collection, the result says what was read in full and what was only searched.
 - [ ] The risky powers table covers every skill, read across the repository.

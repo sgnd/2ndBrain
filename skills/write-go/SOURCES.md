@@ -51,5 +51,5 @@ The copyright lines of the MIT sources above are kept in `LICENSES/` of this lib
 - Cross-references in ECC and samber to their own other skills and tools (`ecc` CLI, `ultracode`, `ultrathink`, orchestration modes, sub-agent fan-out recipes): not portable, and they steer an agent to a specific harness.
 - Persona and mode headers of the samber skills ("You are a Go reliability engineer", audit fan-out with five sub-agents): style, not content. Audit work belongs to `audit-security`.
 - Install lines for `gotests`, `govulncheck`, `gosec` with `@latest`: our rules say never tell the agent to run an unpinned install. The text says ask first and name a pinned version.
-- The detailed cryptography, network, cookies, third-party leak and threat-modeling reference files of `golang-security`: audit-side material, assigned to the audit writer.
+- The detailed cryptography, network, cookies, third-party leak and threat-modeling reference files of `golang-security`: audit-side material, which belongs to `audit-security`.
 - The third-party testing libraries' own API guides (assertion libraries, mock generators, leak checkers): choices belong to the repository.

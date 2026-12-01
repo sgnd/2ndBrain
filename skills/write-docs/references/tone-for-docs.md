@@ -65,7 +65,7 @@ Editing can remove the marks of careful writing. Keep:
 - true qualifiers ("Linux only", "once the cache is warm");
 - unusual specifics: the exact error text, a real path, a real figure;
 - honest mixed verdicts ("fine for our load; slow past 10,000 rows");
-- quotations, and examples where a phrase is being discussed rather than used;
+- text that talks about a phrase instead of using it: a quoted error, a style example, the word a section is about;
 - the person's own writing, when they supply a sample: match it, do not scrub it.
 
 Correct grammar, a formal tone or a dry style prove nothing about who wrote a text. A few linking words are not a problem. Do not rewrite a passage only because it sounds polished.
@@ -90,7 +90,7 @@ Correct grammar, a formal tone or a dry style prove nothing about who wrote a te
 ## 7. The three-pass review
 
 1. **Write** it plainly. Imagine it read aloud by someone who knows the subject: does it sound like them?
-2. **Read it as a sceptic.** Ask: where is this text padded, and which sentence only fills space? Which figure, name, date or reference is not in the source? Fix each. An invented detail is a defect even when it sounds natural.
+2. **Check it against the facts.** Delete each sentence the reader would not miss. Then trace every number, name, date and link back to where it came from; fix it or mark it as unknown. A made-up detail is a fault, however natural it reads.
 3. **Finish.** Confirm that true qualifiers survived, commands still run, and links still resolve.
 
 ## 8. Checks

@@ -104,7 +104,39 @@ Dates are ISO 8601. Addresses are full. Enumerated values match the vocabulary e
 
 When you insert JSON-LD into HTML as raw text, JSON escaping alone does not stop a string that contains a script-closing tag from ending the script element early, and that lets whoever controls the string (a product name, a review, a user's bio) inject their own markup into your page. So, at the point where you put the serialized JSON into the page, replace every less-than sign `<` in it with the six characters backslash, `u`, `0`, `0`, `3`, `c`, written `\u003c`. Those six characters are a valid JSON escape for the less-than sign, so a JSON parser gives back the original text, and the browser's HTML parser never sees a `<` inside the script element.
 
-Reason: the HTML parser ends a script element at the first closing script tag it sees, before any JSON parser runs. Without the replacement, a string containing a closing script tag followed by new markup breaks out of the JSON-LD and runs in your page. Check the result after you save this file or the code that does it: the six characters must be there, and not a bare `<` (print the bytes with `od -c` or search for the backslash form).
+Reason: the HTML parser ends a script element at the first closing script tag it sees, before any JSON parser runs. Without the replacement, a string containing a closing script tag followed by new markup breaks out of the JSON-LD and runs in your page.
+
+**Write the replacement so it survives the string literal.** In JavaScript and Python source, `"\u003c"` written with one backslash is already turned into `<` by the language, so a replacement written that way replaces `<` with `<` and changes nothing. Escape the backslash itself:
+
+```js
+// JavaScript: '\\u003c' in the source is the six characters \u003c in the output
+const json = JSON.stringify(data).replace(/</g, '\\u003c');
+```
+
+```python
+# Python: "\\u003c" in the source is the six characters \u003c in the output
+json_text = json.dumps(data).replace("<", "\\u003c")
+```
+
+Or use a serializer that does it itself: Go's `encoding/json` writes `<` as `\u003c` by default, and PHP's `json_encode` does with the `JSON_HEX_TAG` flag. `JSON.stringify` and Python's `json.dumps` have no such option.
+
+**Check the rendered page, not the code.** Reading the code that builds the markup does not prove what the server sends. Look at the page source as the server sends it (`curl`, or the browser's "view page source"; not the developer tools' element tree, which shows the page after parsing). Inside each `<script type="application/ld+json">` element, between its opening tag and its `</script>`, there must be no raw `<` at all, and the text must parse as JSON: a block that ends early is the break-out itself. To prove the escape works and not only that today's data has no `<`, render a page whose data holds one, on a local or preview build (a test product named `a</script>b`): its source must show `a\u003c/script>b`. A short check of a saved page (`page.html`), which reports each block:
+
+```python
+# run as: python3 -I check_jsonld.py page.html
+import json, re, sys
+page = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+blocks = re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script", page, re.S | re.I)
+for i, body in enumerate(blocks, 1):
+    try:
+        json.loads(body)
+        ok = "<" not in body
+    except ValueError:
+        ok = False
+    print(i, "ok" if ok else "FAIL: a raw < or the block ends early")
+if not blocks:
+    print("no JSON-LD block found")
+```
 
 Do this at the HTML boundary. Do not delete legitimate characters from the data. In a framework that renders on the server, build the markup from data on the server, so a crawler that does not run scripts still sees it.
 

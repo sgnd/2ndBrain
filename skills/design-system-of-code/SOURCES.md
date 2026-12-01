@@ -22,7 +22,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 
 | Source | Skill or file | Commit | License | What we learned |
 |---|---|---|---|---|
-| Our earlier vendored copies of `codebase-design` and `improve-codebase-architecture` | same text as the mattpocock files above, with the report scaffold's scripts removed | abeeaf95660b | MIT | Confirmed that the CDN-free report was already our approach; we went further and use plain text |
+| mattpocock/skills: the copies of `codebase-design` and `improve-codebase-architecture` we used before this library | same text as the mattpocock files above, with the report scaffold's scripts removed | abeeaf95660b | MIT | Confirmed that the CDN-free report was already our approach; we went further and use plain text |
 
 ## Written by us
 
@@ -40,7 +40,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 
 - `improve-codebase-architecture/HTML-REPORT.md` and the report step that writes and opens an HTML page: the scaffold loads Tailwind and Mermaid from content delivery networks at floating versions, and the step opens a window. Replaced by a text report.
 - The call to a separate interview skill (`grilling`) and its "interview the user relentlessly" style: replaced by one question at a time with a recommended answer.
-- The rest of `deprecation-and-migration` (advisory deprecation, the adapter pattern, zombie code, feature-flag migration code): only the schema section was taken, as the audit advised.
+- The rest of `deprecation-and-migration` (advisory deprecation, the adapter pattern, zombie code, feature-flag migration code): only the schema section was taken, because our safety review of that source (the method in `review-a-skill`) found the rest outside this skill's job.
 - The Prisma, Drizzle, Kysely and Django sections of `database-migrations`: tools outside this skill's scope.
 - The TypeScript-specific REST naming table and branded-type code: replaced by language-neutral rules.
 

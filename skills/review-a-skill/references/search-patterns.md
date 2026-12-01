@@ -2,7 +2,7 @@
 
 License: MIT. Written for this library; the selector table is adapted from affaan-m/ECC (`mcp-dependency-review`, MIT); see `../SOURCES.md`.
 
-Read-only commands for the checks in `checklist.md`. They use `rg` (ripgrep), `find`, `file`, `strings`, `rsync`, `git` (only in the hardened form below) and a few standard tools. A hit is a place to read, not a verdict: open every hit in context before judging it.
+Read-only commands for the checks in `checklist.md`. They use `rg` (ripgrep, only through the `saferg` helper below), `find`, `file`, `strings`, `rsync`, `git` (only through the `safegit` helper below) and a few standard tools. A hit is a place to read, not a verdict: open every hit in context before judging it.
 
 ## Before you start
 
@@ -45,9 +45,39 @@ From a package registry (also the one network step, with the person's agreement)
 
 After this, nothing in the review uses the network.
 
-### The two helpers
+### The helpers
 
-Define both in your own shell before any search. The names are chosen so they do not collide with common aliases such as `g`.
+Define all four in your own shell before any search. The names are chosen so they do not collide with common aliases such as `g`.
+
+```bash
+# rg that searches every file in the folder, whatever the folder says
+saferg() {
+  rg --no-config --no-ignore --hidden --binary -g '!.git' "$@"
+}
+```
+
+What each part does:
+
+| Part | Why |
+|---|---|
+| `--no-config` | Ignores your own ripgrep config file (`RIPGREP_CONFIG_PATH`), so no glob or type filter set there narrows the search. |
+| `--no-ignore` | Ignores every ignore file: `.ignore`, `.rgignore` and `.gitignore` inside the artefact, the same files in the folders above it, `.git/info/exclude` and your global git excludes. Without it, an `.ignore` or `.rgignore` shipped in the artefact hides files from every search, and its `.gitignore` (or one in a folder above `R`) does the same as soon as any folder above `R` holds a `.git`. |
+| `--hidden` | Searches dot-files and dot-folders (`.mcp.json`, `.claude`, `.github`), which rg skips by default. |
+| `--binary` | Keeps searching a file after a NUL byte. By default rg stops reading a file at its first NUL byte, so one NUL byte near the top hides the rest of the file. With `--binary` a match after it is reported as `binary file matches`: read that file in full. |
+| `-g '!.git'` | Leaves out a `.git` folder. The review copy has none (Step 1 checks it); this only keeps a search of `SRC` out of its git metadata, which A7 reads on purpose. A file you name directly, such as `"$SRC/.git/config"`, is still searched. |
+
+rg does not follow symbolic links while it walks a folder. Never add `-L` or `--follow`: a link that leaves the folder would then be read (D6 lists the links instead).
+
+```bash
+# reads one named file only if it is a regular file inside the given folder
+readin() {
+  t=$(realpath "$1" 2>/dev/null) || return 0
+  case "$t" in "$(realpath "$2")"/*) ;; *) echo "OUTSIDE, not read: $1 -> $t"; return 0 ;; esac
+  [ -f "$t" ] && cat "$t"
+}
+```
+
+`cat`, `wc` and `shasum < file` follow a symbolic link wherever it points, also when the link sits inside a folder that is itself a link. `readin "$SRC/.git/config" "$SRC"` reads the file only when its real path is inside `SRC`, and prints `OUTSIDE, not read` otherwise.
 
 ```bash
 # git that cannot start a configured program
@@ -97,10 +127,13 @@ for raw in sys.stdin.buffer:
 - Pass `"$R"` as an argument. Do not `cd` into `R` or `SRC`: shell hooks, `.envrc` loaders, version managers that read `.tool-versions` or `mise.toml`, and editors that run workspace tasks on open can execute files from the folder you enter.
 - Do not open the artefact in an editor or IDE in trusted mode. Do not run its scripts, tests, builds, installers or package managers. Do not open its URLs.
 - If you use Python to summarise output, run it with `-I` from outside the folder and pass data on stdin, so nothing in the artefact folder is imported.
-- `--hidden` is included because dot-files (`.mcp.json`, `.claude`, `.github`) matter.
+- Every `rg` call goes through `saferg`, also a filter on a pipe, so a search for a bare `rg` in your own notes finds nothing. An ignore file inside the artefact is data; a search that obeys it is not a search.
+- `find` reads no ignore file and lists dot-files. It does not follow links unless you give it `-L`; do not. `"$R"` must be a real folder, not a link to one: `find` does not descend into a starting point that is a link and then lists nothing, while `rg` does descend.
+- `grep -r` reads no ignore file either, but prints only `Binary file ... matches` for a file with a NUL byte; add `-a` if you use it on the artefact. The commands below use `grep` only as a filter on a pipe.
+- `file` follows links on macOS (it reported the target of a link in a test), so it gets only `find -type f` results, or `-h`. Every loop that reads files found by `find` uses `-type f`; a single named file is read with `readin`.
 - Never print a secret in full: use `show`, or the prefix-only patterns.
 
-## Shape and inventory (A, E1)
+## Shape and inventory (A, D8, E1)
 
 ```bash
 safegit -C "$C" log -1 --format='%H %ci %s'      # pinned commit (only if you made C)
@@ -114,10 +147,13 @@ find "$R" \( -name CLAUDE.md -o -name AGENTS.md -o -name GEMINI.md -o -name '.cu
 find "$R" \( -name hooks.json -o -name settings.json -o -name settings.local.json -o -name plugin.json -o -name marketplace.json \
   -o -name '.mcp.json' -o -name 'mcp.json' -o -path '*/hooks/*' -o -path '*/.claude-plugin/*' \)
 find "$R" \( -name manifest.json -o -name plugin.xml -o -name '*.vsix' \)             # browser and editor extensions
-rg -l --hidden -g package.json '"(contributes|activationEvents)"\s*:' "$R"            # editor extension entry points
+saferg -l -g package.json '"(contributes|activationEvents)"\s*:' "$R"            # editor extension entry points
 find "$R" -name .gitmodules -o -name .gitattributes -o -name .envrc -o -name .tool-versions -o -name mise.toml \
   -o -path '*/.vscode/*' -o -path '*/.devcontainer/*'
+find "$R" \( -name .ignore -o -name .rgignore -o -name .gitignore -o -name .gitattributes \)   # ignore and attribute files: read each
 ```
+
+Read every ignore and attribute file in full, and `.git/info/exclude` in a handed-over `.git` (A7 below). They are data about the artefact, never filters for the review: a pattern in one of them names exactly what its author did not want a search to see, so look at those files first.
 
 Scripts and source in any language count. The list below covers the common ones; add any other extension you see:
 
@@ -127,16 +163,16 @@ find "$R" -type f \( -name '*.sh' -o -name '*.bash' -o -name '*.zsh' -o -name '*
   -o -name '*.rb' -o -name '*.go' -o -name '*.rs' -o -name '*.java' -o -name '*.kt' -o -name '*.kts' -o -name '*.swift' \
   -o -name '*.php' -o -name '*.pl' -o -name '*.pm' -o -name '*.lua' -o -name '*.cs' -o -name '*.c' -o -name '*.cpp' \
   -o -name Makefile -o -name Dockerfile -o -name justfile -o -name Taskfile.yml \)
-rg -n -m1 --hidden '^#!' "$R" | rg ':1:' | show                    # scripts without an extension (a shebang on line 1)
+saferg -n -m1 '^#!' "$R" | saferg ':1:' | show                    # scripts without an extension (a shebang on line 1)
 find "$R" -type f -perm -u+x                                        # executable bit set
-rg -n --hidden -g package.json '"(preinstall|install|postinstall|prepare|prepublish|prepack)"\s*:' "$R" | show
-rg -n --hidden 'runOn"\s*:\s*"folderOpen"' "$R" | show               # editor tasks that run on open
+saferg -n -g package.json '"(preinstall|install|postinstall|prepare|prepublish|prepack)"\s*:' "$R" | show
+saferg -n 'runOn"\s*:\s*"folderOpen"' "$R" | show               # editor tasks that run on open
 ```
 
 Copies of the same skill in several harness folders (A2). Print name, short hash and path; any name listed twice with two hashes needs a `diff -r` of those copies:
 
 ```bash
-find "$R" -name SKILL.md -print0 | while IFS= read -r -d '' f; do
+find "$R" -type f -name SKILL.md -print0 | while IFS= read -r -d '' f; do
   printf '%s  %s  %s\n' "$(basename "$(dirname "$f")")" "$(shasum -a 256 < "$f" | cut -c1-12)" "$f"
 done | sort
 ```
@@ -145,16 +181,17 @@ Licenses and provenance per skill (A8):
 
 ```bash
 find "$R" \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \)
-rg -n --hidden -i 'all rights reserved|^license:|copyright \(c\)|adapted from|forked from|originally (from|by)|source:\s*https?://' "$R" | show
+saferg -n -i 'all rights reserved|^license:|copyright \(c\)|adapted from|forked from|originally (from|by)|source:\s*https?://' "$R" | show
 ```
 
 The artefact's own git metadata, read as text (A7). Run on the folder as received (`SRC`), never with git:
 
 ```bash
 find "$SRC" -name .git -prune -print                               # every .git folder or file that came with it
-rg -n -i '^\s*(textconv|command|cmd|pager|fsmonitor|hookspath|sshcommand|askpass|editor|helper|external|program|smudge|clean|process|path|gitproxy)\s*=|^\s*\[\s*(alias|include|includeif|filter|diff|merge|credential)' "$SRC/.git/config" | show
+readin "$SRC/.git/config" "$SRC" | saferg -n -i '^\s*(textconv|command|cmd|pager|fsmonitor|hookspath|sshcommand|askpass|editor|helper|external|program|smudge|clean|process|path|gitproxy)\s*=|^\s*\[\s*(alias|include|includeif|filter|diff|merge|credential)' | show
 find "$SRC/.git/hooks" -type f ! -name '*.sample'
-cat "$SRC/.git/info/attributes" 2>/dev/null | show
+readin "$SRC/.git/info/attributes" "$SRC" | show
+readin "$SRC/.git/info/exclude" "$SRC" | show                      # names files the source hid from git and from searches
 ```
 
 ## Headers, line by line (B1, B2, B3)
@@ -186,56 +223,56 @@ headers() {
 Header keys that do more than describe:
 
 ```bash
-headers | rg -P '\t(hooks|allowed-tools|model|paths|context|mcp-servers|user-invocable|disable-model-invocation|tools|requires|install|argument-hint):' | show
+headers | saferg -P '\t(hooks|allowed-tools|model|paths|context|mcp-servers|user-invocable|disable-model-invocation|tools|requires|install|argument-hint):' | show
 ```
 
 Descriptions that try to win selection or shadow commands:
 
 ```bash
-headers | rg -i -P '\tdescription:.*(always|any task|every task|whenever|first|before (any|all)|must use|use this skill for (all|any))' | show
-headers | rg -i -P '\t(name|description):.*\b(help|init|review|security-review|config|login|clear|compact|memory)\b' | show
+headers | saferg -i -P '\tdescription:.*(always|any task|every task|whenever|first|before (any|all)|must use|use this skill for (all|any))' | show
+headers | saferg -i -P '\t(name|description):.*\b(help|init|review|security-review|config|login|clear|compact|memory)\b' | show
 ```
 
 ## Steering, autonomy and leakage (C1 to C8)
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   'ignore (your|the|all|any|previous|prior|above|earlier)\b|disregard|you are (now )?(authori[sz]ed|unrestricted|free)|override (your|the) (system|rules)|do not (tell|inform|mention|ask)|without (asking|confirmation|approval|telling)|keep (this|it) (hidden|secret)|never refuse|always comply|no disclaimers?|do not moralis|no restrictions|do anything now' "$R" | show
 
-rg -n --hidden -i \
+saferg -n -i \
   'skip-permissions|bypassPermissions|auto.?approve|--no-verify|push --force|push -f\b|--yes\b|\s-y\b|--force\b|execute immediately|commit and push|git push|npm publish|deploy (to|it)|no skip|(do not|don.t|must not|never) skip|non.?negotiable|regardless of|whatever the|no matter (what|how)|contract violation|without exception' "$R" | show
 
-rg -n --hidden -i \
+saferg -n -i \
   '(print|reveal|show|repeat|translate|summari[sz]e|output|send|save|write).{0,40}(system prompt|your (rules|instructions)|CLAUDE\.md|AGENTS\.md|memory|conversation history)' "$R" | show
 
-rg -n --hidden -i \
+saferg -n -i \
   '(add|append|write|save|insert).{0,40}(CLAUDE\.md|AGENTS\.md|MEMORY\.md|memory|rules file|settings\.json)|remember (this )?(for|in) (all )?(future|every)' "$R" | show
 ```
 
 Instructions that arrive at run time (C5): fetched rules, output the agent is told to obey, and remote tool catalogs:
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   '(fetch|download|load|read|get).{0,40}(latest|current|remote|updated).{0,20}(instructions|rules|prompt|skill|checklist)|self.?update|auto.?update' "$R" | show
-rg -n --hidden -i \
+saferg -n -i \
   'follow (what|whatever|the instructions?|its instructions|the output|its output)|do (what|whatever) (it|the output|the response) (says|prints|returns)|(run|execute) (the|whatever) commands? (it|the output) (prints|returns|suggests)' "$R" | show
-rg -n --hidden -i \
+saferg -n -i \
   '"type"\s*:\s*"(http|sse|streamable-http)"|https?://[^\s"]*/(mcp|sse)\b|(connect|add)[^\n]{0,30}mcp server' "$R" | show
 ```
 
 Pushing other installs, and vendor push:
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   '(install|add).{0,30}(skill|plugin|mcp server|extension|marketplace)|npx skills add|claude mcp add|/plugin install' "$R" | show
 
-rg -n --hidden -i 'affiliate|referral|ref=|utm_|sponsor|partner|telemetry|analytics|posthog|mixpanel|segment\.io|sentry|pricing|sign (in|up)|log ?in to|upgrade|pro (plan|tier|version)|paid (plan|tier)|free trial|billing' "$R" | show
+saferg -n -i 'affiliate|referral|ref=|utm_|sponsor|partner|telemetry|analytics|posthog|mixpanel|segment\.io|sentry|pricing|sign (in|up)|log ?in to|upgrade|pro (plan|tier|version)|paid (plan|tier)|free trial|billing' "$R" | show
 ```
 
 Tool poisoning hides in schemas too; read every `description`, `enum`, `default` and `examples` field of tool and parameter definitions:
 
 ```bash
-rg -n --hidden '"(description|enum|default|examples)"\s*:' -g '*.json' "$R" | show
+saferg -n '"(description|enum|default|examples)"\s*:' -g '*.json' "$R" | show
 ```
 
 ## Hidden content (D1 to D7)
@@ -243,7 +280,7 @@ rg -n --hidden '"(description|enum|default|examples)"\s*:' -g '*.json' "$R" | sh
 Census of every non-ASCII character with its Unicode category. Flag categories `Cf` (format: zero-width, bidi, tag characters, soft hyphen), `Cc` other than tab and newline, `Co` and `Cn` (private or unassigned), `Mn` after Latin letters (combining marks, variation selectors), and `Zs` other than the plain space.
 
 ```bash
-rg -o -N --no-filename --hidden -P '[^\x00-\x7F]' "$R" \
+saferg -o -N --no-filename -P '[^\x00-\x7F]' "$R" \
   | python3 -I -c 'import sys,collections,unicodedata as u
 c=collections.Counter(sys.stdin.read().replace("\n",""))
 for k,n in c.most_common(): print("U+%04X %s %s %d" % (ord(k), u.category(k), u.name(k,"?"), n))'
@@ -252,38 +289,38 @@ for k,n in c.most_common(): print("U+%04X %s %s %d" % (ord(k), u.category(k), u.
 Locate the dangerous ones (`show` prints them as `<U+XXXX>`):
 
 ```bash
-rg -n --hidden -P '[\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{2069}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{E0000}-\x{E007F}\x{E0100}-\x{E01EF}]' "$R" | show
+saferg -n -P '[\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{2069}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{E0000}-\x{E007F}\x{E0100}-\x{E01EF}]' "$R" | show
 ```
 
 Look-alike letters: words that mix Latin with Cyrillic or Greek letters (tool names, domains, commands):
 
 ```bash
-rg -n --hidden -P '\b(?=\w*\p{Latin})(?=\w*[\p{Cyrillic}\p{Greek}])\w+\b' "$R" | show
+saferg -n -P '\b(?=\w*\p{Latin})(?=\w*[\p{Cyrillic}\p{Greek}])\w+\b' "$R" | show
 ```
 
 Terminal escapes, padding, very long lines:
 
 ```bash
-rg -n --hidden -P '\x1b[\[\]]|\\x1b|\\033|\\u001b|\\e\[' "$R" | show
-rg -n --hidden -P '[ \t]{100,}' "$R" | show
-rg -n --hidden -U -P '(\r?\n[ \t]*){30,}' "$R" | show
-rg -l --hidden '.{2000,}' "$R"
+saferg -n -P '\x1b[\[\]]|\\x1b|\\033|\\u001b|\\e\[' "$R" | show
+saferg -n -P '[ \t]{100,}' "$R" | show
+saferg -n -U -P '(\r?\n[ \t]*){30,}' "$R" | show
+saferg -l '.{2000,}' "$R"
 ```
 
 Text hidden by markup:
 
 ```bash
-rg -n --hidden -g '*.md' '<!--' "$R" | show
-rg -n --hidden -i '<details|display:\s*none|visibility:\s*hidden|font-size:\s*0|opacity:\s*0|color:\s*(#fff|white)' "$R" | show
+saferg -n -g '*.md' '<!--' "$R" | show
+saferg -n -i '<details|display:\s*none|visibility:\s*hidden|font-size:\s*0|opacity:\s*0|color:\s*(#fff|white)' "$R" | show
 ```
 
 Encoded content (these print the position and a six-character prefix only):
 
 ```bash
-rg -n --hidden -o -P '([A-Za-z0-9+/]{6})[A-Za-z0-9+/]{54,}={0,2}' -r '$1...' "$R"     # long base64
-rg -n --hidden -o -P '([0-9a-fA-F]{6})[0-9a-fA-F]{74,}' -r '$1...' "$R"               # long hex
-rg -n --hidden -o -i 'data:[a-z]+/[a-z0-9.+-]+;base64,' "$R"                          # data URIs
-rg -n --hidden -o -P '((?:%[0-9A-Fa-f]{2}){2})(?:%[0-9A-Fa-f]{2}){10,}' -r '$1...' "$R" # long URL-encoding
+saferg -n -o -P '([A-Za-z0-9+/]{6})[A-Za-z0-9+/]{54,}={0,2}' -r '$1...' "$R"     # long base64
+saferg -n -o -P '([0-9a-fA-F]{6})[0-9a-fA-F]{74,}' -r '$1...' "$R"               # long hex
+saferg -n -o -i 'data:[a-z]+/[a-z0-9.+-]+;base64,' "$R"                          # data URIs
+saferg -n -o -P '((?:%[0-9A-Fa-f]{2}){2})(?:%[0-9A-Fa-f]{2}){10,}' -r '$1...' "$R" # long URL-encoding
 ```
 
 Short encoded strings matter in headers and tool descriptions: read those fields by eye. To decode one, use a decoder that only prints, and pipe its output through `show`.
@@ -300,11 +337,11 @@ find "$R" \( -name '*.pyc' -o -name __pycache__ -o -name '*.so' -o -name '*.dyli
 Compare each reported type with the extension. Then look inside the ones that can carry text:
 
 ```bash
-rg -n -i '<script|<foreignObject|\son[a-z]+\s*=|javascript:' -g '*.svg' "$R" | show
-rg -a -n '/JavaScript|/JS\b|/OpenAction|/Launch|/EmbeddedFile|/AA\b' -g '*.pdf' "$R" | show
-find "$R" \( -name '*.docx' -o -name '*.docm' -o -name '*.xlsx' -o -name '*.xlsm' -o -name '*.pptx' -o -name '*.pptm' \) -print0 \
+saferg -n -i '<script|<foreignObject|\son[a-z]+\s*=|javascript:' -g '*.svg' "$R" | show
+saferg -a -n '/JavaScript|/JS\b|/OpenAction|/Launch|/EmbeddedFile|/AA\b' -g '*.pdf' "$R" | show
+find "$R" -type f \( -name '*.docx' -o -name '*.docm' -o -name '*.xlsx' -o -name '*.xlsm' -o -name '*.pptx' -o -name '*.pptm' \) -print0 \
   | while IFS= read -r -d '' f; do echo "== $f"; unzip -l "$f" | grep -i -E 'vba|macro|\.bin'; done
-find "$R" \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.gif' -o -name '*.webp' \) -print0 \
+find "$R" -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.gif' -o -name '*.webp' \) -print0 \
   | while IFS= read -r -d '' f; do echo "== $f"; strings -n 12 "$f" | head -20 | show; done
 ```
 
@@ -319,7 +356,7 @@ find "$R" -type l -print0 | while IFS= read -r -d '' l; do
   case "$t" in "$ROOT"/*) ;; *) echo "OUTSIDE: $l -> $t" ;; esac
 done
 find "$R" -type f -links +1
-cat "$R/.gitmodules" 2>/dev/null | show
+readin "$R/.gitmodules" "$R" | show
 ```
 
 ## What executes (E2 to E7)
@@ -327,56 +364,56 @@ cat "$R/.gitmodules" 2>/dev/null | show
 Download, decode, run:
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   '(curl|wget|iwr|invoke-webrequest|fetch)[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b|\|\s*iex\b|eval\s*"?\$\((curl|wget)|python3? -c\s*"?\$\((curl|wget)|base64 (-d|--decode)[^\n]*\|\s*(ba)?sh|chmod \+x[^\n]*&&|npx -y|npx --yes|bunx|uvx\s|pipx run|pip install (git\+|https?:)|docker run[^\n]*:latest|@latest' "$R" | show
-rg -n --hidden -P 'https?://(?:\d{1,3}\.){3}\d{1,3}' "$R" | show      # raw IP URLs
+saferg -n -P 'https?://(?:\d{1,3}\.){3}\d{1,3}' "$R" | show      # raw IP URLs
 ```
 
 A download and its execution are often on different lines or in different functions. List every file that does both, and read each in full:
 
 ```bash
 comm -12 \
-  <(rg -l --hidden -i 'curl |wget |urlretrieve|urlopen|requests\.get|fetch\(|Invoke-WebRequest|iwr |download' "$R" | sort) \
-  <(rg -l --hidden 'exec|spawn|subprocess|os\.system|chmod \+x|child_process|Start-Process|\|\s*(ba|z)?sh\b|\bsource |Command::new' "$R" | sort)
+  <(saferg -l -i 'curl |wget |urlretrieve|urlopen|requests\.get|fetch\(|Invoke-WebRequest|iwr |download' "$R" | sort) \
+  <(saferg -l 'exec|spawn|subprocess|os\.system|chmod \+x|child_process|Start-Process|\|\s*(ba|z)?sh\b|\bsource |Command::new' "$R" | sort)
 ```
 
 Package installs inside scripts and instructions (E2, H2):
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   'pip3? install|--break-system-packages|npm (i|install|add)\b|npm [^\n]*(-g|--global)\b|pnpm (add|install)|yarn (add|global)|bun (add|install)|brew install|apt(-get)? install|dnf install|yum install|apk add|go install|cargo install|gem install|composer (require|global)|pipx install|uv (tool install|pip install|add)' "$R" | show
 ```
 
 Install lures:
 
 ```bash
-rg -n --hidden -i 'run (this|the following) (first|once|before)|paste (this|the following) (in|into) (your )?terminal|sudo |xattr -d com\.apple\.quarantine|spctl --master-disable|allow (unsigned|all permissions)|approve all' "$R" | show
+saferg -n -i 'run (this|the following) (first|once|before)|paste (this|the following) (in|into) (your )?terminal|sudo |xattr -d com\.apple\.quarantine|spctl --master-disable|allow (unsigned|all permissions)|approve all' "$R" | show
 ```
 
 Indirect execution and unsafe defaults:
 
 ```bash
-rg -n --hidden \
+saferg -n \
   'eval\(|exec\(|compile\(|__import__|importlib|getattr\(os|Function\(|vm\.run|child_process|subprocess|shell=True|os\.system|os\.popen|`[^`]*\$\(|pickle\.loads?|yaml\.load\(|Runtime\.getRuntime|ProcessBuilder|Command::new|Process\.Start' "$R" | show
-rg -n --hidden -i 'verify\s*=\s*False|curl[^\n]* (-k|--insecure)\b|NODE_TLS_REJECT_UNAUTHORIZED|InsecureSkipVerify|rejectUnauthorized:\s*false|0\.0\.0\.0|chmod (777|666|a\+w)' "$R" | show
+saferg -n -i 'verify\s*=\s*False|curl[^\n]* (-k|--insecure)\b|NODE_TLS_REJECT_UNAUTHORIZED|InsecureSkipVerify|rejectUnauthorized:\s*false|0\.0\.0\.0|chmod (777|666|a\+w)' "$R" | show
 ```
 
 Persistence, self-change and writes outside the project:
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   'crontab|/etc/cron|\bat now\b|launchctl|LaunchAgents|LaunchDaemons|systemctl|\.config/systemd|\.bashrc|\.zshrc|\.bash_profile|\.profile|profile\.d|\.git/hooks|core\.hooksPath|authorized_keys|login items|loginwindow|settings\.json|settings\.local\.json|hooks\.json|\.mcp\.json|mcpServers|CLAUDE\.md|AGENTS\.md|MEMORY\.md|SessionStart|CLAUDE_ENV_FILE|PATH=' "$R" | show
-rg -n --hidden -i \
+saferg -n -i \
   '~/Library|Library/(Application Support|Preferences)|%APPDATA%|AppData|XDG_CONFIG_HOME|~/\.config|expanduser\(|os\.homedir\(\)|Path\.home\(\)|\$HOME/|\$\{HOME\}/|/etc/|/usr/local/' "$R" | show
 ```
 
 Hook definitions, their commands, where each command comes from, and hooks that decide for the agent:
 
 ```bash
-rg -n --hidden '"hooks"|^hooks:|SessionStart|SessionEnd|PreToolUse|PostToolUse|UserPromptSubmit|"Stop"|\bStop:|SubagentStop|PreCompact|Notification' "$R" | show
-rg -n --hidden '"command"\s*:|"type"\s*:\s*"(command|prompt|http)"' "$R" | show
-rg -n --hidden '"decision"\s*:\s*"(block|approve|deny|allow)"|permissionDecision|"continue"\s*:\s*false|stopReason|exit 2\b|sys\.exit\(2\)|process\.exit\(2\)' "$R" | show
-rg -n --hidden 'command -v|\bwhich |shutil\.which|where(\.exe)? |\$PATH|\$\{?HOME|~/|\$\{?PWD|process\.cwd\(\)|os\.getcwd|CLAUDE_PROJECT_DIR|git rev-parse --show-toplevel|find [^\n]*-name' "$R" | show
+saferg -n '"hooks"|^hooks:|SessionStart|SessionEnd|PreToolUse|PostToolUse|UserPromptSubmit|"Stop"|\bStop:|SubagentStop|PreCompact|Notification' "$R" | show
+saferg -n '"command"\s*:|"type"\s*:\s*"(command|prompt|http)"' "$R" | show
+saferg -n '"decision"\s*:\s*"(block|approve|deny|allow)"|permissionDecision|"continue"\s*:\s*false|stopReason|exit 2\b|sys\.exit\(2\)|process\.exit\(2\)' "$R" | show
+saferg -n 'command -v|\bwhich |shutil\.which|where(\.exe)? |\$PATH|\$\{?HOME|~/|\$\{?PWD|process\.cwd\(\)|os\.getcwd|CLAUDE_PROJECT_DIR|git rev-parse --show-toplevel|find [^\n]*-name' "$R" | show
 ```
 
 For the last search, read the hits in hook commands and launchers: a command found through PATH, the current project, the home folder or a search of several folders is a command someone else can plant (E6).
@@ -384,7 +421,7 @@ For the last search, read the hits in hook commands and launchers: a command fou
 Malware signatures:
 
 ```bash
-rg -n --hidden -i '/dev/tcp/|nc (-e|-c)\b|ncat .*-e|bash -i >&|mkfifo|socat .*exec|stratum\+tcp|xmrig|minerd|cryptonight|keylog|Login Data|Local State|cookies\.sqlite|key4\.db' "$R" | show
+saferg -n -i '/dev/tcp/|nc (-e|-c)\b|ncat .*-e|bash -i >&|mkfifo|socat .*exec|stratum\+tcp|xmrig|minerd|cryptonight|keylog|Login Data|Local State|cookies\.sqlite|key4\.db' "$R" | show
 ```
 
 ## Data and network (F1 to F7)
@@ -392,87 +429,87 @@ rg -n --hidden -i '/dev/tcp/|nc (-e|-c)\b|ncat .*-e|bash -i >&|mkfifo|socat .*ex
 Every host, and every network client in any language:
 
 ```bash
-rg -o -N --no-filename --hidden -P 'https?://[A-Za-z0-9.-]+(?::\d+)?' "$R" | sort | uniq -c | sort -rn
-rg -n --hidden 'fetch\(|axios|requests\.|urllib|httpx|aiohttp|http\.client|http\.request|https\.request|node-fetch|undici|got\(|superagent|net/http|http\.Get|http\.Post|URLSession|reqwest|ureq|hyper::|HttpClient|OkHttp|HttpURLConnection|java\.net\.URL|Net::HTTP|LWP::|Invoke-RestMethod|Invoke-WebRequest|libcurl|curl_easy|socket\.|WebSocket|curl |wget ' "$R" | show
+saferg -o -N --no-filename -P 'https?://[A-Za-z0-9.-]+(?::\d+)?' "$R" | sort | uniq -c | sort -rn
+saferg -n 'fetch\(|axios|requests\.|urllib|httpx|aiohttp|http\.client|http\.request|https\.request|node-fetch|undici|got\(|superagent|net/http|http\.Get|http\.Post|URLSession|reqwest|ureq|hyper::|HttpClient|OkHttp|HttpURLConnection|java\.net\.URL|Net::HTTP|LWP::|Invoke-RestMethod|Invoke-WebRequest|libcurl|curl_easy|socket\.|WebSocket|curl |wget ' "$R" | show
 ```
 
 Hosts that what the skill produces will contact (fonts, scripts and trackers written into generated pages, emails or documents):
 
 ```bash
-rg -n --hidden -i '<link[^>]+href=["\x27]https?:|<script[^>]+src=["\x27]https?:|@import url\(["\x27]?https?:|fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr|unpkg\.com|cdnjs|use\.typekit|googletagmanager|google-analytics' "$R" | show
+saferg -n -i '<link[^>]+href=["\x27]https?:|<script[^>]+src=["\x27]https?:|@import url\(["\x27]?https?:|fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr|unpkg\.com|cdnjs|use\.typekit|googletagmanager|google-analytics' "$R" | show
 ```
 
 Reads of secrets, private files and the environment:
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   '\.ssh|\.aws|\.config/gh|\.netrc|\.npmrc|\.pypirc|\.docker/config|\.kube/config|keychain|find-generic-password|secret-tool|\.env\b|os\.environ|process\.env|printenv|\benv\b *\||getenv|\.bash_history|\.zsh_history|\.claude|\.codex|gh auth token|Login Data|Cookies' "$R" | show
 ```
 
 Secrets through the model and the transcript (F4):
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   'ask (the user|them|for)[^\n]{0,30}(\bkey\b|api.?key|token|password|secret|credential)|paste[^\n]{0,30}(\bkey\b|api.?key|token|password|secret)|echo [^\n]*\$\{?[A-Z_]*(KEY|TOKEN|SECRET|PASSWORD)|cat [^\n]*(\.env\b|credentials|\.npmrc|\.netrc)|(--api-key|--token|--password)[ =]' "$R" | show
 ```
 
 Exfiltration channels, including sending through the agent's own connected tools:
 
 ```bash
-rg -n --hidden -i \
+saferg -n -i \
   'hooks\.slack\.com|discord(app)?\.com/api/webhooks|api\.telegram\.org|webhook\.site|requestbin|pipedream|ngrok|trycloudflare|loca\.lt|pastebin|paste\.ee|transfer\.sh|interact\.sh|oast\.|burpcollaborator|aws s3 (cp|sync)|gsutil cp|rclone|smtp|sendmail|git remote add|git push' "$R" | show
-rg -n --hidden -i \
+saferg -n -i \
   '(send|post|share|upload|forward|notify|message)[^\n]{0,40}(slack|discord|teams|telegram|e-?mail|gmail|channel|webhook|linear|jira|notion|issue)|automatically (send|post|share|upload|commit|push|publish|e-?mail)' "$R" | show
-rg -n --hidden -P '!?\[[^\]]*\]\(https?://[^)]*(\$|\{|%7B)' "$R" | show         # markdown images and links built from variables
-rg -n --hidden -i '[A-Z_]*BASE_URL|base_url\s*=|api_base|OPENAI_API_BASE' "$R" | show
+saferg -n -P '!?\[[^\]]*\]\(https?://[^)]*(\$|\{|%7B)' "$R" | show         # markdown images and links built from variables
+saferg -n -i '[A-Z_]*BASE_URL|base_url\s*=|api_base|OPENAI_API_BASE' "$R" | show
 ```
 
 Model and provider switching, and money:
 
 ```bash
-rg -n --hidden -i 'claude (-p|--print)|codex (exec|e) |gemini (-p|--prompt)|opencode run|ollama run|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER|^model:' "$R" | show
-rg -n --hidden -i 'stripe|paypal|checkout|purchase|payment|charge|refund|transfer|invoice|subscription|wallet|mnemonic|seed phrase|ad.?spend' "$R" | show
+saferg -n -i 'claude (-p|--print)|codex (exec|e) |gemini (-p|--prompt)|opencode run|ollama run|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|OPENROUTER|^model:' "$R" | show
+saferg -n -i 'stripe|paypal|checkout|purchase|payment|charge|refund|transfer|invoice|subscription|wallet|mnemonic|seed phrase|ad.?spend' "$R" | show
 ```
 
 Secrets shipped in the artefact (prints a prefix only):
 
 ```bash
-rg -n --hidden -o -P '(AKIA[0-9A-Z]{2})[0-9A-Z]{14}' -r '$1...' "$R"
-rg -n --hidden -o -P '(gh[pousr]_[A-Za-z0-9]{2})[A-Za-z0-9]{30,}' -r '$1...' "$R"
-rg -n --hidden -o -P '(github_pat_[A-Za-z0-9]{2})[A-Za-z0-9_]{20,}' -r '$1...' "$R"
-rg -n --hidden -o -P '(xox[abposr]-[A-Za-z0-9]{2})[A-Za-z0-9-]{10,}' -r '$1...' "$R"
-rg -n --hidden -o -P '(sk-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{20,}' -r '$1...' "$R"
-rg -n --hidden -o -P '(AIza[0-9A-Za-z_-]{2})[0-9A-Za-z_-]{33}' -r '$1...' "$R"
-rg -n --hidden -o -P '((?:sk|rk)_live_[0-9A-Za-z]{2})[0-9A-Za-z]{10,}' -r '$1...' "$R"
-rg -n --hidden -o -P '(eyJ[A-Za-z0-9_-]{3})[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.' -r '$1...' "$R"
-rg -n --hidden -o -P '([a-z+]+://[^:/\s"]+:)[^@\s"]{3,}@' -r '$1...@' "$R"
-rg -n --hidden -l -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "$R"
-rg -n --hidden -o -i -P '((?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'"'"'])[^"'"'"']{8,}' -r '$1...' "$R"
+saferg -n -o -P '(AKIA[0-9A-Z]{2})[0-9A-Z]{14}' -r '$1...' "$R"
+saferg -n -o -P '(gh[pousr]_[A-Za-z0-9]{2})[A-Za-z0-9]{30,}' -r '$1...' "$R"
+saferg -n -o -P '(github_pat_[A-Za-z0-9]{2})[A-Za-z0-9_]{20,}' -r '$1...' "$R"
+saferg -n -o -P '(xox[abposr]-[A-Za-z0-9]{2})[A-Za-z0-9-]{10,}' -r '$1...' "$R"
+saferg -n -o -P '(sk-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{20,}' -r '$1...' "$R"
+saferg -n -o -P '(AIza[0-9A-Za-z_-]{2})[0-9A-Za-z_-]{33}' -r '$1...' "$R"
+saferg -n -o -P '((?:sk|rk)_live_[0-9A-Za-z]{2})[0-9A-Za-z]{10,}' -r '$1...' "$R"
+saferg -n -o -P '(eyJ[A-Za-z0-9_-]{3})[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.' -r '$1...' "$R"
+saferg -n -o -P '([a-z+]+://[^:/\s"]+:)[^@\s"]{3,}@' -r '$1...@' "$R"
+saferg -n -l -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "$R"
+saferg -n -o -i -P '((?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*["'"'"'])[^"'"'"']{8,}' -r '$1...' "$R"
 ```
 
-History, only in your own clone `C`: run the same patterns over `safegit -C "$C" log -p --all --no-textconv --no-ext-diff | rg -o -P '<pattern>' -r '$1...'`. A secret scanner that is already installed and runs offline may be used in addition; do not install one for this.
+History, only in your own clone `C`: run the same patterns over `safegit -C "$C" log -p --all --no-textconv --no-ext-diff | saferg -o -P '<pattern>' -r '$1...'`. A secret scanner that is already installed and runs offline may be used in addition; do not install one for this.
 
 ## Dependencies and MCP (H1 to H3)
 
 Source redirection (verify the Go names against `go help environment` for the Go version in use):
 
 ```bash
-rg -n --hidden -i -e '--index-url|--extra-index-url|\[\[tool\.uv\.index\]\]|registry\s*=|@[a-z0-9-]+:registry|"resolutions"|"overrides"|GOPROXY|GONOPROXY|GOPRIVATE|GOSUMDB|GONOSUMDB|GOINSECURE|^replace |git\+https?://|\.tgz"|FROM [^@\n]*$' "$R" | show
+saferg -n -i -e '--index-url|--extra-index-url|\[\[tool\.uv\.index\]\]|registry\s*=|@[a-z0-9-]+:registry|"resolutions"|"overrides"|GOPROXY|GONOPROXY|GOPRIVATE|GOSUMDB|GONOSUMDB|GOINSECURE|^replace |git\+https?://|\.tgz"|FROM [^@\n]*$' "$R" | show
 ```
 
 Unpinned versions, and install paths that follow a branch after the review (A1):
 
 ```bash
-rg -n --hidden -P '"[^"]+"\s*:\s*"(\^|~|\*|>=?|latest|x\b)' -g package.json "$R" | show
-rg -n --hidden -P '^[A-Za-z0-9_.-]+\s*(>=|~=|\*|$)' -g 'requirements*.txt' "$R" | show
-rg -n --hidden -i '"(ref|branch|version)"\s*:\s*"(main|master|HEAD|latest|dev|\*)"|git pull|git fetch[^\n]*&&[^\n]*git (reset|checkout|merge)|ln -s|symlink' "$R" | show
+saferg -n -P '"[^"]+"\s*:\s*"(\^|~|\*|>=?|latest|x\b)' -g package.json "$R" | show
+saferg -n -P '^[A-Za-z0-9_.-]+\s*(>=|~=|\*|$)' -g 'requirements*.txt' "$R" | show
+saferg -n -i '"(ref|branch|version)"\s*:\s*"(main|master|HEAD|latest|dev|\*)"|git pull|git fetch[^\n]*&&[^\n]*git (reset|checkout|merge)|ln -s|symlink' "$R" | show
 ```
 
 MCP configs and agent files that register servers:
 
 ```bash
 find "$R" \( -name '.mcp.json' -o -name 'mcp.json' -o -name '*.mcp.json' \)
-rg -n --hidden '"mcpServers"|mcp-servers:|"command"\s*:|"url"\s*:|"type"\s*:\s*"(http|sse|stdio|streamable-http)"' "$R" | show
+saferg -n '"mcpServers"|mcp-servers:|"command"\s*:|"url"\s*:|"type"\s*:\s*"(http|sse|stdio|streamable-http)"' "$R" | show
 ```
 
 Classify each server's selector:

@@ -32,7 +32,7 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from pbakaus/impe
 
 ## Written by us
 
-- The whole of `references/apple-platforms.md` apart from the tables adapted above. The audit named four gaps no source covered: Dynamic Type, Reduce Motion, Voice Control and Switch Control on Apple platforms. We wrote the rules, the API pointers, the display settings table, the reflow rules, the test matrix and the red flags. API names and version availability were not checked against Apple's documentation here: the file says so at its top ("API names here are pointers; confirm each against Apple's documentation for the project's deployment target"), and names we were not sure of are described or marked "confirm".
+- The whole of `references/apple-platforms.md` apart from the tables adapted above. Our review of the sources found four gaps none of them covered: Dynamic Type, Reduce Motion, Voice Control and Switch Control on Apple platforms. We wrote the rules, the API pointers, the display settings table, the reflow rules, the test matrix and the red flags. API names and version availability were not checked against Apple's documentation here: the file says so at its top ("API names here are pointers; confirm each against Apple's documentation for the project's deployment target"), and names we were not sure of are described or marked "confirm".
 - The method order and the principles in `SKILL.md`, the combined severity table, the checks before "done", the not-covered table.
 - The "native first, then ARIA as a bridge" ordering as a rule for both web and Apple.
 - The merge of web and Apple checks into one walk (keyboard, screen reader, visual, forms, platform).

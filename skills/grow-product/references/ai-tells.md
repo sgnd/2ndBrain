@@ -1,5 +1,7 @@
 # Patterns that make copy read as machine-written
 
+Adapted from miqdadbadjuber/anti-slop and retieedra-profound/skills-marketing-library (both MIT); changed by us. Most of the file is adapted from coreyhaines31/marketingskills (MIT), through which the skills-marketing-library parts came. Details in `../SOURCES.md`.
+
 Read this before you hand over any draft, and while you edit one. A reader who decides a page was generated starts to doubt its claims as well. The shape of a sentence gives it away more than any single word.
 
 Most of these patterns are old human rhetoric. Machine copy gives itself away by using them by default, stacked, and with nothing specific behind them. So the rules mix hard bans (a tell even once) and caps (fine once, a tell when repeated).

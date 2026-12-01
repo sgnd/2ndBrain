@@ -104,7 +104,7 @@ Notes on options:
 
 ## 5. Restricting a key in `authorized_keys`
 
-Options go before the key type, comma-separated:
+Options go before the key type, comma-separated. The range `203.0.113.0/24` below is a documentation range: replace with your own range, or the key cannot log in from anywhere real.
 
 ```text
 command="/usr/local/bin/run-backup.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA... backup-job
