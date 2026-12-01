@@ -101,6 +101,8 @@ A bar (a threshold, a goal, a pass mark) that is written in the same change as t
 | About 300 | Acceptable if it is one logical change |
 | About 1000 | Too large. Ask to split |
 
+This table is for deciding whether to ask for a split. It does not set review depth: that is step 3 of `SKILL.md`, the deeper of the size row and the risk row.
+
 Exceptions: whole-file deletions and automatic refactors where the reviewer needs to check the intent, not every line.
 
 A change is one thing: one self-contained modification that addresses one topic, includes its tests and leaves the system working. Ways to split:

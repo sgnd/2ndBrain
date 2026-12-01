@@ -63,3 +63,10 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 | superpowers: do not argue with valid feedback; addy: accept an override gracefully | Technical facts beat opinions; for taste defer to the author; for a bug keep the finding open |
 | addyosmani: approve when code health clearly improves; ponytail: lean is a must-fix area | Lean findings are "should fix" and "nit" and never block alone; a bug or a risk blocks |
 | gstack sets rules on cost estimates "human time versus tool time"; others ignore time | Left out: no time estimates in findings |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` step 3: depth by size (300 lines is Standard) | `SKILL.md` step 3 and `checklists.md` section 7: depth by risk, and a size table | The deeper of the two rows; the size table in `checklists.md` only decides when to ask for a split | Size is a floor; risk can raise it and never lowers it |
+| `SKILL.md` rule 1 and checks: the reviewer edits nothing | `SKILL.md` step 4: edit a private copy for the mutation probe | Editing is allowed only in a throwaway copy or worktree for that probe, never in the checkout under review, and only where local runs are allowed | The probe needs a change to the code; the review stays independent of the repair |
