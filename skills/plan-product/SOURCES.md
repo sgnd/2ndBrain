@@ -10,6 +10,7 @@ All adapted sources below are MIT. Their copyright lines are kept in the library
 |---|---|---|---|---|---|
 | phuryn/pm-skills (Pawel Huryn) | `pm-execution/skills/create-prd` | 9af7bfd0bc47 | MIT | The eight-section lean PRD, the "lean by default" rules, the six-part value proposition (who, why, what before, how, what after, alternatives), the review questions | Rewrote in our own order and words. Dropped the instruction to save a file under a fixed name (the project's own naming wins). Dropped the pointer to the author's other plugin and the further-reading links. Added the cross-check that key results measure the "what after" |
 | phuryn/pm-skills | `pm-execution/skills/prioritization-frameworks` | 9af7bfd0bc47 | MIT | Formulas for opportunity score, ICE, RICE; the table of nine frameworks; the principle "prioritize problems, not features"; independent voting before discussion | Reworked ICE to "higher is better" and said why. Added worked numbers, traps and thresholds. Dropped template links to the author's files and the further-reading list |
+| phuryn/pm-skills | `pm-execution/skills/prioritization-frameworks` (second use: the nine-framework table, for `prioritize-with-matrices.md`) | 9af7bfd0bc47 | MIT | The names and the one-line purpose of Eisenhower matrix, impact against effort, risk against reward and weighted decision matrix | The source gives one table line for each. Steps, quadrant rules, worked examples with checked arithmetic, the weight sensitivity check, cautions and the blank templates are our own text. Dropped the template links to the author's files and the further-reading list |
 | phuryn/pm-skills | `pm-execution/skills/pre-mortem` | 9af7bfd0bc47 | MIT | Tiger, paper tiger, elephant; launch-blocking, fast-follow, track; action-plan fields; output shape | Tightened wording. Added the anonymous-risk-collection note without naming a product. Dropped the fixed file name, the live Q&A product reference and the further-reading list |
 | phuryn/pm-skills | `pm-execution/skills/strategy-red-team` | 9af7bfd0bc47 | MIT | The red-team method: load-bearing claims, steelman first, "fails if", ranking by impact x likelihood x cheapness, kill criterion, cheapest test, the output shape | Reworded. Placed it before the pre-mortem and said how the two differ. Dropped the placeholder variable and the further-reading list |
 | phuryn/pm-skills | `pm-execution/skills/outcome-roadmap` | 9af7bfd0bc47 | MIT | The outcome statement format and the before/after example idea | New example numbers. Added the metric and window requirement |
@@ -34,6 +35,7 @@ All adapted sources below are MIT. Their copyright lines are kept in the library
 | Dan Olsen (importance against satisfaction chart); Anthony Ulwick (outcome-driven innovation) | Ideas behind the opportunity score, via the pm-skills text | not cloned | Not checked (ideas, not copied text) | The opportunity score here is the pm-skills variant, importance times (1 - satisfaction); Ulwick's own score is different and ranks differently |
 | Agile Business Consortium (DSDM) | The MoSCoW method and its guidance on keeping the musts to a limited share of the effort | not cloned | Not checked (idea, not copied text) | Originator of MoSCoW and of the cap on musts that our text states in our own words |
 | Intercom (RICE); Amplitude (north-star playbook, via the pm-skills text) | Originators of the RICE score and of the three north-star games | not cloned | Not checked (ideas, not copied text) | The ideas only; no wording taken |
+| Dwight D. Eisenhower (urgent against important), via Stephen Covey; Noriaki Kano and colleagues (the Kano questionnaire and its evaluation table) | The Eisenhower matrix and the Kano answer table in `prioritize-with-matrices.md` | not cloned | Not checked (ideas, not copied text) | The four-box urgent and important sort; the pairing of "with" and "without" answers into must-be, performance, attractive, indifferent, reverse and doubtful. Wording is ours; "doubtful" is our word for the questionable cell |
 
 ## Written by us
 
@@ -43,6 +45,7 @@ All adapted sources below are MIT. Their copyright lines are kept in the library
 - The checks before "done" and the "what this skill does not cover" table.
 - The rule to carry on with a recommendation instead of waiting for an answer, and the rule that nothing is published unasked, while a request to publish is the yes for exactly that item.
 - The gate before launch.
+- `prioritize-with-matrices.md`: the steps, quadrant actions, worked examples (Eisenhower, impact against effort, risk against reward, weighted matrix with its weight-shift check), the tie rule for Kano counts and the blank templates.
 
 ## Left out on purpose
 
