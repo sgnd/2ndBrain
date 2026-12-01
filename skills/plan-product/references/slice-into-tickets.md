@@ -72,7 +72,7 @@ Out of scope
 - Scheduled exports.
 ```
 
-If the project uses an outside tracker, the same fields become the issue body and the blocking edges become the tracker's own links. Creating the issues is an outside action: draft them. A request to publish them is the yes for exactly those issues: say in one line where they go, create them, report. Ask only when the request is wider (another tracker, another audience). Never publish unasked. Do not close or change a parent issue.
+If the project uses an outside tracker, the same fields become the issue body and the blocking edges become the tracker's own links. Creating the issues is an outside action: draft them. A request to publish them is the yes for exactly those issues: say in one line where they go, create them, report. Ask only when the request is wider (more issues than named, another tracker, another audience) or cannot be undone and was not named. Never publish unasked. Do not close or change a parent issue.
 
 ## 6. Hand over
 

@@ -114,7 +114,7 @@ Write down the decisions taken (what, why, how to undo), the assumptions still o
 | One prioritization method or nine? | Opportunity score for problems, ICE or RICE for solutions, the others only for their narrow job | A method fits a kind of thing to rank |
 | Long, exhaustive user story lists, or lean? | Lean: only the stories that decide version one, more on request | A long list hides the few decisions that matter |
 | Pre-mortem or red-team? | Both, red-team first | The red-team tests claims now; the pre-mortem finds what nobody said |
-| Publish the spec and tickets to a tracker | Draft them as text. A request to publish them is the yes for exactly those items: say in one line where they go, publish, report. Ask only when the request is wider (another tracker, another audience) | Publishing is an outside action that cannot be taken back, and a person who asked should not be asked twice |
+| Publish the spec and tickets to a tracker | Draft them as text. A request to publish them is the yes for exactly those items: say in one line where they go, publish, report. Ask only when the request is wider (more items than named, another tracker, another audience, a change that cannot be undone and was not named); `SPEC.md` section 1 of this library has the full list | Publishing is an outside action that cannot be taken back, and a person who asked should not be asked twice |
 
 ## Checks before saying "done"
 
