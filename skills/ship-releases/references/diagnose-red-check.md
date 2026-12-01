@@ -33,7 +33,7 @@ Read the top of the failing step, not the bottom. The first error is usually the
 
 | Class | Signal | Confirm by |
 |---|---|---|
-| Bug | Same failure each run, deterministic input | Re-running fails identically at the same assertion |
+| Bug | Same failure each run, deterministic input | A deterministic local loop that fails on every run. One red rerun alone does not rule out a flake |
 | Flaky | Meets the definition in `ci-pipelines.md`, section 7: passes and fails on the same commit with no change to code or environment; usually timing, ordering, network or shared state | A red run and a green run of the same job on the same commit, or a local loop that fails intermittently. The default branch does not decide this: if it fails for the same cause, the failure was there before the change and its owner fixes or quarantines it |
 | Environment | Tool version, missing secret, runner image, cache, disk or memory | CI's version differs from yours, or it fails before any project code runs |
 | Pipeline | The workflow itself is wrong: bad path filter, wrong working directory, missing install step, YAML error, or a check that asserts something the pull request cannot produce (for example the production URL of a page that is not merged yet) | The command succeeds against the pull request's own build, and the workflow line or its target is demonstrably wrong |
