@@ -64,7 +64,7 @@ Each skill ends with a "does not cover" section that names where other work belo
 | Reading untrusted content, safe use of a skill | `work-with-agents` for reading untrusted content during ordinary work. `review-a-skill` for the safety check of a skill, plugin or server config. |
 | Writing a skill, `AGENTS.md` or `CLAUDE.md` | `write-a-skill` owns the mechanics of a skill (structure, header, testing it with an agent). `write-docs` owns the prose of any instruction file, a skill's text included. |
 | What an agent may do for a team (permissions, tool servers, plugins, instruction files, measuring a rollout) | `set-agent-permissions`. `review-a-skill` for the safety check of one skill, plugin or server config. `secure-code` for the tool-server configs of a product's own code. |
-| Commit and pull request text | `get-reviewed` for what a reviewer needs in it and for answering comments. `write-docs` for the prose (`references/commit-messages.md`). |
+| Commit and pull request text | `write-docs` owns the layout and the prose (`references/commit-messages.md`, section 6: What and why, Included, How it was checked, Risk, Notes for the reviewer). `get-reviewed` says what a reviewer must find in each part and covers answering comments; it holds no layout of its own. |
 
 ## Use a skill with any agent
 
