@@ -1,0 +1,97 @@
+# A red CI check
+
+Read this when a required check fails on a branch or a pull request, when something passes locally and fails in CI, or before anyone presses "re-run".
+
+A red check is a claim, not a diagnosis. Before you change code or rerun, establish three things from evidence: what actually failed, which class of failure it is, and whether this change caused it.
+
+If the logs are truncated or only a summary, stop and ask for the full log. Do not diagnose from the last lines of a summary.
+
+## Step 1: Get the failing job, not the summary
+
+With the host's command-line tool (for GitHub, `gh`) or the pasted log:
+
+- list the checks of the pull request and their states;
+- list recent runs of the branch;
+- fetch the log of the failing steps only, then the full log of one job if needed.
+
+Record the commit under test, the runner image and the time. A failure on an older commit is a different problem from a failure on the current head.
+
+Read check state as structured data (status and conclusion fields), not as streamed text. Piping a watch command or a test run through `head` or `tail` swallows the real exit code (the pipeline reports the last command's code unless the shell has `pipefail` on) and can show a failed or still-running job as green.
+
+## Step 2: Read from the first error
+
+Read the top of the failing step. Quote the exact lines and name the command that printed them. If the log only says "process exited with code 1", find the step that printed it and read that step.
+
+## Step 3: Classify
+
+| Class | Signal | Confirm by |
+|---|---|---|
+| Bug | Same failure every run on deterministic input | A rerun fails at the same assertion |
+| Flaky | Passes sometimes; depends on timing, order, network or shared state | A green run of the same job on the same commit, or a local loop that fails sometimes |
+| Environment | Tool version, missing secret, runner image, cache, disk or memory; fails before any project code runs | The version in CI differs from yours, or the step dies early |
+| Pipeline | The workflow itself is wrong: bad path filter, wrong working folder, missing install step, a check that asks for something the branch cannot produce (a production address for a page that is not merged) | The command works against the branch's own build, and the workflow line or its target is demonstrably wrong |
+
+Write the class and the evidence for it in one sentence each. A failure you cannot classify is not ready for a fix.
+
+Also decide whether the failure is in setup or in the product. If a verifier fails before any assertion (a missing optional tool, a build-service crash, no simulator), the product has not been tested yet. Do not call the code broken until the real test body ran. The reverse is also a trap: a "green" that did not run the real path (a skipped job that prints OK, an early return that leaves empty output so a "true on empty" assertion passes) proves nothing. A pass counts only when at least one case that was not skipped and not empty ran the path and the assertions can fail on emptiness.
+
+## Step 4: Did this change cause it?
+
+Compare with the base branch before saying anything about ownership:
+
+- Does the same job fail on recent runs of the base branch? Then it is older than your change. Link the run.
+- Some jobs run only on pull requests, so no base run exists. Say that, instead of implying you compared, and use the diff to see what the change added.
+- To run the failing command at the base without touching your work, create a private worktree at the merge base in a new temporary folder, run it there, and remove that worktree with `git worktree remove` when done. Never point this at a folder that holds work.
+- If it passes at the base and fails at the head, name the commit, file and line that introduced it. For a dependency bump, read the lockfile diff and the tool version, not only the source.
+
+In a checkout with other people's unstaged changes, a local green run does not prove your change is sound: their work can supply a missing symbol or hide a break. Test in isolation: a worktree at a known commit with only your files applied.
+
+## Step 5: Reproduce with CI's versions
+
+Run the failing command with the versions, working folder, environment variables and install step CI used. Read the versions from the log, not from your machine. If you cannot reproduce, say so and list every difference you found: operating system, runtime version, dependency resolution, environment variables, time zone, parallelism, cached state. "Cannot reproduce" is a finding, not a failure.
+
+## Step 6: Choose exactly one action
+
+- **Rerun once**: only to test a specific idea that the failure was transient (a network error, a runner problem). Say what you expect. If it is red again, stop: it is a bug until shown otherwise. A green rerun is not proof the cause is gone.
+- **Fix the code**: name the file, line and change. The default for a deterministic failure.
+- **Fix the pipeline**: name the workflow file and line. For pipeline faults only, never to hide a real failure.
+
+Do not:
+
+- skip, delete or weaken a failing test to make a check pass;
+- add blanket retries, longer timeouts, an "always run" condition or a path filter to hide a failure;
+- call a failure unrelated without comparing against the base;
+- diagnose from a summary line when the full log exists.
+
+A failing wait or deadline in a test on a slow machine is a test problem: remove the guessed number and wait on the condition (see `test-code`), rather than raising the limit.
+
+## Flaky failures: fix, do not loop
+
+1. Run the test repeatedly and record the failure rate (for example 20 runs).
+2. Find the shared state, the timing guess or the ordering dependency behind it.
+3. Fix it, or quarantine it with an owner, a reason and a date to bring it back, and say which. A quarantined test is not a pass and needs a replacement guard.
+
+## Efficiency and slowness (only when asked)
+
+When the question is why CI is slow, do not claim a speedup from one run:
+
+- Compare equivalent completed work: same commit, same tests and counts, same skips, same coverage settings, same tool versions.
+- Separate cold start, warm build cache and warm runtime cache. Repeat or alternate runs when the spread matters.
+- Separate setup and build, test execution, coverage instrumentation, waits for dependencies and waits for a runner. Timestamps of job creation and job start include dependency waits and are not runner queue time unless you know when the job became eligible.
+- Look at wall time, CPU time and peak memory of the whole process family, not just the parent.
+- A run with fewer tests, an early failure, lost coverage or a different runner does not prove the suite is faster.
+- Trace every cache from producer to consumer: its key must cover the real inputs, and a change to an input must invalidate it. Stale or half-written artifacts and a failed producer must make consumers fail, not pass.
+- Check the whole matrix and all job pages before saying CI passed. A "run even if earlier jobs failed" condition alone does not preserve a failure in the final status; read how the results are combined.
+- When you shorten console output, keep exit codes, actionable errors, summary counts and the full machine-readable report. Add one deliberate error as a control and confirm it still fails.
+
+## Report shape
+
+```
+Check:       <name> on <commit>
+First error: <quoted line> (<step>, <command>)
+Class:       bug | flaky | environment | pipeline
+Ownership:   introduced by <commit, file:line> | already on the base (<run link>)
+Reproduced:  yes (<command>) | no (<differences>)
+Action:      rerun once | fix code | fix pipeline
+Result:      <run link, or the tally of repeated runs>
+```
