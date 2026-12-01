@@ -62,7 +62,7 @@ from pg_replication_slots;
 select archived_count, failed_count, last_archived_time, last_failed_time from pg_stat_archiver;
 ```
 
-If `pg_wal` suddenly grows, check slots and archiving first. Never delete files from `pg_wal` by hand. Dropping a slot is a decision for the person (`replication.md`).
+If `pg_wal` suddenly grows, check slots and archiving first. Do not delete files from `pg_wal` by hand: the server may still need them to recover, and a missing file can make the database unrecoverable. Dropping a slot is a decision for the person (`replication.md`).
 
 ## Compression and volume
 

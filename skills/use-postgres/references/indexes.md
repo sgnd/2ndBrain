@@ -6,7 +6,7 @@ An index speeds reads and costs on every write, in disk and in memory. Add one f
 
 ## Rules for the agent
 
-- Show the plan (`explain.md`) before you propose an index.
+- Show the plan (`explain.md`) before you propose an index to speed up a query. Two kinds need no plan, because they follow from the schema: an index on a foreign key column, and the index behind a unique or primary key constraint. On a table in use they are still changes: ask first and build them concurrently.
 - Build with `create index concurrently`, which does not block writes for the whole build. It cannot run inside a transaction block, takes longer, and leaves an `invalid` index if it fails.
 - Ask before dropping any index, even an apparently unused one. Statistics may be young, and some indexes serve rare but critical jobs (month-end reports, failover paths).
 - A statistics reset is a separate decision. Do not reset to "get a clean count".

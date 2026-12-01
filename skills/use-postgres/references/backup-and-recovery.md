@@ -10,8 +10,8 @@ Scheduling, host access, storage and incident handling on the server are in `run
 
 ## Rules for the agent
 
-- Taking a backup reads the database. Restoring writes to a database. Run a restore only into a throwaway instance, never over a live database, unless the person asked and named the target.
-- Never print a connection string or a password. Use a password file the tools read (`~/.pgpass` with mode 0600, or `PGPASSFILE`), a service file, or peer authentication. Do not put a password in a script, a command line or an environment export that you show.
+- Taking a backup reads the database. Restoring writes to a database. Run a restore only into a throwaway instance, not over a live database, because a restore overwrites what is there, unless the person asked and named the target.
+- Do not print a connection string or a password: it would reach the transcript and the logs. Use a password file the tools read (`~/.pgpass` with mode 0600, or `PGPASSFILE`), a service file, or peer authentication. Do not put a password in a script, a command line or an environment export that you show.
 - Backup repositories and archives hold all the data. Encrypt them, restrict access to them, and treat their keys like production secrets.
 - Deleting old backups, changing retention, or dropping a restore target needs a yes.
 - Do not claim a backup works. Say "restore tested on <date>, result" or "not tested".

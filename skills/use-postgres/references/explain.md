@@ -2,7 +2,7 @@
 
 Built on the `monitor-explain-analyze` rule of `supabase-postgres-best-practices` (MIT), extended by us. See `../SOURCES.md`.
 
-A plan shows how Postgres will run, or did run, a statement. Show the plan before you propose an index or a rewrite. Without it you are guessing.
+A plan shows how Postgres will run, or did run, a statement. Show the plan before you propose an index to speed up a query, or a rewrite. Without it you are guessing. (An index on a foreign key column or behind a unique constraint follows from the schema and needs no plan; see `SKILL.md`, rule 4.)
 
 ## Safety first
 

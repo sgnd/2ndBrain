@@ -6,7 +6,7 @@ Design a schema for the questions it must answer and the writes it must take. No
 
 ## Names
 
-- Postgres folds unquoted names to lower case. A quoted mixed-case name (`"UserId"`) must be quoted forever, in every tool and query. Use lowercase `snake_case` and never quote.
+- Postgres folds unquoted names to lower case. A quoted mixed-case name (`"UserId"`) must be quoted forever, in every tool and query. Use lowercase `snake_case` and do not quote, so every tool and query finds the name without care.
 - Singular or plural table names (`user_account` or `user_accounts`): the sources differ, and both work. Pick one per database, and follow the existing database if there is one. Do not rename a working schema to change the style.
 - Avoid reserved words as table or column names. `user` and `order` are reserved, so `create table order (...)` fails unless quoted. Use `app_user`, `customer_order`.
 - Suggested pattern for generated names: index `{table}_{column}_idx`, constraint `{table}_{column}_{type}` (for example `orders_status_check`). Consistent names make migrations and error messages readable.
@@ -146,6 +146,18 @@ create table event_2026_01 partition of event
 - Use declarative partitioning, not table inheritance.
 - Retrofitting partitioning later is a migration with a copy. Decide early for tables you expect to grow large.
 
+## Multi-tenant tables
+
+Several customers (tenants) in one database is a schema decision that is hard to add later. This is the shared-tables shape: one set of tables, a tenant column on every row.
+
+- Put `tenant_id` (same type as the tenant table's key, `not null`, with a foreign key to it) on every table that holds tenant data. Child tables carry it too, even when a parent already implies it: a query on the child then needs no join to filter by tenant.
+- Put `tenant_id` first in the keys and indexes that queries use. A unique rule is usually per tenant: `unique (tenant_id, email)`, not `unique (email)`.
+- Make foreign keys between tenant tables include the tenant, so a row cannot point at another tenant's row: give the parent a `unique (tenant_id, id)` and reference `(tenant_id, parent_id)`.
+- Every query filters by tenant. Do not rely on the application remembering it. Enforce it in the database with row-level security as the application role (`security-and-roles.md`), and test it with a wrong tenant, no tenant at all, and an insert for another tenant.
+- A tenant ID comes from the authenticated session, not from a request field, because the client controls the field.
+- Partition by tenant (list or hash) only when a few tenants are very large or must be dropped or moved on their own (`Partitioning` above). A schema or database per tenant gives stronger separation and easy per-tenant restore, and costs more in migrations (every one runs once per tenant) and in connections. Pick it when the contract or the law asks for separation. Say which you chose and why.
+- Per-tenant backup and delete: write down how one tenant's data is exported and deleted. With shared tables this is a filtered job over every table, so keep the list of tenant tables in one place.
+
 ## Row-level security and table types
 
 Row-level security: see `security-and-roles.md`. Table types: `temporary` (session scoped, dropped at the end), `unlogged` (persistent but emptied after a crash and not replicated).
@@ -161,5 +173,6 @@ Each extension adds code that runs inside the server. Ask before `create extensi
 - [ ] Every required column is `not null`.
 - [ ] Times are `timestamptz`; money is `numeric`; ids are `bigint` or time-ordered UUID.
 - [ ] Names are lowercase and consistent with the rest of the database.
+- [ ] A multi-tenant table has `tenant_id` not null, leading its keys and indexes, and its foreign keys include the tenant.
 - [ ] Any partitioned table has the partition key in its keys and a plan for creating and dropping partitions.
 - [ ] No mixed-case quoted names, no reserved words.

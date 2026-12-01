@@ -6,7 +6,7 @@ The design view (order of steps, gates, interface changes) is in the `design-sys
 
 ## Principles
 
-1. **Every change is a migration file** in the project's tool. Never alter a shared database by hand.
+1. **Every change is a migration file** in the project's tool. Do not alter a shared database by hand: nothing records it and the next environment will differ.
 2. **Migrations are immutable once applied anywhere shared.** Fix a mistake with a new migration.
 3. **Schema and data are separate migrations.** A schema change is short and takes locks. A data change is long and must be repeatable. Mixing them makes both riskier.
 4. **Test on production-sized data.** A change that takes a second on 100 rows may hold a lock for minutes on 10 million. Use a restored copy.
@@ -18,7 +18,8 @@ The design view (order of steps, gates, interface changes) is in the `design-sys
 - Write migration files. Do not apply them to a shared or production database unless the person asked, and then tell them exactly what you ran.
 - Rehearse on a throwaway database restored from a backup.
 - Show the person the lock each statement takes (table below) and the `lock_timeout` you set.
-- Never print a connection string. Ask the person first before any statement that changes data, drops anything, resets statistics, creates an extension or takes a strong lock on a table that is in use. Each such statement below carries the words "ask first".
+- Do not print a connection string: it holds a password.
+- The ask-first list is the one in `SKILL.md`, "Rules for running SQL against a database", rule 3. It is the only list; this file does not repeat it. Every statement below that falls under it carries the words "ask first". For migrations it covers in particular any statement that changes data, drops anything, creates an extension, runs `analyze` or `vacuum`, or takes a strong lock on a table that is in use.
 
 ## Locks: what each statement takes
 
@@ -26,9 +27,9 @@ The design view (order of steps, gates, interface changes) is in the `design-sys
 |---|---|---|
 | `add column` without default, or with a constant default | `access exclusive`, held briefly | No table rewrite without a default. With a constant default, PG11 and later do not rewrite either (older versions do). Still waits for open transactions on the table. |
 | `add column` with a volatile default (`clock_timestamp()`, `gen_random_uuid()`) | `access exclusive` for the whole rewrite | Add the column without a default, then backfill, then set the default |
-| `add column ... not null` with no default on a populated table | Fails with `not_null_violation` (23502) | Add nullable, backfill, then enforce |
+| `add column ... not null` with no default on a populated table | Fails with `not_null_violation` (23502) | See the recipe "Set not null on an existing column" |
 | `alter column type` | `access exclusive`, usually a full rewrite | Some changes need no rewrite (for example widening `varchar(n)`, or `varchar` to `text`). Otherwise use expand and contract. |
-| `alter column set not null` | `access exclusive`, scans the table | Avoid the scan with the recipe below |
+| `alter column set not null` | `access exclusive`, scans the table | Avoid the scan with the recipe "Set not null on an existing column" |
 | `add constraint ... check` | `access exclusive` (blocks reads too), and a full scan to validate unless `not valid` | Use `not valid` (the lock is then brief), then `validate constraint` |
 | `add constraint ... foreign key` | `share row exclusive` on both tables (blocks writes on both), and a scan to validate unless `not valid` | Use `not valid`, then `validate constraint` |
 | `validate constraint` | `share update exclusive` | Reads and writes continue |
@@ -68,8 +69,12 @@ If the column needs a volatile default, add it plain, backfill in batches, then 
 
 ### Set not null on an existing column, without a long lock
 
+This is the one recipe for a required column on a table that already has rows, whether the column is new or old. In order: add it nullable (new columns only), backfill in batches ("Backfill in batches" below), add a `not valid` check, validate it, set `not null`, drop the check.
+
 ```sql
--- ask first (every statement in this recipe): the first and the third take access exclusive, brief
+-- ask first (every statement in this recipe): steps 0, 1, 3 and 4 take access exclusive, brief; step 2 takes share update exclusive
+-- 0. New column only: add it nullable, then backfill every row in batches (a separate data migration)
+--    alter table app_user add column email text;
 -- 1. A check that Postgres can validate without blocking writes
 alter table app_user add constraint app_user_email_not_null
   check (email is not null) not valid;
@@ -174,7 +179,7 @@ Treat it as a rename: add a new column of the new type, dual write, backfill in 
 2. Measure that nothing reads it (statement statistics, logs).
 3. Drop in its own, later migration, and ask the person first. A drop cannot be undone without a backup.
 
-Check for views, multi-column constraints and indexes that depend on the column before you drop it: the drop fails, or with `cascade` silently removes them. Never add `cascade` without reading what it will remove.
+Check for views, multi-column constraints and indexes that depend on the column before you drop it: the drop fails, or with `cascade` silently removes them. Do not add `cascade` without reading what it will remove, because it drops dependent objects silently.
 
 ### Add a value to an enum type
 
@@ -243,7 +248,7 @@ Running it is a write to the database session only, and it creates and drops a t
 |---|---|---|
 | Manual SQL on production | No audit trail, cannot repeat | A migration file |
 | Editing a migration that already ran | Environments drift | A new migration |
-| `not null` column with no default on a populated table | Fails on existing rows | Add nullable, backfill, enforce |
+| `not null` column with no default on a populated table | Fails on existing rows | The recipe "Set not null on an existing column" |
 | Plain `create index` on a big table | Blocks writes | `create index concurrently` |
 | Schema and data in one migration | Long transactions, hard to reverse | Two migrations |
 | Dropping a column before removing the code | The application errors | Remove the code, deploy, then drop |
