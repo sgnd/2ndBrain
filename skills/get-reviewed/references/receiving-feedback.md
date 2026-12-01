@@ -80,7 +80,7 @@ Examples:
 
 ## 8. Replies on a hosting site
 
-Draft each reply for the comment thread, not as a new top-level comment. Quote the facts you checked (a command and its result), not memory. Post it in the thread only when the person asks. Resolve a thread only when the person asks, the fix is in the branch and the check has run.
+Draft each reply for the comment thread, not as a new top-level comment. Quote the facts you checked (a command and its result), not memory. Post it in the thread only when the person asks; that request is the yes for that reply, so check the facts, say in one line what you are about to post, post it and report. Resolve a thread only when the person asks, the fix is in the branch and the check has run. A request for one reply or thread does not cover the others: ask before you widen it.
 
 ## 9. Common mistakes
 
