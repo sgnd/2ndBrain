@@ -91,7 +91,7 @@ Correct grammar, a formal tone or a dry style prove nothing about who wrote a te
 
 1. **Write** it plainly. Imagine it read aloud by someone who knows the subject: does it sound like them?
 2. **Check it against the facts.** Delete each sentence the reader would not miss. Then trace every number, name, date and link back to where it came from; fix it or mark it as unknown. A made-up detail is a fault, however natural it reads.
-3. **Finish.** Confirm that true qualifiers survived, commands still run, and links still resolve.
+3. **Finish.** Confirm that true qualifiers survived, commands still run, and links into the project still resolve. Web links are checked only with the person's yes, otherwise they are marked "link not checked".
 
 ## 8. Checks
 

@@ -31,7 +31,7 @@ else echo "cannot tell"; fi
 Pick the claims a reader would act on and test them:
 
 - Run each command shown only when it is read-only. A command that changes state (deploy, restart, migrate, delete, send, anything that writes outside a throwaway copy) is read and reasoned about, or run only after the person says yes; otherwise list it as "not run". Compare the output of the ones you ran with what the text says.
-- Open each link and each referenced path.
+- Find the target of each link into the project and each referenced path. Do not open links to the web on your own: ask the person first, naming the addresses (only the addresses leave the machine). Until they say yes, list those links as "cannot tell: link not checked".
 - Compare each named function, flag, field, option and default with the code.
 - Check each number and version.
 - Check each statement of the form "X always does Y" against the code that does it.
