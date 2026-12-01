@@ -75,7 +75,7 @@ Do not batch to hide risk. If a batch fails CI, find which fix caused it by bise
 - Prefer feature flags to long branches for unfinished work (`pre-release-checklists.md`).
 - Name branches `<kind>/<short-description>` (`feature/task-creation`, `fix/duplicate-tasks`, `chore/update-deps`, `batch/currency-checks`). Follow the repository's own names if it has them.
 - A worktree (`git worktree add ../project-feature feature/x`) gives a second checkout on another branch without switching. Remove it with `git worktree remove <path>` when finished (not by deleting the folder by hand; if you did, `git worktree prune`). Do not use `--force` on a worktree you did not create.
-- Before an action that could lose work (`git reset --hard`, `git clean -fd`, `git checkout -- .`, force push, branch deletion), say what would be lost (`git status`, `git stash list`, `git log origin/<branch>..<branch>`). If the request named exactly that action, say it in one line and do it; if it did not, wait for the yes. Never force-push a shared branch.
+- Before an action that could lose work (`git reset --hard`, `git clean -fd`, `git checkout -- .`, force push, branch deletion), say what would be lost (`git status`, `git stash list`, `git log origin/<branch>..<branch>`). If the request named exactly that action, say it in one line and do it; if it did not, wait for the yes. If what would be lost includes work the request did not mention (uncommitted, untracked or unpushed changes that are not yours), list it and wait for the yes. Never force-push a shared branch unless the person named that force push; say first who must re-clone.
 - Keep a separate commit or pull request for each kind of change: refactor, feature, dependency bump, format.
 
 ### Save points
@@ -102,7 +102,7 @@ git diff --staged --name-only
 git diff --staged -i -G'(password|secret|api[_-]?key|token|BEGIN [A-Z ]*PRIVATE KEY)' --name-only
 ```
 
-If your project has a secrets scanner, use it with redacted output. If none is installed, a request that names one is the yes to adding it. Show the exact command with the pinned version and what changes. If the person gave that exact command, or says yes to the one shown, run it and do not ask again. A pattern gate misses secrets with no known shape and low-entropy passwords; it is a safety net, not an audit of history.
+If your project has a secrets scanner, use it with redacted output. If none is installed, a request that names one is the yes to adding it. Show the exact command with the pinned version and what changes. If the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes. A pattern gate misses secrets with no known shape and low-entropy passwords; it is a safety net, not an audit of history.
 
 Rules:
 
@@ -113,7 +113,7 @@ Rules:
 **If a secret was already committed:**
 
 1. **Revoke or rotate it first** (`run-servers`, `references/incident-response.md`, section 8). Once it is revoked, rewriting history may not be needed.
-2. Only then consider rewriting history with a purpose-built tool (for example `git filter-repo`; it is a separate install: show the exact command with the pinned version; if the person gave that exact command or says yes to the one shown, run it and do not ask again). A rewrite of a shared branch changes every later commit id and needs everyone to re-clone, so it is wider than a request to remove a secret: say what it changes and ask, unless the person named the rewrite.
+2. Only then consider rewriting history with a purpose-built tool (for example `git filter-repo`; it is a separate install: show the exact command with the pinned version; if the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again). A rewrite of a shared branch changes every later commit id and needs everyone to re-clone, so it is wider than a request to remove a secret: say what it changes and ask, unless the person named the rewrite.
 3. Check where else it went: CI logs, build artifacts, forks, chat, pastes.
 4. Propose a gate (a pre-commit check in the repository) so the next one stops early, and add it when the person asks.
 
