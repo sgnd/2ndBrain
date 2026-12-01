@@ -74,9 +74,9 @@ Sort every cause into one of three kinds:
 |---|---|---|
 | Tiger | A real problem you see, based on evidence, experience or clear logic | Act |
 | Paper tiger | Others worry, you do not believe it is serious | Write why it is not a risk, so people align |
-| Elephant | Something nobody discusses enough, and you are unsure | Investigate before launch |
+| Elephant | A worry nobody has said out loud yet | Say it, then sort it again as a tiger or a paper tiger |
 
-If unsure whether it is a tiger, treat it as one.
+Unsure whether a risk is real: treat it as a tiger until you have evidence that it is not, because a wrongly dropped risk costs more than a wrongly kept one. An elephant is a different case: nobody has named it. Once someone does, it is no longer an elephant, so sort it by the same rule. Whatever stays unclear after that gets one cheap check before launch.
 
 Sort the tigers by urgency:
 
@@ -102,7 +102,7 @@ Output shape:
 - <concern>: why it is not a real risk
 
 ### Elephants
-- <worry>: how to investigate
+- <worry>: where it was sorted (tiger or paper tiger) and why
 
 ### Action plans for launch-blocking tigers
 - Risk / Mitigation / Owner / Date
@@ -119,9 +119,9 @@ Plan: a paid plan for a note-taking tool for freelancers.
 - Fails if: most freelancers use one device, or they accept free sync from a bigger tool.
 - Evidence this week: ask twelve freelancers how many devices they use daily, and what they use for sync now.
 - Kill criterion: fewer than 4 of 12 use two or more devices daily.
-- Cheapest test: a landing page with the price and a "get access" button that leads to a plain "not available yet, join the waitlist" page. Measure clicks and sign-ups. Never collect card details or any payment data for a product that does not exist yet.
+- Cheapest test: a landing page with the price and a "get access" button that leads to a plain "not available yet, join the waitlist" page. Measure clicks and sign-ups. Do not collect card details or any payment data for a product that does not exist yet, because nothing can be delivered for it.
 - Pre-mortem tiger (launch-blocking): sync loses a note on conflict. Mitigation: keep both versions on conflict; owner: the engineer who owns sync; date: before the first invite.
-- Elephant: nobody has asked what happens to a freelancer's notes when they stop paying. Investigate: write the export and downgrade rules.
+- Elephant: nobody has asked what happens to a freelancer's notes when they stop paying. Said out loud now, it is sorted as a fast-follow tiger: write the export and downgrade rules.
 
 ## 5. Gate before launch
 

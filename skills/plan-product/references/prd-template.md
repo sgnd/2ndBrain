@@ -22,7 +22,7 @@ Think these through first. They stay out of the document.
 
 If the problem, the target people or the success measure is missing, ask once: send all the questions in one round, numbered, each with your recommended answer, and ask only what only the person knows. Then write the draft on your recommendations, mark each one as an assumption, and change course if the answers differ. Do not wait idle, and do not hand the plan on or publish it until the person has confirmed it.
 
-Research freely where it helps: market, alternatives, rules, what changed recently. Name the source next to each claim. A finding goes into the document only if it changes a decision. Everything else goes in your reply as notes.
+Research where it helps: market, alternatives, rules, what changed recently. Use what the person gave you. For the web, name the sources you would use and ask first (the web rule in `SKILL.md`). Name the source next to each claim. A finding goes into the document only if it changes a decision. Everything else goes in your reply as notes.
 
 ## 3. The eight sections
 

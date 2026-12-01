@@ -56,3 +56,11 @@ All adapted sources below are MIT. Their copyright lines are kept in the library
 ## Where sources disagreed
 
 The table "How sources disagreed and what this skill chose" in `SKILL.md` holds each disagreement, the choice and the reason. It is not repeated here.
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` step 1: stop and ask when no decision can be named | `SKILL.md` step 2 and `understand-the-problem.md`: ask once, carry on with the recommendation | Ask once with a recommended sentence and carry on; the plan is not called ready until the person confirms | One rule for every missing answer, and the person keeps the decision |
+| `test-the-plan.md`: an unsure item is an elephant | `test-the-plan.md`: if unsure, treat it as a tiger | Unsure means tiger. An elephant is a worry nobody has said yet; once said it is sorted again | A wrongly dropped risk costs more than a wrongly kept one |
+| `SKILL.md` step 2: look up the web yourself | Rule that the person decides what leaves the session | Name the sources or search terms and ask first; without a yes, list the sources and mark the facts open | A search sends text out of the session (SPEC.md section 1) |

@@ -14,7 +14,7 @@ Adapted from the market-research method of K-Dense's scientific-agent-skills (MI
 6. **Make it repeatable.** Keep inputs in a table so someone else can recompute the result.
 7. **Collect lawfully.** No deception, no personal data you do not need, no getting around access limits, no confidential material.
 
-Never: imitate or imply a link to a consulting or research brand, invent citations, quotes, shares or paid-report figures, present TAM, SAM or SOM as one certain truth, treat a framework or a good-looking chart as evidence, or give investment, legal, tax or regulatory advice.
+Do not imitate or imply a link to a consulting or research brand, invent citations, quotes, shares or paid-report figures, present TAM, SAM or SOM as one certain truth, treat a framework or a good-looking chart as evidence, or give investment, legal, tax or regulatory advice. Each of these makes a reader trust something that was not checked, or that you are not qualified to give.
 
 ## 2. The research contract
 
@@ -60,7 +60,7 @@ Rules:
 - An interview theme is not how common something is.
 - No public evidence of a feature means "unknown", not "no".
 
-When two sources disagree: compare definitions, period, geography, currency, unit and sample. Decide whether they truly conflict or measure different things. Prefer the one closest to the original observation. If both remain plausible, show a range. Write the conflict and your rule for choosing. Never average incompatible estimates.
+When two sources disagree: compare definitions, period, geography, currency, unit and sample. Decide whether they truly conflict or measure different things. Prefer the one closest to the original observation. If both remain plausible, show a range. Write the conflict and your rule for choosing. Do not average incompatible estimates, because the result matches neither definition.
 
 ## 6. Sizing a market as scenarios
 
