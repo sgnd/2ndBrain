@@ -10,8 +10,8 @@ Every skill follows these rules (full list in `SPEC.md`, section 1).
 
 1. Text only: `SKILL.md` and reference `.md` files. No hook, no script that runs by itself, no plugin or server config, no binary.
 2. The header of `SKILL.md` holds `name` and `description` only. Nothing is fetched from a URL at run time.
-3. A request that names a tool or module is the yes to adding it, not to running the install. The agent shows the exact command with the pinned version and what changes in the project files, and runs it only after the person confirms that command. This holds even when the request says run it or gives a command. A skill never tells the agent to add a server.
-4. A skill never tells the agent to commit, push, publish, deploy, pay, delete or send unless the person asked, and never to skip a confirmation.
+3. A request that names a tool or module is the yes to adding it. The agent shows the exact command with the pinned version and what changes in the project files. If the person gave that exact command or says yes to the one shown, the agent runs it and does not ask again. A skill never tells the agent to add a server.
+4. A skill never tells the agent to commit, merge, push, publish, deploy, pay, delete or send on its own. An explicit request for one of these is the yes for exactly that action: the agent checks, says in one line what it will do, does it and reports. It asks only when the action is wider than the request or cannot be undone and was not named, and it never does an unasked one. A skill never says to skip a check or a confirmation the person asked for.
 5. No secret passes through the agent, and no paid product is the default answer.
 
 ## The skills
@@ -52,7 +52,7 @@ Each skill ends with a "does not cover" section that names where other work belo
 | Words inside an interface (labels, errors, empty states) against page and marketing copy | `design-interface` for interface text. `grow-product` for positioning, conversion and landing copy. `write-docs` points to both. |
 | Test process against how to write the test in one language | `test-code` for process. The language skill (`write-go`, `write-swift`, `write-web`) for details of the language. |
 | The regression test for a bug | `fix-bugs` says when it is written and that it fails before the fix. `test-code` says how to write it well. |
-| Retiring tests when code is deepened or a contract is removed | `test-code` decides whether a test goes. `design-system-of-code` may list old tests as candidates. Deleting a test needs the person's yes. |
+| Retiring tests when code is deepened or a contract is removed | `test-code` decides whether a test goes. `design-system-of-code` may list old tests as candidates. Deleting a test follows rule 4: the person asked for it, or said yes to the named test. |
 | Security while writing against security review | `secure-code` while writing. `audit-security` for a finished change, a codebase, supply chain or CI. Each points to the other. |
 | General review against security review of a diff | `review-code` for correctness, design and tests. `audit-security` for vulnerabilities and severity. |
 | The two sides of a review | `review-code` for the reader: the method and the report. `get-reviewed` for the author: asking, describing the change, answering comments, learning from a miss. Each points to the other. |
