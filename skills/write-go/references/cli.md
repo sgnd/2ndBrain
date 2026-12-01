@@ -86,6 +86,8 @@ Every configurable flag has an env name and a file key that follow one naming ru
 - Offer `--output json|table|plain` (or `--json`) for anything a script might read. JSON output is a contract: keep field names stable.
 - Turn colour and progress bars off when stdout is not a terminal (check `os.Stdout.Stat()` for `ModeCharDevice`) and when `NO_COLOR` is set.
 - Do not mix log lines into stdout.
+- When the tool takes `--out FILE`, the result goes to the file and not to stdout, so a script knows where it is. Say in the help text that the two are exclusive, and let `--out -` mean stdout. Print a short "wrote FILE" line to stderr, not to stdout.
+- A failed run must not leave a half-written output file that looks complete. Open the destination first, before the long work, so a path that cannot be written fails at once with a clear error. Write to a temporary file in the same directory (`os.CreateTemp`), close it, check the error from `Close`, and only then `os.Rename` it over the target. On any error remove the temporary file and keep the old target as it was. Exit with a non-zero code.
 
 ## Exit codes
 
@@ -100,6 +102,29 @@ Every configurable flag has an env name and a file key that follow one naming ru
 | 128 + N | Killed by signal N (130 for Ctrl-C) |
 
 Map errors to codes in one function. A typed error can carry its code. Document the codes you use.
+
+A bad flag or a wrong number of arguments is a usage error and must exit with 2, not 1. Mark those errors with a type and let `exitCode` read it:
+
+```go
+type usageError struct{ err error }
+
+func (e usageError) Error() string { return e.err.Error() }
+func (e usageError) Unwrap() error { return e.err }
+
+func exitCode(err error) int {
+    var ue usageError
+    switch {
+    case errors.As(err, &ue):
+        return 2
+    case errors.Is(err, context.Canceled):
+        return 130
+    default:
+        return 1
+    }
+}
+```
+
+With Cobra, wrap flag-parsing errors in `cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return usageError{err} })`, and wrap the argument validators the same way (a small function that calls `cobra.ExactArgs(n)` and wraps what it returns). The framework may report some usage errors (an unknown subcommand, a missing required flag) by another route than the flag error function, so do not assume. Check each case with a test: a bad flag, a missing required flag, an unknown subcommand and an extra argument must all give 2, a failure in the work itself must give 1, and wrap in `main` whatever does not (see "Testing commands").
 
 ## Signals and cancellation
 
@@ -117,7 +142,7 @@ Cobra generates bash, zsh, fish and PowerShell completions. Add the `completion`
 
 - Build the root command in a function (`newRootCmd()`), so each test gets a fresh one with no shared flag state.
 - Set `cmd.SetOut(&buf)`, `cmd.SetErr(&errBuf)`, `cmd.SetArgs([]string{"serve", "--port", "9"})`, call `Execute()`, and assert on output and on the returned error.
-- Test exit-code mapping on its own as a plain function.
+- Test exit-code mapping on its own as a plain function, including that a usage error gives 2 and a run-time failure gives 1.
 - Test the logic in `internal` without the CLI at all. Most tests should live there.
 - A golden file for help text and for JSON output catches accidental changes to the contract (see `testing.md`).
 

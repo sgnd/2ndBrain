@@ -170,9 +170,27 @@ On a `go` line older than 1.22, copy `i, u := i, u` inside the loop first.
 
 ## Bounded work: worker pool and semaphore
 
-Never start one goroutine per item of unbounded input. Bound it.
+Never start one goroutine per item of unbounded input. Bound it. A job can fail or panic, so each worker reports a result that carries an error, and a panic in one job is turned into that error instead of ending the program.
 
 ```go
+type Result struct {
+    Job Job
+    Val Value
+    Err error
+}
+
+// safeProcess runs one job. A panic becomes an error on that job's result:
+// a panic in a worker goroutine is not caught by the caller.
+func safeProcess(j Job) (r Result) {
+    defer func() {
+        if p := recover(); p != nil {
+            r = Result{Job: j, Err: fmt.Errorf("job %v panicked: %v", j, p)}
+        }
+    }()
+    val, err := process(j) // process returns (Value, error)
+    return Result{Job: j, Val: val, Err: err}
+}
+
 func pool(ctx context.Context, jobs <-chan Job, n int) <-chan Result {
     out := make(chan Result)
     var wg sync.WaitGroup
@@ -187,7 +205,7 @@ func pool(ctx context.Context, jobs <-chan Job, n int) <-chan Result {
                         return // jobs closed: no more work
                     }
                     select {
-                    case out <- process(j):
+                    case out <- safeProcess(j):
                     case <-ctx.Done():
                         return
                     }
@@ -201,6 +219,8 @@ func pool(ctx context.Context, jobs <-chan Job, n int) <-chan Result {
     return out
 }
 ```
+
+The caller ranges over the returned channel and decides what a failed result means: stop at the first error (cancel the context), or collect every error with `errors.Join` and report them together. Do not drop `Err` silently. The caller must also read `out` until it is closed, or cancel the context, or the workers block on their send.
 
 A semaphore is a buffered channel of `struct{}` of size N: send to acquire, receive to release.
 
