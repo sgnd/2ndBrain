@@ -158,7 +158,7 @@ A value is `Sendable` when it can cross an isolation boundary safely.
 Work in small steps, one category of diagnostic at a time. The goal is the smallest safe change, not an architecture rewrite.
 
 1. Pick an isolated piece of code (a module, a package, one feature).
-2. Update dependencies that have concurrency-annotated versions. A version change follows rule 4 of `SKILL.md`: the exact change is shown first, and made when the person gave it or says yes to it.
+2. Update dependencies that have concurrency-annotated versions. A version change follows rule 4 of `SKILL.md`: the exact change is shown first, and made when the person gave it with a pinned version or says yes to it.
 3. Add `async` alternatives next to callback APIs, then move callers over.
 4. Decide the default actor isolation of the target (main actor for an app target, none for a library) and set it.
 5. Turn on strict concurrency in "targeted" mode, fix, then raise it to "complete".

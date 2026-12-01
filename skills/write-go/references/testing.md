@@ -83,7 +83,7 @@ If you build an assertion object from a library (for example `assert.New(t)`), b
 
 ## Assertions and libraries
 
-The standard library is enough: `if got != want { t.Errorf(...) }`, plus `reflect.DeepEqual` or `slices.Equal`. `go-cmp` gives better diffs for structs. An assertion library is a convenience: use the one the repository already has, and never both styles in the same file. Adding one follows rule 4 of `SKILL.md`: the exact `go get` command is shown first, and runs when the person gave it or says yes to it.
+The standard library is enough: `if got != want { t.Errorf(...) }`, plus `reflect.DeepEqual` or `slices.Equal`. `go-cmp` gives better diffs for structs. An assertion library is a convenience: use the one the repository already has, and never both styles in the same file. Adding one follows rule 4 of `SKILL.md`: the exact `go get` command is shown first, and runs when the person gave it with a pinned version or says yes to it.
 
 Test behaviour that callers see. A test that pins internals turns every refactor into a rewrite and proves nothing about the contract.
 
