@@ -124,7 +124,7 @@ Candidate gate, included in every hunter brief:
 1. A candidate needs a complete trace from entry to sink, with the strongest visible control on the path.
 2. A proposed confirmed record needs a bounded local result, meaningful impact across a named boundary, complete conditions and no visible preventing layer.
 3. Never upgrade a crash to code execution, ordinary work to an outage, or a same-principal action to privilege gain.
-4. If a decisive fact is outside source and local observation, propose `needs validation` with the exact blocker, without severity.
+4. If a decisive fact is outside source and local observation, propose `needs validation` with the exact blocker and the severity under each answer, not one rating.
 5. A missing best practice with nobody harmed is a hardening note. A candidate the source disproves is not `needs validation`.
 6. Use one stable fingerprint per root cause in every state (letters, digits and `._:/@+-`; no line number, wave, agent, severity or verdict in it).
 7. Return an empty candidate list when nothing survives.
@@ -163,7 +163,7 @@ Write all decided records, sorted by fingerprint. Each has a fingerprint, title,
 | Verdict | Must have | Must not have |
 |---|---|---|
 | `confirmed` | root cause, intended behaviour, ordered trace (entry point, propagation, sink), evidence, conditions, a target-native reproduction with the observed result, remediation, likelihood, impact, overall severity, confidence | blockers, validation plan, rejection reason |
-| `needs_validation` | claimed root cause, trace, evidence, at least one exact blocker, a local or owner-observed validation plan | severity, reproduction, remediation |
+| `needs_validation` | claimed root cause, trace, evidence, at least one exact blocker, a local or owner-observed validation plan, the severity under each answer to the blocker | one single severity, reproduction, remediation |
 | `rejected` | claimed root cause, trace, evidence, the reason | severity, reproduction, remediation, blockers |
 
 Overall severity never exceeds demonstrated impact. A reproduction uses the target's own interface: a request, a CLI call, a function call, a message, a file fixture, a browser action, a rendered policy.
@@ -188,12 +188,12 @@ Write prose only from the final records, the ledger and the hardening notes. Pro
 2. A short posture summary.
 3. The confirmed findings table: severity, title, boundary, one-line result.
 4. Each confirmed finding: location, principal, reproduction, conditions, result, impact, priority reason, smallest source fix.
-5. A separate needs-validation table: title, trace, exact blocker, local next step, safe owner check. No severity.
+5. A separate needs-validation table: title, trace, exact blocker, local next step, safe owner check, severity under each answer. No single severity.
 6. Hardening notes and good patterns.
 7. Coverage from the ledger: covered, candidate, blocked and deferred counts, important exclusions, the final critic's result.
 
 `FINDINGS-DETAIL.md`: for each confirmed medium, high or critical finding, the full trace and evidence, dummy attacker and resource, the exact bounded reproduction, the observed output and the invariant it proves, conditions and containment, the fix and the regression test.
 
-`NEEDS-VALIDATION.md`: for each unresolved lead, the trace, evidence, blocker, boundary and each applicable plan, as prioritised leads without severity. Never turn them into live-test instructions.
+`NEEDS-VALIDATION.md`: for each unresolved lead, the trace, evidence, blocker, boundary and each applicable plan, as prioritised leads, each with the severity under each answer to its blocker and no single rating. Never turn them into live-test instructions.
 
 End in one of two states only: everything written and consistent, or the run marked incomplete with its exact reason disclosed in the report.
