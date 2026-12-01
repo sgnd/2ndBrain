@@ -24,7 +24,7 @@ List the scopes your tool merges (administrator, command line, one person's loca
 ### 2. Write permission rules for the smallest thing that does the job
 
 - An allowed command prefix runs without asking, every time. Treat an allow for a shell command as "this family runs unasked", not as a sandbox, because rules on the arguments of a shell command are fragile.
-- Put destructive families on ask or deny: force pushes, recursive deletes, privilege escalation, piping a download into a shell, publishing, infrastructure apply.
+- Put destructive families on ask or deny: force pushes, recursive deletes, privilege escalation, piping a download into a shell, publishing, infrastructure apply. The team's rules decide which irreversible actions (commit, merge, push, publish, deploy, pay, delete, send) are standing yeses and which stay on ask. Write that list down.
 - Do not allow the whole shell with a wildcard.
 - Deny reads of secrets: environment files, private keys, cloud credentials, key stores.
 - Disable the modes that skip every prompt for shared work.
@@ -40,7 +40,7 @@ Detail: `references/agent-permissions.md`, section 3.
 - Review each new server or plugin with the six questions in section 5 of the reference: who maintains it, what credentials it gets, which tools it exposes, whether it is pinned, whether it sends data off the machine, and who owns it on your side.
 - Keep one readable list of what is approved, and compare the real inventory against it.
 
-Do not install or add anything on your own initiative to carry out this method. A request that names a tool is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command. This holds even when the request says run it or gives a command: a command the person typed with a pinned version is not yet the confirmation.
+Do not install or add anything on your own initiative to carry out this method. A request that names a tool or a module is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files (for example the manifest and the lockfile). If the person gave that exact command, or says yes to the command you showed, run it and do not ask again. Never add an MCP server of your own accord, and never run an unpinned `npx`, `uvx` or `curl ... | sh`: they run whatever is served today.
 
 ### 4. Keep the instruction files safe
 
@@ -50,13 +50,20 @@ A shared instruction file is plain text sent to the model with every request. It
 
 Session transcripts and prompt history are plain files that can hold secrets the tools read. Set the retention period on purpose and do not collect other people's transcripts. Turn telemetry on only from the administrator's settings, never from a repository file, and keep prompt text and tool inputs off unless a data review says otherwise.
 
-### 6. Measure use without reading sessions
+### 6. Measure what the change did, without reading sessions
 
-Share counts only: sessions, active days, tool calls by kind, names of skills used. Never share prompts, file contents or tool inputs. Report findings about the rollout, not verdicts on people. A low-use seat is a question about access, training or blocked work. The scale and the four-phase rollout (guardrails, inventory, instructions, adoption) are in the reference, sections 8 and 9.
+Take a baseline before the change, over the same length of time you will measure after it: otherwise a number after the change has nothing to be compared with. Then measure four things:
+
+- **Prompts avoided:** how many permission prompts people saw per week before and after, and which rules removed them.
+- **Incidents:** what went wrong that the policy should have stopped (a secret read, an unwanted push, an unreviewed server), before and after.
+- **Review load:** how long reviews take and how many changes wait for one, before and after, because looser permissions can move work onto reviewers.
+- **Adoption:** sessions, active days, tool calls by kind, names of skills used. Adoption alone says the tool is used, not that the policy works.
+
+Share counts only. Never share prompts, file contents or tool inputs. Report findings about the rollout, not verdicts on people. A low-use seat is a question about access, training or blocked work. The scale, the baseline and the four-phase rollout (guardrails, inventory, instructions, adoption) are in the reference, sections 8 and 9.
 
 ### 7. Keep the person in charge
 
-The person owns the policy and the exceptions. An agent does not loosen its own permissions, change its own settings or add its own tool servers unless the person asks. Setting names follow one tool and change quickly: check the tool's current documentation before you tell anyone a setting exists.
+The person owns the policy and the exceptions. An agent does not loosen its own permissions, change its own settings or add its own tool servers unless the person asks. When the person explicitly asks for one irreversible action (a commit, a merge, a push, a publish, a deploy, a payment, a delete, a send), that request is the yes for exactly that action: run its checks, say in one line what you are about to do, do it, and report the result. Ask only when the action is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named. Never do an unasked one. The reason: a person who asked for a merge or a push should not be asked the same thing twice. Setting names follow one tool and change quickly: check the tool's current documentation before you tell anyone a setting exists.
 
 ## Checks before saying "done"
 
@@ -66,9 +73,9 @@ The person owns the policy and the exceptions. An agent does not loosen its own 
 - [ ] No literal secret is in any shared settings, tool-server or instruction file.
 - [ ] Every import in the instruction files resolves.
 - [ ] Transcript retention and telemetry were decided on purpose and written down.
-- [ ] Measurement uses counts only.
+- [ ] A baseline was taken before the change, and prompts avoided, incidents, review load and adoption are measured against it, with counts only.
 - [ ] Each setting name was checked against the tool's current documentation, or marked as not checked.
-- [ ] Nothing was installed, enabled or changed without the person.
+- [ ] Nothing was installed, enabled or changed without a request or a yes from the person.
 
 ## What this skill does not cover
 

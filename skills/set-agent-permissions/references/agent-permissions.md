@@ -31,6 +31,7 @@ A guardrail that lives in a file anyone can edit is a suggestion. Put the policy
 
 - Write rules for the smallest thing that does the job. A command prefix that is allowed runs without asking, every time.
 - Rules that try to restrict the arguments of a shell command are fragile. Treat an allow for a shell command as "this family of commands runs without asking", not as a sandbox. Put destructive families on "ask" or "deny": force pushes, recursive deletes, privilege escalation, piping a download into a shell, publishing, infrastructure apply.
+- The team's rules decide which irreversible actions (commit, merge, push, publish, deploy, pay, delete, send) are standing yeses and which stay on ask. Write that list down, so nobody has to guess. Where the rules do not make an action a standing yes, an explicit request from the person is the yes for exactly that action, and an unasked one is never done.
 - Never allow the whole shell with a wildcard.
 - Deny reads of secrets: environment files, private keys, cloud credentials, key stores. Deny also has to cover the ways around it.
 - Modes that skip all prompts should be disabled by policy for shared work, and a setting for them in a project file should be ignored by the tool. Check that your tool really ignores it.
@@ -73,11 +74,22 @@ Session transcripts and prompt history are stored as plain files. They can conta
 
 Telemetry that sends usage data out must be turned on deliberately, from the administrator's settings and not from a repository file. Prompt text and tool inputs are separate opt-ins. Leave them off unless a data review says otherwise.
 
-## 8. Measuring adoption without reading sessions
+## 8. Measuring the effect without reading sessions
 
-To see whether a rollout is used, share counts only: sessions, active days, number of tool calls by kind, names of skills used. Never share prompts, file contents or tool inputs. Report findings about the rollout, not verdicts on people. A low-use seat is a question about access, training or blocked work, not about performance.
+Counting who uses the tool says the rollout is used. It does not say the policy works. Measure four things, each against a baseline.
 
-A rough scale (our own, easy to explain, not from a study):
+**Take the baseline first.** Before the change, record each measure below for a period (for example four weeks), and measure after the change over a period of the same length. A number with no earlier number next to it proves nothing.
+
+| Measure | What to count | What a change means |
+|---|---|---|
+| Prompts avoided | Permission prompts per person per week, and which rule removed each group of them | Fewer prompts from a well-chosen allow rule is the goal. Fewer because a family was allowed too wide is a risk to check against incidents |
+| Incidents | Events the policy should have stopped: a secret read, an unwanted push, a server nobody reviewed, a destructive command | Any rise after the change is a reason to tighten, whatever the prompts count says |
+| Review load | Time a change waits for review, and changes waiting at one time | A rise means looser permissions moved work onto reviewers |
+| Adoption | Sessions, active days, tool calls by kind, names of skills used | See the scale below |
+
+Share counts only. Never share prompts, file contents or tool inputs. Report findings about the rollout, not verdicts on people. A low-use seat is a question about access, training or blocked work, not about performance.
+
+A rough scale for adoption (our own, easy to explain, not from a study):
 
 | Stage | Rule |
 |---|---|
@@ -90,14 +102,16 @@ A stall is a rollout problem (access, onboarding, missing tools, a policy that b
 
 ## 9. Rollout in four phases
 
-1. **Guardrails, before the first person starts.** Policy drafted and installed by the administrator. Secrets denied. Destructive commands on ask or deny. Bypass modes disabled. Decide telemetry and transcript retention. Exit: a lint of the settings passes, and each warning is accepted in writing.
+1. **Guardrails, before the first person starts.** Take the baseline of section 8. Policy drafted and installed by the administrator. Secrets denied. Destructive commands on ask or deny. Bypass modes disabled. Decide telemetry and transcript retention. Exit: a lint of the settings passes, and each warning is accepted in writing.
 2. **Inventory, before the pilot.** A list of every approved tool server, plugin and source, each reviewed with the checklist in section 5 and pinned. Exit: the inventory matches the list.
 3. **Instructions, during the pilot (two to four weeks).** One shared instruction file per project, short, with scoped rule files. Local files ignored by version control. A named pilot group (three to eight people) and a short weekly feedback slot. Exit: no broken imports and no blocking findings.
-4. **Adoption, when expanding.** Share counts monthly. Read the stage. For a stalled result, talk to three inactive people before changing policy.
+4. **Adoption, when expanding.** Share counts monthly and compare prompts avoided, incidents and review load with the baseline. Read the stage. For a stalled result, talk to three inactive people before changing policy.
 
 Keep a log of decisions: date, decision, owner, when to revisit.
 
 ## 10. Do not forget
 
 - The person owns the policy and the exceptions. An agent does not loosen its own permissions, change its own settings or add its own tool servers without the person asking.
+- An explicit request for one irreversible action is the yes for exactly that action: the agent runs its checks, says in one line what it is about to do, does it, and reports the result. It asks only when the action is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named. A person who asked for a merge or a push should not be asked the same thing twice.
+- A request that names a tool or a module is the yes to adding it. The agent shows the exact pinned command and what changes in the project files before it runs. If the person gave that exact command or says yes to the one shown, the agent runs it and does not ask again.
 - Check keys against the tool's current documentation. An unknown key is not necessarily a typo.
