@@ -14,7 +14,7 @@ The tool's own help (`mewt --help`, `mewt <subcommand> --help`) is the source of
 
 - mewt and muton are external tools. A request that names one is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files. If the person gave that exact command with a pinned version, or says yes to the one shown, run it without asking again. A command without a pin is shown again with the pin and waits for a yes.
 - A campaign changes source files in turn. Run it on a copy of the code in a scratch folder, not on the live checkout, so that a stopped run cannot leave a changed file behind.
-- Purge deletes saved mutants and their outcomes. Keep the results you need, and make sure discarding them is allowed, before you run it.
+- Purge deletes saved mutants and their outcomes. Ask the person before `mewt purge` unless they asked for it, and name what is lost. Keep the results they need first.
 
 ## The goal
 
@@ -57,7 +57,7 @@ Exit: you know the count, the test time and the estimate.
 After you trim:
 
 1. Fix the target list first, then narrow the scope or the mutation types.
-2. If `[targets]` or `[run].mutations` changed, bring the database in line (see the rules above before any purge):
+2. If `[targets]` or `[run].mutations` changed, bring the database in line (ask the person before any purge, as in the rules above; name what is lost):
    - target scope narrowed: `mewt purge` removes the targets that no longer match; then `mewt mutate src/` adds mutants for newly included files;
    - mutation types restricted: existing mutants may no longer fit, so `mewt purge --all`, then `mewt mutate src/`.
 3. Run `mewt status` and recompute the estimate.

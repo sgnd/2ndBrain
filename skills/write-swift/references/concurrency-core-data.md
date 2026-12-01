@@ -105,7 +105,7 @@ nonisolated struct CoreDataStore {
     }
 
     @concurrent
-    func performInBackground<T>(
+    func performInBackground<T: Sendable>(
         _ block: @escaping (NSManagedObjectContext) throws -> T
     ) async rethrows -> T {
         let context = container.newBackgroundContext()
@@ -118,7 +118,7 @@ nonisolated struct CoreDataStore {
 |---|---|
 | `@MainActor` on `perform` | The view context is only used on the main actor |
 | `@concurrent` on `performInBackground` | The work leaves the caller's actor. On a toolchain without `@concurrent`, use `nonisolated` and check the feature note in `concurrency.md` |
-| Callers pass ids, not objects | The result type `T` must be something you can safely hand back (a value type or ids) |
+| Callers pass ids, not objects | The result type `T` must be `Sendable` (a value type or ids), or `sending T` where the toolchain has it |
 
 Batch work goes through the same helper, with the batch request executed on the background context (`NSBatchDeleteRequest`, `NSBatchUpdateRequest`). Batch requests change the store directly, so merge the result into the contexts you hold if the UI shows those rows.
 

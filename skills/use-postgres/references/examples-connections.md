@@ -57,9 +57,11 @@ Right:
 ```ini
 # pgbouncer.ini (fragment)
 [pgbouncer]
-pool_mode         = transaction
-default_pool_size = 20        ; server connections per user and database pair
-max_client_conn   = 1000      ; clients the pooler accepts
+pool_mode = transaction
+; server connections per user and database pair
+default_pool_size = 20
+; clients the pooler accepts
+max_client_conn = 1000
 ```
 
 ```sql
@@ -101,6 +103,6 @@ commit;
 -- 3. session mode for the clients that need it
 ```
 
-Driver switches that turn named statements off: `prepare: false` (node-postgres family), `prepareThreshold=0` (JDBC); the table in `connections.md` has more. Newer PgBouncer versions can track protocol-level prepared statements: check the version you run. The port or name of the session-mode pool depends on the pooler or hosted service in front of the database; for a hosted service, read its documentation.
+Driver switches that turn named statements off: `prepare: false` (postgres.js; in node-postgres, do not pass `name` in the query config), `prepareThreshold=0` (JDBC); the table in `connections.md` has more. Newer PgBouncer versions can track protocol-level prepared statements: check the version you run. The port or name of the session-mode pool depends on the pooler or hosted service in front of the database; for a hosted service, read its documentation.
 
 Impact: high (errors that appear only under load, and rarely name pooling).

@@ -176,7 +176,13 @@ if err != nil || addr.Address != email || len(email) > 254 {
 }
 ```
 
-The only real proof that an address works is a message that arrives. For codes and names, an allow-list pattern compiled once (`var codeRe = regexp.MustCompile(`^[A-Z0-9]{6,12}$`)`) is right. Go's `regexp` runs in linear time, so a pattern cannot be used for a denial of service by backtracking.
+The only real proof that an address works is a message that arrives. For codes and names, an allow-list pattern compiled once is right:
+
+```go
+var codeRe = regexp.MustCompile(`^[A-Z0-9]{6,12}$`)
+```
+
+Go's `regexp` runs in linear time, so a pattern cannot be used for a denial of service by backtracking.
 
 ## Checks
 

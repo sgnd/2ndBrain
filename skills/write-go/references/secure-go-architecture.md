@@ -243,7 +243,7 @@ A valid certificate says the caller belongs to your authority, not that it may c
 
 | Use | Pattern | Notes |
 |---|---|---|
-| Browser application | Authorisation-code flow with PKCE through OpenID Connect | `golang.org/x/oauth2` is the usual client; use the identity service the products already share |
+| Browser application | Authorisation-code flow with PKCE through OpenID Connect | `golang.org/x/oauth2` is the usual client; use the project's identity provider |
 | API for other programs | Short-lived signed tokens with refresh | As above |
 | Service to service | Mutual TLS | As above |
 | Scripts and automation | A long random API key, stored only as a hash and compared in constant time | A limit by address is an extra layer, not the check. The key shows once at creation. |

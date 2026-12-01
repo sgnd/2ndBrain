@@ -23,8 +23,8 @@ The tool named here is SwiftLint. A lint rule is a style and safety hint from a 
 
 | Rule | Default | What it flags | Why it matters |
 |---|---|---|---|
-| `async_without_await` | warning | An `async` declaration that never awaits | Callers pay for a suspension point they do not need, and the `async` is a promise the body does not keep |
-| `unowned_variable_capture` | warning | `unowned` in a closure capture | If the object is gone when a long-lived task runs, the app crashes. Weak is safer for tasks |
+| `async_without_await` | opt-in, warning | An `async` declaration that never awaits | Callers pay for a suspension point they do not need, and the `async` is a promise the body does not keep |
+| `unowned_variable_capture` | opt-in, warning | `unowned` in a closure capture | If the object is gone when a long-lived task runs, the app crashes. Weak is safer for tasks |
 | `class_delegate_protocol` | warning | A delegate protocol that is not class-bound | A non-class delegate cannot be held weakly |
 | `weak_delegate` | warning | A delegate property that is not `weak` | Retain cycle with the owner |
 
@@ -94,7 +94,7 @@ Prefer Swift Testing for new tests. It uses `@Test`, `#expect`, structs for suit
 | `XCTestCase` subclass | `@Suite` struct, or free `@Test` functions |
 | `XCTAssertEqual(a, b)` | `#expect(a == b)` |
 | `expectation` and `fulfillment(of:)` | `confirmation` |
-| `setUp` and `tearDown` (async allowed) | `init`, `deinit` (sync only), or a scoping trait for async teardown |
+| `setUp` and `tearDown` (async allowed) | `init`, `deinit` (sync only, and only in a class or actor suite, not a struct), or a scoping trait for async teardown |
 | `wait(for:)` | Not available in async contexts: use `await fulfillment(of:)` or a confirmation |
 
 Do not keep two versions of the same test in both frameworks unless one shows a migration step.
@@ -108,7 +108,7 @@ Do not keep two versions of the same test in both frameworks unless one shows a 
 
 ## Setup and teardown
 
-- `init` of a Swift Testing suite can be `async throws`; `deinit` cannot await, so it is for synchronous cleanup only.
+- `init` of a Swift Testing suite can be `async throws`; `deinit` cannot await, so it is for synchronous cleanup only, and it needs a suite that is a class or an actor (a struct has no `deinit`).
 - For async teardown use a scoping trait: it receives the test, runs setup, calls the test body, then runs async cleanup. Share per-test values (a database, a clock) through a task-local that the trait binds for the duration of the test. Apply the trait to a suite or to one test.
 - XCTest: `setUp() async throws` and `tearDown() async throws`.
 

@@ -29,7 +29,7 @@ Read them before you read any diagnostic (the table of where they live is in `co
 |---|---|
 | Language mode of each target | Targets can differ. A package may be in Swift 6 mode while the app is not |
 | Strict concurrency level | Three levels: minimal (checks only code that already uses concurrency features), targeted (also checks types that adopt them), complete (the whole module, the Swift 6 behaviour) |
-| Default actor isolation | Set to main actor, it removes most noise in an app target. It changes what the same code means, so it is its own commit |
+| Default actor isolation | Set to main actor, it removes most noise in an app target. It changes what the same code means, so make it its own change |
 | The upcoming feature that keeps nonisolated async functions on the caller's actor | Changes where such functions run. Turn it on alone and run the tests |
 | The approachable-concurrency bundle | Turns on several upcoming features at once. Do not flip it on an existing project first. Move through the features one at a time, then take the bundle |
 
@@ -40,8 +40,8 @@ If any value is unknown, ask the person. A newly created project often starts wi
 1. **Work in iterations.** A short session each day beats one long push. It is fine to drop strict checking back a level to make progress elsewhere, and to raise it again later.
 2. **New types are `Sendable` from the start.** A `struct` of immutable `Sendable` fields costs nothing now and saves a retrofit later.
 3. **New code and new packages start in Swift 6 mode.** You can also turn it on for one new module in an old project, so the scope does not grow.
-4. **Do not refactor beside the migration.** No architecture changes, no API modernisation, no style changes in the same pull request. Write each as a separate item.
-5. **Small changes, merged quickly.** One class or one module at a time gives checkpoints. A large pull request is hard to review and hard to roll back.
+4. **Do not refactor beside the migration.** No architecture changes, no API modernisation, no style changes in the same change. Write each as a separate item.
+5. **Small changes.** One class or one module at a time gives checkpoints. Split a large change into parts that can be reviewed and rolled back one by one. Commit only when the person asks.
 6. **Do not put `@MainActor` on everything.** Ask whether the code is UI-bound, whether a custom actor fits, or whether `nonisolated` is right. For an app target (not a framework), main-actor default isolation is the honest way to say "most of this is UI".
 
 ## Order of work, module by module
@@ -50,7 +50,7 @@ If any value is unknown, ask the person. A newly created project often starts wi
 2. **Update dependencies** that have concurrency-annotated releases, in a separate change before the concurrency work. A version change follows rule 4 of `SKILL.md`: the exact change is shown first.
 3. **Add async alternatives next to callbacks.** Keep the old method, mark it deprecated with a pointer to the new one, and let callers move over before you rewrite the inside. The new method wraps the old one in a checked continuation. A continuation resumes exactly once on every path, including every error path (`concurrency.md`, "Bridging old code").
 4. **Set default isolation for the target.** Main actor for an app target, none for a library. Rebuild and run the tests.
-5. **Raise strict checking** from minimal to targeted to complete, one level per commit, fixing the diagnostics of each level.
+5. **Raise strict checking** from minimal to targeted to complete, one level per change, fixing the diagnostics of each level.
 6. **Add `Sendable`** to types that will cross isolation boundaries, even where the compiler is quiet.
 7. **Upcoming features, one at a time.** Rebuild and run the tests after each. Do not take the bundle first.
 8. **Language mode last.** If the earlier steps are done, few new errors remain. For a package, raising the tools version of the manifest changes its default mode and needs a toolchain that every contributor and CI image has: check that first. Reading the mode of a target is still done from its settings.
@@ -64,7 +64,7 @@ A closure that wraps a data task becomes a plain `async throws` function: call t
 ## Tools that move code for you
 
 - **Upcoming-feature migration mode.** Some upcoming features can be set to a "migrate" mode in Xcode: the build then reports warnings with fix-its that you apply one by one. Check whether the feature you want has it in your toolchain.
-- **A package migration command.** `swift package migrate --to-feature <Feature>` applies the fix-its for one feature and updates the manifest, for all targets or for one with `--target`. It edits many files and the manifest: run it on a clean branch, read the diff, and keep it as its own commit. Which features it supports depends on the toolchain.
+- **A package migration command.** `swift package migrate --to-feature <Feature>` applies the fix-its for one feature and updates the manifest, for all targets or for one with `--target`. It edits many files and the manifest: run it on a clean branch, read the diff, and keep it as its own change. Which features it supports depends on the toolchain.
 - Both only move syntax. They do not decide isolation for you.
 
 ## Dependencies that are not ready
@@ -83,7 +83,7 @@ Rules for `@preconcurrency`: add it only where the compiler suggests it; write w
 Do not look for a one-to-one operator pipeline. Many pipelines get simpler without an operator chain. The operator mapping (debounce, merge, combine-latest and the rest) is in `concurrency-async-sequences.md`.
 
 - **Observation.** Replace `ObservableObject` and `@Published` with `@Observable`. Streams of changes: see `concurrency-observation.md`.
-- **Debounce.** A cancelled and restarted `Task` that sleeps first is a small debounce: cancel the previous task, start a new one that sleeps, then searches. For more than one operator, use a stream operator instead (see the next file). A bare "sleep then act" task per keystroke, without cancelling the old one, runs every search and returns results out of order.
+- **Debounce.** A cancelled and restarted `Task` that sleeps first is a small debounce: cancel the previous task, start a new one that sleeps, then searches. For more than one operator, use a stream operator instead (see `concurrency-async-sequences.md`). A bare "sleep then act" task per keystroke, without cancelling the old one, runs every search and returns results out of order.
 - **Notifications and actor isolation.** A Combine `sink` closure does not respect actor isolation at compile time. A main-actor method called from a `sink` can run off the main actor if the notification is posted from a background thread, because observers run on the posting thread. Fix: iterate the notification sequence in a task (`for await _ in NotificationCenter.default.notifications(named:)`) and call the main-actor method with `await`, or as a stop-gap hop with `Task { @MainActor in ... }` inside the `sink`.
 - **Typed notifications.** Newer SDKs have typed notification messages: a main-actor message is delivered on the main actor, an async message on arbitrary isolation, with no `Any` casting. Use them only if the deployment target has them.
 - **Fan-out.** A Combine `flatMap` that starts parallel work becomes a task group. A `receive(on:)` becomes `@MainActor` on the receiver.
@@ -115,7 +115,7 @@ Do not look for a one-to-one operator pipeline. Many pipelines get simpler witho
 ## Checklist
 
 - [ ] Settings of each target were read and written down in the change description.
-- [ ] One module or one category of diagnostic per commit.
+- [ ] One module or one category of diagnostic per change.
 - [ ] Dependencies were updated in their own change.
 - [ ] Every `@preconcurrency`, `@unchecked Sendable` and `nonisolated(unsafe)` has an invariant and a removal condition.
 - [ ] Tests ran after each step, not only at the end.

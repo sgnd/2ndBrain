@@ -34,15 +34,15 @@ Dividing the limit is the check that cannot wrap. Checking `result/b != a` after
 
 ## Numbers that grow without bound
 
-`math/big` values have no fixed size. A loop that multiplies fractions, or an exponent that comes from outside, can grow a number until memory runs out.
+`math/big` values have no fixed size. A loop that multiplies big numbers, or an exponent that comes from outside, can grow a number until memory runs out.
 
 Wrong:
 
 ```go
-func product(n int) *big.Rat {
-    r := big.NewRat(1, 1)
-    for i := 0; i < n; i++ { // n from the client
-        r.Mul(r, big.NewRat(int64(i+1), int64(i+2)))
+func factorial(n int) *big.Int {
+    r := big.NewInt(1)
+    for i := 2; i <= n; i++ { // n from the client
+        r.Mul(r, big.NewInt(int64(i)))
     }
     return r
 }
@@ -53,14 +53,14 @@ Right, limit the work and the size of the result:
 ```go
 const maxSteps, maxBits = 10_000, 4096
 
-func product(n int) (*big.Rat, error) {
+func factorial(n int) (*big.Int, error) {
     if n < 0 || n > maxSteps {
         return nil, errors.New("too many steps")
     }
-    r := big.NewRat(1, 1)
-    for i := 0; i < n; i++ {
-        r.Mul(r, big.NewRat(int64(i+1), int64(i+2)))
-        if r.Num().BitLen() > maxBits || r.Denom().BitLen() > maxBits {
+    r := big.NewInt(1)
+    for i := 2; i <= n; i++ {
+        r.Mul(r, big.NewInt(int64(i)))
+        if r.BitLen() > maxBits {
             return nil, errors.New("number too large")
         }
     }

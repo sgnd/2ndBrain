@@ -105,7 +105,7 @@ Worked code and its tests: `references/hardening-patterns.md`, section 18.
 
 Worked examples for each of these: `references/hardening-patterns.md`.
 
-Go code: `write-go/references/secure-go-injection.md` (SQL lists and names, commands, templates, decoding), `secure-go-filesystem.md` (`os.Root`, archives, temporary files) and `secure-go-network.md` (outbound requests, redirects, debug endpoints).
+Go code: `write-go/references/secure-go-injection.md` (SQL lists and names, commands, templates, decoding), `write-go/references/secure-go-filesystem.md` (`os.Root`, archives, temporary files) and `write-go/references/secure-go-network.md` (outbound requests, redirects, debug endpoints).
 
 ### Step 3: Keep secrets where they belong
 
@@ -144,7 +144,7 @@ The full catalogue of fail-open defaults, footgun APIs and their tests: `referen
 - Passwords: Argon2id, scrypt or bcrypt (cost 12 or more). Reset tokens are random, single use and short lived (one hour or less), and a reset invalidates other sessions.
 - Rate-limit authentication strictly (about 10 attempts per 15 minutes per account and per source as a starting point). With more than one instance, count in a shared store; in-memory counters become `limit × instances`, or never fire on serverless.
 
-Go code: `write-go/references/secure-go-architecture.md` (token and permission checks, headers, per-client limits, mutual TLS) and `secure-go-cookies.md`.
+Go code: `write-go/references/secure-go-architecture.md` (token and permission checks, headers, per-client limits, mutual TLS) and `write-go/references/secure-go-cookies.md`.
 
 ### Step 6: Use crypto through vetted libraries only
 
@@ -194,7 +194,7 @@ This step applies to any code that sends text to a language model or acts on wha
 
 Every untrusted input needs a cap on size, count, depth and time: request bodies, uploads, decompressed size, JSON nesting, list lengths, page sizes, query complexity, regex input length, outbound call timeouts. One small input that causes large or lasting work for everyone else is a denial of service, even without a crash.
 
-Go code: `write-go/references/secure-go-memory.md` (sizes and `math/big` from input), `secure-go-filesystem.md` (decompression and archive limits) and `secure-go-architecture.md` (body limits, per-client limits).
+Go code: `write-go/references/secure-go-memory.md` (sizes and `math/big` from input), `write-go/references/secure-go-filesystem.md` (decompression and archive limits) and `write-go/references/secure-go-architecture.md` (body limits, per-client limits).
 
 ### Step 11: Handle personal data as a liability
 

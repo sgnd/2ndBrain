@@ -8,7 +8,7 @@ This file is adapted from that text and stays under CC BY-SA 4.0. Changes we mad
 
 Read this when the estimate from `mutation-configuration-cc-by-sa.md` (mutants times test time) is too long, or the person asks for a faster campaign. Do these steps before the campaign runs, in this order. Steps 1 and 2 cost nothing and often are enough.
 
-Purge deletes saved results. Before any purge, keep the results you need and make sure discarding them is allowed.
+Purge deletes saved results. Ask the person before `mewt purge` unless they asked for it, and name what is lost. Keep the results they need first.
 
 ## Step 1: Check the targets first
 
@@ -34,13 +34,13 @@ ignore = ["test", "mock", "generated"]
 
 ## Step 2: Learn the shape of the project
 
-1. **Count the mutants per component** and estimate the time for each. Quote the globs so the shell does not expand them. For example:
+1. **Count the mutants per component** and estimate the time for each. For example:
 
    ```
    src/auth/   200 mutants x 5 s  = about 17 minutes
    src/core/   800 mutants x 8 s  = about 1.8 hours
    src/utils/  150 mutants x 3 s  = about 8 minutes
-   Total 1150 mutants, about 2.3 hours worst case
+   Total 1150 mutants, about 2.2 hours worst case
    ```
 
 2. **Count the mutants by severity.** In the example source, 450 of 1200 mutants were high or medium (37.5 percent). That share varies widely between code bases (15 to over 50 percent are normal).
@@ -56,7 +56,7 @@ Show the breakdown to the person before you choose.
 | C. High and medium types only | Restrict the mutation types (for example `["ER", "CR", "IF", "IT"]`) | Time is short and actionable findings are needed soon | Low-severity mutants (operator shuffles, edge cases) are about 60 to 70 percent of the total and still carry value; they are only lower priority |
 | D. Two phases | Run narrow tests on every mutant, then the full suite only on the survivors | Integration tests dominate the time and unit tests do not map to files (see below) | The second phase has no firm estimate until the first ends |
 
-How to apply B (the folder list changes; purge removes targets that no longer match, then mutate adds newly included files; confirm the count):
+How to apply B (the folder list changes; after the person agrees to the purge, which removes targets that no longer match, mutate adds newly included files; confirm the count):
 
 ```toml
 [targets]
@@ -65,7 +65,7 @@ include = ["src/auth/**/*.rs"]
 # include = ["src/auth/**/*.rs", "src/core/**/*.rs"]
 ```
 
-How to apply C: set `mutations` in the `[run]` section. Existing mutants may no longer fit, so a full regeneration is needed (`purge --all`, then `mutate`). A way that needs no database change: run everything but read the results filtered by severity (`mewt results --severity high,medium`).
+How to apply C: set `mutations` in the `[run]` section. Existing mutants may no longer fit, so a full regeneration is needed (`purge --all` after the person agrees and you have named what is lost, then `mutate`). A way that needs no database change: run everything but read the results filtered by severity (`mewt results --severity high,medium`).
 
 Severity filters during analysis keep the choice open without running the campaign again.
 

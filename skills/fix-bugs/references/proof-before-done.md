@@ -1,6 +1,6 @@
 # Proof before "fixed", "done" or "passing"
 
-Adapted from obra/superpowers `verification-before-completion/SKILL.md` (MIT, Jesse Vincent, pin 22f0b463e7a5); changed by us: own order and words, tone and wording reworked, two rows and the unrun-check section added. See `SOURCES.md`.
+Adapted from obra/superpowers `verification-before-completion/SKILL.md` (MIT, Jesse Vincent, pin 22f0b463e7a5); changed by us: own order and words, tone and wording reworked, three rows (a screen, a flaky failure, another system) and the unrun-check section added. See `SOURCES.md`.
 
 Read this before you write any sentence that says work is fixed, finished, passing or ready: in a report, a commit text, a pull request text, a hand-over or a reply. It adds the detail behind step 9 and section 5 of `SKILL.md`.
 

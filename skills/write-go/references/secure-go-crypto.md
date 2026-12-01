@@ -2,7 +2,7 @@
 
 Adapted from `references/cryptography.md` of the `golang-security` skill in samber/cc-skills-golang (MIT). See `../SOURCES.md`.
 
-`secure-go.md` has the short rules (no own ciphers, `crypto/rand`, Argon2id or bcrypt, no `InsecureSkipVerify`). This file has the choices behind them and the code. Algorithm advice ages: when a value below matters for a real decision, check it against a current guide such as the OWASP cheat sheets, because the numbers may be out of date.
+`secure-go.md` has the short rules (no own ciphers, `crypto/rand`, Argon2id or bcrypt, no `InsecureSkipVerify`). This file has the choices behind them and the code. Algorithm advice ages: when a value below matters for a real decision, ask the person to check it against a current guide such as the OWASP cheat sheets, or ask first before you fetch one, because the numbers may be out of date.
 
 ## Which primitive for which job
 
@@ -10,7 +10,7 @@ Adapted from `references/cryptography.md` of the `golang-security` skill in samb
 |---|---|---|---|
 | Encrypt data | AES-256-GCM, or ChaCha20-Poly1305 | DES, 3DES, RC4, AES without authentication (ECB, plain CBC) | ECB shows patterns, DES and RC4 are broken, and unauthenticated modes let an attacker change the ciphertext unseen |
 | Hash a password | Argon2id first, then scrypt, bcrypt, PBKDF2 | MD5, SHA-1, plain SHA-256 | A fast hash is fast to guess; a memory-hard one is slow on a graphics card too |
-| Check a message was not changed | HMAC-SHA256, Poly1305 | HMAC-MD5, HMAC-SHA1 | The old hashes have known weaknesses |
+| Check a message was not changed | HMAC-SHA256 | HMAC-MD5, HMAC-SHA1, Poly1305 on its own | The old hashes have known weaknesses. Poly1305 is safe only inside an AEAD such as ChaCha20-Poly1305, not as a general MAC |
 | Sign | Ed25519, ECDSA P-256; RSA-PSS if RSA is required | RSA keys under 2048 bits | Small RSA keys can be factored |
 | Agree on a key | X25519, ECDH P-256 | Encrypting a key with static RSA | Fresh keys per session give forward secrecy |
 | Random bytes | `crypto/rand` | `math/rand` | `math/rand` output can be predicted |

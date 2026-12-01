@@ -2,7 +2,7 @@
 
 Read this when a site serves more than one language or region, or the person asks whether language tags, language folders, a country domain or a translated version are set up right. It goes deeper than `seo-audit.md`, section 6. That section holds the base checklist: self-reference and return links in language tags, valid codes, the canonical rules, sitemap alternates, address structure and quality across versions. This file does not repeat it. It holds the decisions behind the checklist, the details that change an answer, and the audit order.
 
-The facts below are the search engine's published guidance as the source report states them, reviewed on 2026-12-01. Engines change their guidance. Where a point matters for a decision, check the search engine's own page on localized versions and say you did or did not.
+The facts below are the search engine's published guidance as the source report states them, reviewed on 2026-12-01. Engines change their guidance. Where a point matters for a decision, ask the person to check the search engine's own page on localized versions, or ask first before you fetch it, and say which you did.
 
 ## 1. Decide first: which versions are worth having
 

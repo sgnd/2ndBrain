@@ -56,7 +56,7 @@ In transaction mode the next transaction of one client may run on a different se
 
 | Feature | Failure | What to do |
 |---|---|---|
-| Named prepared statements | `prepared statement "s0" already exists`, or `does not exist` | Use unnamed statements, or turn off prepared statements in the driver (`prepare: false`, `prepareThreshold=0`, or equivalent), or use a pooler version that tracks protocol-level prepared statements (PgBouncer 1.21 and later has `max_prepared_statements`; check your version), or session mode |
+| Named prepared statements | `prepared statement "s0" already exists`, or `does not exist` | Use unnamed statements, or turn off prepared statements in the driver (`prepare: false` in postgres.js, `prepareThreshold=0` in JDBC; in node-postgres, do not pass `name` in the query config; or equivalent), or use a pooler version that tracks protocol-level prepared statements (PgBouncer 1.21 and later has `max_prepared_statements`; check your version), or session mode |
 | `set` and `set search_path` | The setting does not last past its transaction; the next query reports `relation "x" does not exist` | Use `set local` inside the transaction, or set it on the role or database |
 | Session-level advisory locks (`pg_advisory_lock`) | The lock is held by a connection another client may now use | Use `pg_advisory_xact_lock` inside a transaction |
 | `listen` / `notify` | Notifications are lost | Use a direct connection |

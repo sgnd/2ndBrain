@@ -40,7 +40,7 @@ Add `check (length(email) <= 254)` when a limit is real. For a set of fixed valu
 
 Rule: use an identity column for ids that the database creates, and a time-ordered UUID when ids come from many places or must not be guessable.
 
-Why: `serial` works but identity is the standard form. A random version 4 UUID inserts into random places of the index, which fragments it, spoils the cache and doubles the key width.
+Why: `serial` works but identity is the standard form. A random version 4 UUID inserts into random places of the index, which fragments it and spoils the cache. A UUID is 16 bytes against 8 for `bigint`, so the key width doubles with either kind of UUID.
 
 Wrong:
 
@@ -67,7 +67,7 @@ create table customer_order (
 );
 ```
 
-Before PG18, `uuidv7()` comes from an extension or from the application library that creates the id. An extension adds code that runs inside the server: a named request is the yes to adding it, and the agent shows the exact command with the pinned version first, as in `SKILL.md`, rule 3. A ULID, which is also time ordered, serves the same purpose. Impact: high (index locality, less fragmentation, smaller keys).
+Before PG18, `uuidv7()` comes from an extension or from the application library that creates the id. An extension runs code inside the server: ask the person first and show the exact statement with the version (`SKILL.md`, rule 3). A ULID, which is also time ordered, serves the same purpose. Impact: high (index locality and less fragmentation).
 
 ## Lowercase names
 

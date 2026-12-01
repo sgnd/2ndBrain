@@ -20,6 +20,7 @@ Read this when you write or fix code with `async`/`await`, tasks, actors, `@Main
 - Diagnostics table
 - Hard rules
 - Checklist
+- Deeper files
 
 ## Deeper files
 
