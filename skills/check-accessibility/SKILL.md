@@ -36,7 +36,7 @@ State what you check: a component, a screen, a flow, an email. Name the platform
 
 ### 2. Automated pass (optional, ask first)
 
-Automated checks find only part of the real problems and cannot judge keyboard or screen reader behavior. Run them to find the obvious ones, then do the walks. Tools that fetch packages need the person's yes first. Pin versions. Do not report a clean run as conformance.
+Automated checks find only part of the real problems and cannot judge keyboard or screen reader behavior. Run them to find the obvious ones, then do the walks. A tool that fetches packages: a request that names it is the yes to adding it, not to running the install. Show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command. Do not report a clean run as conformance.
 
 - Web: the browser's built-in audit panel and accessibility tree first. A command-line checker (an axe-based one, or an HTML-rule checker such as `pa11y`) only after the person says yes. Write the exact version in the command you show them, taking it from the project's lockfile if the tool is already a dependency, and run nothing unpinned. If no lockfile pins it, name the version you propose, say where it came from (your own knowledge, not checked online, unless the person gave it), and let the person confirm or change it before anything runs.
 - Apple: the Accessibility Inspector audit in Xcode, and an accessibility audit in UI tests where the project has them.
