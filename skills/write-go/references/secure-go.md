@@ -14,6 +14,7 @@ This is the part of Go security that you apply while you write. It is not an aud
 - Secrets and logs
 - Dependencies and tools
 - Checklist
+- Worked examples by area
 
 ## Three questions before you write
 
@@ -127,3 +128,19 @@ The numbers are examples. Pick values for the service, and use longer timeouts o
 - [ ] No secret or personal data in source, logs or error text.
 - [ ] Errors from crypto, auth and parsing are checked and fail closed.
 - [ ] No new dependency without a reason, and the exact `go get` command was shown to the person before it ran.
+
+## Worked examples by area
+
+This file holds the short rules. Each area below has a file with wrong and right code, the cases around the rule, and its own checks.
+
+| Area | File |
+|---|---|
+| SQL lists and dynamic names, commands, templates, decoding | `secure-go-injection.md` |
+| Files, archives, decompression, temporary files, modes | `secure-go-filesystem.md` |
+| Primitives, AES-GCM, passwords, tokens, TLS, SSH | `secure-go-crypto.md` |
+| Outbound requests (SSRF), redirects, listen address, debug endpoints, XML | `secure-go-network.md` |
+| Headers, per-client limits, token and permission checks, mutual TLS | `secure-go-architecture.md` |
+| Cookies and sessions | `secure-go-cookies.md` |
+| Secrets in code and configuration | `secure-go-secrets.md` |
+| Logs, client errors, error trackers, analytics | `secure-go-logging.md` |
+| Sizes, numbers, `unsafe`, races | `secure-go-memory.md` |
