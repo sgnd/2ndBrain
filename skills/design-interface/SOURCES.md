@@ -35,6 +35,8 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from <source> (Ap
 - The native Apple reference as one design reference: the text-size reflow rule, the Mac notes, the cross-platform translation table, the evidence rule for simulators versus hardware. Apple API names, sizes, counts and OS-version behavior in it were not checked against Apple's documentation here: the file says they are pointers to confirm for the project's deployment target.
 - The decision tables in the motion reference that merge sources: bounce policy, press value, the reduced-motion policy, the gentler-variant rule.
 - The checks before "done", the not-covered table and the reading map in `SKILL.md`.
+- The contrast formula in `color-and-themes.md` section 4, so the skill works without `check-accessibility` beside it. It is the standard WCAG relative-luminance method, written out in our own words.
+- The settings-page guidance (`structure-and-layout.md` section 11): when to autosave and when to use a Save button, grouping, and how a sidebar of categories becomes a phone list.
 - The merge of the copy rules into one reference, with a check that the final text is as short as it can be without losing meaning or recovery.
 
 ## Left out on purpose
@@ -48,6 +50,7 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from <source> (Ap
 - From `anthropics/skills`: everything except `frontend-design`.
 - From `gstack`: everything except the iOS rubric.
 - Brand-specific lists and sample values inside the sources.
+- The hallmark brand-truth step that read a brand's published stylesheet from its public site: it is a fetch at run time. Replaced by "use material the person gives you, or ask them to paste it".
 
 ## Where sources disagreed
 
@@ -63,3 +66,10 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from <source> (Ap
 | Accordions and animated height | emilkowalski/skills tolerates height animation for accordions. taste-skill shows every answer open and never animates height | Tolerated for accordions, measured, short; floor rule 2 says so | Different goal: a long document page versus an interface |
 | Captions | taste-skill bans every caption under a picture | Not adopted as a general rule. Kept only for decorative pictures on marketing pages | An informative picture needs text. The ban was a house look |
 | Section height | taste-skill makes every section one or two screens | Kept only as a marketing page option | A rule about long documents and apps would harm them |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` step 1: "Do not stall on questions" | `color-and-themes.md` section 6 and `interface-copy.md`: ask before inventing a brand color or changing a factual claim | Do not stall on design questions: propose and carry on. Ask first only for facts that must not be invented, and carry on with a labeled placeholder | A wrong design choice is cheap to change; an invented brand color or claim misleads people |
+| `type-and-text.md` section 2: "never below 12px for anything people must read" | The same file and `native-apple.md`: iOS captions are about 11 pt | The 12px floor is a web rule. Native text follows the platform's text styles, and anything people must read stays at the footnote style or larger | Points on a phone are not CSS pixels, and a fixed size in native code ignores the person's text-size setting |

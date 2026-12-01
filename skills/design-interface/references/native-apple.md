@@ -16,7 +16,7 @@ Use the project's own tokens and components first. Adapted in part from the iOS 
 - Navigation: a tab bar for a few top-level sections (about five at most on a phone; confirm the count in Apple's current guidance), never for actions, a navigation stack for hierarchy, a sheet for a self-contained task. No custom global navigation, no mixed metaphors.
 - Do not disable or cover the left-edge swipe back. It is muscle memory.
 - Large titles on top-level screens collapsing to inline on scroll. Deep detail screens stay inline.
-- Settings-shaped content uses grouped or inset lists, not a pile of custom cards.
+- Settings-shaped content uses grouped or inset lists, not a pile of custom cards. The saving rule (autosave or a Save button) and the change from a sidebar to a phone list are in `structure-and-layout.md`, section 11.
 - Information density: content fits without horizontal scroll. Long screens have anchors or sections. Lists use real platform patterns (swipe actions, context menus).
 - Respect the keyboard: inputs must not hide behind it. Adjust insets.
 

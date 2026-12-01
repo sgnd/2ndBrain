@@ -42,7 +42,7 @@ Write down, in plain words, before any pixel:
 4. **Real material.** The real copy, numbers, images and states. Never invent a metric, a testimonial, a logo or a customer. A missing fact stays missing, and a missing picture is a labeled slot.
 5. **Platform.** Web, native Apple, email. Native follows the platform, see `references/native-apple.md`.
 
-If the brief does not say what the product is, state your proposal in one sentence and carry on with it. Do not stall on questions.
+If the brief does not say what the product is, state your proposal in one sentence and carry on with it: it is a design choice and cheap to change. Do not stall on design questions. Ask first only for facts you must not invent (a brand's real colors, a factual or legal claim, a price, a person's data), and carry on with a labeled placeholder while the answer is pending.
 
 ### 2. Structure
 
@@ -53,6 +53,7 @@ Decide reading order and grouping before decoration. Details: `references/struct
 - One primary action per view. More than three secondary actions go in a menu.
 - Controls look like controls. A control styled like the text beside it is not found.
 - Density follows use. A tool opened a hundred times a day is dense and still. A page seen once is roomy.
+- A settings page has a rule for saving (autosave for a safe switch, a Save button for a form) and a plan for how a sidebar of categories becomes a phone list: see `references/structure-and-layout.md`, section 11.
 - Hidden content has a visible cue: a peeking next item, a disclosure control, a scroll edge fade.
 - Breakpoints come from the content, not from a device list.
 
@@ -73,8 +74,8 @@ Roles, not swatches. Details: `references/color-and-themes.md`.
 - Neutral ramp, one accent ramp, only the status ramps the product shows. Tokens name roles (`text-secondary`), not hues.
 - One color, one meaning. Color is never the only carrier of meaning.
 - Light and dark are two designed themes from one token set, not an inversion. Check both, state by state.
-- A real brand color is read from the brand's own source, never recalled from memory.
-- Measure every text and control pair you use. Do not eyeball.
+- A real brand color comes from material the person gives you (a design file, tokens, a pasted stylesheet, a hex value), not from memory and not from a lookup online, because a recalled color is usually wrong.
+- Measure every text and control pair you use. Do not eyeball. The formula and the thresholds are in `references/color-and-themes.md`, section 4, so no other skill is needed to do it.
 
 ### 5. Surfaces, icons, depth
 
