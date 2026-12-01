@@ -22,6 +22,7 @@ Find out what is in front of the host as well: a cloud provider's security group
 - Databases and admin ports are never open to the internet. Bind them to a private address or loopback and reach them through SSH or a private network.
 - Allow established and related traffic and loopback; drop invalid packets.
 - Rate-limit new SSH connections rather than hiding the port.
+- A service that listens on a public address but should not (for example something on `0.0.0.0:8080`): prefer to rebind it to `127.0.0.1` or a private address in its own configuration over adding a block rule. A rebind does not touch the firewall, so it cannot cut off your own access, and the port stays closed if the firewall is later flushed or reset. Show the person the config line and the way back (the old value), restart only after their yes, then check with `ss -tlnp` and from outside. A Docker container is rebound by publishing `127.0.0.1:8080:8080`. A firewall rule on top of the rebind is allowed as a second layer.
 - Docker published ports bypass ufw and plain INPUT rules because Docker writes its own iptables rules. Restrict with the `DOCKER-USER` chain, or publish to `127.0.0.1` and proxy. Check this on any Docker host.
 - IPv6 has its own rules. A host protected on IPv4 and open on IPv6 is open.
 
@@ -35,7 +36,7 @@ A firewall change made over the only way into a host can cut that way off, and n
 4. **One rule at a time.** Add or remove one rule, check it, then the next. Never flush or reset as a first move (`flush ruleset`, `iptables -F`, `ufw --force reset`): that drops your own allow rule and, on a container host, the runtime's NAT rules with it. Never change a default policy and a rule in the same step: the rule that allows your own access goes in first, and is tested, before a default deny takes effect.
 5. **Test from a second session.** Keep the first session open. Open a new SSH session from a second terminal and test each required service from outside, before anything else is done. If the new session fails, undo the change from the first one.
 6. **Prefer the platform's own rollback.** Where the platform ships its own tested rollback, for example a confirm-or-revert apply tool such as `iptables-apply` on Debian-family systems, prefer it to anything written by hand. Read its manual page on the server first: whether it still restores when your SSH session drops depends on how it handles the hang-up.
-7. **No timed automatic revert here.** This skill does not give a script for a timed automatic revert. One that is right for every backend has to be tested on a throwaway machine first, and until then the second way in is the safety net.
+7. **No timed automatic revert here.** This skill does not give a script for a timed automatic revert. One that is right for every backend has to be tested on a throwaway machine first, and until then the second way in is the safety net. Do not write one by hand to make a risky change feel safe. Instead: use the platform's own tested rollback (step 6), keep the old rule set saved where you can read it back by hand, tell the person the exact undo command, and where there is no second way in, do not make the change.
 
 Persisting the rules is a change of its own, made the way the distribution expects (`/etc/nftables.conf` and the `nftables` service, `iptables-persistent`, or ufw's own files). Say whether the behaviour after a reboot was tested.
 
@@ -53,12 +54,10 @@ sudo ufw delete <number>             # remove a rule; check the number first
 
 ### Example nftables rule set (for reading, not to apply)
 
-This shows what a default-deny rule set that allows SSH over IPv4 from one range looks like. It is a reading example, not something to load on a host.
+This shows what a default-deny rule set that allows SSH over IPv4 from one range looks like. It is a reading example, not something to load on a host. It has no `flush` line on purpose: rule 4 above forbids flushing, and the example lives in a table of its own name, so it does not touch the tables of other programs.
 
 ```nft
-flush ruleset
-
-table inet filter {
+table inet host_filter {
   chain input {
     type filter hook input priority 0; policy drop;
     ct state established,related accept
@@ -75,7 +74,9 @@ table inet filter {
 }
 ```
 
-- It starts with `flush ruleset`, which removes every table on the host, also those of other programs. A file that starts with a flush and is persisted (for example as `/etc/nftables.conf`) can remove a container runtime's rules at boot.
+- The table name `host_filter` is made up. Check `sudo nft list tables` first and pick a name that no program uses. Loading a table that already exists adds rules to it instead of replacing it.
+- Do not put a `flush ruleset` line at the top of a file you persist (for example `/etc/nftables.conf`): it removes every table on the host at boot, also those of a container runtime.
+- A packet accepted here can still be dropped by a chain in another table. Read the whole ruleset ("Read first") before you decide that a port is open.
 - SSH is allowed over IPv4 only: whoever reaches the host over IPv6 is locked out by it.
 - In the last rule the statements run left to right: the counter counts every dropped packet and the limit then throttles the log lines (verify the statement order against nft(8) for your version).
 - Allow ICMPv6 fully: neighbour discovery needs it. A monitoring system that scrapes the host needs a rule of its own.
@@ -134,6 +135,17 @@ sudo certbot certificates                                            # what is m
 - DNS API tokens for DNS-01 live in a file with mode 0600, scoped to the one zone with edit-DNS permission and nothing else. The person creates it.
 - Keep private keys at mode 0600, owned by root, never in a repository or a backup that is not encrypted.
 - A certificate inventory (hostname, issuer, expiry, where it is renewed, who owns it) avoids the surprise expiry of the forgotten host.
+
+### Rolling back a certificate change
+
+A new certificate can break clients while the old one still works: a wrong chain, a wrong name, a key that does not match. Prepare the way back before the change.
+
+- Keep the old files. With certbot, `/etc/letsencrypt/live/<name>/` holds symlinks into `/etc/letsencrypt/archive/<name>/`, which keeps the earlier numbered versions. Do not edit the `live/` links by hand. For a certificate that is installed by hand, copy the current certificate and key pair to a root-only directory (mode 0600 for the key) before you replace them, and tell the person where the copy is. Do not print the key.
+- Check the new pair before the reload. The certificate and key must match, and `sudo nginx -t` must pass.
+- After the reload, run the read-only checks above from outside: the name, the dates and the chain as served. A reload that fails or serves the wrong name is the signal to go back.
+- To go back: put the old pair back in the same paths (for certbot, point the service files at the previous archive version only with the person's yes), run `sudo nginx -t`, reload, and check from outside again. Reloading keeps open connections, so it is the safe way back.
+- A failed renewal leaves the old certificate in place and in use. That is a monitoring problem (alert under 14 days), not a rollback.
+- Revoking or deleting a certificate (`certbot revoke`, `certbot delete`) cannot be undone and needs the person's yes with the exact command.
 
 ### Server TLS settings
 
