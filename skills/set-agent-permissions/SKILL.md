@@ -40,7 +40,7 @@ Detail: `references/agent-permissions.md`, section 3.
 - Review each new server or plugin with the six questions in section 5 of the reference: who maintains it, what credentials it gets, which tools it exposes, whether it is pinned, whether it sends data off the machine, and who owns it on your side.
 - Keep one readable list of what is approved, and compare the real inventory against it.
 
-Do not install or add anything yourself to carry out this method: name the tool, say what it would do and ask the person first.
+Do not install or add anything yourself to carry out this method. A request that names a tool is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command.
 
 ### 4. Keep the instruction files safe
 
