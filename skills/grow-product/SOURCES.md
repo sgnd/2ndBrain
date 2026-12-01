@@ -59,3 +59,10 @@ That reference file says so at its top, and the changes are listed below. The co
 ## Where sources disagreed
 
 The table "When sources disagreed and what this skill chose" in `SKILL.md` holds each disagreement, the choice and the reason. It is not repeated here.
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` section 6: value metric, model, packaging, then the amount | `references/pricing.md` section 2: packaging, metric, price point | The order of `SKILL.md`, now four choices in both places | The metric decides the model and the model decides the packaging, so the later choice cannot come first |
+| `SKILL.md` section 1: bump the context file version when a task changes it | `references/positioning-and-context.md` "Learnings": add a row on approval | Show the change, write it only after the person says yes | Rule 4 of the skill: the person decides; the file is shared by every later task |
