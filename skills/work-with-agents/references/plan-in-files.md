@@ -36,7 +36,7 @@ Where the project has a pattern for such files, use it. Where it has none, use t
 | Report of that worker | `briefs/task-<n>-report.md`, the same name with `report` for `brief` | The worker; a fix round adds to the same file |
 | Review package of a task | `briefs/task-<n>-package.md` | The controller |
 
-The plan files are files in the project too. A request for a plan in files, or a project rule that calls for one, is the yes to write them where the project says. Where nothing says, keep the task folder outside the tracked tree or ask before adding files to the repository, and never commit them unasked.
+Where the plan files live, and when a request is the yes to write them, is said in `SKILL.md`, section 2.
 
 A coordinator's state file is not in the task folder. It lives in the person's notes and is described in `coordinate-and-hand-over.md`, section 3.
 
