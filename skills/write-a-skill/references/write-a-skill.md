@@ -1,8 +1,8 @@
 # Build and test a skill
 
-Read this when you create, restructure or test a skill: its folder, its header, how it is invoked, how to prove that it works on an agent. The wording of a skill, an `AGENTS.md`, a `CLAUDE.md` or any other document an agent reads is the subject of `write-docs`, `references/writing-for-agents.md` (pointers, the two loads, the information hierarchy, sprawl, completion criteria, leading words, negation, pruning), and of `references/agent-instruction-files.md` (how instruction files load and how long they should be). This file does not repeat them; it covers what is particular to a skill.
+Read this when you create, restructure or test a skill: its folder, its header, how it is invoked, how to prove that it works on an agent. The wording of a skill, an `AGENTS.md`, a `CLAUDE.md` or any other document an agent reads is the subject of `write-docs`, `references/writing-for-agents.md` (pointers, the two loads, the information hierarchy, sprawl, completion criteria, leading words, negation, pruning), and of `write-docs`, `references/agent-instruction-files.md` (how instruction files load and how long they should be). This file does not repeat them; it covers what is particular to a skill.
 
-Adapted from the skill mechanics of mattpocock/skills `writing-for-agents` (MIT), and from the sections on choosing a rule's form and on testing skills in obra/superpowers `writing-skills` (MIT). The superpowers persuasion-principles file, its flowchart tooling and its deployment steps are left out. See `SOURCES.md`.
+Adapted from the skill mechanics of mattpocock/skills `writing-for-agents` (MIT), and from the sections on choosing a rule's form and on testing skills in obra/superpowers `writing-skills` (MIT). The superpowers persuasion-principles file, its flowchart tooling and its deployment steps are left out. See `SOURCES.md` in this skill's folder.
 
 ## 1. What a skill is, and when to write one
 
@@ -136,6 +136,6 @@ When person-invoked skills multiply past what anyone can remember, write one **r
 - [ ] The form matches the failure type.
 - [ ] The wording follows `write-docs`, `references/writing-for-agents.md`: every meaning in one place, no sentence that changes nothing.
 - [ ] One excellent example, not many.
-- [ ] No fetch at run time, no install, no secret, no publish.
+- [ ] No fetch at run time, no install, no secret, no publish or push without the person.
 - [ ] A second reader or a fresh agent used it on a new case and it held.
 - [ ] The sources record is complete.

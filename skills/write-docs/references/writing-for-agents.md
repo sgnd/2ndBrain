@@ -2,7 +2,7 @@
 
 Read this when you write or edit any document an agent will load: a skill, an `AGENTS.md` or `CLAUDE.md`, a rules file, a prompt template, or a document reached through a pointer. The packaging differs; the writing does not. The same levers make each one predictable, because an agent that reads the document should follow the same process every run, even when the output differs.
 
-For how instruction files are layered and what must stay out of them, read `agent-instruction-files.md`. For the mechanics of skills (header fields, invocation choices, router skills), use `work-with-agents`.
+For how instruction files are layered and what must stay out of them, read `agent-instruction-files.md`. For the mechanics of skills (header fields, invocation choices, router skills), use `write-a-skill`.
 
 This reference is adapted from the "writing for agents" skill in mattpocock/skills (MIT). See `SOURCES.md`.
 
@@ -75,7 +75,7 @@ The strongest criteria can be checked and cover everything in scope.
 Splitting spends one of the two loads, so split only when the cut earns it.
 
 - **By sequence**: split a run of steps when the steps after the current one tempt the agent to rush it. Keeping them out of view drives more legwork on the current step. The reverse also holds: joining two sequences shows each step what follows and invites hurry.
-- **By invocation** (skills only): whether the agent may fire a skill itself or only the person may. See `work-with-agents`.
+- **By invocation** (skills only): whether the agent may fire a skill itself or only the person may. See `write-a-skill`.
 - **By branch**: when different cases need different material, give each its own file and a pointer to it.
 
 ## 6. Leading words

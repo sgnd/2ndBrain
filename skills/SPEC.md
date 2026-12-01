@@ -48,7 +48,8 @@ Names are lowercase with hyphens, in English, and say the job: `fix-bugs`, `writ
 | Code | `write-web` | Web UI: components, composition, rendering, performance |
 | Fix | `fix-bugs` | Root cause first, the smallest change, proof it is fixed |
 | Test | `test-code` | Test first, properties, mutation, what a test is worth |
-| Review | `review-code` | Reading a change: correctness, design, tests, what to ask for |
+| Review | `review-code` | Reading a change: correctness, design, tests, what to report |
+| Review | `get-reviewed` | Asking for a review, writing the change description, answering review comments, learning from a miss |
 | Security | `secure-code` | While writing: inputs, secrets, defaults, dependencies |
 | Security | `audit-security` | Reviewing a change or a codebase: findings, severity, variants, supply chain |
 | Data | `use-postgres` | Schema, queries, indexes, migrations, operations |
@@ -56,7 +57,9 @@ Names are lowercase with hyphens, in English, and say the job: `fix-bugs`, `writ
 | Operations | `ship-releases` | CI, release notes, versioning, safe pipelines |
 | Docs | `write-docs` | Technical docs, decision records, READMEs, text for agents |
 | Growth | `grow-product` | Positioning, copy, conversion, pricing, launch, search |
-| Working with agents | `work-with-agents` | Plans in files, sub-agents, writing a skill, reading untrusted content |
+| Working with agents | `work-with-agents` | Plans in files, sub-agents, handover, reading untrusted content |
+| Working with agents | `write-a-skill` | Writing a skill: structure, header, testing it with a fresh agent |
+| Working with agents | `set-agent-permissions` | What an agent may do: permissions, tool servers, plugins, instruction files, what to measure |
 | Working with agents | `review-a-skill` | The safety review this library was built with, as a checklist |
 
 A stage may get a second skill when one grows past about 400 lines; split by job, not by source.

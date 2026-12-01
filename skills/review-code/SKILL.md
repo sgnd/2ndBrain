@@ -1,6 +1,6 @@
 ---
 name: review-code
-description: Use when reading a change before it merges (your own, an agent's or a person's), when asking for a review, and when answering review comments. It covers correctness, design, tests, scope, how to write findings, and how to respond to them.
+description: Use when reading a change before it merges (your own, an agent's or a person's) and reporting on it. It covers correctness, design, tests, scope, how to check a finding, and how to write the findings so the author can act on them.
 ---
 
 # review-code
@@ -13,9 +13,9 @@ One file in `references/` (`reading-a-diff-cc-by-sa.md`) is licensed CC BY-SA 4.
 
 - You are asked to review a diff, a branch, a pull request or a release.
 - You are about to call your own change ready.
-- You need a second opinion on your work (requesting a review).
-- You received review comments and must decide what to do with them.
-- A reviewer missed something and you want to prevent it next time.
+- You are asked for a second opinion on a change, or you are a fresh reviewer started for one.
+
+Asking for a review, writing the description, answering comments and learning from a miss are the author's side of the exchange: they are in `get-reviewed`.
 
 ## 2. Rules for the reviewer
 
@@ -112,7 +112,7 @@ A defect is a class, not a line. Search for the same pattern at the other places
 
 The shape, the severity words and a worked example are in `references/writing-findings.md`. In short:
 
-- Start with a status line: what you reviewed (base, head), the depth, and the verdict.
+- Start with a status line: what you reviewed (base, head), the depth, and the verdict. An author who asks for a review names this step (`get-reviewed`), so the shape stays the same on both sides.
 - Findings first, grouped by severity (blocker, should fix, nit), numbered across groups so that an author can say "fix 2 and 5".
 - Each finding has a place (file and line), the concrete case, why it matters, and the smallest fix in words.
 - Order by leverage. A few findings you are sure of beat a long list. If one structural problem and ten small ones exist, the structural problem is the review.
@@ -137,19 +137,7 @@ Check the author's story and your own:
 
 One task gets at most three review and fix rounds. From the second round, review only the new diff and the re-checks the fixes require, and never repeat a finding already reported. A third round that still finds new problems means the approach is wrong: go back to the verdict on the approach in step 8. A class of defect that returns in a second round or a second review is fixed at its source (a check, a type, a lint rule), not place by place.
 
-## 4. The other side of a review
-
-The method above is the job of this skill: reading a change and reporting. The same people also ask for reviews, answer comments and learn from misses. Those are the other side of the same exchange, and each has its own reference file. Read the file when you are on that side; the steps above do not apply to it.
-
-| You are | Read | What it holds |
-|---|---|---|
-| Asking for a review or writing the pull request text | `references/requesting-and-describing.md` | What a fresh reviewer needs and nothing of your own thinking: what was built, the base and head, how you verified it, what you are unsure about. Ask for a verdict in the shape of step 8 |
-| Answering review comments | `references/receiving-feedback.md` | Read all comments first, check each against the code, do one at a time, push back with a technical reason |
-| Looking at why a review missed something | `references/after-a-miss.md` | What would have caught it. The result is recommendations; you do not apply them yourself |
-
-If this side grows past a few short files, it belongs in a skill of its own. Until then it stays here, as a pointer only.
-
-## 5. Checks before you send a review
+## 4. Checks before you send a review
 
 - [ ] I named the base, the head and the depth, and the diff I read was not empty.
 - [ ] I did not edit the files under review, commit, push, comment or approve; I proposed fixes in words. Any mutation was made in a throwaway copy that is gone.
@@ -163,10 +151,11 @@ If this side grows past a few short files, it belongs in a skill of its own. Unt
 - [ ] If anything was fixed or merged since my last read, I read the head again and re-ran the checks.
 - [ ] Generated files built from changed text are regenerated.
 
-## 6. What this skill does not cover
+## 5. What this skill does not cover
 
 | Need | Skill |
 |---|---|
+| Asking for a review, writing the commit or pull request description, answering review comments, learning from a miss | `get-reviewed` |
 | Finding the root cause of a bug and fixing it | `fix-bugs` |
 | How to write or judge a single test, mutation testing, flaky tests | `test-code` |
 | Security-focused review of a change, variant search, severity of vulnerabilities, supply chain | `audit-security` |
@@ -176,7 +165,7 @@ If this side grows past a few short files, it belongs in a skill of its own. Unt
 | Pipelines, release notes, tags and who may merge | `ship-releases` |
 | Documents, decision records, README review | `write-docs` |
 
-## 7. Reference files
+## 6. Reference files
 
 | File | Read it when |
 |---|---|
@@ -184,7 +173,4 @@ If this side grows past a few short files, it belongs in a skill of its own. Unt
 | `references/writing-findings.md` | You write up the review: shapes, severity words, ordering, the status line |
 | `references/reading-a-diff-cc-by-sa.md` | The change is risky, large or touches history-sensitive code; you need risk triage, blame on removed code, blast radius and test-gap rules |
 | `references/lean-and-simplification.md` | You look for code that should not exist, or you simplify a change |
-| `references/requesting-and-describing.md` | You ask for a review, write a pull request description, or review your own change |
-| `references/receiving-feedback.md` | You answer review comments |
 | `references/adversarial-review.md` | The change is deep or high stakes, or you want a fresh-context challenge of a decision while the work is still open |
-| `references/after-a-miss.md` | A mistake got past review and you want to stop it from happening again |

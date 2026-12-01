@@ -134,9 +134,12 @@ Request: "Document the retry behaviour of the upload client."
 | Release notes, changelog entries, version numbers, announcements | `ship-releases` |
 | Postmortems, runbooks and incident messages | `run-servers` |
 | Interface copy (labels, errors, empty states), marketing and landing-page copy | `design-interface`, `grow-product` |
-| The mechanics of a skill (folder structure, header, testing it with an agent), plans in files, sub-agents. This skill owns the prose of any instruction file, including a skill's; `work-with-agents` owns how a skill is built and tested | `work-with-agents` |
+| The mechanics of a skill (folder structure, header, testing it with an agent). This skill owns the prose of any instruction file, including a skill's; `write-a-skill` owns how a skill is built and tested | `write-a-skill` |
+| Plans in files, briefs, sub-agents, handover | `work-with-agents` |
+| What an agent may do for a team: permissions, tool servers, plugins | `set-agent-permissions` |
 | Requirements documents and prioritisation | `plan-product` |
 | Reviewing code | `review-code` |
+| Asking for a review: what a reviewer needs in the change description, answering comments (this skill owns the prose of the text) | `get-reviewed` |
 | Translating into other languages | The project's own localisation rules |
 
 ## 11. Reference files

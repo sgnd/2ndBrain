@@ -2,7 +2,7 @@
 
 Read this when you set up a coding agent for yourself or a team, review its settings, decide which tool servers or plugins to allow, or write the instruction files it reads.
 
-Adapted in part from `coding-agent-rollout` of alirezarezvani/claude-skills (MIT). Its scripts, its example managed-settings file and its adoption tracker are left out. Setting names below follow one agent tool, as of late 2026. They change quickly. Check the tool's current documentation before you tell anyone a setting exists. See `SOURCES.md`.
+Adapted in part from `coding-agent-rollout` of alirezarezvani/claude-skills (MIT). Its scripts, its example managed-settings file and its adoption tracker are left out. Setting names below follow one agent tool, as of late 2026. They change quickly. Check the tool's current documentation before you tell anyone a setting exists. See `SOURCES.md` in this skill's folder.
 
 ## 1. Why this matters
 
@@ -56,6 +56,7 @@ Every tool server is code that runs with someone's credentials. Every plugin can
   5. Does it send data off the machine, and does your data policy allow that? A tool that fails this is a data-protection question before it is an engineering one.
   6. Who owns it on your side, and when is it reviewed again?
 - Keep a readable list of approved components and compare the inventory against it.
+- The safety review of a skill, plugin, hook or server configuration as text is `review-a-skill`. How an agent treats text that came from outside the conversation is `work-with-agents`, `references/untrusted-content.md`.
 
 ## 6. Instruction files
 

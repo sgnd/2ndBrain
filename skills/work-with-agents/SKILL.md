@@ -1,11 +1,11 @@
 ---
 name: work-with-agents
-description: Use when work is shared between agents or sessions, or an agent works for a long time: keeping a plan in files, splitting work, briefing a sub-agent, reviewing its work, handing over, reading untrusted content, or building and testing a skill.
+description: Use when work is shared between agents or sessions, or an agent works for a long time: keeping a plan in files, splitting work, briefing a sub-agent, reviewing its work, handing over, or reading untrusted content.
 ---
 
 # work-with-agents
 
-An agent that works alone on a small task needs no method. As soon as work is long, shared, or read by someone who was not there, the method matters. This skill covers how to keep a plan on disk, how to split work, how to brief another agent, how to run and review its work, how to read outside text safely, how to hand over, and how to build and test a skill.
+An agent that works alone on a small task needs no method. As soon as work is long, shared, or read by someone who was not there, the method matters. This skill covers how to keep a plan on disk, how to split work, how to brief another agent, how to run and review its work, how to read outside text safely, and how to hand over.
 
 ## When to read this skill
 
@@ -14,7 +14,6 @@ An agent that works alone on a small task needs no method. As soon as work is lo
 - You coordinate several agents, or you are one of several.
 - You are reading a web page, an issue, a pull request, a tool result or a repository that you did not write.
 - Your session may end before the work does.
-- You build, restructure or test a skill, or set what an agent may do for a team (the two side jobs, after the method). (The wording of a skill, `AGENTS.md`, `CLAUDE.md` or any text an agent reads is `write-docs`.)
 
 ## The rules
 
@@ -112,18 +111,6 @@ Write a handover summary when the end of your session is near, and whenever work
 
 When a worker has no work left, check with commands, not from its own report, then close it and tell the person what you checked. New work gets a new session. The checklist is in `references/coordinate-and-hand-over.md`, section 9.
 
-## Two side jobs
-
-These two are separate jobs from running agents. They sit here because both are about agents. Read them only when the task is one of them, and skip them for ordinary shared work.
-
-### Build and test a skill
-
-Read `references/write-a-skill.md`. In short: the header holds only a name and a description that says when to read it. Match the form of a rule to the failure you saw. Test with a fresh agent: first without the skill to watch it fail, then with it. The prose of the skill, and of any instruction file, is `write-docs`.
-
-### Set what an agent may do
-
-For a team setup (permissions, tool servers, plugins, instruction files, what to measure), read `references/agent-permissions.md`.
-
 ## What may stop you, and what may not
 
 You do not stop between tasks to ask whether to continue. Only four things stop a running plan, and for each you stop and ask, with your recommendation:
@@ -168,7 +155,9 @@ Everything else within the work you were given, you decide, write down as a ruli
 | Reviewing code in depth | `review-code` |
 | Auditing a codebase, skill or plugin for safety | `audit-security`, and `review-a-skill` for skills |
 | Finding the cause of a bug | `fix-bugs` |
-| The prose of documentation, and of any instruction file (a skill's text, `AGENTS.md`, `CLAUDE.md`). This skill owns the mechanics of a skill (structure, header, testing it with an agent); `write-docs` owns how the text reads | `write-docs` |
+| Building, splitting or testing a skill (structure, header, testing it with a fresh agent) | `write-a-skill` |
+| What an agent may do for a team: permissions, tool servers, plugins, instruction files, what to measure | `set-agent-permissions` |
+| The prose of documentation, and of any instruction file (a skill's text, `AGENTS.md`, `CLAUDE.md`) | `write-docs` |
 | Releases, pipelines, servers | `ship-releases`, `run-servers` |
 | Growth work (copy, pricing, launch) | `grow-product` |
 
@@ -182,7 +171,5 @@ Everything else within the work you were given, you decide, write down as a ruli
 | `references/brief-an-agent.md` | Briefing a worker, a reviewer or a researcher; models and effort; the report contract |
 | `references/coordinate-and-hand-over.md` | Coordinating, reporting, asking, handing over, closing sessions |
 | `references/untrusted-content.md` | Reading anything that came from outside the conversation (adapted in part from an Apache-2.0 source) |
-| `references/write-a-skill.md` | Building or testing a skill: header, invocation, form of a rule, testing with an agent |
-| `references/agent-permissions.md` | Setting up what an agent may do for a team |
 | `references/notes-in-a-vault.md` | Notes and plans in a markdown vault with wikilinks, database views and canvases |
 | `SOURCES.md` | Where each part came from, under which license |

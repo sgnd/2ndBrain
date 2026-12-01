@@ -136,8 +136,8 @@ Passes: **freshness** (dates, numbers, examples, removed features), **accuracy**
 
 **Find the gap first** when the page targets a search query:
 
-1. Read the results page for the main query. Note the dominant format, any featured answer, and the related questions.
-2. Pick five competitors: the top three plus any direct competitor or recently updated page near you.
+1. Ask the person for the results page for the main query (pasted text or a screenshot), or ask whether you may search for it, and say which query you would run. Without a yes, work from what they give you. Note the dominant format, any featured answer, and the related questions.
+2. Pick five competitors: the top three plus any direct competitor or recently updated page near you. Read them from pages and text the person gives you, or open each page only after the person says yes and you named its address.
 3. Map which sub-topics each covers in a grid with your page as the first column.
 4. Rank what is missing by how many competitors have it: expected (4 to 5 of 5: add it), common (2 to 3: add if it serves the reader), distinctive (1: only if truly useful), uncovered (0: your best chance to stand out).
 5. Match coverage. Ignore competitors' word counts. Stop when the reader's question is answered.

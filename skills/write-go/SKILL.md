@@ -156,7 +156,7 @@ A repaired version takes a context, returns `(map[string][]byte, error)`, uses `
 | Reviewing a whole change or codebase for security, severity, supply chain | `audit-security` |
 | Security habits that apply to every language (secrets, dependency policy) | `secure-code` |
 | SQL schema, queries and migrations | `use-postgres` |
-| Reading a diff and deciding what to ask for | `review-code` |
+| Reading a diff and reporting on it | `review-code` |
 | CI pipelines and release versioning | `ship-releases` |
 
 When this skill and `test-code` disagree about process, `test-code` wins. On Go details (how to write the test), this skill wins. The library `README.md` ("Which skill wins when two overlap") holds the full rules.

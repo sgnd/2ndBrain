@@ -80,7 +80,7 @@ Examples:
 
 ## 8. Replies on a hosting site
 
-Reply in the comment thread, not as a new top-level comment. Quote the facts you checked (a command and its result), not memory. Resolve a thread only when the fix is in the branch and the check has run.
+Draft each reply for the comment thread, not as a new top-level comment. Quote the facts you checked (a command and its result), not memory. Post it in the thread only when the person asks. Resolve a thread only when the person asks, the fix is in the branch and the check has run.
 
 ## 9. Common mistakes
 
