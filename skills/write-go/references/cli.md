@@ -25,7 +25,7 @@ Read this when you build or change a command-line program in Go. A good tool wor
 | Subcommands, many flags, help, completions | The framework the repository already uses. If none: Cobra is the common choice, `urfave/cli` is another |
 | Layered config (flag, env, file) | The repository's config approach. If none: a small hand-written loader is often enough. Viper is common but heavy |
 
-Follow the repository first. Do not add a framework to a tool that does not have one without asking.
+Follow the repository first. Adding a framework to a tool that does not have one follows rule 4 of `SKILL.md`.
 
 ## Layout
 
