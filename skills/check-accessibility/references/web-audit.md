@@ -104,7 +104,7 @@ Name the real pairs you used (for example "Safari with VoiceOver on macOS") or w
 | Moderate | Confusion or extra effort | Heading level skips, redundant ARIA, a vague error, a small transition with no reduced-motion variant |
 | Minor | Small friction, or an enhancement | Missing language on an inner element |
 
-This is the same scale as in `SKILL.md`, section 8. Items that are at least this level on sight, once confirmed:
+This is the same scale as in `SKILL.md`, method step 8. Items that are at least this level on sight, once confirmed:
 
 | Item | Level |
 |---|---|
