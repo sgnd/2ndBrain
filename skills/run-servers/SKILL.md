@@ -138,7 +138,7 @@ Undo:     restore the .bak file, nginx -t, reload.
 - [ ] No secret was printed, pasted or put on a command line.
 - [ ] Times in the report came from the clock or from log lines.
 - [ ] What is still open, and what I need from the person, is written down.
-- [ ] Nothing was installed, committed, pushed or deployed unasked.
+- [ ] Nothing was installed before the person confirmed the exact command, and nothing was committed, pushed or deployed unasked.
 
 ## 10. What this skill does not cover
 

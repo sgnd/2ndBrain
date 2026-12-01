@@ -126,7 +126,7 @@ The usual cron line `find /backups -type f -mtime +7 -delete` deletes every back
 
 ## 8. Encrypted, deduplicated copies with restic
 
-When the person approves restic (name a pinned version; do not install it yourself):
+When the person approves restic, installing it follows the install rule in `SKILL.md` (show the exact command with the pinned version; run it only after the person confirms that command). Then:
 
 ```bash
 export RESTIC_REPOSITORY=<repo URL or path>
