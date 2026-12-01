@@ -41,7 +41,7 @@ Those four files are adapted from a CC BY-SA 4.0 source, say so in their first l
 - The ToB `adversarial-modeler` agent, the `/variant-analysis:variants` workflow, `audit-context-building` workflow and `issue-writer` pointers: plugins and agents are not part of this library.
 - ToB's differential-review step `git checkout <baseline_commit>`: it changes the person's working tree; replaced by `git show` and `git diff`.
 - ToB agentic-actions-auditor remote mode (`gh api` fetches of another repository's workflows): review pinned local files; fetching is a network action the person starts.
-- ToB constant-time analyzer, codeql and semgrep commands: they need installed tools; named only as "use what is installed, ask before installing".
+- ToB constant-time analyzer, codeql and semgrep commands: they need installed tools; named only as "use what is installed; adding a tool follows the install rule in `SKILL.md`".
 - mukul975's tool-centred steps (`uvx mcp-scan@latest`, which sends tool descriptions to a vendor service and is unpinned; starting a suspect MCP server to enumerate tools; SSRF probes against servers): they run untrusted code or touch live systems.
 - BagelHole's `--no-verify` hint, `trufflehog@main`, and all unpinned installers.
 - golang-security's DREAD scoring and its "fix each finding in its own worktree" orchestration: scoring is subjective, and fixing is not the audit's job.
