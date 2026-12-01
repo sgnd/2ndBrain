@@ -23,8 +23,8 @@ Library and tool names in this skill are examples, never requirements. Before yo
 1. **Detect the stack and versions** from the dependency file and lockfile, and say what you found. The version decides which patterns are right (see `references/ground-and-guard.md`).
 2. **Read two or three neighbouring components.** Match their file layout, naming, styling method (CSS modules, utility classes, a design-system package), state approach and test layout. Do not add a second pattern next to an existing one.
 3. **Use the project's design system and tokens.** Do not invent spacing, colour or radius values.
-4. **Add a dependency, a store or a data library only with a reason.** Say why it is needed and what it costs in bytes. A request that names a package is the yes to adding it, not to running the install: show the exact command with the pinned version (an exact version, not a range) and what changes in the manifest and the lockfile, and run it only after the person confirms that command. This holds even when the request says run it or gives a command: the confirmation comes after the person has seen the pinned command and the file changes. An install can run the package's own scripts on the person's machine, so the person sees the command first. A third-party script on the page needs the person's yes as well, for what it costs in bytes, privacy and security.
-5. **Use the project's own commands** (type-check, lint, unit and browser tests) and read their output. A toolchain that is missing follows rule 4: show the exact install command with a pinned version and run it only after the person confirms that command.
+4. **Add a dependency, a store or a data library only with a reason.** Say why it is needed and what it costs in bytes. A request that names a package is the yes to adding it. Show the exact command with the pinned version (an exact version, not a range) and what changes in the manifest and the lockfile. If the person gave that exact command, or says yes to the one shown, run it and do not ask again. An install can run the package's own scripts on the person's machine, so the command is shown before it runs. A third-party script on the page needs the person's yes as well, for what it costs in bytes, privacy and security.
+5. **Use the project's own commands** (type-check, lint, unit and browser tests) and read their output. A toolchain that is missing follows rule 4: show the exact install command with a pinned version. If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 6. **Check version-specific APIs** against the installed package and its documentation. Mark anything you could not verify as unverified.
 
 ## Method
@@ -138,7 +138,7 @@ function Results({ query }) {
 
 ## Checks before saying done
 
-- [ ] Stack and versions were read, not assumed. No new dependency unless the person confirmed the exact install command.
+- [ ] Stack and versions were read, not assumed. No new dependency unless the person named it and the exact install command was shown first.
 - [ ] Loading, empty, error, partial and no-access states exist where they apply.
 - [ ] State lives in the narrowest place. Nothing is derived by an effect.
 - [ ] Component APIs use parts and variants, not stacked flags.
