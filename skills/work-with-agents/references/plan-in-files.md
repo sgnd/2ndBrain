@@ -36,6 +36,8 @@ Where the project has a pattern for such files, use it. Where it has none, use t
 | Report of that worker | `briefs/task-<n>-report.md`, the same name with `report` for `brief` | The worker; a fix round adds to the same file |
 | Review package of a task | `briefs/task-<n>-package.md` | The controller |
 
+Where the plan files live, and when a request is the yes to write them, is said in `SKILL.md`, section 2.
+
 A coordinator's state file is not in the task folder. It lives in the person's notes and is described in `coordinate-and-hand-over.md`, section 3.
 
 ### The plan file

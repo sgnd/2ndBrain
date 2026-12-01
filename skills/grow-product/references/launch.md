@@ -1,6 +1,6 @@
 # Launches
 
-Read this when the person plans a product or feature launch, asks whether it is ready, when to announce, how to get noticed, or how to turn shipped changes into announcements. For marketing after launch is settled, use the other references in this skill. Nothing here publishes on its own: every post, email and page is drafted, and the person sends or publishes it.
+Read this when the person plans a product or feature launch, asks whether it is ready, when to announce, how to get noticed, or how to turn shipped changes into announcements. For marketing after launch is settled, use the other references in this skill. Nothing here publishes on its own: every post, email and page is drafted. A request to send or publish one of them is the yes for exactly that item: say in one line what goes where, do it, report. Ask only when the request is wider (another channel, another audience).
 
 Read the context file first (see `positioning-and-context.md`).
 
@@ -129,7 +129,7 @@ Written with `ship-releases`, `references/release-notes.md` (format, headings, c
 
 The changelog and the release notes themselves (format, headings, claim ledger, store "what's new" text) belong to `ship-releases`, `references/release-notes.md`; this section covers the marketing drafts built on them. Blog post (major only): the customer's problem, what changed, how to use it with screenshots, who it is for. Email: lead with the change for that segment; one button to the feature. Social: one concrete detail per post with a screenshot or a short clip. Release titles follow the project's own rule.
 
-Drafts are staged for a person to review and send.
+Drafts are staged for a person to review. They go out only on a request to send them (see the top of this file).
 
 ## 9. Site launch checks
 

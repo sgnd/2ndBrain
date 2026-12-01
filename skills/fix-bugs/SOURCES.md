@@ -25,7 +25,7 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 
 ## Written by us
 
-- The authority section (diagnose versus fix, no commit or push with a fix, other people's files, untrusted logs).
+- The authority section (diagnose versus fix, no commit or push with a fix unless it is asked for on its own, in which case that request is the yes for exactly that action; other people's files; untrusted logs).
 - The lessons of section 6: a test on one operating system proves nothing about another; generated files follow their source; one rerun at most; build and run the checks again after merging the base; say "not run" out loud.
 - The report shape, the stop rules in one place, and the table of what the skill does not cover.
 - The rule on when a second layer of checks is worth adding, which reconciles the smallest-change ladder with defense in depth.

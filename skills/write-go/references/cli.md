@@ -25,7 +25,7 @@ Read this when you build or change a command-line program in Go. A good tool wor
 | Subcommands, many flags, help, completions | The framework the repository already uses. If none: Cobra is the common choice, `urfave/cli` is another |
 | Layered config (flag, env, file) | The repository's config approach. If none: a small hand-written loader is often enough. Viper is common but heavy |
 
-Follow the repository first. Do not add a framework to a tool that does not have one without asking.
+Follow the repository first. Adding a framework to a tool that does not have one follows rule 4 of `SKILL.md`.
 
 ## Layout
 
@@ -132,7 +132,7 @@ Use `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)` at the top and pa
 
 ## Version
 
-Embed the version at build time with `-ldflags "-X main.version=..."` from the tag, not a hard-coded string. A `version` command (and `--version`) prints version, commit and build date. For library-style builds you can also read `debug.ReadBuildInfo()`. Releases are a person's decision: do not tag or publish.
+Embed the version at build time with `-ldflags "-X main.version=..."` from the tag, not a hard-coded string. A `version` command (and `--version`) prints version, commit and build date. For library-style builds you can also read `debug.ReadBuildInfo()`. Never tag or publish unasked. An explicit request to tag or publish is the yes for exactly that release: run the checks first, say in one line what is about to go out, do it, and report. Ask only when the request is wider (another tag, another audience) or the step cannot be undone and was not named. A request to tag covers the local tag; pushing it follows `ship-releases`, step 12.
 
 ## Completions
 

@@ -36,8 +36,8 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 | Never lock yourself out | Remote access changes (sshd, firewall) are tested from a second session while the first stays open. |
 | Secrets stay out of the transcript | Do not read, print or paste a private key, token, password or `.env` file. Scripts you write name the path of a credential file (mode 0600), never the value. Never pass a secret as a command-line argument: it shows in `ps` and shell history. |
 | Times come from the clock | Take every time in a report from `date -u +%Y-%m-%dT%H:%M:%SZ` on the host or from log lines, never from memory or "about". Say which clock. |
-| Installs wait for a yes | You may name a tool (restic, certbot, shellcheck). You do not install one, add a repository or pipe a download into a shell without asking, and you name a pinned version. |
-| You do not commit, push or deploy | Server work ends with a report. Changes to configuration kept in a repository are made as a diff for the person to review. |
+| Installs show the exact command first | You may name a tool (restic, certbot, shellcheck). A request that names it is the yes to adding it. Show the exact package-manager command with the pinned version (for example the `apt install` line with the version) and what changes on the host (packages added, services started, repository files). If the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes. Adding a repository follows the same rule. Piping a download into a shell is not part of this method. |
+| Commit and push follow the request | Server work ends with a report. Configuration kept in a repository is changed as a diff. An explicit request to commit or push it is the yes for exactly that action: run the checks first, say in one line what is about to go, do it, report. Ask only when the action is wider than the request (another branch, a force push, more files) or cannot be undone and was not named. Never commit or push unasked, so that a person who asked is not asked twice. Applying a change on a server is not covered by this row: it keeps the rules above (exact command, second way in, the person's yes). If pushing applies the change to a host (a pipeline or agent that deploys from the repository), it is a change on the host: the rules above apply. |
 
 ## 3. Method for any server task
 
@@ -138,7 +138,7 @@ Undo:     restore the .bak file, nginx -t, reload.
 - [ ] No secret was printed, pasted or put on a command line.
 - [ ] Times in the report came from the clock or from log lines.
 - [ ] What is still open, and what I need from the person, is written down.
-- [ ] Nothing was installed, committed, pushed or deployed unasked.
+- [ ] Nothing was installed before the exact command was shown, and nothing was committed, pushed or deployed unasked.
 
 ## 10. What this skill does not cover
 

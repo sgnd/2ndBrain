@@ -1,6 +1,6 @@
 # Before, during and after a release
 
-Read this when you plan a release, run its pre-mortem, check readiness, plan a staged rollout or write a rollback plan. Everything here assumes the rules in `SKILL.md`: a fixed scope, checks against code, CI as the last gate, the person decides on tag, push and deploy.
+Read this when you plan a release, run its pre-mortem, check readiness, plan a staged rollout or write a rollback plan. Everything here assumes the rules in `SKILL.md`: a fixed scope, checks against code, CI as the last gate, and no tag, push or deploy unless the person asked for exactly that action.
 
 ## 1. The scope list
 
@@ -152,7 +152,7 @@ Who may run it: <one named owner and one backup, both reachable during the watch
 Who decides to roll back: <the person, or the thresholds that were agreed in advance>
 ```
 
-If a rollback needs `git revert` and a push, the person approves the push like any other. Name the owner before the tag. A role with nobody in it is not an owner; in a one-person team the person is both owner and backup, and the report says so. A rollback that has never been tried is a hope: rehearse it, or at least dry-run it, on a non-production copy.
+If a rollback needs `git revert` and a push, the push follows the same rule as any push: a request to roll back that names the revert and the push is the yes for both; if it did not name the push, say so in one line and ask. Name the owner before the tag. A role with nobody in it is not an owner; in a one-person team the person is both owner and backup, and the report says so. A rollback that has never been tried is a hope: rehearse it, or at least dry-run it, on a non-production copy.
 
 ## 6. After the release
 
@@ -200,8 +200,8 @@ A tool that people download has no health endpoint to watch. The proof is the fi
 3. **Signing and notarization** (macOS, Windows, a package signature) use keys that belong to the person or the company. You never read or handle a signing key. Say in the report whether the build was signed, and if it was not, say what the user will see (for example a macOS warning).
 4. **Verify the shipped file, not the build directory.** After the person has published, download the file as a user would, into a new empty directory: compare its checksum with the checksum file, unpack it, run `<tool> --version` and check that it prints the tag, then run one harmless real command (`--help` or a read-only command on sample data). Do this for each platform you can reach. List the platforms you could not try; do not call them verified.
 5. **Install instructions** give the download, the checksum step and the move into place. Do not make `curl ... | sh` the default answer: it runs code that nobody read.
-6. **Package managers and update channels** (a formula, a package registry, a self-update feed) are published only where the project already uses them, and each publish is the person's yes.
-7. **Rollback for a binary** cannot reach machines that already installed it. Keep the previous release downloadable, state the faulty version and the safe version in the notes, and ship a fixed patch version. Do not delete or replace a published asset that people may have pinned. Withdrawing a version from a registry (yank, retract) is the person's yes.
+6. **Package managers and update channels** (a formula, a package registry, a self-update feed) are published only where the project already uses them, and a publish is done only when the person asked for that publish.
+7. **Rollback for a binary** cannot reach machines that already installed it. Keep the previous release downloadable, state the faulty version and the safe version in the notes, and ship a fixed patch version. Do not delete or replace a published asset that people may have pinned. Withdrawing a version from a registry (yank, retract) is done only when the request names it; say in one line which version and what consumers will then see. It is never done unasked.
 
 For the report: version, the files with their checksums, the platforms verified and not verified, signed or not.
 

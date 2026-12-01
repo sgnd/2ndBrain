@@ -134,7 +134,7 @@ Detailed in `references/checklist.md`; the IDs match.
 - F4 Secrets passed through the model or the transcript, or written into config files.
 - F5 A real secret scan over every file.
 - F6 Model or provider switching that moves cost or data.
-- F7 Money without a human approval for each transaction.
+- F7 Money spent where no explicit request from the person covers each transaction.
 
 **G. Fit and powers**
 - G1 Description against behaviour; declared tools and permissions against what scripts do.

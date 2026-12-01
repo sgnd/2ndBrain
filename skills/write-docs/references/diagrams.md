@@ -73,7 +73,7 @@ Do not use colour as the only carrier of meaning. Do not put emoji on nodes: the
 - Keep the Markdown source, the exported image and the renderer version together, so the diagram can be regenerated. Name the renderer version in the commit or the document note.
 - Initialisation directives in the diagram header (`%%{init: ...}%%`) are deprecated in favour of front-matter configuration in recent versions. Prefer the host theme and avoid configuration where you can.
 
-Exporting needs a renderer such as the Mermaid command-line tool and a browser. Do not install one without asking the person; name the pinned version you want and check it against the renderer's own documentation (ask the person which version they use).
+Exporting needs a renderer such as the Mermaid command-line tool and a browser. Installing one: a request that names it is the yes to adding it. Show the exact command with the pinned version and what changes in the project files. If the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes. Check the version against the renderer's own documentation (ask the person which version they use).
 
 ## 5. Typical uses in technical documents
 

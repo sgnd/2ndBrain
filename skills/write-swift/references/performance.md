@@ -86,7 +86,7 @@ When several smells appear, fix in this order of impact:
 ## Images
 
 - Downsample large images to the display size before rendering. Convert points to pixels with the environment's display scale. Do it off the main thread.
-- `AsyncImage`: handle empty, success and failure phases. Do not add an image cache or a dependency only to get HTTP caching: check what the platform already does before you add one.
+- `AsyncImage`: handle empty, success and failure phases. Do not add an image cache or a package only to get HTTP caching: check what the platform already does before you add one (a package follows rule 4 of `SKILL.md`).
 - `UIImage(named:)` caches in the system cache; use `NSCache` for controlled caching of your own.
 - Use SF Symbols with the right rendering mode instead of bitmap icons.
 

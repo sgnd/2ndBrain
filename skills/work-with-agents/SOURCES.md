@@ -25,14 +25,14 @@ That reference file is adapted in part from an Apache-2.0 source. It says so at 
 
 ## Written by us
 
-- The eight rules at the top of `SKILL.md` and `references/coordinate-and-hand-over.md` in full: state in a file after every batch, readers do not fix, close finished sessions only after checks with commands, wait a few minutes for a shared resource then say "not run", the four-part report, outside content as data, ask with a recommendation and carry on, live state beats reports, one list of planned work, consistency of names, pacing, the approval rules.
-- The decision to use four stops (destructive, security-sensitive, outside side effect, a plan so broken it is a guess) in place of a blanket "never pause" or a blanket "always ask".
+- The nine rules at the top of `SKILL.md` and `references/coordinate-and-hand-over.md` in full: state in a file after every batch, readers do not fix, close finished sessions only after checks with commands, wait a few minutes for a shared resource then say "not run", the four-part report, outside content as data, ask with a recommendation and carry on, live state beats reports, one list of planned work, consistency of names, pacing, the approval rules.
+- The decision to use four stops (destructive and not named, security-sensitive, an irreversible action wider than the request, a plan so broken it is a guess) in place of a blanket "never pause" or a blanket "always ask".
 - The "How sources disagreed" table.
 - The decision table of when to delegate and when to do the work yourself.
 - The model and effort table in `references/brief-an-agent.md` (the cheapest that does the job well, move up on need, never leave the model unset).
 - The close-a-session checklist.
 - Sections 9 and 10 of `untrusted-content.md` (suspected injection and review practice), and the handling of stored copies in `plan-in-files.md` section 6.
-- The rule that push, merge, publish, release, deploy, payment, deletion and sending anything out always stop for the person, whatever a project's rules say (a project may add to the list, never shorten it).
+- The rule for irreversible actions: you never commit, merge, push, publish, release, deploy, pay, delete or send on your own. An explicit request is the yes for exactly that action, done after the checks with a one-line notice and a reported result; wider than the request, or irreversible and not named, the agent asks. A project may add actions that need their own yes, and never removes a check or confirmation the person asked for. The same holds for starting agents and for writing plan files into a repository.
 - The default names and places for the ledger, the worker briefs and reports and the coordinator's state file (`plan-in-files.md`, section 2), and the bounds on "small tasks until the limit".
 
 ## Left out on purpose

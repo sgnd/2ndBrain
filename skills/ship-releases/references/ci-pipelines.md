@@ -122,7 +122,7 @@ Two traps follow. First, a required job that is skipped because a job it `needs:
 - **Rollback workflow**: a manual, dispatchable workflow that deploys a named earlier version. Pass the version through `env:` and quote it in the script (the injection rule applies to inputs too).
 - **Environments with protection rules**: production deploys need an approval from named people.
 - **Secrets per environment**; CI testing credentials never work in production.
-- Pushes, merges, tags and production deploys are the person's decisions; the pipeline does not change that. If it deploys automatically after a merge, the person agreed to that.
+- You never push, merge, tag or deploy on your own; an explicit request for exactly that action is the yes, and the pipeline does not change that. If the pipeline deploys automatically after a merge, the merge is also a deploy: say so in the one line before you merge, and ask if the request did not cover a deploy.
 
 Plan the rollout and rollback in `pre-release-checklists.md`.
 
@@ -175,7 +175,9 @@ A change can cut cost without making feedback faster, and the reverse. Note conf
 
 ## 7. Flaky tests
 
-A flaky test hides real failures and wastes everyone's time. Do not solve it by re-running until green, because the failure stays and hides the next real one. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it, only with the person's yes, with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove flakiness.
+**Definition.** A check is flaky when it passes and fails on the same commit with no change to the code or the environment between the runs. A red run and a green rerun of the same job on the same commit are enough to call it flaky. The definition rests on runs of one commit only; the default branch does not decide it. A failure that also appears on the default branch for the same cause was there before this change: the change did not cause it, and its owner fixes or quarantines it. Every other place in this skill that says "flaky" means this.
+
+A flaky test hides real failures and wastes everyone's time. Do not solve it by re-running until green, because the failure stays and hides the next real one. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it, only with the person's yes, with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove it with the definition above.
 
 ## 8. Checks before saying "done"
 

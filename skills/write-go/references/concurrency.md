@@ -252,7 +252,7 @@ Return the error to `main`. Do not call `log.Fatal` or `os.Exit` deep inside a l
 
 ## Leaks: how to find them
 
-- Tests: the race detector (`go test -race`), and a leak checker such as `goleak` if the repository uses it. Ask before adding it.
+- Tests: the race detector (`go test -race`), and a leak checker such as `goleak` if the repository uses it. If it is not in `go.mod` yet, adding it follows rule 4 of `SKILL.md`.
 - Running process: `runtime.NumGoroutine()` over time, and a goroutine dump (`/debug/pprof/goroutine?debug=2`, only on a port that is not public).
 - Deterministic time in tests: `testing/synctest` where the `go` line has it (see `testing.md`).
 

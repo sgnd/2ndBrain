@@ -41,7 +41,7 @@ Those four files are adapted from a CC BY-SA 4.0 source, say so in their first l
 - The ToB `adversarial-modeler` agent, the `/variant-analysis:variants` workflow, `audit-context-building` workflow and `issue-writer` pointers: plugins and agents are not part of this library.
 - ToB's differential-review step `git checkout <baseline_commit>`: it changes the person's working tree; replaced by `git show` and `git diff`.
 - ToB agentic-actions-auditor remote mode (`gh api` fetches of another repository's workflows): review pinned local files; fetching is a network action the person starts.
-- ToB constant-time analyzer, codeql and semgrep commands: they need installed tools; named only as "use what is installed, ask before installing".
+- ToB constant-time analyzer, codeql and semgrep commands: they need installed tools; named only as "use what is installed; adding a tool follows the install rule in `SKILL.md`".
 - mukul975's tool-centred steps (`uvx mcp-scan@latest`, which sends tool descriptions to a vendor service and is unpinned; starting a suspect MCP server to enumerate tools; SSRF probes against servers): they run untrusted code or touch live systems.
 - BagelHole's `--no-verify` hint, `trufflehog@main`, and all unpinned installers.
 - golang-security's DREAD scoring and its "fix each finding in its own worktree" orchestration: scoring is subjective, and fixing is not the audit's job.
@@ -50,6 +50,7 @@ Those four files are adapted from a CC BY-SA 4.0 source, say so in their first l
 ## Where sources disagreed
 
 - **Severity scale.** Cloudflare anchors severity on demonstrated impact; golang-security uses DREAD scores; ToB differential-review rates files HIGH/MEDIUM/LOW; github-actions-hardening has its own table. We use the cloudflare anchors for findings because they are tied to evidence and comparable across audits. ToB's file rating is kept only to plan effort, and says so. The Actions table is restated against the anchors.
+- **Severity of a lead that needs a fact.** Cloudflare gives a "needs validation" lead no severity; a single guess (often low) hides the bad case, and a lead with no severity is easy to leave unread. We give no single rating, but state the severity under each answer to the open question, so the owner sees what is at stake before the fact is known.
 - **Upstream protection.** golang-security says upstream validation only lowers severity and the finding is always reported; fp-check says a failed backup layer is not a vulnerability while the primary control holds; cloudflare says a candidate with a visible preventing layer is not confirmed. We follow cloudflare and fp-check (no finding without a crossed boundary) and keep golang-security's intent by requiring such cases in a separate hardening-notes section, so nothing is lost.
 - **Unreachable variants.** ToB variant-analysis reports unprotected but unreachable code as a lower-severity finding; the finding rule above requires a path. We record it as "unprotected, not reachable today" with what would make it reachable, under hardening notes. Stated in `variant-hunting.md`.
 - **Report file.** ToB differential-review always writes a report file; cloudflare's guidance mode writes none. We write a file only when the person asks or in full-audit mode, because files in someone's repository are their decision.

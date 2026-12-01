@@ -130,4 +130,4 @@ go mod tidy -diff           shows what tidy would change, if the Go toolchain ha
 go build ./... && go test -race ./...
 ```
 
-`go mod tidy` itself rewrites `go.mod` and `go.sum` and may download modules: it is a change to the module files, not a check, so run it only when the task is to change dependencies and say so. If a tool is not installed, say so; do not install it without asking. Linter names and settings change between major versions: read the repository's config file, and do not paste a config from memory.
+`go mod tidy` itself rewrites `go.mod` and `go.sum` and may download modules: it is a change to the module files, not a check, so run it only when the task is to change dependencies and say so. If a tool is not installed, say so and follow rule 5 of `SKILL.md`: show the exact command with a pinned version; it runs when the person gave it with a pinned version or says yes to it. Linter names and settings change between major versions: read the repository's config file, and do not paste a config from memory.

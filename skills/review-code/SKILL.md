@@ -19,7 +19,9 @@ Asking for a review, writing the description, answering comments and learning fr
 
 ## 2. Rules for the reviewer
 
-1. **Report only, by default.** A review reads and reports. It does not edit the files under review, apply fixes, commit, push, comment on a hosting site, approve or merge unless that action is asked for and still in force. One exception, for the mutation probe in step 4: you may edit a throwaway copy, never the checkout or branch under review, and only for that probe. A person who reads a change does not also write the fix. Propose the smallest fix in words; the author applies it. This keeps the verdict independent of the repair.
+1. **Report only, by default.** A review reads and reports. It does not edit the files under review or apply fixes, and it never does an unasked commit, push, comment on a hosting site, approval or merge. A person who reads a change does not also write the fix: propose the smallest fix in words and the author applies it, so the verdict stays independent of the repair. One exception, for the mutation probe in step 4: you may edit a throwaway copy, never the checkout or branch under review, and only for that probe.
+   - **A request is the yes.** If the person explicitly asks you to post the findings on the host, or to approve, that request is the yes for exactly that comment or approval. Do the checks first, say in one line what you are about to post or approve, do it, and report the result. Do not ask the same thing twice: a person who asked for a comment should not have to confirm it.
+   - **Ask only when it is wider than the request.** That means another pull request, more comments than the findings, another audience, or an action that cannot be undone and was not named. Do not approve over an open blocker: report the blocker and say why you did not approve.
 2. **Leave other people's work alone.** Read the working tree status first. Modified, staged and untracked files that are not yours are somebody's work: do not stash, reset, clean, move, switch branches over them or check out a pull request into a dirty tree. Inspect a pull request without switching your tree (fetch it to a temporary reference, or use the host's diff command). If you need to run something, use a separate worktree at the reviewed commit.
 3. **Each finding is marked "new in this change" or "already there before".** Only the first kind holds the change. Defects that already exist on the base go in a separate list, labelled, and do not count toward the verdict.
 4. **A finding needs a concrete case.** "This input or this state leads to this wrong result, at this file and line." No case, no finding. Vague worries train people to ignore real findings.
@@ -140,7 +142,7 @@ One task gets at most three review and fix rounds. From the second round, review
 ## 4. Checks before you send a review
 
 - [ ] I named the base, the head and the depth, and the diff I read was not empty.
-- [ ] I did not edit the files under review, commit, push, comment or approve; I proposed fixes in words. Any mutation was made in a throwaway copy that is gone.
+- [ ] I did not edit the files under review. I did no commit, push, comment, approval or merge that was not asked for, and did the asked ones only after my checks, with a one-line notice. I proposed fixes in words. Any mutation was made in a throwaway copy that is gone.
 - [ ] Every finding has a file and line and a concrete case, and I checked it against callers and guards.
 - [ ] Every finding is marked "new in this change" or "already there before".
 - [ ] I read the tests (and tried a mutation for risky logic).

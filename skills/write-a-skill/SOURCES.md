@@ -27,4 +27,4 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 ## Left out on purpose
 
 - The superpowers persuasion-principles file: not needed once the form-to-failure table and the excuse table are in.
-- The superpowers flowchart tooling and deployment steps (push, pull request): outside our text-only rule and the person's control of what is published.
+- The superpowers flowchart tooling and deployment steps (push, pull request): outside our text-only rule and the rule that nothing is pushed or published unasked.

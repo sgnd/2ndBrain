@@ -26,8 +26,8 @@ Read the top of the failing step. Quote the exact lines and name the command tha
 
 | Class | Signal | Confirm by |
 |---|---|---|
-| Bug | Same failure every run on deterministic input | A rerun fails at the same assertion |
-| Flaky | Passes sometimes; depends on timing, order, network or shared state | A green run of the same job on the same commit, or a local loop that fails sometimes |
+| Bug | Same failure every run on deterministic input | A deterministic local loop that fails on every run. One red rerun alone does not rule out a flake |
+| Flaky | Meets the definition in `ship-releases/references/ci-pipelines.md`, section 7: passes and fails on the same commit with no change to code or environment; depends on timing, order, network or shared state | A red run and a green run of the same job on the same commit, or a local loop that fails sometimes. A same-cause failure on the default branch means it was there before your change; it does not decide whether it is flaky |
 | Environment | Tool version, missing secret, runner image, cache, disk or memory; fails before any project code runs | The version in CI differs from yours, or the step dies early |
 | Pipeline | The workflow itself is wrong: bad path filter, wrong working folder, missing install step, a check that asks for something the branch cannot produce (a production address for a page that is not merged) | The command works against the branch's own build, and the workflow line or its target is demonstrably wrong |
 
@@ -50,7 +50,7 @@ In a checkout with other people's unstaged changes, a local green run does not p
 
 Run the failing command with the versions, working folder, environment variables and install step CI used. Read the versions from the log, not from your machine. If you cannot reproduce, say so and list every difference you found: operating system, runtime version, dependency resolution, environment variables, time zone, parallelism, cached state. "Cannot reproduce" is a finding, not a failure.
 
-If the failure only happens in CI, the loop is a CI run, and starting one (a push, a pull request, a rerun, a manual job) needs the person's instruction. Ask in one message: the branch and commit to push, the job to run, the change that repeats the failing test (on its own branch, so it can be dropped), and which log lines to paste back. Do not push or start the run yourself. While you wait, read the full log of the failed run and prepare the hypotheses.
+If the failure only happens in CI, the loop is a CI run, and starting one (a push, a pull request, a rerun, a manual job) needs the person's instruction. If they already gave it, that is the yes: say in one line what you start, start it and report. If they did not, ask in one message: the branch and commit to push, the job to run, the change that repeats the failing test (on its own branch, so it can be dropped), and which log lines to paste back. Do not push or start an unasked run yourself. While you wait, read the full log of the failed run and prepare the hypotheses.
 
 ## Step 6: Choose exactly one action
 
@@ -69,7 +69,7 @@ A failing wait or deadline in a test on a slow machine is a test problem: remove
 
 ## Flaky failures: fix, do not loop
 
-1. Run the test repeatedly and record the failure rate (for example 4 failures in 20 runs). Aim to raise it to at least 1 in 5 before you look for the cause (see `feedback-loops.md` and step 3 of `SKILL.md`); a 1-in-20 flake in CI needs the repeat count raised, which is a CI run the person must start.
+1. Run the test repeatedly and record the failure rate (for example 4 failures in 20 runs). Aim to raise it to at least 1 in 5 before you look for the cause (see `feedback-loops.md` and step 3 of `SKILL.md`); a 1-in-20 flake in CI needs the repeat count raised, which is a CI run that needs the person's instruction.
 2. Find the shared state, the timing guess or the ordering dependency behind it.
 3. Fix it. A flaky test counts as fixed only when the cause is found and removed, and the repeated run passes 3 divided by the old failure rate times in a row (60 for 1 in 20).
 4. Or quarantine it, with the person's yes, and only when the evidence says flaky (a green and a red run on the same commit, or a recorded rate). Name an owner, a reason and a date to bring it back, and add a replacement guard (a test at another level, or a monitor). A quarantined test is not a pass and not a fix: the report says "quarantined, not fixed", the status is "resolved with caveats" at best, and the cause stays open.

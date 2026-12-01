@@ -74,7 +74,7 @@ Roles, not swatches. Details: `references/color-and-themes.md`.
 - Neutral ramp, one accent ramp, only the status ramps the product shows. Tokens name roles (`text-secondary`), not hues.
 - One color, one meaning. Color is never the only carrier of meaning.
 - Light and dark are two designed themes from one token set, not an inversion. Check both, state by state.
-- A real brand color comes from material the person gives you (a design file, tokens, a pasted stylesheet, a hex value), not from memory and not from a lookup online, because a recalled color is usually wrong.
+- A real brand color comes from material the person gives you (a design file, tokens, a pasted stylesheet, a hex value), not from memory and not from a lookup online, because a recalled color is usually wrong. If the person gives an address instead, say "I did not open it" (not "I could not fetch it", since you did not try), say what you did and did not do, and ask for the colors or the stylesheet pasted in. Detail: `references/color-and-themes.md`, section 6.
 - Measure every text and control pair you use. Do not eyeball. The formula and the thresholds are in `references/color-and-themes.md`, section 4, so no other skill is needed to do it.
 
 ### 5. Surfaces, icons, depth

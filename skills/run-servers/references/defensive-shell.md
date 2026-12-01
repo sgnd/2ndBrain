@@ -2,7 +2,7 @@
 
 Read this when you write or review a Bash script that will run unattended (cron, timer, CI, a deploy) or with privileges. A script runs the same way every time and nobody is watching; it must fail loudly, clean up after itself, and be hard to point at the wrong target.
 
-Use Bash for scripts that need arrays, `[[ ]]` or traps. For small portable scripts use POSIX `sh` and drop the Bash-only parts. Check scripts with `shellcheck` if it is installed; if it is not, ask the person before installing a pinned version.
+Use Bash for scripts that need arrays, `[[ ]]` or traps. For small portable scripts use POSIX `sh` and drop the Bash-only parts. Check scripts with `shellcheck` if it is installed; if it is not, adding it follows the install rule in `SKILL.md`: show the exact command with the pinned version, and run it when the person gave that exact command with a pinned version, or says yes to the one shown, without asking again.
 
 ## 1. Checklist for every script
 

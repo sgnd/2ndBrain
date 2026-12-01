@@ -83,7 +83,7 @@ If you build an assertion object from a library (for example `assert.New(t)`), b
 
 ## Assertions and libraries
 
-The standard library is enough: `if got != want { t.Errorf(...) }`, plus `reflect.DeepEqual` or `slices.Equal`. `go-cmp` gives better diffs for structs. An assertion library is a convenience: use the one the repository already has, and never both styles in the same file. Do not add one without asking.
+The standard library is enough: `if got != want { t.Errorf(...) }`, plus `reflect.DeepEqual` or `slices.Equal`. `go-cmp` gives better diffs for structs. An assertion library is a convenience: use the one the repository already has, and never both styles in the same file. Adding one follows rule 4 of `SKILL.md`: the exact `go get` command is shown first, and runs when the person gave it with a pinned version or says yes to it.
 
 Test behaviour that callers see. A test that pins internals turns every refactor into a rewrite and proves nothing about the contract.
 
@@ -180,7 +180,7 @@ func FuzzParse(f *testing.F) {
 }
 ```
 
-Run `go test -fuzz=FuzzParse -fuzztime=30s`. Keep the failing inputs the fuzzer writes in the `testdata/fuzz/` folder so the person can commit them with the fix as regression tests. Do not commit them yourself.
+Run `go test -fuzz=FuzzParse -fuzztime=30s`. Keep the failing inputs the fuzzer writes in the `testdata/fuzz/` folder so they can be committed with the fix as regression tests. Commit them only when the person asked for a commit, and say in one line which files go in.
 
 ## Integration tests and build tags
 
@@ -199,7 +199,7 @@ Run with `go test -tags=integration ./...`. They read connection details from th
 - One sub-benchmark per variant (`b.Run("size=1000", ...)`) so each variant has its own name in the output.
 - Where the `go` line has `b.Loop()`, use `for b.Loop() { ... }`. Otherwise loop to `b.N` and call `b.ResetTimer()` after setup.
 - `b.ReportAllocs()` or `-benchmem` for allocation counts.
-- Compare runs with `benchstat` (a separate tool from `golang.org/x/perf`, not part of the Go distribution: use it if it is installed; ask before installing it and name a pinned version), with enough repetitions (`-count=10`) to see the noise. A difference inside the noise is not a result.
+- Compare runs with `benchstat` (a separate tool from `golang.org/x/perf`, not part of the Go distribution: use it if it is installed; if not, installing it follows rule 5 of `SKILL.md`), with enough repetitions (`-count=10`) to see the noise. A difference inside the noise is not a result.
 
 ## Examples
 

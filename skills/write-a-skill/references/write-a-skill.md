@@ -107,8 +107,8 @@ One excellent example beats many middling ones. Make it complete, commented on w
 
 - A skill is text: a main file and reference files. No hooks, no scripts that run by themselves, no plugin manifests, no tool configuration, no binaries.
 - A skill never tells the agent to fetch rules or code from an address at run time. What it needs is in its folder.
-- A skill never tells the agent to install anything, add a tool server or run an unpinned download. It says "ask the person first" and names a pinned version.
-- A skill never tells the agent to commit, push, publish, deploy, pay, delete or send without being asked.
+- A skill never tells the agent to add a tool server on its own or to run an unpinned download. A request that names a tool or module is the yes to adding it. Before the install runs, the skill has the agent show the exact command with the pinned version and what changes in the project files. If the person gave that exact command themselves, with a pinned version, or says yes to the one shown, the agent runs it and does not ask again. A command the person gave without a pinned version is shown again with the version pinned and waits for a yes (`SPEC.md` section 1 of this library has the full wording).
+- A skill never tells the agent to commit, merge, push, publish, deploy, pay, delete or send on its own. An explicit request for one of these is the yes for exactly that action: the skill has the agent do its checks first, say in one line what it is about to do, do it and report the result. It asks only when the action is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named. The reason: a person who asked for a merge or a push should not be asked the same thing twice. A skill never says to skip a check or a confirmation the person asked for (`SPEC.md` section 1 has the full wording).
 - A skill never has the agent read, print or paste a key, token, password or private file.
 - No paid product as the default answer. A tool is named when the work needs it.
 - Plain words. Short sentences. No emoji headings. No capital-letter shouting where a reason would do.
@@ -136,6 +136,6 @@ When person-invoked skills multiply past what anyone can remember, write one **r
 - [ ] The form matches the failure type.
 - [ ] The wording follows `write-docs`, `references/writing-for-agents.md`: every meaning in one place, no sentence that changes nothing.
 - [ ] One excellent example, not many.
-- [ ] No fetch at run time, no install, no secret, no publish or push without the person.
+- [ ] No fetch at run time, no unpinned install, no secret, no commit, push or publish that the skill has the agent do unasked.
 - [ ] A second reader or a fresh agent used it on a new case and it held.
 - [ ] The sources record is complete.

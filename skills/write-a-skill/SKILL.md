@@ -65,7 +65,15 @@ For a cheap test of one wording, use a fresh sample per call, a control with no 
 
 ### 7. Check the rules of this library
 
-Before the skill is shared, read it against section 9 of the reference (and, where the library has a `SPEC.md`, its section 1): text only, a clean header, nothing fetched at run time, nothing installed without asking, the person decides every commit, push, publish, deploy, payment, deletion and send, no secret through the agent, no paid product as the default answer, plain words. Record the sources: the commit, the license, what you took, what you changed, what you left out and why. The license decides what may be copied; credit alone is not enough.
+Before the skill is shared, read it against section 9 of the reference (and, where the library has a `SPEC.md`, its section 1). The checks are:
+
+- Text only, and a clean header.
+- Nothing fetched at run time.
+- Nothing installed before the exact pinned command and its effect on the project files are shown. A named request is the yes to adding the tool. A command the person gave with a pinned version, or a yes to the one shown, is the yes to run it. A command without a pinned version is shown again with the version pinned and waits for a yes.
+- No commit, merge, push, publish, deploy, payment, deletion or send on the agent's own. An explicit request for one is the yes for exactly that action, after the checks and one line on what is about to happen.
+- No secret through the agent, no paid product as the default answer, and plain words.
+
+`SPEC.md` section 1 has the full wording of the install and irreversible-action rules. Record the sources: the commit, the license, what you took, what you changed, what you left out and why. The license decides what may be copied; credit alone is not enough.
 
 For the safety review of a skill that someone else wrote, use `review-a-skill`.
 
@@ -82,7 +90,7 @@ The same list is in `references/write-a-skill.md`, section 11.
 - [ ] The form matches the failure type.
 - [ ] The wording follows `write-docs`, `references/writing-for-agents.md`: every meaning in one place, no sentence that changes nothing.
 - [ ] One excellent example, not many.
-- [ ] No fetch at run time, no install, no secret, no publish or push without the person.
+- [ ] No fetch at run time, no unpinned install, no secret, no commit, push or publish that the skill has the agent do unasked.
 - [ ] A second reader or a fresh agent used it on a new case and it held.
 - [ ] The sources record is complete.
 

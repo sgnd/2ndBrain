@@ -117,7 +117,7 @@ The source guidance warned at 30 days and went critical at 7. With automatic ren
 
 ### Let's Encrypt with certbot
 
-Ask the person before installing certbot, and name the version from the distribution. Then:
+Installing certbot follows the install rule in `SKILL.md`: show the exact package-manager command with the version from the distribution and what changes on the host, and run it when the person gave that exact command with a pinned version, or says yes to the one shown, without asking again. Then:
 
 ```bash
 sudo certbot certonly --nginx --test-cert -d example.com -d www.example.com   # staging run first

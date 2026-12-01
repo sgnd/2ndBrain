@@ -277,7 +277,7 @@ Name tools by what they do; recommend one when the work needs it, never as a def
 | Backlinks and keyword data | A search suite |
 | Catching changes between audits | A site-change monitor |
 
-Ask the person before you install a tool, add a service, or send site data to an outside service.
+Installing a tool follows the install rule in `SKILL.md` (a named request is the yes to adding it; show the exact command, the pinned version and the file changes; if the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again; a command without a pinned version is shown again pinned and waits for a yes). Ask the person before you add a service or send site data to an outside service.
 
 ## 13. Questions to ask
 

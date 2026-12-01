@@ -22,7 +22,7 @@ Check the React version and the target browsers before you start. The React comp
 
 ## Before you start
 
-1. **Version and support.** Find the React version and whether it exports the view transition component and the type-tagging function (they may be named differently or be experimental). If not, use the browser API directly or do not animate. Do not install a pre-release React without asking.
+1. **Version and support.** Find the React version and whether it exports the view transition component and the type-tagging function (they may be named differently or be experimental). If not, use the browser API directly or do not animate. Installing a pre-release React follows rule 4 of `SKILL.md`: the exact command with the pinned version is shown first, and runs when the person gave it with a pinned version or says yes to it.
 2. **Browser support.** Browsers added the native API at different dates. Unsupported browsers must skip the animation: nothing may break or hide content. Check a compatibility table for the browsers the project supports.
 3. **Framework.** If the app has a router or framework with its own transition support, read that framework's documentation for the integration. Do not assume one.
 4. **Is it wanted?** See the next section.

@@ -283,6 +283,38 @@ Any output means: open that file and look, without printing the line into a shar
 
 If a secret is ever committed or pushed: tell the person at once to rotate it first (revoke and reissue; rotation is their action), then remove it from history when they ask. Assume every clone and CI cache already has it.
 
+Finding where a leaked key appears in history, without reading or printing it:
+
+1. Choose the search pattern so that it is not the secret. For a long random key (about 32 characters or more) ask the person for the first 4 to 6 and the last 4 characters. For anything shorter (a password, a short token) a prefix and suffix would give away most of it, so ask for the provider's key ID, the variable name or the file name instead. A key ID such as an `AKIA...` AWS access key ID names the key and does not unlock anything; the secret access key that goes with it is the part never to ask for. Do not ask for the whole value. If they paste it anyway, do not use it.
+2. If the project already has a secret scanner (a pre-commit config, a CI job), look up its redaction option first and pass it on the command line before the first run (for example `gitleaks ... --redact`). Do not edit the project's config to do this. If you do not know the flag for that scanner, ask the person before running it, because a scanner that prints the match has already put the key in the transcript. Read only its report of file, commit and line.
+3. If it has none, search with the pattern you were given. The commands below print no matching text:
+
+```bash
+# commit hashes whose added or removed lines match the pattern, all branches and tags.
+# -m also checks merge commits (git log skips them without it, and a stash entry is a merge commit);
+# a merge prints once per parent, so sort -u
+git log --all -m --format='%H' -G'<prefix>.*<suffix>' | sort -u
+
+# commit hashes that touched one file, even a deleted one (only ids are printed)
+git log --all --full-history --format='%H' -- '<path>'
+
+# commit:file:line for one commit; cut drops the matching text after the third colon
+git grep -n -I -E '<prefix>.*<suffix>' <commit> | cut -d: -f1-3
+```
+
+   Notes on these commands:
+
+   - Use the file-name search when step 1 gave you a file or a variable name and no value fragment. Then run the `git grep` on each commit it lists, with the variable name as the pattern.
+   - `git grep` on a commit shows only what that commit contains. If the commit removed the key, it finds nothing, so also search `<commit>^` (for a merge commit, each of its parents).
+   - `cut -f1-3` gives `commit:file:line` only when the path has no colon. A path with a colon moves the fields, so the line number is lost and the third field is part of the path. The matching text is still dropped, because it is always the last field.
+   - Never run a plain `git grep` without the `cut`, or `git log -p`, which print the line. The pattern lands in shell history, so it must be only the non-secret part (a prefix or a key ID), never the whole key.
+   - `--all` covers branches, tags, remote-tracking branches and the newest stash. Older stash entries need a separate search: run the same `git grep ... | cut` once per entry (`stash@{0}`, `stash@{1}`, ...), and once more on `stash@{n}^3`, which holds the untracked files saved with `git stash -u`. Check other remotes after fetching them.
+4. Report a table: file, commit, line number, branch or tag. Never the value, and not the pattern either if it is long enough to identify the key.
+5. If the search finds nothing, say that the pattern was not found, not that the key was never committed: a short pattern can miss an encoded or split copy.
+6. Installing a scanner to do this job follows the install rule in `SKILL.md`: show the exact command with the pinned version. If the person gave that exact command themselves, with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes.
+
+History cleanup (a rewrite plus a forced update of every remote) is a separate step the person asks for. A scanner report does not start it.
+
 Keep secrets out of: command-line arguments (`mysqldump -p"$PASS"`, `--api-key=...`), URLs and query strings, exception messages, crash reports, debug dumps, model context, tool responses and screenshots. Pass them by environment injection scoped to one process, by a file descriptor, or by the platform's secret store.
 
 Test it: put a sentinel secret in the configuration, force an error path, and assert the sentinel appears in no log, trace, response or temp file.
@@ -365,7 +397,9 @@ An audit reports a vulnerability
 
 Do not run a forced fix (`npm audit fix --force`) automatically, because it can cross major versions. Every deferral gets a written reason and a review date.
 
-Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so ask the person first, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
+Adding a package the person named: their request is the yes to adding it. Show the exact install command with the pinned version and the manifest and lockfile changes. If the person gave that exact command themselves, with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes.
+
+Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so show the command and wait for the person to confirm it, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
 
 ## 15. Agent action boundaries
 

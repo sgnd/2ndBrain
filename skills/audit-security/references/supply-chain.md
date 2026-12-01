@@ -9,7 +9,7 @@ Use when the target resolves dependencies, builds from outside contributions, ru
 - A mutable or known-vulnerable dependency is not a finding by itself. Show who can influence resolution, which build consumes it, and what execution or release boundary follows. Without that path it is a hardening note.
 - Follow integrity across every handoff: source identity, resolved inputs, build worker, artefact identity, test result, signature or attestation, promotion, update consumer.
 - A checksum fetched from the same place as the artefact proves nothing independent. Name the trusted root and what happens when verification fails.
-- Registry, branch protection, hosted runner and signing-service settings are usually not in the repository. If one decides a finding, it is `needs validation`.
+- Registry, branch protection, hosted runner and signing-service settings are usually not in the repository. If one decides whether a lead happens at all, it is `needs validation`; if it only decides who can reach a bug you reproduced or fully traced, the bug stays confirmed with a conditional severity line per answer.
 - A dependency you could not look at is not a clean dependency. Write "not checked" and why next to it, so that "no findings" in the report speaks only for what you actually read.
 
 ## Classes

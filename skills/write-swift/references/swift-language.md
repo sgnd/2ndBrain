@@ -22,7 +22,7 @@ Read this when you write plain Swift (outside the view tree), format values for 
 - A type that is repeatedly sorted the same way conforms to `Comparable`, so the order is in one place.
 - Prefer `async`/`await` variants of APIs. Do not use Grand Central Dispatch in new code. Rules and exceptions are in `concurrency.md`.
 - When `import SwiftUI` is already in the file, `UIImage` and `NSImage` are available without importing UIKit or AppKit.
-- Avoid UIKit in a SwiftUI app unless the person asks for it. Do not add a third-party framework without asking.
+- Avoid UIKit in a SwiftUI app unless the person asks for it. Adding a third-party package follows rule 4 of `SKILL.md`: the exact change with the pinned version is shown first, and made when the person gave it with a pinned version or says yes to it.
 - Put each type in its own file. Use a consistent folder structure by feature.
 
 ## Errors and force unwraps

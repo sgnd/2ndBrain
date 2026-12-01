@@ -29,7 +29,7 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 - The list of lessons in `references/after-a-miss.md` ("The same lessons, as review habits").
 - The order of the method in `SKILL.md` (steps 1 to 8) and the nine rules for the author.
 - The rule that the request names the report of step 8 of `review-code` instead of writing its own shape, so that author and reviewer use one scale and one layout.
-- The rule that no code goes to an outside tool or service without the person's yes, and that the author does not commit, push, merge or resolve a thread unless asked.
+- The rule that no code goes to an outside tool or service without the person's yes, and that the author does not commit, push, merge, post a reply or resolve a thread unless asked. An explicit request is the yes for exactly that action, done after the checks with a one-line notice; wider than the request, or irreversible and not named, the author asks.
 - The table of what the skill does not cover.
 
 ## Left out on purpose

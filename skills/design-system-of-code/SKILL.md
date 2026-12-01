@@ -75,7 +75,7 @@ Classify each dependency of the cluster you are shaping:
 
 One adapter means a seam you only imagine. Two adapters (real and test, for example) make it real. Do not add a port without a second adapter you can name. Do not expose an internal seam through the public interface only because a test uses it.
 
-When you deepen, replace tests, do not stack them: list the old unit tests of the shallow pieces as candidates for retirement once tests exist at the new interface. Deleting them is a separate approved batch with a retirement card filled in first (`test-code`, `references/auditing-tests.md`): ask the person first, and do not delete tests as a side effect of this change, because a deletion hidden in a design change escapes review. Tests that must change whenever the body changes are testing past the interface.
+When you deepen, replace tests, do not stack them: list the old unit tests of the shallow pieces as candidates for retirement once tests exist at the new interface. Fill in the retirement card first (`test-code`, `references/auditing-tests.md`). An explicit request that names those tests is the yes to delete them, and you say in one line what you are about to delete. A general "clean up the old tests" is wider than named: list the tests and ask. Never delete tests as a side effect of this change, because a deletion hidden in a design change escapes review. Tests that must change whenever the body changes are testing past the interface.
 
 Details and the dependency categories in full: `references/deep-modules.md`.
 
@@ -129,7 +129,7 @@ Situation: sending a notification takes six calls in the same order in six handl
 - Friction: the interface of the cluster is the sum of five interfaces plus an ordering rule that lives only in the handlers. Locality is poor.
 - Candidate: one module, `Notifier`, with one entry point `send(event) -> result`. The result says delivered, skipped (rate limited, recipient opted out) or failed (retryable or not). Template loading, recipient lookup, channel choice and rate limiting move behind it.
 - Seam: the transport is a remote service you own. Define a `Transport` port. Two adapters: the real client and an in-memory one that records messages. That is two, so the seam is real.
-- Tests: write them at `send`, asserting on the recorded messages and the result. Delete the five unit-test files for the old pieces once these pass.
+- Tests: write them at `send`, asserting on the recorded messages and the result. List the five unit-test files for the old pieces as retirement candidates once these pass.
 - Result: six handlers each make one call. The ordering rule has one home. A change to the rate-limit rule touches one file.
 
 Counter-case: a `slugify(text)` helper used in three places. It is shallow, but its interface is tiny and its job is pure. Leave it alone. Depth matters where complexity hides, not everywhere.

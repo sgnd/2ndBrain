@@ -88,7 +88,7 @@ Initial JavaScript decides when the page becomes interactive. Measure before you
 - **Preload on intent.** Start the dynamic import on hover or focus of the control that opens the feature.
 - **Barrel files.** A package or local `index` file that re-exports many modules can force the build, the dev server and cold starts to load all of them, especially for icon sets and large UI libraries. Whether the production bundle also grows depends on the bundler and on whether the package declares `sideEffects: false` (that flag lets a bundler skip whole modules it does not use). Measure the bundle. If it grows, import from the specific path or use the bundler's option that rewrites barrel imports, and check that deep imports keep their types.
 - **Statically analysable paths.** `import(pathVariable)` or a file read with a computed path makes the bundler include everything that could match. Use a map of allowed modules (`{ settings: () => import("./settings") }`) or literal paths.
-- **New dependencies.** Check the cost (a bundle analyser, the package's published size) first. Prefer a small module or a platform API. Ask before you add one.
+- **New dependencies.** Check the cost (a bundle analyser, the package's published size) first. Prefer a small module or a platform API. Adding one follows rule 4 of `SKILL.md`: the exact command with the pinned version and the manifest and lockfile changes are shown first, and run when the person gave the command with a pinned version or says yes to it.
 - **Targets and polyfills.** Broad browser targets and wholesale polyfill imports add weight. Set the target to what the project supports.
 - **Delivery.** Serve compressed assets. Do not ship inline source maps to production.
 - **Duplicates.** The same library at two versions is shipped twice. Deduplicate.
@@ -102,7 +102,7 @@ Initial JavaScript decides when the page becomes interactive. Measure before you
 ## Client data fetching
 
 - Do not hand-write a fetch in an effect for data that several components use. Use the data layer the repository already has: it deduplicates requests, caches, revalidates and handles errors.
-- If there is none and the app is small, one shared hook with a cache is fine. Do not add a library without asking.
+- If there is none and the app is small, one shared hook with a cache is fine. Adding a library follows rule 4 of `SKILL.md`.
 - Data that never changes (configuration, enumerations) does not need revalidation on focus.
 - A mutation invalidates or updates the cached reads it affects.
 - Keep `localStorage` small and versioned (see `ui-structure-and-states.md`).

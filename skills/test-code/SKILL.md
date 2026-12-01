@@ -94,7 +94,7 @@ Some code carries a rule that holds whatever the input is: decoding what was enc
 
 Where you find no such rule, a few well-chosen example tests are the right tool. In that case, write in your report that you looked for a rule and chose examples.
 
-How to choose rules, shape the generators, judge whether a failing run is a bug in the code or in the rule, and rearrange code so a rule can be tested: `references/property-based-testing-cc-by-sa.md` (under CC BY-SA 4.0, see the top of that file). Installing a property-testing library is the person's decision, so ask first.
+How to choose rules, shape the generators, judge whether a failing run is a bug in the code or in the rule, and rearrange code so a rule can be tested: `references/property-based-testing-cc-by-sa.md` (under CC BY-SA 4.0, see the top of that file). Adding a property-testing library follows the install rule under mutation testing tools below.
 
 ### Step 6: Check that the test can fail
 
@@ -113,7 +113,7 @@ A mutation nothing catches means the behavior is unprotected or the test says no
 
 **Real experiment for risky code.** Invert one condition the change adds (drop a negation, swap and for or) in a private copy, run the tests, restore the file from the copy. A mutation that stays green names the missing test case.
 
-**Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. Ask before you install any tool. See `references/mutation-testing-cc-by-sa.md`.
+**Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. A request that names a tool is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files (the manifest and the lockfile, for example). If the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes. See `references/mutation-testing-cc-by-sa.md`; where that file says to ask before installing a tool, the rule in this paragraph applies.
 
 Scope a mutation run to the files or functions the change touched. A run over the whole codebase is the person's decision, because it can take hours. For how to plan the run (count the mutants, time the tests, read each survivor) follow "Plan the campaign" in `references/mutation-testing-cc-by-sa.md`.
 
@@ -149,7 +149,7 @@ A test is a liability when it breaks on every intentional change and sleeps thro
 - the same contract is tested at several entry points through the same shared code;
 - it has no assertion, or can fail only through a crash.
 
-Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Do not delete anything reachable from the public entry point of a package, because users of that package may depend on what the test guards, and do not delete tests as a side effect of another task, because nobody reviews them there. Deleting tests is a separate, approved batch; see the audit reference for the card to fill in first.
+Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Do not delete anything reachable from the public entry point of a package, because users of that package may depend on what the test guards, and do not delete tests as a side effect of another task, because nobody reviews them there. Fill in the retirement card first (see the audit reference). An explicit request that names the tests is the yes to delete those tests: run the checks, say in one line what you are about to delete, delete them and report the result. A general request such as "delete the redundant ones" is wider than named: list the candidates with their cards and ask. Never delete a test that nobody asked you to delete.
 
 Do not weaken a check to make a result green, because the check was the only thing between a bug and the release: no bulk skips, no wider tolerances, no refreshed snapshots, no longer timeouts, no retries that hide a failure. If a threshold must move, point to a measurement or a decision.
 
@@ -161,8 +161,8 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 - Replace sleeps with a wait on the condition you need, with a timeout and a message that names what was awaited.
 - A test-only fix for a flake (a bigger timeout, a retry, a looser check) must state how likely the test is to fail when the code is broken, before and after. Without both numbers it is a relaxation of a gate.
 - A red check is rerun once at most. A second red is a bug.
-- A flaky test outside your change (a neighbour you did not write or touch): do not fix it inside this change, do not skip it and do not rerun until green. Show it is flaky and not yours: the failing test name, the run counts, and the same test failing on the default branch or passing on a rerun of the same commit. Then report it to the person with that evidence and propose an owner (the author of the test, or the owner of the code it covers, from the history). Say in the report that the check was red for a reason outside the change, and let the person decide to merge, wait or fix it in its own change.
-- Quarantine needs the person's yes, a reason, an owner, a replacement guard and a date to restore. It is not a pass.
+- A flaky test outside your change (a neighbour you did not write or touch): do not fix it inside this change, do not skip it and do not rerun until green. Show two things. It is flaky: the failing test name and the run counts, a red run and a green rerun of the same commit. It is not yours: the same test fails for the same cause on the default branch, so the failure was there before your change. A same-cause failure on the default branch does not make it "not flaky"; it means it existed before you and its owner must fix or quarantine it. Then report it to the person with that evidence and propose an owner (the author of the test, or the owner of the code it covers, from the history). Say in the report that the check was red for a reason outside the change, and let the person decide to merge, wait or fix it in its own change.
+- Quarantine needs the person's yes (an explicit request that names the test is that yes), a reason, an owner, a replacement guard and a date to restore. It is not a pass.
 - Claim a speedup only from comparable measurements.
 
 ## 7. Checks before saying "done"

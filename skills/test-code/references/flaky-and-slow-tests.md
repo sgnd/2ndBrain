@@ -4,7 +4,7 @@ Read this when a test passes sometimes, when a test waits on time, or when the s
 
 ## First: what is a flake?
 
-A flaky test passes and fails on the same code. It has a cause, and the cause is one of:
+The definition of flaky is in one place: `ship-releases/references/ci-pipelines.md`, section 7 (a red run and a green rerun of the same commit). A flaky test has a cause, and the cause is one of:
 
 - a guess about timing (a sleep, a deadline) that is wrong on a slow or busy machine;
 - shared state (a global, a file, a database row, a port) that another test or a previous run leaves behind;
@@ -78,7 +78,7 @@ Tests that press a key N times to reach an element and then assert on whatever h
 
 - A red check is rerun once at most, to test one stated guess that the failure was transient. A second red is a bug. A green rerun does not show the cause is gone.
 - Never recommend "just rerun it" for a failure you did not compare with the base branch.
-- Quarantining a test needs the person's yes and: the reason, an owner, a replacement guard that protects the same risk, and a condition or date to restore it. A quarantined test is not a pass, and the report says so.
+- Quarantining a test needs the person's yes (an explicit request that names the test is that yes) and: the reason, an owner, a replacement guard that protects the same risk, and a condition or date to restore it. A quarantined test is not a pass, and the report says so.
 - Do not skip, delete or weaken a failing test to get a check green.
 
 ## Slow suites

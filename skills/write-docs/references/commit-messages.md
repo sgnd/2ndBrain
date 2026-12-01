@@ -1,6 +1,6 @@
 # Commit messages and pull request text
 
-Read this when you write a commit message, a pull request description, a merge note or a tag message. The diff shows what changed. The message exists for what the diff cannot show: why the change was needed, why this approach, and what is safe to assume. Splitting and ordering commits is in `ship-releases`, `references/commits-and-branches.md`. You write messages for commits the person asked you to make, and you do not push.
+Read this when you write a commit message, a pull request description, a merge note or a tag message. The diff shows what changed. The message exists for what the diff cannot show: why the change was needed, why this approach, and what is safe to assume. Splitting and ordering commits is in `ship-releases`, `references/commits-and-branches.md`. You write messages for commits the person asked you to make. You push only when the person asked for the push; that request is the yes, after your checks and one line on what you push.
 
 ## 1. Follow the repository first
 
