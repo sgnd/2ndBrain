@@ -115,6 +115,8 @@ A mutation nothing catches means the behavior is unprotected or the test says no
 
 **Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. Ask before you install any tool. See `references/mutation-testing-cc-by-sa.md`.
 
+Scope a mutation run to the files or functions the change touched. A run over the whole codebase is the person's decision, because it can take hours. For how to plan the run (count the mutants, time the tests, read each survivor) follow "Plan the campaign" in `references/mutation-testing-cc-by-sa.md`.
+
 Also try:
 
 - a relaxed assertion: a valid alternative should pass and the original bad result should fail;
@@ -147,9 +149,9 @@ A test is a liability when it breaks on every intentional change and sleeps thro
 - the same contract is tested at several entry points through the same shared code;
 - it has no assertion, or can fail only through a crash.
 
-Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Never delete anything reachable from the public entry point of a package, and never delete tests as a side effect of another task. Deleting tests is a separate, approved batch; see the audit reference for the card to fill in first.
+Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Do not delete anything reachable from the public entry point of a package, because users of that package may depend on what the test guards, and do not delete tests as a side effect of another task, because nobody reviews them there. Deleting tests is a separate, approved batch; see the audit reference for the card to fill in first.
 
-Never weaken a check to make a result green: no bulk skips, no wider tolerances, no refreshed snapshots, no longer timeouts, no retries that hide a failure. If a threshold must move, point to a measurement or a decision.
+Do not weaken a check to make a result green, because the check was the only thing between a bug and the release: no bulk skips, no wider tolerances, no refreshed snapshots, no longer timeouts, no retries that hide a failure. If a threshold must move, point to a measurement or a decision.
 
 ## 6. Flaky and slow tests
 
@@ -159,7 +161,8 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 - Replace sleeps with a wait on the condition you need, with a timeout and a message that names what was awaited.
 - A test-only fix for a flake (a bigger timeout, a retry, a looser check) must state how likely the test is to fail when the code is broken, before and after. Without both numbers it is a relaxation of a gate.
 - A red check is rerun once at most. A second red is a bug.
-- Quarantine needs a reason, an owner, a replacement guard and a date to restore. It is not a pass.
+- A flaky test outside your change (a neighbour you did not write or touch): do not fix it inside this change, do not skip it and do not rerun until green. Show it is flaky and not yours: the failing test name, the run counts, and the same test failing on the default branch or passing on a rerun of the same commit. Then report it to the person with that evidence and propose an owner (the author of the test, or the owner of the code it covers, from the history). Say in the report that the check was red for a reason outside the change, and let the person decide to merge, wait or fix it in its own change.
+- Quarantine needs the person's yes, a reason, an owner, a replacement guard and a date to restore. It is not a pass.
 - Claim a speedup only from comparable measurements.
 
 ## 7. Checks before saying "done"
@@ -169,7 +172,7 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 - [ ] Expected values do not come from the code under test.
 - [ ] Mocks are limited to slow or external parts, and I did not assert on a mock.
 - [ ] I ran the mental mutation check and, for risky code, a real mutation.
-- [ ] I ran the project's wider suite and read which tests ran; I named every failure I saw.
+- [ ] I ran the project's wider suite and read which tests ran; I named every failure I saw, and for each flaky one outside my change I gave the evidence and proposed an owner.
 - [ ] Generated files and goldens that depend on changed text are regenerated and their diff read.
 - [ ] I stated which operating systems and environments the run covered and which it did not.
 - [ ] I did not weaken any gate to get green.

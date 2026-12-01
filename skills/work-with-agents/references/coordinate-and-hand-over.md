@@ -22,7 +22,7 @@ If you wait on a shared resource (a build machine, a queue, a lock, a single tes
 
 A coordinator writes its state to a file after every batch of work. The file lets a replacement start in minutes, and it is what survives if the session is cleared, compacted, crashed or stopped by the limit.
 
-- One state file per coordinator, in a place that survives (the project's notes, not a temporary folder). Name it by a pattern the project already uses.
+- One state file per coordinator, in a place that survives (the project's notes, not a temporary folder). Name it by a pattern the project already uses. If there is none, name it `YYYY-MM-DD-<coordinator>-handover.md`. This is the same file as the handover file in section 5: it is kept current after every batch, and the "Handover summary" section is added to it when the end of the session is near. It is not the ledger of a plan (`run-a-plan.md`), which lives in the plan's task folder.
 - It holds what the next agent needs and nothing else: see section 5.
 - Update it in the same step as the work, not later.
 - Before an agent says a task is done, it checks the state file lists what is still open.
@@ -48,7 +48,7 @@ Rules:
 
 ## 5. The handover summary
 
-Write a full handover summary when the end of your session is near, for example when your session or budget is nearly used up (name the point when you start, such as nine tenths of it), and any time the work moves to another agent or person. Then keep doing small tasks until the limit.
+Write a full handover summary when the end of your session is near, for example when your session or budget is nearly used up (name the point when you start, such as nine tenths of it), and any time the work moves to another agent or person. Then keep doing small tasks until the limit. Small means inside the work you were given: a check, a note, a small fix, a review of a small diff. Start no large task and no new branch. The stops still hold: a push, a merge, a publish, a release, a deploy, a payment, a deletion and sending anything out wait for the person, however near the limit is. Anything you leave half done goes into the summary before you start it.
 
 The summary stands on its own for an agent that has seen nothing. It holds:
 

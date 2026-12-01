@@ -38,9 +38,9 @@ State what you check: a component, a screen, a flow, an email. Name the platform
 
 Automated checks find only part of the real problems and cannot judge keyboard or screen reader behavior. Run them to find the obvious ones, then do the walks. Tools that fetch packages need the person's yes first. Pin versions. Do not report a clean run as conformance.
 
-- Web: the browser's built-in audit panel and accessibility tree first. A command-line checker (an axe-based one, or an HTML-rule checker such as `pa11y`) only after the person says yes. Write the exact version in the command you show them, taking it from the project's lockfile if the tool is already a dependency, and run nothing unpinned.
+- Web: the browser's built-in audit panel and accessibility tree first. A command-line checker (an axe-based one, or an HTML-rule checker such as `pa11y`) only after the person says yes. Write the exact version in the command you show them, taking it from the project's lockfile if the tool is already a dependency, and run nothing unpinned. If no lockfile pins it, name the version you propose, say where it came from (your own knowledge, not checked online, unless the person gave it), and let the person confirm or change it before anything runs.
 - Apple: the Accessibility Inspector audit in Xcode, and an accessibility audit in UI tests where the project has them.
-- Group findings by severity: critical (blocks a screen reader entirely: empty buttons, missing names on informative images), serious (low contrast, missing labels), moderate (heading skips, redundant ARIA), minor. Check each one is real by inspecting the element. Discard false positives.
+- Group findings by severity: critical (blocks a screen reader entirely: empty buttons, fields with no accessible name at all, missing names on informative images), serious (low contrast, a label that is vague or leaves out the visible text), moderate (heading skips, redundant ARIA), minor. Check each one is real by inspecting the element. Discard false positives.
 
 ### 3. Keyboard walk
 
@@ -86,7 +86,7 @@ Detail: `references/contrast-and-tokens.md` and `references/motion-and-zoom.md`.
 
 - Every field has a visible label bound to it, a purpose-specific `autocomplete` token where it asks about the person, and a correct input type.
 - Errors are specific, next to the field, linked by description, announced, and never color alone. The first invalid field or an error summary gets focus on a failed submit.
-- Never block paste. Never require recalling or transcribing to sign in without an alternative (passkeys, password managers, a link). Do not ask for information already given in the same process.
+- Do not block paste, because password managers and people with motor or memory difficulty depend on it. Do not require recalling or transcribing to sign in without an alternative (passkeys, password managers, a link), because it shuts out people who cannot do either. Do not ask for information already given in the same process.
 - Time limits can be extended. Moving content over five seconds has pause, stop or hide.
 - Plain language. One term per concept. Instructions are visible before the step that needs them.
 
@@ -100,12 +100,12 @@ For SwiftUI and UIKit: names, traits, values and hints, grouping and reading ord
 
 | Level | Meaning | Example |
 |---|---|---|
-| Critical | Blocks a person from the task or from the screen entirely | A control with no name, a keyboard trap, content unreachable by keyboard |
-| Serious | Makes the task very hard or impossible for a group | Failing contrast, no focus indicator, unlabeled field |
-| Moderate | Causes confusion or extra effort | Heading skips, redundant ARIA, a poor error message |
+| Critical | Blocks a person from the task or from the screen entirely | A control or field with no accessible name at all, a keyboard trap, content unreachable by keyboard, flashing above three per second |
+| Serious | Makes the task very hard or impossible for a group | Failing contrast, no focus indicator, a label that is vague or leaves out the visible text, large or looping movement that ignores reduced motion |
+| Moderate | Causes confusion or extra effort | Heading skips, redundant ARIA, a poor error message, a small transition with no reduced-motion variant |
 | Minor | Small friction or an enhancement | A missing language on a quoted phrase |
 
-Rank within a level by how many places a finding reaches and how much one fix buys: a token or shared component fix outranks the same symptom in one leaf. One root cause is one finding with all locations. Fix in this order: root cause with native markup or a native control, then ARIA as a bridge if the platform cannot say it, then retest the same way you found it.
+This table is the one severity scale; `references/web-audit.md` uses it and lists the items that are Critical or Serious on sight. Rank within a level by how many places a finding reaches and how much one fix buys: a token or shared component fix outranks the same symptom in one leaf. One root cause is one finding with all locations. Fix in this order: root cause with native markup or a native control, then ARIA as a bridge if the platform cannot say it, then retest the same way you found it.
 
 ### 9. Report
 

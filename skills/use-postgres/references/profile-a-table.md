@@ -9,7 +9,7 @@ Goal: a profile that a new colleague can use to understand a table: what it hold
 - Read-only, bounded, with a statement timeout (rules in `SKILL.md`).
 - A profile counts and summarises. Do not print rows. If sample rows are needed, ask first, and mask or leave out columns that hold personal data, contact details, tokens or secrets.
 - Do not run `count(*)` or `count(distinct ...)` over every column of a large table without a plan: each can scan the whole table. Use planner statistics and sampling first (below).
-- Never print a connection string.
+- Do not print a connection string: it holds a password.
 
 ## Step 1: Metadata
 

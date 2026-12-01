@@ -19,7 +19,7 @@ One file in `references/` (`reading-a-diff-cc-by-sa.md`) is licensed CC BY-SA 4.
 
 ## 2. Rules for the reviewer
 
-1. **Report only, by default.** A review reads and reports. It does not edit files, apply fixes, commit, push, comment on a hosting site, approve or merge unless that action is asked for and still in force. A person who reads a change does not also write the fix. Propose the smallest fix in words; the author applies it. This keeps the verdict independent of the repair.
+1. **Report only, by default.** A review reads and reports. It does not edit the files under review, apply fixes, commit, push, comment on a hosting site, approve or merge unless that action is asked for and still in force. One exception, for the mutation probe in step 4: you may edit a throwaway copy, never the checkout or branch under review, and only for that probe. A person who reads a change does not also write the fix. Propose the smallest fix in words; the author applies it. This keeps the verdict independent of the repair.
 2. **Leave other people's work alone.** Read the working tree status first. Modified, staged and untracked files that are not yours are somebody's work: do not stash, reset, clean, move, switch branches over them or check out a pull request into a dirty tree. Inspect a pull request without switching your tree (fetch it to a temporary reference, or use the host's diff command). If you need to run something, use a separate worktree at the reviewed commit.
 3. **Each finding is marked "new in this change" or "already there before".** Only the first kind holds the change. Defects that already exist on the base go in a separate list, labelled, and do not count toward the verdict.
 4. **A finding needs a concrete case.** "This input or this state leads to this wrong result, at this file and line." No case, no finding. Vague worries train people to ignore real findings.
@@ -54,7 +54,7 @@ One file in `references/` (`reading-a-diff-cc-by-sa.md`) is licensed CC BY-SA 4.
 | Standard | 100 to 500 lines, or 6 to 10 files | The above, plus every caller of changed functions; consider a second reader on one axis |
 | Deep | Over 500 lines or over 10 files, or the change touches authorization, payments, data changes, deletion or migration | The above, plus an adversarial pass (`references/adversarial-review.md`) |
 
-Size is not risk. A short change to a release script, an updater, authentication, billing, an installer, privilege handling or a deletion path gets the heaviest depth whatever its size or author. An approval from an automatic reviewer never replaces a person's review of those paths.
+Size is not risk. Take the deeper of the two rows: the size row sets the least depth, and risk can raise it, never lower it. So a 300-line change is Standard by size and Deep when it touches payments. A short change to a release script, an updater, authentication, billing, an installer, privilege handling or a deletion path gets the heaviest depth whatever its size or author. An approval from an automatic reviewer never replaces a person's review of those paths.
 
 A static content change that touches many generated files (versions, dates, mirrored copy) needs a line-by-line readback and a consistency search, not a team of reviewers. Escalate when the logic, the generation rules or the public behavior change.
 
@@ -67,7 +67,7 @@ State the depth before you start.
 Tests show what the author thinks the change does and how it is checked.
 
 - Do tests exist for the new and changed behavior? Do they test behavior and not implementation? Are edge cases and error paths covered? Would they catch a regression?
-- Answer the last question by experiment, not by reading: in a private copy, invert one condition the change adds (drop a negation, swap and for or), run the suite, restore the file. A change that stays green is a finding: name the missing case.
+- Answer the last question by experiment, not by reading: in a separate worktree or copy at the reviewed commit, not in the checkout under review, invert one condition the change adds (drop a negation, swap and for or), run the suite, then delete the copy. A change that stays green is a finding: name the missing case. Running the suite runs the change's code and takes CPU: do it only where the project allows local runs and the code is trusted. If not, write "mutation probe: not tried" and the reason.
 - A test that was removed, disabled, loosened or had its numbers raised is a finding to read closely (see "gate integrity" in `references/checklists.md`).
 - For bug fixes, review the fix and the regression test together. A bug fix without a test that fails on the old code is incomplete.
 
@@ -137,22 +137,22 @@ Check the author's story and your own:
 
 One task gets at most three review and fix rounds. From the second round, review only the new diff and the re-checks the fixes require, and never repeat a finding already reported. A third round that still finds new problems means the approach is wrong: go back to the verdict on the approach in step 8. A class of defect that returns in a second round or a second review is fixed at its source (a check, a type, a lint rule), not place by place.
 
-## 4. Asking for a review
+## 4. The other side of a review
 
-Give a fresh reviewer exactly what it needs and nothing of your own thinking: what was built, what it should do, the base and head commits, how you verified it, and what you are unsure about. Ask for a verdict in the same shape as step 8. Handle what comes back by severity: fix blockers now, fix should-fix items before moving on, note nits. If you think the reviewer is wrong, answer with reasoning and with evidence from code or tests. The request template, the description of a pull request (what changed, evidence, how risky it is to merge) and the notes for reviewing a change you wrote yourself are in `references/requesting-and-describing.md`.
+The method above is the job of this skill: reading a change and reporting. The same people also ask for reviews, answer comments and learn from misses. Those are the other side of the same exchange, and each has its own reference file. Read the file when you are on that side; the steps above do not apply to it.
 
-## 5. Answering a review
+| You are | Read | What it holds |
+|---|---|---|
+| Asking for a review or writing the pull request text | `references/requesting-and-describing.md` | What a fresh reviewer needs and nothing of your own thinking: what was built, the base and head, how you verified it, what you are unsure about. Ask for a verdict in the shape of step 8 |
+| Answering review comments | `references/receiving-feedback.md` | Read all comments first, check each against the code, do one at a time, push back with a technical reason |
+| Looking at why a review missed something | `references/after-a-miss.md` | What would have caught it. The result is recommendations; you do not apply them yourself |
 
-Read all the comments first. Do not act on what is unclear: ask about it, because the items may be related. Check each suggestion against the code, then do one item at a time and test each. Push back with a technical reason when a suggestion breaks something, lacks context, adds a feature nothing uses, or conflicts with an earlier decision. State fixes plainly; skip performance of gratitude or agreement. The full method is in `references/receiving-feedback.md`.
+If this side grows past a few short files, it belongs in a skill of its own. Until then it stays here, as a pointer only.
 
-## 6. After a review missed something
-
-When a mistake reached the main branch and a review did not catch it, decide what would have caught it: a navigation pointer, a deterministic check, a project rule, a better reviewer brief. The method, limited to the current session and ending in recommendations that you do not apply yourself, is in `references/after-a-miss.md`.
-
-## 7. Checks before you send a review
+## 5. Checks before you send a review
 
 - [ ] I named the base, the head and the depth, and the diff I read was not empty.
-- [ ] I did not edit, commit, push, comment or approve; I proposed fixes in words.
+- [ ] I did not edit the files under review, commit, push, comment or approve; I proposed fixes in words. Any mutation was made in a throwaway copy that is gone.
 - [ ] Every finding has a file and line and a concrete case, and I checked it against callers and guards.
 - [ ] Every finding is marked "new in this change" or "already there before".
 - [ ] I read the tests (and tried a mutation for risky logic).
@@ -163,7 +163,7 @@ When a mistake reached the main branch and a review did not catch it, decide wha
 - [ ] If anything was fixed or merged since my last read, I read the head again and re-ran the checks.
 - [ ] Generated files built from changed text are regenerated.
 
-## 8. What this skill does not cover
+## 6. What this skill does not cover
 
 | Need | Skill |
 |---|---|
@@ -176,7 +176,7 @@ When a mistake reached the main branch and a review did not catch it, decide wha
 | Pipelines, release notes, tags and who may merge | `ship-releases` |
 | Documents, decision records, README review | `write-docs` |
 
-## 9. Reference files
+## 7. Reference files
 
 | File | Read it when |
 |---|---|

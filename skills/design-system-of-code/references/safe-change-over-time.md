@@ -8,9 +8,9 @@ Postgres lock behaviour, exact statements and batch backfill code are in the `us
 
 Stored data is the one thing you cannot roll back by reverting a deploy. And during any rollout there is a window where old and new code run at once. If you rename a column in the same release that starts using the new name, one of the two versions is asking for a column that does not exist.
 
-The same holds for any interface with consumers that do not upgrade at the same instant: a function in a library, an HTTP field, an event, a file format, a configuration key.
+The same holds for any interface with consumers that do not upgrade at the same instant: a function in a library other teams use, an HTTP field, an event, a file format, a configuration key. Code that only your own team consumes and can change in one commit is the exception (see "The same pattern for interfaces").
 
-The rule: never change a shape in place. Add the new one beside the old, move users over in steps, and remove the old one last, alone, later.
+The rule: do not change a shape in place where stored data or outside consumers exist, because one side of the rollout will ask for the old shape. Add the new one beside the old, move users over in steps, and remove the old one last, alone, later.
 
 ```
 EXPAND ---------------> MIGRATE ---------------> CONTRACT
@@ -56,7 +56,7 @@ Once new-only writes begin, the old column may be stale. Do not restart the back
 | Rename an HTTP field | Return both names | Tell clients, watch usage of the old name by count | Remove the old name |
 | Change a field's type | Add a new field with the new type | Clients move | Remove the old field |
 | Remove an operation | Mark it deprecated in the contract; log each call | Move callers, count remaining | Remove when the count is zero |
-| Change a function signature in a library | Add the new function; keep the old one calling it | Move callers in the repository | Remove the old one in the next release |
+| Change a function signature in a library other teams consume | Add the new function; keep the old one calling it | Move callers in the repository | Remove the old one in the next release |
 | Change an event payload | Publish old and new fields, consumers read new | Consumers move | Stop publishing the old fields |
 | Change a configuration key | Accept both, prefer the new | Update deployments | Reject the old key |
 

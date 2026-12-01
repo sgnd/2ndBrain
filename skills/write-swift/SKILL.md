@@ -19,7 +19,7 @@ SwiftUI rewards code that gives each view only the data it reads, keeps work out
 
 Before you apply any rule here:
 
-1. **Deployment target.** Read it. Use a newer API only if the target supports it, or inside `#available` with a fallback. Do not change the deployment target. A source that tells you a particular OS version is "the default" is not evidence. The project file is.
+1. **Deployment target.** Read it. Use a newer API only if the target supports it. If the target is lower, use the newer API inside `#available` and put the older API in the `else` branch, with a comment that names the target version after which the branch can go. That fallback is the one place an old API may be written in new code. Do not change the deployment target. A source that tells you a particular OS version is "the default" is not evidence. The project file is.
 2. **Swift language mode, strict concurrency level, default actor isolation.** Read them. They change what the same code means (see `references/concurrency.md`). Ask the person if you cannot tell.
 3. **Existing architecture.** Do not enforce MVVM, VIPER or any other pattern. Separate business logic from views so it can be tested, and follow the way the project already does it.
 4. **Dependencies.** UIKit and AppKit only where SwiftUI cannot do the job. No third-party framework without asking. Library names in this skill are examples.
@@ -31,7 +31,7 @@ Before you apply any rule here:
 | Mode | What you do with old APIs and unrelated problems |
 |---|---|
 | Review | Report every finding in the code under review, including deprecated and soft-deprecated API |
-| Feature or bug fix | Finish the requested change. Leave unrelated old API as it is, and mention it once after the change as a separate suggestion. Never rewrite code you were not asked to touch. Never write a new use of an old API |
+| Feature or bug fix | Finish the requested change. Leave unrelated old API as it is, and mention it once after the change as a separate suggestion. Never rewrite code you were not asked to touch. Never write a new use of an old API, except as the `#available` fallback described under "Follow the project first" |
 
 A migration swap such as `NavigationView` to `NavigationStack` can reset state and change behaviour. It is its own change with its own test.
 
@@ -43,7 +43,7 @@ Performance advice is a suggestion with its cost, unless a measurement shows a p
 2. **Design the data flow first.** Decide who owns each piece of state (this view, a model, the scene, the environment, storage) and what each view needs to read. See `references/state-and-data-flow.md`.
 3. **Structure the views.** One `View` struct per screen section, in its own file, with narrow inputs. Logic in methods and models, not in `body`, `task` or `onAppear`. See `references/views-and-modifiers.md`.
 4. **Decide the isolation of async code.** UI-bound code is main-actor. Shared mutable state sits behind an actor. Work that does not touch UI runs off the main actor. See `references/concurrency.md`.
-5. **Check every API against the target.** Use current APIs, never introduce a deprecated one. See `references/api-currency.md`.
+5. **Check every API against the target.** Use current APIs and introduce no deprecated one, except the `#available` fallback branch when the target is older than the current API. See `references/api-currency.md`.
 6. **Navigation, layout, text.** Use system containers, size classes, flexible frames, localisable text. See `references/navigation-and-presentation.md`, `references/layout-and-adaptivity.md` and `references/swift-language.md`.
 7. **Look for performance traps while you write.** Identity, work in `body`, broad observation. Measure before any deeper change. See `references/performance.md`.
 8. **Build and test.** Build the scheme. Run the tests. Fix one category of diagnostic at a time. Preview or run the screen when you can. Say what you could not run.
@@ -161,7 +161,7 @@ End with a short list of the most important changes first, each with a severity 
 - [ ] `ForEach` ids are stable. Rows take elements and have constant top-level views.
 - [ ] No sort, filter, format, decode or object creation in `body`.
 - [ ] No new `AnyView`, `.if` helper, `Binding(get:set:)` in `body`, or `onTapGesture` where a `Button` fits.
-- [ ] No old or soft-deprecated API in new code. Unrelated old API was left alone.
+- [ ] No old or soft-deprecated API in new code, except an `#available` fallback with its comment. Unrelated old API was left alone.
 - [ ] Every new API was checked against the deployment target and gated if needed.
 - [ ] Async code: isolation was chosen on purpose. No unexplained escape hatches. Cancellation is handled.
 - [ ] Controls have text labels. Layout works at large text sizes and at other window sizes. Text is localisable.

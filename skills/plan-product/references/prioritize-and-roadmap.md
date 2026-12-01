@@ -4,7 +4,7 @@ Read this when you must order problems, ideas or requirements, rewrite a roadmap
 
 ## 1. The principle
 
-Prioritize problems, not features. Never let customers design the solution: ask about the problem, the situation and what they do today, then choose the solution yourself.
+Prioritize problems, not features. Do not let customers design the solution, because they describe their own problem well and a fix badly: ask about the problem, the situation and what they do today, then choose the solution yourself.
 
 When a group scores or ranks, collect each person's numbers alone before any discussion, so the most senior voice does not anchor the rest.
 

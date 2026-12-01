@@ -115,7 +115,7 @@ Rate effort as S, M or L and confidence as high, medium or low.
 5. **Draft reviewer notes** for the submission form: steps to reach key features, any test account (placeholders, never real credentials in the report), unusual permissions explained, how to test purchases, demo mode if there is one.
 6. **Next pass** (only after the report, only if the person wants it): code changes or a patch plan, wording for permission prompts and paywalls, a pre-submission checklist.
 
-Never put real credentials, tokens or personal data in the draft notes. Say where the person should add them.
+Do not put real credentials, tokens or personal data in the draft notes: the notes are shared and stored. Say where the person should add them.
 
 ## 8. macOS and other store targets
 

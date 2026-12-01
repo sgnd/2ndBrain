@@ -87,10 +87,10 @@ Workflow files are code that runs with access to your repository and sometimes y
 **Triggers and trust.**
 
 - `pull_request` from a fork runs with a read-only token and no secrets. Good default for untrusted code.
-- `pull_request_target`, `workflow_run` and `issue_comment` run in the context of the base repository with secrets. Never check out and run the pull request's code in these without a hard reason, and never pass its contents to a shell. If you must, split into two workflows: an unprivileged one that builds and uploads an artifact, and a privileged one that reads the artifact as data.
+- `pull_request_target`, `workflow_run` and `issue_comment` run in the context of the base repository with secrets. Do not check out and run the pull request's code in these without a hard reason, because it then runs with the repository's secrets; do not pass its contents to a shell either. If you must, split into two workflows: an unprivileged one that builds and uploads an artifact, and a privileged one that reads the artifact as data.
 - A **self-hosted runner** on a public repository, or one that runs fork pull requests, lets strangers run code on your machine. Use self-hosted runners only for trusted branches, in clean disposable environments where possible, with no stored credentials on the host.
 
-**Injection.** Expressions like `${{ github.event.pull_request.title }}`, `github.head_ref`, branch names, commit messages, issue bodies and `inputs.*` are attacker-controlled text. Never place them inside `run:` scripts or `script:` blocks:
+**Injection.** Expressions like `${{ github.event.pull_request.title }}`, `github.head_ref`, branch names, commit messages, issue bodies and `inputs.*` are attacker-controlled text. Do not place them inside `run:` scripts or `script:` blocks, because the expression is pasted into the script text before the shell reads it and an attacker's text becomes a command:
 
 ```yaml
 # Unsafe: the title can contain shell commands
@@ -175,7 +175,7 @@ A change can cut cost without making feedback faster, and the reverse. Note conf
 
 ## 7. Flaky tests
 
-A flaky test hides real failures and wastes everyone's time. Never solve it by re-running until green. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove flakiness.
+A flaky test hides real failures and wastes everyone's time. Do not solve it by re-running until green, because the failure stays and hides the next real one. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it, only with the person's yes, with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove flakiness.
 
 ## 8. Checks before saying "done"
 

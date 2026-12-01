@@ -30,7 +30,7 @@ Growth work answers four plain questions: who is this for, what do we say to the
 
 ### 1. Know the product and the buyer
 
-Read the product's context file (`references/positioning-and-context.md`). If none exists, offer to draft it from the project's own files and then correct it with the person. It holds: what the product is, who it is for, their problems, the competition, what is different, objections, the customer's own words, the brand voice, proof, goals, and what past tests taught. Every later step reads it. When a task changes it, bump its version and log the change.
+Read the product's context file (`references/positioning-and-context.md`). If none exists, offer to draft it from the project's own files and then correct it with the person. It holds: what the product is, who it is for, their problems, the competition, what is different, objections, the customer's own words, the brand voice, proof, goals, and what past tests taught. Every later step reads it. When a task would change it, show the person the proposed change, and only on their yes bump the version and log it.
 
 If the problem or the customer is itself unclear, stop and use `plan-product` first. Words cannot fix a product nobody needs.
 
@@ -111,7 +111,7 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 
 ## Checks before saying "done"
 
-- [ ] The context file was read, and it was updated if the task changed the positioning.
+- [ ] The context file was read. If the task changed the positioning, the change was shown to the person and written only after their yes.
 - [ ] Every claim in the draft has a source, or it is declined with an unlock, or it is marked `[NEED]`.
 - [ ] The tells self-check was run on every draft.
 - [ ] Any number in a price, a market or a result has a source and a date.
@@ -134,6 +134,8 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 | Paid advertising accounts, cold outreach lists, scraping, conversion pixels | not covered here. They involve spending, personal data or running outside code |
 
 Writing in a language other than English: the patterns in `ai-tells.md` are English patterns. Use their principles (specific, no stock openers, no empty claims) and have a native reader check the result.
+
+Writing in Indonesian: write for the buyer in the register the brand voice names, with standard spelling (the official guide, EYD edition V) and plain, current words, not word-for-word English. Keep the buyer's own words from the context file. Do not translate English slogans or button words literally; write the line again from the facts. Prices go in rupiah, written the way the buyer reads them (for example Rp 150.000), and a price band from `pricing.md` is reset for this market, not converted. Have a native reader check the draft before it is used.
 
 ## Reference files
 

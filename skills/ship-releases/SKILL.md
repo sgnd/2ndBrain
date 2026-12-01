@@ -51,7 +51,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 7. **Read the default branch after the merge.** Find the run for the merge commit (match the commit id, not just the newest run), and read its conclusion. A red default branch is fixed before anything else is merged on top.
 8. **Run a release pre-mortem.** Imagine the release failed in production; list what went wrong; sort into blocking, fast follow, track; clear every blocker. `references/pre-release-checklists.md`, section 2.
 9. **Write the release notes and changelog against the code.** Draft from the diff between the previous tag and the candidate, then build the claim ledger: each sentence, the evidence, keep, cut or move. `references/release-notes.md`.
-10. **Choose the version.** Consumer-visible behaviour decides: breaking is major, additive is minor, fix is patch. A first release at 1.0.0 or a major bump is the person's decision. `references/versioning-and-tags.md`.
+10. **Choose the version.** Consumer-visible behaviour decides: breaking is major, additive is minor, fix is patch. A first release at 1.0.0, a major bump and, under `0.y.z`, a breaking bump of the middle number are the person's decision: propose them with the reason and the migration note. `references/versioning-and-tags.md`.
 11. **Check the gate (section 4).** If any line is "no", you do not tag.
 12. **Tag only when asked.** Annotated tag on the green merge commit; derive the version from the tag, not from a hand-edited file. Then verify the shipped artifact (section 5).
 13. **After the release:** verify it from outside, watch the first hour, keep the rollback ready, and report with times from the clock. `references/pre-release-checklists.md`, sections 4 to 6.
@@ -66,7 +66,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 | 4 | Nothing was disabled, skipped, relaxed or silenced to get green | Diff of CI, test and lint configuration since the previous tag shows no weakening |
 | 5 | The pre-mortem has no open blocking item | The pre-mortem note |
 | 6 | Migrations were rehearsed on a copy with realistic data, and a rollback path exists | Rehearsal log; written rollback plan |
-| 7 | Version number matches the change; no breaking change under a minor or patch | The version decision and the breaking-change list |
+| 7 | Version number matches the change; no breaking change under a minor or patch (under `0.y.z` a breaking change is the middle number, decided by the person) | The version decision and the breaking-change list |
 | 8 | Docs match: README, API docs, changelog, upgrade notes | Docs diff, read against the code |
 | 9 | Secrets scan of the diff since the previous tag is clean | Scan output (redacted) |
 | 10 | The person said yes to the tag | Their words, quoted in the report |
@@ -75,9 +75,9 @@ Any "no" means the release waits, or the item moves to the next release. Say whi
 
 ## 5. After the tag
 
-- Verify the real artifact: version endpoint or `--version` shows the new tag, the health check answers, one critical flow works.
+- Verify the real artifact: version endpoint or `--version` shows the new tag, the health check answers, one critical flow works. For a downloadable tool, download the published file, check its checksum and run `--version` and one harmless read-only command on it (`references/pre-release-checklists.md`, section 9).
 - Watch for the agreed window (first hour at least): error rate, latency, new error types.
-- Know the rollback command and who may run it. Do not roll forward through an unexplained failure.
+- Know the rollback command and who may run it: a named owner and a backup, not a role with nobody in it. Do not roll forward through an unexplained failure.
 - Report: tag, commit, CI run id, times (UTC), what was checked, what is open.
 
 ## 6. Reading CI: the short form
@@ -140,7 +140,7 @@ Needs:      <decision or approval needed from the person>
 
 ## 10. Reference files
 
-- `references/pre-release-checklists.md`: scope list, pre-mortem, readiness checklists, rollout and rollback, post-launch checks
+- `references/pre-release-checklists.md`: scope list, pre-mortem, readiness checklists, rollout and rollback, post-launch checks, command-line tool and binary releases
 - `references/release-notes.md`: how to write notes, the claim ledger, examples, known issues
 - `references/versioning-and-tags.md`: semantic versions, tags, changelog format, breaking changes
 - `references/commits-and-branches.md`: splitting, ordering, batching fixes, secret gate, branch habits

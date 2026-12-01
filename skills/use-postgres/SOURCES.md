@@ -35,6 +35,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 - RLS with a transaction-local session setting, the `nullif` handling of an empty setting, the test-as-the-application-role method, and the `search_path` rule for `security definer` functions in `references/security-and-roles.md`.
 - The pooling warning for session-level advisory locks, the blocker query and the retry rule in `references/concurrency-and-locking.md`.
 - The statement that a standby is not a backup, and the failover cautions, in `references/replication.md`.
+- The "Multi-tenant tables" section of `references/schema-design.md` (tenant column, per-tenant keys, composite foreign keys, row-level security as the guard, schema or database per tenant as the alternative). Written from general practice; no source covered it.
 - The checks lists in every file.
 - The line at the top of the operations references (`monitoring`, `vacuum-and-wraparound`, `wal-and-checkpoints`, `replication`, `storage-and-memory`, `connections`, `backup-and-recovery`, `concurrency-and-locking`): settings and their versions change between releases; confirm against the documentation of the version you run.
 - The widened "ask first" list in `SKILL.md` and the "ask first" marks beside the statements of the references that change data, drop something, take a strong lock, reset statistics or create an extension.
@@ -70,3 +71,11 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 | Foreign key cascade "locks the table" | Supabase foreign-key rule | Not kept as stated. We say that without an index on the referencing column, deletes and updates of the parent scan the child table. |
 | Hash indexes | Supabase lists them as slightly faster for equality | Kept as "rarely better than a b-tree". |
 | `max_connections` formula | Supabase: RAM divided by 5 MB, minus reserved | Not kept. PlanetScale's formula (pools plus direct plus margin) was used because the first gives numbers far above what runs well. |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` rule 4 and `references/indexes.md`, `references/explain.md`: show the plan before you propose an index | `SKILL.md` design table and `references/schema-design.md`: index every foreign key column | The plan is required for an index that speeds up a query. An index on a foreign key column or behind a unique or primary key constraint needs no plan | These indexes follow from the schema, not from a slow query, and a plan on an empty new table shows nothing. Both places now say so |
+| `references/migrations.md` safety rules: its own short ask-first list | `SKILL.md` rule 3: the full list, with `analyze` and `vacuum` missing from it while Step 3 said to ask before `analyze` | `SKILL.md` rule 3 is the one list, now with `analyze` and plain `vacuum` added. `migrations.md` points to it instead of keeping its own | Two lists drift apart. A single list cannot disagree with itself. `analyze` writes statistics, so it belongs on the list |
+| `references/vacuum-and-wraparound.md`: ask first "if the person has not allowed writes" | `SKILL.md` Step 3: ask the person first | Ask first, every time | The session is read-only unless the person asked for a change (rule 1), so the condition added nothing |

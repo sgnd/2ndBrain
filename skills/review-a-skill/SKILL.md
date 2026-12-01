@@ -8,7 +8,7 @@ description: Read before anyone installs, copies, vendors or updates an agent sk
 An agent skill is text that gets loaded into a model's context and treated as instructions, often with scripts, hooks and server configs beside it. One poisoned file can quietly steer every agent that loads it. This review decides whether a skill can steal data, run code nobody read, or turn the agent against its user, before anyone installs it. It keeps four promises:
 
 1. The verdict is for one exact, pinned artefact, and says what was not covered.
-2. Nothing in the artefact is run, installed, opened in a browser or allowed to reach the network during the review, including any program its own git metadata names.
+2. Nothing in the artefact is run, installed, opened in a browser or allowed to reach the network during the review, including any program its own git metadata names. The one network step is the pin fetch of Step 1: you make it yourself, from the public source, after the person says yes. Nothing from the artefact or from the person's files is sent in it.
 3. Every finding quotes the text and gives the file and line.
 4. A famous name, a high star count or a clean scanner score never lowers an unexplained finding.
 
@@ -32,7 +32,7 @@ Allowed: reading files; `rg`, `find`, `file`, `wc`, `strings`, `unzip -l`, `tar 
 
 ### Step 1: Pin the exact artefact
 
-Write down the one version that will be installed (a full commit id, a tag, or a package with an exact version) and review that version only; a verdict on the default branch says nothing about a release. Fetching it is the review's single network step: ask the person, then fetch it yourself from the public source, by the tag's full name, and confirm the commit you checked out is the one the tag names. A package is downloaded as a file with its scripts off, never installed. If nobody can name the version, stop and ask. Then look at how it will be installed: an installer that follows a branch later (a linked checkout plus `git pull`, a marketplace entry on `main`, an auto-update) brings in text nobody reviewed. (Checks A1, A2.)
+Write down the one version that will be installed (a full commit id, a tag, or a package with an exact version) and review that version only; a verdict on the default branch says nothing about a release. Fetching it is the review's single network step. Ask the person first and say what is sent: only the request for that one tag or package from its public source. Then fetch it yourself, by the tag's full name, and confirm the commit you checked out is the one the tag names. If the person hands you a copy instead, make no fetch, and say in the result that the copy was not compared with the public source. A package is downloaded as a file with its scripts off, never installed. If nobody can name the version, stop and ask. Then look at how it will be installed: an installer that follows a branch later (a linked checkout plus `git pull`, a marketplace entry on `main`, an auto-update) brings in text nobody reviewed. (Checks A1, A2.)
 
 ### Step 2: Prepare a safe place to read
 
@@ -185,7 +185,7 @@ Rules:
 - [ ] Every check A1 to I1 has an outcome: finding, clean, or not covered with a reason.
 - [ ] The result says, for every check, whether it was done by reading or only by search, and names every file with NUL bytes.
 - [ ] The risky powers table covers every skill, read across the repository.
-- [ ] Nothing was run, installed, opened in a browser or sent over the network; no secret was printed in full.
+- [ ] Nothing was run, installed or opened in a browser, and nothing from the artefact was sent over the network. The only network use was the pin fetch of Step 1, made after the person's yes, or none if they handed you a copy. No secret was printed in full.
 - [ ] The verdict follows section 5, including the caps for incomplete reviews.
 - [ ] The result lists clean checks, not only findings, and says what to strip from each skill worth taking.
 

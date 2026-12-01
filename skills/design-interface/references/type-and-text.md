@@ -31,10 +31,10 @@ State the roles the interface needs (display, heading levels, body, label, capti
 |---|---|
 | Long-form body on web | 16px |
 | UI text in inputs and menus | 14px, and inputs 16px on mobile |
-| Captions | 13px, rarely below 12px |
+| Captions on the web | 13px, rarely below 12px |
 | Native body | the platform body style. On iOS the default body size is about 17 pt and the smallest caption style about 11 pt at the standard text size. Other Apple platforms differ: confirm the values in Apple's typography tables for the platform and OS version you target |
 
-Never below 12px for anything people must read. Never replace a text-size role with a fixed value in native code (see `native-apple.md`).
+On the web, not below 12px for anything people must read, because smaller text fails many readers at normal zoom. This is a web rule. Native text follows the platform's text styles: the smallest iOS style (about 11 pt at the standard size) is the platform's own floor and is for secondary labels, so use a style for it and keep anything people must read at the footnote style or larger. Do not replace a text-size role with a fixed value in native code, because it stops following the person's reading size (see `native-apple.md`).
 
 ## 3. Line height, measure, tracking
 

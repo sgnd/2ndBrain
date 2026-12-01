@@ -182,3 +182,20 @@ Make a drag surface cancel cleanly: a second finger must not steal the drag, and
 ## 10. Reflow checks for text that sits in rows
 
 A flex or grid container turns its children into separate blocks. Text that shared a line can stop being read as one phrase, and the space between words can disappear for assistive technology. See `check-accessibility` (keyboard-focus-aria reference, "flex and grid text runs"). Layout rule here: put the pieces of one phrase in one element, and do not carry a word boundary with `gap` alone.
+
+## 11. Settings pages
+
+A settings page is a list of controls with consequences. Decide three things: how a change is saved, how it is grouped, and how it changes between a wide window and a phone.
+
+**Autosave or a Save button.**
+
+| Use | When | How it looks |
+|---|---|---|
+| Autosave on change | Each control stands alone, the effect is cheap and easy to undo: a switch, a segmented control, a picker | The change applies at once and a polite status says "Saved" (a status region, not a toast that steals focus). A failed save shows the error next to the control and puts the control back |
+| One Save button, with Cancel | Fields depend on each other, need validation, are typed text (name, address), or the change costs money or is hard to undo | Changes stay local until Save. Leaving with unsaved changes asks first. Save is disabled only while the request runs |
+
+Pick one rule per page, or per clearly marked group. A page where some switches save at once and others wait for a button hides which is which. Dangerous actions (delete the account, sign out everywhere) sit in their own group at the bottom, with their own confirmation.
+
+**Grouping.** Group by what the person is trying to do (account, notifications, privacy), not by how the software is built. Order by how often it is used. Each row shows its label, its current value and its control, so a person can read the state without opening anything.
+
+**Sidebar to phone list.** On a wide window, the categories sit in a side list and the chosen category fills the pane next to it. On a phone, the same categories become a full-screen list of grouped rows, and each row opens its own screen with a back control and the row's label as its title. Keep the same categories, names and order at both widths, and do not drop a category because the screen is small. A link to one category works at both widths. On a window that resizes across the break, keep the chosen category. Native Apple apps use a grouped list in a navigation stack on a phone and list-plus-detail on a tablet or a Mac (see `native-apple.md`).

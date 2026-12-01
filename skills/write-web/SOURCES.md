@@ -31,6 +31,7 @@ The copyright lines of the sources above are kept in `LICENSES/` of this library
 - Every code example in `react-composition.md`, `react-rendering.md`, `data-and-bundles.md`, `view-transitions.md` and `edge-runtimes.md`, in our own scenarios and names.
 - The rule that views of old and new React APIs are checked against the installed version.
 - The check list for forms and for browser storage that can throw.
+- The table "What is not allowed or not safe" in `references/edge-runtimes.md`, the section "Large tables: filter on the server or the client" in `references/data-and-bundles.md`, and the section "Long lists" in `references/react-rendering.md`: no source covered them.
 
 ## Left out on purpose
 

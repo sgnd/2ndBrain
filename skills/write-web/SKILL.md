@@ -65,7 +65,7 @@ Core Web Vitals "good" thresholds: LCP 2.5 s or less, INP 200 ms or less, CLS 0.
 | State | Derive what you can compute. Do not copy server data into local state to read it |
 | Effects | For syncing with the outside world only. Clean up what you start. List real dependencies |
 | Events | User action logic runs in the handler for that action |
-| Lists | Stable keys from the data, never the index for lists that change |
+| Lists | Stable keys from the data, never the index for lists that change. Thousands of rows: filter and page on the server (`references/data-and-bundles.md`), then `content-visibility`, then a virtualisation library (`references/react-rendering.md`, "Long lists") |
 | Forms | Visible label for every input, server validation, errors in text next to the field, input kept after an error |
 | Elements | Button for actions, link for navigation, label for inputs. No click handler on a `div` |
 | Images | Width and height set, LCP image high priority and not lazy, others lazy, right size and format |
@@ -101,6 +101,7 @@ Short list. The full list and examples are in `references/edge-runtimes.md`.
 - Long work goes to a queue or workflow. Make consumers idempotent.
 - Secrets come from the secret store. Random values come from the crypto API. Compare secrets in constant time.
 - Generate environment types from the configuration. No `any` on bindings.
+- No local files, child processes, raw sockets, `eval`, or large data sets held in memory. The table "What is not allowed or not safe" in the reference has the full list and the alternatives.
 - Check limits and flags against the installed versions, not memory.
 
 ## Worked example: one component, six findings
@@ -174,7 +175,7 @@ When this skill and `check-accessibility` disagree on accessibility, the stricte
 | `references/ui-structure-and-states.md` | You add a component or page, place state, or check for missing states and responsive behaviour |
 | `references/react-composition.md` | You design a component API or refactor flags and render props |
 | `references/react-rendering.md` | You review hooks and effects, fix re-renders, or touch hydration |
-| `references/data-and-bundles.md` | You add fetching, a dependency, a heavy feature, or a third-party script |
+| `references/data-and-bundles.md` | You add fetching, a dependency, a heavy feature, a third-party script, or a large table |
 | `references/performance-loop.md` | Someone reports slowness, or you are asked to improve a score |
 | `references/view-transitions.md` | You add page or element transitions |
 | `references/edge-runtimes.md` | The code runs on an edge or isolate runtime |

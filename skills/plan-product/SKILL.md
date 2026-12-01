@@ -21,7 +21,7 @@ Work the steps in order. Skip a step only when its output already exists, and sa
 
 ### 1. Name the decision
 
-Write one sentence: "The decision this plan supports is ... , and ... decides." If nobody can say what is being decided, stop and ask. A plan without a decision turns into a document nobody uses.
+Write one sentence: "The decision this plan supports is ... , and ... decides." If nobody can say what is being decided, ask once with your recommended sentence (see the rules for gathering below), write the plan on that recommendation marked as an assumption, and do not call the plan ready until the person confirms the decision. A plan without a decision turns into a document nobody uses.
 
 ### 2. Understand the problem before the solution
 
@@ -39,7 +39,7 @@ Collect what is known: files, notes, support messages, interviews, numbers. Then
 
 Rules for gathering:
 
-- Ask the person only what only they know: their evidence, their users, their success measure. Look up everything else yourself (the files, the web, the code).
+- Ask the person only what only they know: their evidence, their users, their success measure. Read everything else yourself: the files, notes and code you have. The web is different: a search or a page fetch sends text out of this session. Before you use it, tell the person which sources or search terms you would use, and ask first. Keep private details of the product out of search terms. Without a yes, list the sources you would check and mark each fact that depends on them as open.
 - When you must ask, send all questions in one round, number them, and give your recommended answer to each, worded so that "yes" accepts it. Then carry on with the recommendation, mark it as an assumption, and change course if the answer differs. Do not wait idle.
 - Facts about the market or competitors come from sources you can name. Read `references/market-research.md` before putting a number about a market into a plan.
 - Customers describe problems well and solutions badly. Record the problem they describe, not the feature they ask for.
@@ -57,8 +57,8 @@ Use the lean PRD in `references/prd-template.md`: eight sections, about one to t
 Rules for the document:
 
 - Complete means no gap that blocks a decision about version one. It does not mean every question answered.
-- A section with little to say gets a line or two. A section with nothing to say is left out. Never write "TBD".
-- What you do not know goes under assumptions and open questions, marked as such. It never appears in the body as fact.
+- A section with little to say gets a line or two. A section with nothing to say is left out. Do not write "TBD": it hides a gap that a reader would otherwise see and decide on.
+- What you do not know goes under assumptions and open questions, marked as such. It never appears in the body as fact, because a reader will build on it as if it were checked.
 - Write short sentences in plain words, for a reader who was not in the room.
 - A fuller spec, user stories and acceptance criteria are written when the person asks for them. The template says how.
 - Save the file where the project keeps its notes and give it a name that follows its neighbours. If there is no such place, propose one and ask.
@@ -96,8 +96,8 @@ Cut the plan into thin vertical slices: each slice goes through every layer, can
 Do these three attacks, in this order, before the plan is called ready. They find different things.
 
 1. **Assumptions.** List what must be true across eight risk areas (value, usability, viability, feasibility, ethics, go-to-market, strategy, team). Give each a confidence and the cheapest test.
-2. **Red-team.** List the claims the plan stands on. State the strongest version of each, then attack that. Keep three to five. For each: "Fails if ...", evidence to get this week, a kill criterion, the cheapest test. Say plainly what is well reasoned. Never invent a weakness.
-3. **Pre-mortem.** Imagine launch is in 14 days and it failed. Sort the reasons into tigers (real, act on them), paper tigers (overblown, write down why), elephants (nobody speaks of them, investigate). Sort the tigers into launch-blocking, fast-follow within 30 days, and track. Every launch-blocking tiger gets a mitigation, an owner and a date.
+2. **Red-team.** List the claims the plan stands on. State the strongest version of each, then attack that. Keep three to five. For each: "Fails if ...", evidence to get this week, a kill criterion, the cheapest test. Say plainly what is well reasoned. Do not invent a weakness: a false one sends the team to fix something that is fine.
+3. **Pre-mortem.** Imagine launch is in 14 days and it failed. Sort the reasons into tigers (real, act on them), paper tigers (overblown, write down why), elephants (nobody has said them out loud; say them, then sort again as tiger or paper tiger; a risk you are unsure about counts as a tiger). Sort the tigers into launch-blocking, fast-follow within 30 days, and track. Every launch-blocking tiger gets a mitigation, an owner and a date.
 
 Templates and a worked example are in `references/test-the-plan.md`.
 

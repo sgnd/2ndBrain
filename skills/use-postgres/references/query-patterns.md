@@ -149,7 +149,7 @@ Fetching whole tables to count or average in code transfers everything to comput
 
 ## Parameterise every statement
 
-Pass values as bind parameters. Never join user input into SQL text. Identifiers (table or column names) cannot be bound: pick them from an allow-list in code. This is also the first defence against injection (see `secure-code`).
+Pass values as bind parameters. Do not join user input into SQL text, because the input can then change the statement. Identifiers (table or column names) cannot be bound: pick them from an allow-list in code. This is also the first defence against injection (see `secure-code`).
 
 ## Checks
 

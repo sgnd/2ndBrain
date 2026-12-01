@@ -47,3 +47,10 @@ License of this skill: MIT, except the files listed here under CC BY-SA 4.0: non
 - **Verdict scale.** SkillSpector uses APPROVE, CAUTION, REJECT; trojan-skill-hunter uses PASS, FAIL, NEEDS HUMAN REVIEW; the method we reviewed sources with before writing this skill used SAFE AS TEXT, SAFE WITH CARE, DO NOT USE. We keep ours, because it separates "safe to copy as text" from "safe to install", which the other two scales do not, and we add "needs a person to decide" as a finding-level outcome (J4) to keep what NEEDS HUMAN REVIEW offers.
 - **Scanner first or reading first.** SkillSpector runs its scanner first and reads the source around its hits; our method reads first and runs nothing. We read first: a scanner is optional and only runs offline after the person agrees, because running a tool on untrusted material is itself a risk and a clean scan proves only its own rules.
 - **Incomplete coverage.** SkillSpector caps an uncovered generated text at CAUTION; we apply the same cap to every kind of incomplete review (J2) and go further when the uncovered part can run (DO NOT USE), because unread executable code is the case this review exists to catch.
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` promise 2 and the final check: no network during the review | `SKILL.md` Step 1: one fetch of the pinned version | The fetch stays as the one named exception, asked first, and both places now say so | A review of an exact pin needs the pinned text; a copy handed over by the person needs no fetch |
+| `checklist.md` B1: a declared `allowed-tools` grant of shell, network or write is medium | `checklist.md` G1: a wildcard is high when it is a risky power | Declared wildcard such as `Bash(*)` is medium at B1; G1 raises it to high only when it is wider than what the skill does or a risky power is present | One severity for one fact, with the raising rule written in both places |

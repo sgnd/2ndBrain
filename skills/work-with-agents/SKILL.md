@@ -14,7 +14,7 @@ An agent that works alone on a small task needs no method. As soon as work is lo
 - You coordinate several agents, or you are one of several.
 - You are reading a web page, an issue, a pull request, a tool result or a repository that you did not write.
 - Your session may end before the work does.
-- You build, restructure or test a skill. (The wording of a skill, `AGENTS.md`, `CLAUDE.md` or any text an agent reads is `write-docs`.)
+- You build, restructure or test a skill, or set what an agent may do for a team (the two side jobs, after the method). (The wording of a skill, `AGENTS.md`, `CLAUDE.md` or any text an agent reads is `write-docs`.)
 
 ## The rules
 
@@ -46,7 +46,7 @@ Once you delegate something, do not also do it yourself. Wait for the result, an
 
 ### 2. Keep the plan in files
 
-For a task of three or more steps, write the plan before you start, in a task folder with three files: the plan (goal, phases, next step, decisions, errors), the findings (what you learned), and the progress log. Follow these habits:
+For a task of three or more steps, write the plan before you start, in a task folder with three files: the plan (goal, phases, next step, decisions, errors), the findings (what you learned), and the progress log. The project's own layout and names win. Where it has none, use the default names in `references/plan-in-files.md`, section 2 (`plan.md`, `findings.md`, `progress.md`, and next to them the ledger and the worker briefs and reports). Follow these habits:
 
 - After every two reads, searches or browser actions, write down what you learned.
 - Before a big decision, read the plan again.
@@ -76,7 +76,7 @@ Use the cheapest model and the lowest effort that do the job well, and set the m
 ### 5. Run it, and wait well
 
 - While a worker runs, do other useful work. Do not poll. When idle, wait in bounded stretches of five to ten minutes, post one line of status between them, and check that each worker is alive.
-- Keep a ledger for any plan that takes more than a few tasks (`references/run-a-plan.md`). The ledger is the recovery map.
+- Keep a ledger for any plan that takes more than a few tasks: one file named `ledger.md` in the plan's task folder (`references/run-a-plan.md`). The ledger is the recovery map. A coordinator's state file is a different file, kept where the person's notes live (section 9).
 - Hand artifacts over as files, not pasted text. Everything pasted stays in your context.
 - If a worker asks a question, answer it completely. If it says it is stuck, change something: more context, a stronger model, a smaller task, or a corrected plan. Do not make the same agent retry the same way.
 - If a shared resource is busy for more than about five minutes, withdraw your queued run, say "not run", and let the shared check do it. The change is not done until the shared check has run green: read its result before you report the change as ready (`references/coordinate-and-hand-over.md`, section 2).
@@ -106,17 +106,21 @@ Use the same four parts every time: done, running, blocked, needed (the table is
 
 ### 9. Hand over
 
-Write a handover summary when the end of your session is near, and whenever work moves to someone else. Keep one handover file per coordinator in a place that survives. It must make sense to an agent that has seen nothing, and holds: the rules in force with the person's decisions in their own words; every open change and what it waits on; every worker with its id, what it does, its last state and what it owes; what finished since the last summary; open questions and what the person still owes; the next three things in order; known traps. Then keep doing small tasks until the limit. Details: `references/coordinate-and-hand-over.md`.
+Write a handover summary when the end of your session is near, and whenever work moves to someone else. Keep one handover file per coordinator, in the person's notes and not in a temporary folder. This is also the coordinator's state file from rule 2: you update it after every batch and give it a section headed "Handover summary" when the end is near. Name it `YYYY-MM-DD-<coordinator>-handover.md` where the project has no pattern of its own. It must make sense to an agent that has seen nothing, and holds: the rules in force with the person's decisions in their own words; every open change and what it waits on; every worker with its id, what it does, its last state and what it owes; what finished since the last summary; open questions and what the person still owes; the next three things in order; known traps. Then keep doing small tasks until the limit, with these bounds: only small tasks inside the work you were given (a check, a note, a small fix, a review of a small diff), no large task and no new branch, and the four stops below still hold. A push, a merge, a publish, a release, a deploy, a payment, a deletion and sending anything out stay with the person even in this stretch, however near the limit is. Details: `references/coordinate-and-hand-over.md`.
 
 ### 10. Close finished sessions
 
 When a worker has no work left, check with commands, not from its own report, then close it and tell the person what you checked. New work gets a new session. The checklist is in `references/coordinate-and-hand-over.md`, section 9.
 
-### 11. Build and test a skill
+## Two side jobs
+
+These two are separate jobs from running agents. They sit here because both are about agents. Read them only when the task is one of them, and skip them for ordinary shared work.
+
+### Build and test a skill
 
 Read `references/write-a-skill.md`. In short: the header holds only a name and a description that says when to read it. Match the form of a rule to the failure you saw. Test with a fresh agent: first without the skill to watch it fail, then with it. The prose of the skill, and of any instruction file, is `write-docs`.
 
-### 12. Set what an agent may do
+### Set what an agent may do
 
 For a team setup (permissions, tool servers, plugins, instruction files, what to measure), read `references/agent-permissions.md`.
 

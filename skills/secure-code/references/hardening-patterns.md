@@ -23,7 +23,8 @@ Concrete code for the rules in `../SKILL.md`. Open the section you need when you
 15. Agent action boundaries
 16. Model output handling
 17. Data classification
-18. Quick tables: OWASP Top 10 (2025) and OWASP Top 10 for LLM applications (2025)
+18. Webhooks
+19. Quick tables: OWASP Top 10 (2025) and OWASP Top 10 for LLM applications (2025)
 
 ## 1. Injection
 
@@ -241,9 +242,9 @@ app.use(session({
 
 - `SameSite=Lax` or `Strict` is the CSRF baseline; `None` sends the cookie on cross-site requests and then needs a CSRF token. State-changing routes reached by a cookie still need a CSRF token or a strict `Origin` check if any of them accept simple cross-site requests.
 - Rotate the session ID at login, logout, privilege change and account switch.
-- Passwords: Argon2id (or scrypt, or bcrypt with cost 12 or more). Never a fast hash (MD5, SHA-1, SHA-256) for passwords. Parameter floors as a starting point: Argon2id with 19 MiB of memory, 2 iterations, 1 lane; scrypt with N=2^17, r=8, p=1 (verify against the OWASP Password Storage Cheat Sheet before you rely on them).
+- Passwords: Argon2id (or scrypt, or bcrypt with cost 12 or more). Not a fast hash (MD5, SHA-1, SHA-256) for passwords, because it lets an attacker try billions of guesses a second. Parameter floors as a starting point: Argon2id with 19 MiB of memory, 2 iterations, 1 lane; scrypt with N=2^17, r=8, p=1. They are a floor from when this file was written: ask the person for the project's own password policy, and say in your answer that the values should be checked against the current OWASP password storage guidance. Do not look it up yourself during the work.
 - Reset tokens: from the secure random source, stored hashed, single use, one hour or less, bound to the account and action, and all other sessions end after a reset.
-- JWT: the server picks the algorithm and key; reject `alg: none` in every spelling; never let an RSA public key be used as an HMAC secret; check `exp`, `nbf`, `aud`, `iss`; decide how a token is revoked before you ship it.
+- JWT: the server picks the algorithm and key; reject `alg: none` in every spelling; do not let an RSA public key be used as an HMAC secret, because the public key is not secret and anyone could then sign; check `exp`, `nbf`, `aud`, `iss`; decide how a token is revoked before you ship it.
 
 ## 10. Rate limiting
 
@@ -280,7 +281,7 @@ git diff --cached -i -G'password|secret|api_key|token|BEGIN .*PRIVATE' --name-on
 
 Any output means: open that file and look, without printing the line into a shared log.
 
-If a secret is ever committed or pushed: rotate it first (revoke and reissue), then remove it from history. Assume every clone and CI cache already has it.
+If a secret is ever committed or pushed: tell the person at once to rotate it first (revoke and reissue; rotation is their action), then remove it from history when they ask. Assume every clone and CI cache already has it.
 
 Keep secrets out of: command-line arguments (`mysqldump -p"$PASS"`, `--api-key=...`), URLs and query strings, exception messages, crash reports, debug dumps, model context, tool responses and screenshots. Pass them by environment injection scoped to one process, by a file descriptor, or by the platform's secret store.
 
@@ -310,7 +311,7 @@ cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 });
-// Never: origin '*' with credentials, a reflected Origin, or a substring or unanchored regex match.
+// Not these, because the browser then sends the user's cookies to any site that asks: origin '*' with credentials, a reflected Origin, or a substring or unanchored regex match.
 ```
 
 ## 13. Error responses
@@ -322,7 +323,7 @@ res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went
 // To the server log only
 logger.error({ err, requestId }, 'request failed');
 
-// Never to the client: err.message, err.stack, SQL text, file paths, library versions
+// Not to the client, because each one helps an attacker map the system: err.message, err.stack, SQL text, file paths, library versions
 ```
 
 Strip newlines and control characters from user-supplied text before logging, or log it as a structured field, so nobody can forge log lines.
@@ -362,7 +363,7 @@ An audit reports a vulnerability
 └── low -> regular dependency updates
 ```
 
-Never run a forced fix (`npm audit fix --force`) automatically: it can cross major versions. Every deferral gets a written reason and a review date.
+Do not run a forced fix (`npm audit fix --force`) automatically, because it can cross major versions. Every deferral gets a written reason and a review date.
 
 Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so ask the person first, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
 
@@ -429,9 +430,53 @@ Markdown rendering of model output is a sink too: an image or link whose URL the
 | Personal | Name, email, IP address, device and user IDs | Minimise, restrict access, include in export and deletion |
 | Sensitive | Health, finance, precise location, biometrics, government IDs, anything about children | A stronger reason to collect, stricter access, often encryption and an access log |
 
-## 18. Quick tables
+## 18. Webhooks
 
-OWASP Top 10 (2025). Cite with the year, since 2021 numbered several categories differently. Verify both tables against owasp.org before you quote them; the lists are revised every few years.
+The order of checks is in `../SKILL.md`, Step 2. This example uses a signature of the form `HMAC-SHA256(secret, timestamp + "." + raw_body)` sent as a hex string with a separate timestamp header. Providers differ in header names, in what exactly is signed and in the encoding: take those from the provider's documentation that the person has in the project, and do not guess them.
+
+```python
+import hmac, hashlib, time
+
+WINDOW_SECONDS = 300
+
+def load_secret(config) -> bytes:
+    # Called once when the service starts, not per request. A missing secret stops startup.
+    secret = config.get("WEBHOOK_SECRET", "").encode()
+    if not secret:
+        raise RuntimeError("webhook secret not configured")
+    return secret
+
+def handle(raw_body: bytes, signature: str, timestamp: str, secret: bytes, store) -> int:
+    if not signature or not timestamp:
+        return 400
+    try:
+        ts = int(timestamp)
+    except ValueError:
+        return 400
+    expected = hmac.new(secret, f"{timestamp}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected.encode(), signature.encode()):   # constant time, on bytes
+        return 400
+    if abs(time.time() - ts) > WINDOW_SECONDS:                    # replay window; ts is inside the signed text
+        return 400
+    event = parse_event(raw_body)                                # typed parse only after the checks above
+    with store.transaction():                                    # insert and enqueue commit together
+        if not store.insert_event_id_once(event.id):             # unique constraint; False means seen before
+            return 200                                           # duplicate: acknowledge, do nothing
+        store.enqueue(event)
+    return 200
+```
+
+- Read the raw bytes from the framework before any middleware parses the body. Many frameworks need a setting to keep the raw body for one route.
+- During a secret change, accept the old and the new secret for a short, stated period, then remove the old one.
+- The event ID store needs a unique constraint, not a read-then-write check: two deliveries that arrive together would both pass a read.
+- Keep event IDs for longer than the window. After that the timestamp check refuses a replay anyway.
+- A signature proves who sent the event. It does not prove the content is safe to use: validate each field.
+
+Tests to write: a body with one changed byte, a correct body with an old timestamp, a missing signature header, a blank configured secret (startup fails), the same event twice (one side effect), two identical deliveries at the same moment, and a body that was parsed and re-serialised before the check (fails).
+
+## 19. Quick tables
+
+OWASP Top 10 (2025). Cite with the year, since 2021 numbered several categories differently. The lists are revised every few years, so these tables may be out of date. When you quote a category to the person, say that the tables were written from the 2025 lists and that the person can check them against the OWASP site. Do not fetch the site yourself during the work.
 
 | ID | Risk | Prevention |
 |---|---|---|

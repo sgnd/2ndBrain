@@ -29,6 +29,7 @@ The copyright lines of the MIT sources above are kept in `LICENSES/` of this lib
 - The layout reference's structure-first technique list for new device shapes (kept version-neutral), and the rule that a hinge or fold angle is for effects and never for layout.
 - The additions about asking before running recording tools, writing traces to a scratch folder, and never killing a process you did not start.
 - `references/other-frameworks.md` is adapted from the AvdLee/SwiftUI-Agent-Skill references on charts, glass styles, document apps, web views and styled text, shortened by us into version-neutral rules.
+- The choice table for `@concurrent` or `nonisolated` in `references/concurrency.md`, and the swipe-to-delete section with rollback in `references/navigation-and-presentation.md`.
 - The warning that signing identities and notarisation credentials are never printed, that every signing or notarisation command is run only after asking the person, and that nothing is submitted without being asked.
 - The report template in `performance.md` (labels and order are ours).
 
@@ -55,3 +56,9 @@ The copyright lines of the MIT sources above are kept in `LICENSES/` of this lib
 - The 4,096-token figure of the on-device model skill: it is a platform limit that may change. The text says to check the documentation.
 - The Instruments-specific names of lanes and `xctrace` subcommands as instructions: kept only as reading guidance.
 - `Quick Fix Mode`, persona and course-promotion footers of the concurrency source.
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md`, "Two modes": "Never write a new use of an old API" (also `api-currency.md`, "What to do when") | `SKILL.md`, "Follow the project first": use a newer API "inside `#available` with a fallback" | A new use of an old API is allowed in one place only: the `else` branch of an `#available` check, when the deployment target is lower than the new API needs, with a comment naming the version after which it can go | The deployment target is the person's decision and the skill must not change it. A fallback keeps the app working on the older systems the person chose to support. Outside that branch the rule stands, because every other new use of an old API is only debt |

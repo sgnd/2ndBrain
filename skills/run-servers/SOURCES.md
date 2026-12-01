@@ -37,6 +37,7 @@ The copyright lines of the MIT sources are in `LICENSES/` at the top of the libr
 - The starter kit of read-only commands and the worked report example.
 - The lockout-safe apply procedure for sshd, and the rules for changing a firewall over the connection you depend on.
 - The retention trap in backups (age-based delete removes everything when the job silently stopped) and the "alert on absence" rule.
+- The certificate rollback section and the "rebind instead of block" case in `references/edge-firewall-tls-proxy.md`.
 - Certificate alert thresholds that account for automatic renewal, and the `-checkend` check.
 - The credential-leak playbook order (create, deploy, revoke), the outage playbook, and the checks before closing an incident.
 - Severity table by impact, with the clock left to the person.
@@ -62,3 +63,9 @@ The copyright lines of the MIT sources are in `LICENSES/` at the top of the libr
 | Certificate expiry alert | Warn at 30 days, critical at 7 | Alert under 14 days when renewal is automatic | A 30-day warning fires on every renewal cycle |
 | SLO window | 28 days recommended in one place, 30 days in tables | 28 days default, either works | Whole weeks even out weekday effects |
 | Firewall examples | Flush all rules first | Never flush or reset as a first move; change one rule at a time | A flush cuts access and, on Docker hosts, removes container NAT |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `references/edge-firewall-tls-proxy.md`, step 4 of the firewall change: never flush or reset as a first move | The same file, example nftables rule set: it began with `flush ruleset` | Step 4. The example now has no flush line, uses its own table name, and the flush note is a warning | The example was marked "for reading", but a reader can copy it, and a flush removes the tables of other programs, such as a container runtime's NAT rules. Both places now agree |

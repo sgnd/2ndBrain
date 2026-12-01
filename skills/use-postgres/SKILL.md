@@ -28,12 +28,13 @@ Some tasks have you run statements against a real database. These rules apply ev
    - a statistics reset (`pg_stat_statements_reset()`, `pg_stat_reset()`, and the like). Resetting destroys the baselines you need to find unused indexes and regressions;
    - any `DROP` (index, table, partition, column, constraint, schema, database, role, replication slot) and any `DELETE`, `UPDATE`, `INSERT`, `TRUNCATE` or `COPY ... FROM` that you were not asked to run, whatever the reason;
    - any change of a server setting or a reload of the configuration (`ALTER SYSTEM`, `pg_reload_conf()`), and any `ALTER ROLE`, `GRANT` or `REVOKE`;
+   - `ANALYZE` and plain `VACUUM`: they write statistics or add I/O load, even though they do not block reads or writes. `EXPLAIN ANALYZE` has its own rule below;
    - ending or cancelling a session (`pg_cancel_backend`, `pg_terminate_backend`);
    - promoting a standby (`pg_promote()`, `pg_ctl promote`) and any other failover step;
    - a restore onto an existing target (`pg_restore --clean`, a restore over a database that holds data), and deleting or pruning backups (`restic forget --prune` and the like);
    - anything that takes a strong lock on a table: `ALTER TABLE`, `CREATE INDEX` without `CONCURRENTLY`, `REINDEX` without `CONCURRENTLY`, `VACUUM FULL`, `CLUSTER`, `LOCK TABLE`, `TRUNCATE`, `ENABLE ROW LEVEL SECURITY`.
    When the person says yes, run exactly what you described and tell them the way back (the reverse statement, the backup it needs, or "none: restore from a backup").
-4. **Show the plan before you propose an index.** Run `EXPLAIN` on the slow statement and show it. Propose an index only from what the plan shows. See `references/explain.md`.
+4. **Show the plan before you propose an index to speed up a query.** Run `EXPLAIN` on the slow statement and show it. Propose such an index only from what the plan shows. See `references/explain.md`. Two kinds of index need no plan, because they follow from the schema and not from a slow query: the index on a foreign key column, and the index behind a unique or primary key constraint. Add them when you design the table. On a table that is in use they are still a change: rule 3 applies, and they are built with `concurrently` (`references/migrations.md`).
 5. **`EXPLAIN ANALYZE` runs the statement.** For a `SELECT` on a busy production database, start with plain `EXPLAIN` and ask before `ANALYZE`. For a statement that writes, run `ANALYZE` only inside a transaction you roll back, and only after the person agreed.
 6. **Bound every exploratory query.** Add `limit`, and set `statement_timeout` for the session (for example `set statement_timeout = '30s';`) so a mistake cannot hold a server for an hour.
 7. **Treat the data as private.** Count and summarise. Do not print rows that hold personal or secret data. If sample rows are needed, ask, and mask the sensitive columns.
@@ -64,15 +65,16 @@ Quick defaults (reasons and exceptions in `references/schema-design.md`):
 | Primary key | `bigint generated always as identity`; time-ordered UUID (`uuidv7()` on PG18, or an extension) only when ids are created outside the database or must be opaque; avoid random UUIDs as keys on large tables |
 | Text | `text`, with a `check` on length when a limit is real; not `varchar(n)` or `char(n)` |
 | Time | `timestamptz`, stored as the instant; not `timestamp` |
-| Money | `numeric`, or integer minor units; never `float` |
+| Money | `numeric`, or integer minor units; never `float`, which rounds binary fractions and drifts |
 | Booleans | `boolean not null` |
 | Enumerations | `text` with a `check`, or a lookup table; a native `enum` only for small, stable sets |
-| Nulls | `not null` wherever the value is required; add a default where it makes sense |
-| Foreign keys | declare them; index the referencing column yourself (Postgres does not) |
+| Nulls | `not null` wherever the value is required; add a default where it makes sense. On an existing populated table use the one recipe in `references/migrations.md`, "Set not null on an existing column" |
+| Foreign keys | declare them; index the referencing column yourself (Postgres does not); this index needs no query plan (rule 4) |
 | Uniqueness | declare it as a constraint; use `nulls not distinct` (PG15+) when one null should count as one value |
 | Semi-structured data | `jsonb`, for optional attributes only; keep core relations in columns |
 | Audit columns | `created_at timestamptz not null default now()`, and `updated_at` where rows change |
 | Partitioning | when maintenance or retention follows a key and the table is large; not before |
+| Several customers in one database | a `tenant_id` on every tenant-owned table, in the keys and in the leading column of the indexes; isolation tested as the application role (`references/schema-design.md`, "Multi-tenant tables") |
 
 Normalise to third normal form first. Denormalise only for a read path you have measured.
 
@@ -85,7 +87,7 @@ Normalise to third normal form first. Denormalise only for a read path you have 
 5. Use `insert ... on conflict` for insert-or-update. A select followed by an insert is a race.
 6. Batch writes: multi-row `insert`, or `copy` for bulk loads.
 7. Push aggregation into SQL. Do not fetch whole tables to sum them in the application.
-8. Parameterise. Never build SQL by joining strings with user input.
+8. Parameterise. Do not build SQL by joining strings with user input, because the input can then change the statement (injection).
 
 More patterns, including the data-transfer audit: `references/query-patterns.md` and `references/over-fetching.md`.
 
@@ -93,14 +95,14 @@ More patterns, including the data-transfer audit: `references/query-patterns.md`
 
 1. Get the actual statement, with realistic parameters, and the current plan (`EXPLAIN`, see the rules above).
 2. Read the plan: sequential scan on a large table, a large "rows removed by filter", an estimate far from the actual rows, a sort spilling to disk, a nested loop with many loops. `references/explain.md` shows how.
-3. Check the statistics are fresh. `analyze` is cheap and does not block reads or writes, but it writes to the statistics, so ask the person first.
+3. Check the statistics are fresh. `analyze` is cheap and does not block reads or writes, but it writes to the statistics, so it is on the ask-first list (rule 3): ask the person first.
 4. If an index would help, propose it with the plan as evidence, the exact statement, the size you expect, and the write cost. Create it with `concurrently` in a migration. See `references/indexes.md`.
 5. After the change, run the same `EXPLAIN` again and show the difference. If the person can measure real time, ask for the number before and after.
 6. If the database as a whole is slow, look at `pg_stat_statements` ordered by total time first (if the extension is already installed; asking before creating it) and at the live activity view for waiting or blocked sessions. `references/monitoring.md`.
 
 ### 4. Change a schema
 
-Every schema change is a migration file in the project's tool, never a manual change on production.
+Every schema change is a migration file in the project's tool, not a manual change on production: a manual change leaves no record and cannot be repeated on the next environment.
 
 1. Decide if the change is additive. Additive changes are the low-risk kind, but they still take locks (see step 2). Renames, retypes and drops follow expand, migrate, contract (`references/migrations.md`, and the design view in `design-system-of-code`).
 2. Look up the lock the statement takes and how long it holds it. Set `lock_timeout` for the migration so it fails fast instead of queuing behind a long transaction and blocking everyone behind it.
@@ -119,7 +121,7 @@ Keep transactions short and free of network calls. Take locks in a consistent or
 
 ### 7. Security and roles
 
-The application connects as a role with the least privilege it needs, not as the owner and never as a superuser. Revoke default public access. If you use row-level security, remember that the owner and superusers bypass it, views bypass it unless declared `security_invoker`, and a `security definer` function bypasses it when its owner is a superuser, has `bypassrls`, or owns the table without `force row level security`. See `references/security-and-roles.md`.
+The application connects as a role with the least privilege it needs, not as the owner and not as a superuser, because a flaw in the application then cannot drop tables or read what the role cannot see. Revoke default public access. If you use row-level security, remember that the owner and superusers bypass it, views bypass it unless declared `security_invoker`, and a `security definer` function bypasses it when its owner is a superuser, has `bypassrls`, or owns the table without `force row level security`. See `references/security-and-roles.md`.
 
 ### 8. Look after a running database
 
@@ -149,8 +151,8 @@ To profile a table (size, nulls, distinct counts, ranges, duplicates, freshness)
 ## Checks before you say done
 
 - [ ] You ran only read-only statements unless the person asked for a change, and you did not print a connection string.
-- [ ] You asked before an extension, a statistics reset, any drop or data change, a setting change or reload, a cancel or termination, a promotion, a restore onto an existing target, a backup deletion or a strong lock.
-- [ ] Any index you proposed came with the plan that justifies it and the migration that builds it concurrently.
+- [ ] You asked before an extension, a statistics reset, `analyze` or `vacuum`, any drop or data change, a setting change or reload, a cancel or termination, a promotion, a restore onto an existing target, a backup deletion or a strong lock. (This is the list in rule 3.)
+- [ ] Any index you proposed to speed up a query came with the plan that justifies it and the migration that builds it concurrently. Foreign key and constraint indexes are the exception (rule 4).
 - [ ] New tables have a primary key, `not null` where required, indexed foreign keys, and `timestamptz` times.
 - [ ] Queries are parameterised, bounded and use searchable predicates; no N+1.
 - [ ] Each migration sets `lock_timeout`, separates schema from data, has a tested way back, and was run on realistic data.

@@ -48,7 +48,7 @@ Iterate until the person approves.
 
 ## 5. Write the tickets
 
-Write one file per ticket, numbered from 01 in dependency order (blockers first), in a folder the project chooses and with names that follow its neighbours. Never put several tickets in one combined file.
+Write one file per ticket, numbered from 01 in dependency order (blockers first), in a folder the project chooses and with names that follow its neighbours. Do not put several tickets in one combined file, because they can no longer be ordered, blocked or closed one by one.
 
 Ticket template:
 

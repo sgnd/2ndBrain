@@ -57,3 +57,10 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from pbakaus/impe
 | Focus indicator size | 2.4.13 (AAA) wants a 2px perimeter and 3:1 change. Some sources set 2px as the rule | 2px with offset and 3:1 as our target, labeled AAA where it is | Keeps the criterion honest |
 | Focus ring source | Browser default versus a custom ring | Keep the browser's indicator, add offset. A custom ring only from a verified token | The default adapts to platform and forced colors |
 | Hints | Some native skills give hints on many controls | Hints rarely, only when the result is not clear from the name | Hints are spoken after a pause and slow VoiceOver users |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `SKILL.md` step 8 table: "unlabeled field" is Serious, "a control with no name" is Critical | `references/web-audit.md` section 3: "a missing field label" is Serious, and its on-sight list gave a control with no name no level | A control or field with no accessible name at all is Critical; a name that exists but is vague or leaves out the visible text is Serious. One table in `SKILL.md`, the same rows in `web-audit.md` | A field with no name blocks the task for a screen reader user, the same as an empty button. A weak name only makes the task hard |
+| `references/web-audit.md`: "motion that ignores reduced motion" is on the Critical-or-Serious list but has no row in either table | `SKILL.md` step 8: no row for it | Large or looping movement is Serious; a small transition with no variant is Moderate; flashing above three per second is Critical | Vestibular harm depends on the size and repetition of the movement; flashing can cause seizures |

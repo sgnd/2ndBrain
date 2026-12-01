@@ -31,6 +31,7 @@ The copyright lines of the MIT sources above are kept in `LICENSES/` of this lib
 - The `sync.Once` example that keeps the error (the samber example discarded the error from `sql.Open`).
 - The advice to ask before installing any tool and to name a pinned version.
 - The flaky-test checklist and the review notes on regenerated golden files.
+- The error and panic path in the worker-pool example, the `--out` rules (exclusive with stdout, no partial file) and the usage-error exit code 2 example.
 - The `secure-go.md` reference as a whole (compact writing-time version; the audit half stays with `audit-security`).
 
 ## Where sources disagreed
