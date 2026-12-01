@@ -30,7 +30,7 @@ else echo "cannot tell"; fi
 
 Pick the claims a reader would act on and test them:
 
-- Run each command shown only when it is read-only. A command that changes state (deploy, restart, migrate, delete, send, anything that writes outside a throwaway copy) is read and reasoned about, or run only after the person says yes; otherwise list it as "not run". Compare the output of the ones you ran with what the text says.
+- Run each command shown only when it is read-only. A command that changes state (deploy, restart, migrate, delete, send, anything that writes outside a throwaway copy) is read and reasoned about, or run only when the person asked for that command to be run (say in one line what it changes first); otherwise list it as "not run". Compare the output of the ones you ran with what the text says.
 - Find the target of each link into the project and each referenced path. Do not open links to the web on your own: ask the person first, naming the addresses (only the addresses leave the machine). Until they say yes, list those links as "cannot tell: link not checked".
 - Compare each named function, flag, field, option and default with the code.
 - Check each number and version.
@@ -47,7 +47,7 @@ If the document keeps a log of changes or decisions, add a dated entry that says
 - Put the document next to the code it describes, so a change to one prompts a look at the other.
 - Name, at the top, the files or commands it depends on, so a later reader can check.
 - Prefer generated documentation (a command's `--help`, an API description generated from code, a schema diagram generated from the schema) to hand-copied text.
-- Add a check that fails when the document and its source disagree (a test that runs the README's commands, a CI step that compares the version in the docs with the tag, a link checker), with the person's approval.
+- Add a check that fails when the document and its source disagree (a test that runs the README's commands, a CI step that compares the version in the docs with the tag, a link checker). Add it when the person asks for it; otherwise propose it.
 - Date or version-stamp content that ages quickly.
 
 ## 2. Prose review: edit without changing the meaning
