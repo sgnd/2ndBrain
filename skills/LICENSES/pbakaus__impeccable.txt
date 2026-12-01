@@ -191,3 +191,7 @@ Source: https://github.com/pbakaus/impeccable at e133001fee028d577d3640aecc107f4
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+===== Notice carried with this repository (NOTICE.md, third-party work in ios.md and android.md) =====
+
+The files skill/reference/ios.md and skill/reference/android.md of this repository are distilled from ehmo/platform-design-skills (MIT). Its license file is in this folder: ehmo__platform-design-skills.txt.

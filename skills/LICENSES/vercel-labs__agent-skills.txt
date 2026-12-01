@@ -1,0 +1,41 @@
+Source: https://github.com/vercel-labs/agent-skills at 5a37a6329fbad3666c3207392a6a7c0110e92efb
+
+This repository has no license file at its root. We rely only on the license
+that three of its skills declare about themselves. The exact lines, with their
+file paths and line numbers at the commit above:
+
+  skills/react-best-practices/SKILL.md, line 4:     license: MIT
+  skills/composition-patterns/SKILL.md, line 9:     license: MIT
+  skills/react-view-transitions/SKILL.md, line 4:   license: MIT
+
+Only these three skills are adapted in this library. No other skill of the
+repository is covered by this file. The skill web-design-guidelines declares no
+license anywhere, so none of its text is used.
+
+Copyright holder: not stated in the source; the declaration above is the only
+grant. (The skill headers name the author as "vercel" in their metadata. That
+is an author field, not a copyright line.)
+
+The standard MIT License text that the declaration refers to:
+
+MIT License
+
+Copyright holder: not stated in the source
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

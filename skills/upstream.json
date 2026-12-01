@@ -428,6 +428,22 @@
       "license": "MIT",
       "reviewed": "2026-11-20",
       "note": "License and newest commit read from GitHub on 2026-12-01. Our text copy of this source was taken earlier (first reviewed 2026-11-20); the next upstream check compares against this commit."
+    },
+    {
+      "repository": "retieedra-profound/skills-marketing-library",
+      "url": "https://github.com/retieedra-profound/skills-marketing-library",
+      "commit": "80293f156c27d3f90aedebfb3c27309769b2eec6",
+      "license": "MIT",
+      "reviewed": "2026-12-01",
+      "note": "Reached us through another source (see the skill's SOURCES.md); license and newest commit read from GitHub on 2026-12-01."
+    },
+    {
+      "repository": "SuperiorByteWorks-LLC/agent-project",
+      "url": "https://github.com/SuperiorByteWorks-LLC/agent-project",
+      "commit": "54b2b1e6616c8bcffd5cd082ecfb616db97e7185",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01",
+      "note": "Reached us through another source (see the skill's SOURCES.md); license and newest commit read from GitHub on 2026-12-01."
     }
   ]
 }
