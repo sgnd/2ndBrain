@@ -32,7 +32,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 | Say the command | Before any command that changes state, write the exact command, what it changes, and how to undo it. |
 | The person says yes | Restart of a production service, firewall change, package upgrade, deleting data or backups, restoring a backup into a live system, rotating a credential, changing SSH access, any `--force` or `--yes`: ask first, once, with the exact command. A yes covers that command, not the next one. |
 | One change at a time | Change one thing, verify, then the next. Two changes at once make a failure impossible to attribute. |
-| Keep a way back | Before editing a config file, keep a copy (`cp -p file file.bak-<UTC time>`). Before a risky network change, arrange the revert first (section 4, move 4). |
+| Keep a way back | Before editing a config file, keep a copy (`cp -p file file.bak-<UTC time>`). Before a firewall change over the connection you depend on, confirm a second way in (section 4, move 4). |
 | Never lock yourself out | Remote access changes (sshd, firewall) are tested from a second session while the first stays open. |
 | Secrets stay out of the transcript | Do not read, print or paste a private key, token, password or `.env` file. Scripts you write name the path of a credential file (mode 0600), never the value. Never pass a secret as a command-line argument: it shows in `ps` and shell history. |
 | Times come from the clock | Take every time in a report from `date -u +%Y-%m-%dT%H:%M:%SZ` on the host or from log lines, never from memory or "about". Say which clock. |
@@ -58,7 +58,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 
 **3. Destructive command guard.** Before `rm`, `find ... -delete`, `DROP`, `prune`, `truncate`, `--force`: run the same selection as a read-only listing first (`find ... -print`, `ls`, `--dry-run`), show the count and a sample, and wait for the yes. Check that every variable in the path is set (`${VAR:?}`), because `rm -rf "$DIR/"` with an empty `DIR` is `rm -rf /`.
 
-**4. Time-boxed revert for network changes.** Firewall, routing and proxy changes get a revert that fires by itself unless cancelled, for example a one-shot timer that restores the saved rules in five minutes (`systemd-run --on-active=5min ...` or `at now + 5 minutes`). The saved rules must be a file that really replaces the current state (for nftables, one that starts with `flush ruleset`; for iptables and ufw, see the reference), and the revert is tested on a harmless change before it is relied on: see `references/edge-firewall-tls-proxy.md`. Order: the person's yes for the change, then schedule the revert, then apply at once with a command that first checks the revert is still pending and refuses otherwise; a revert scheduled before the yes can run out while you wait. Cancel it only after a second session confirms access.
+**4. Firewall change over the connection you depend on.** It needs the person's yes to the exact command. Before it, the person confirms a second way in that does not pass through this firewall (the provider's console or out-of-band access) and has used it today; without one, do not make the change. Read the rules and which program owns what, change one rule at a time, never flush or reset first, and test from a second session while the first stays open. Prefer the platform's own tested rollback where it has one. This skill gives no script for a timed automatic revert: see `references/edge-firewall-tls-proxy.md`, "Changing a firewall over the connection you depend on".
 
 ## 5. Where to look for each kind of task
 
@@ -68,7 +68,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 | Service will not start, restarts, timers, resource limits, logs | `references/systemd-services.md` | Unit file with sandboxing, timers instead of cron, journalctl recipes, exit-code table |
 | Backups, restore tests, retention, offsite copies | `references/backups-and-restore.md` | Restore test is the test, retention trap, credentials, monitoring |
 | "I cannot reach it", DNS, latency, timeouts, 502 | `references/connectivity-triage.md` | Evidence labels, fault domains, read-only probes, result format |
-| Firewall, TLS certificate, reverse proxy | `references/edge-firewall-tls-proxy.md` | Safe firewall procedure, certificate expiry checks, nginx essentials |
+| Firewall, TLS certificate, reverse proxy | `references/edge-firewall-tls-proxy.md` | Changing a firewall over the connection you depend on, certificate expiry checks, nginx essentials |
 | Outage, suspected compromise, leaked credential | `references/incident-response.md` | First 15 minutes, severity, evidence before change, credential playbook, updates |
 | Writing the review after an incident | `references/postmortem.md` | Blameless method, timeline, causes, action items, templates |
 | Shell script for a server or cron | `references/defensive-shell.md` | Strict mode, cleanup, dry run, safe delete, locking |

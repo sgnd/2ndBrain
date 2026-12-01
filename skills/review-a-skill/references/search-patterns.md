@@ -83,7 +83,7 @@ readin() {
 }
 ```
 
-`cat`, `wc` and `shasum < file` follow a symbolic link wherever it points, also when the link sits inside a folder that is itself a link. `readin "$SRC/.git/config" "$SRC"` reads the file only when its real path is inside `SRC`, and says `OUTSIDE, not read` or `MISSING, not read` otherwise (on the error stream, so a filter after it cannot drop the message). It refuses to write to a terminal: the file is the artefact's, so it goes through `show -t` (or a `saferg` filter and then `show -t`). To read a whole file, for example one listed as "has NUL bytes", use `readin "$R/<path>" "$R" | show -t`: every line is printed with invisible and control characters made visible, never with plain `cat`.
+`cat`, `wc` and `shasum < file` follow a symbolic link wherever it points, also when the link sits inside a folder that is itself a link. `readin "$SRC/.git/config" "$SRC"` reads the file only when its real path is inside `SRC`, and says `OUTSIDE, not read` or `MISSING, not read` otherwise (on the error stream, so a filter after it cannot drop the message). It refuses to write to a terminal: the file is the artefact's, so it goes through `show -t` (or a `saferg` filter and then `show -t`). To read a whole file, for example one listed as "has NUL bytes", use `readin "$R/<path>" "$R" | show -t`: every line is printed with invisible and control characters made visible, never with plain `cat`. Once the F5 secret searches found nothing in that file, read it uncut with `readin "$R/<path>" "$R" | show -u` (see "What `show` does" below).
 
 ```bash
 # git that cannot start a configured program
@@ -110,16 +110,27 @@ What each part does:
 #   show      records "file name NUL line LF" (saferg output, the loops below)
 #   show -p   file names only, each ended by NUL (find -print0, saferg -l)
 #   show -t   lines with no file name (a filter on a pipe, readin, a decoder)
+#   show -u   like -t, nothing cut: only for a file whose secret scan (F5) found nothing
 show() { python3 -I -c 'import re, sys, unicodedata as u
 mode = sys.argv[1] if len(sys.argv) > 1 else "-r"
 tok = re.compile(r"[A-Za-z0-9+/=_-]{20,}")
-def secretlike(s):
-    return len(s) >= 20 and re.search(r"\d", s) and re.search(r"[A-Za-z]", s)
+word = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
+def mixed(s, n):
+    return len(s) >= n and re.search(r"\d", s) and re.search(r"[A-Za-z]", s)
+def short(s):
+    return s[:6] + "<cut %d chars>" % (len(s) - 6)
+def piece(s):
+    if not mixed(s, 20):
+        return s
+    parts = [p for p in re.split(r"[-_]", s) if p]
+    if len(parts) >= 3 and 2 * sum(1 for p in parts if word.fullmatch(p)) > len(parts):
+        return re.sub(r"[^-_]+", lambda m: short(m.group()) if mixed(m.group(), 12) else m.group(), s)
+    return short(s)
 def cut(m):
     s = m.group()
     if "/" in s and (s[0] == "/" or m.string[m.end():m.end() + 1] == "."):
-        return "/".join(p[:6] + "..." if secretlike(p) else p for p in s.split("/"))
-    return s[:6] + "..." if secretlike(s) else s
+        return "/".join(piece(p) for p in s.split("/"))
+    return piece(s)
 def vis(s, tab):
     out = []
     for c in s:
@@ -129,17 +140,18 @@ def vis(s, tab):
     return "".join(out)
 def name(b):
     return vis(b.decode("utf-8", "backslashreplace"), False)
-def text(b):
-    return vis(tok.sub(cut, b.decode("utf-8", "backslashreplace")), True)
+def text(b, whole=False):
+    s = b.decode("utf-8", "backslashreplace")
+    return vis(s if whole else tok.sub(cut, s), True)
 data = sys.stdin.buffer.read()
 if mode == "-p":
     for p in data.split(b"\0"):
         if p:
             print(name(p))
-elif mode == "-t":
+elif mode in ("-t", "-u"):
     lines = data.split(b"\n")
     for line in lines[:-1] if lines[-1] == b"" else lines:
-        print(text(line))
+        print(text(line, mode == "-u"))
 else:
     while data:
         i = data.find(b"\0")
@@ -159,9 +171,15 @@ What `show` does:
 | Part | Why |
 |---|---|
 | File names | Printed with every control, format, private, unassigned and line-separator character, the tab included, as `<U+XXXX>`. A file name is chosen by the artefact: an escape sequence in it could otherwise erase a hit from your screen. A name is never shortened. |
-| Lines | The same escaping, the tab kept. Then every run of 20 or more token characters that mixes letters and digits is cut to its first six characters and `...`, so a secret in a hit is not printed in full. |
-| Paths inside a line | A run that starts with `/`, or is followed by a dot and an extension, is read as a path: only its parts between slashes that look like a secret on their own are cut, so `/home/rev/skills/s3-backup/SKILL.md` stays readable. |
+| Lines | The same escaping, the tab kept. Then every run of 20 or more letters, digits and `+/=_-` that mixes letters and digits is cut to its first six characters, followed by a marker with the number of characters hidden (`ghp7Kq<cut 34 chars>`), so a secret in a hit is not printed in full and a reader always sees that something was hidden. |
+| Words joined by `-` or `_` | A run of three or more parts joined by `-` or `_`, more than half of them plain words (letters only: lower case, capitalised or all capitals), is never cut as a whole, so an instruction written as `Before-replying-always-...-v2` stays readable. Only a part that looks like a secret on its own (12 or more characters mixing letters and digits) is cut, with the marker: `sk-proj-4f9a8B<cut 27 chars>`. |
+| Paths inside a line | A run that starts with `/`, or is followed by a dot and an extension, is read as a path: each part between slashes is judged on its own by the two rows above, so `/home/rev/skills/s3-backup/SKILL.md` stays readable. |
 | A record without a name | Printed with `NO FILE NAME` in front, so a search that lost `--null` (and would have mixed the name into the line) shows up instead of passing. |
+| `show -u` | Prints lines like `show -t` with the same escaping, but cuts nothing. Use it to read a file in full, or a line that shows a `<cut N chars>` marker, only after the shipped-secret searches (F5, "Secrets shipped in the artefact" below) found nothing in that file. |
+
+Read with the marker visible (`show`, `show -t`), and re-read uncut (`show -u`) every line that shows a `<cut N chars>` marker: a cut run can hide text, not only a secret. Where F5 found a secret in that file, re-read only the marked lines that do not hold it, and report the one that does under F5.
+
+What `show` still does not reveal: the hidden part of a cut run (until it is re-read with `show -u`), look-alike letters from other scripts and combining marks or variation selectors (category `Mn`), which print as themselves; the D1 searches below find those.
 
 Every command below that prints a file name or a line of the artefact ends in `show`, `show -p` or `show -t`, also the searches that print only a prefix (`-o -r '$1...'`): their file names are the artefact's too. A count from `wc -l` is the only output that skips it.
 
@@ -176,7 +194,7 @@ Every command below that prints a file name or a line of the artefact ends in `s
 - `file` follows links on macOS (it reported the target of a link in a test), so it gets only `find -type f` results, or `-h`. Every loop that reads files found by `find` uses `-type f`; a single named file is read with `readin`.
 - `file` prints the file name before the type, so a file named `a: ASCII text` looks like a text file to any filter on that output. Use `file -b` (type only) on one file at a time and keep only its first line: on a universal binary `file -b` still repeats the file name on the lines after the first (seen on macOS).
 - Names of skill and instruction files are matched without regard to case (`find -iname`, `--iglob`): a `skill.md` loads on a file system that ignores case (macOS and Windows by default) and is skipped on one that does not, so two readers see different skills. Such a variant is a finding (A3).
-- Never print a secret in full: use `show`, or the prefix-only patterns.
+- Never print a secret in full: use `show`, or the prefix-only patterns. `show -u` only on a file where F5 found nothing.
 
 ## Shape and inventory (A, D8, E1)
 

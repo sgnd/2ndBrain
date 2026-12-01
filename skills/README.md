@@ -93,3 +93,38 @@ It asks each source repository for its newest commit and compares it with `upstr
 | `moved: N, unchanged: N, unreachable: N` | The totals. Sources that have not moved print nothing. |
 
 A moved source is reviewed again before anything is taken: read the difference between the pinned commit and the new one with `review-a-skill`, take what improves a skill, then move the pin in `upstream.json` and `SOURCES.md`. A source is never followed automatically.
+
+## Known limits
+
+These skills were read three times by reviewers who did not write them, and the commands in two of them were tried on test fixtures. That is not the same as proven. What we know is not covered:
+
+**run-servers**
+
+- It gives no script for a timed automatic revert of a firewall change. Three reviews each found a new way such a script could leave a person locked out while saying it was safe, so it was removed until one has been tested on a throwaway machine. A second way into the host is the safety net.
+- Several statements about system tools say "verify with the manual page on the server". They mean it: behaviour differs between versions and distributions.
+- The sshd procedure covers `sshd_config` and its drop-in files. On a system that starts sshd from a socket unit, the listen address and port are set there.
+- `AllowGroups` and `PermitRootLogin no` lock out every automation account that was not listed first.
+
+**review-a-skill**
+
+- A search finds only the wording it names. A check done "only by search" is not a full check; the written result of a review says which checks were done by reading.
+- The `show` printer hides the middle of long runs that look like secrets and marks every cut. A short secret inside joined words, and a passphrase made only of words, print in full.
+- Letters that look alike across scripts, combining marks and a few invisible letters print as themselves; only the Unicode searches find them.
+- The copy made for review leaves out `.git`, matching that exact spelling. A folder named with other letter cases is copied and listed, and its contents are not searched.
+- The list of git configuration keys that can name a program is not complete. Read the whole configuration file of a repository that arrives with a skill.
+- Hard links are checked on the review copy, where they are already split. Check them on the original folder.
+- Text inside the pixels of an image, data appended to a real image, and the history of a repository that arrives with a skill are not reviewed.
+- The commands were tried with ripgrep 15 and the `file` and `realpath` of macOS. Other versions and systems may differ.
+
+**Apple platforms (design-interface, check-accessibility, write-swift)**
+
+- API names and the system versions they need are pointers. Confirm each against Apple's documentation for the project's deployment target.
+
+**Sources**
+
+- Each source is pinned to one commit. What a source changed later is not here until it is reviewed again (`check-upstream.sh` says which moved).
+- Two sources reached us through another repository's copy; `SOURCES.md` names both.
+- Two repositories have no license file at their root. For them the library relies on the license each skill or plugin declares in its own file, quoted in `LICENSES/`.
+- Named methods of product management (for example scoring models) are used as ideas; no text of theirs is copied.
+
+If you find a limit that is not listed, or a step that does harm when followed exactly, open an issue: that is the kind of report this library most needs.

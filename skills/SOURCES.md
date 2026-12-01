@@ -1,6 +1,6 @@
 # Sources of the skill library
 
-Every outside source the skills were built from, with the commit we reviewed and the license. The same pins are in `upstream.json`, 60 sources in all. Each skill's own `SOURCES.md` says which files were taken and what we changed.
+Every outside source the skills were built from, with the commit we reviewed and the license. The same pins are in `upstream.json`, 62 sources in all. Each skill's own `SOURCES.md` says which files were taken and what we changed.
 
 A source listed under "adapted in" had text copied and changed under its license. Its license text is in [LICENSES/](LICENSES/), one file per source. A source listed only under "informed" was read, and none of its text was copied.
 
@@ -52,9 +52,11 @@ A source listed under "adapted in" had text copied and changed under its license
 | [trailofbits/skills](https://github.com/trailofbits/skills) | `149d7b21f406` | CC BY-SA 4.0 ([text](LICENSES/trailofbits__skills.txt)) | [audit-security](audit-security/SOURCES.md), [review-code](review-code/SOURCES.md), [secure-code](secure-code/SOURCES.md), [test-code](test-code/SOURCES.md) | [audit-security](audit-security/SOURCES.md), [review-a-skill](review-a-skill/SOURCES.md), [secure-code](secure-code/SOURCES.md) |
 | [tt-a1i/archify](https://github.com/tt-a1i/archify) | `f52dc31789b8` | Apache-2.0 (root `LICENSE`) and MIT (`LICENSE-MIT`); the two vendored skills used each carry an MIT `LICENSE` ([text](LICENSES/tt-a1i__archify.txt)) | [review-code](review-code/SOURCES.md), [test-code](test-code/SOURCES.md) | - |
 | [tw93/waza](https://github.com/tw93/waza) | `b944ba7b815f` | MIT ([text](LICENSES/tw93__waza.txt)) | [fix-bugs](fix-bugs/SOURCES.md), [review-code](review-code/SOURCES.md), [test-code](test-code/SOURCES.md) | - |
+| [retieedra-profound/skills-marketing-library](https://github.com/retieedra-profound/skills-marketing-library) | `80293f156c27` | MIT ([text](LICENSES/retieedra-profound__skills-marketing-library.txt)). Reached us through coreyhaines31/marketingskills, which credits it | [grow-product](grow-product/SOURCES.md) | - |
+| [SuperiorByteWorks-LLC/agent-project](https://github.com/SuperiorByteWorks-LLC/agent-project) | `54b2b1e6616c` | Apache-2.0, with its NOTICE ([text](LICENSES/SuperiorByteWorks-LLC__agent-project.txt)). Reached us through K-Dense-AI/scientific-agent-skills, whose skill `markdown-mermaid-writing` carries its text | [write-docs](write-docs/SOURCES.md) | - |
 | [twostraws/SwiftUI-Agent-Skill](https://github.com/twostraws/SwiftUI-Agent-Skill) | `f2920b639952` | MIT ([text](LICENSES/twostraws__SwiftUI-Agent-Skill.txt)) | [write-swift](write-swift/SOURCES.md) | - |
 | [vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser) | `f70fe8d918b3` | Apache-2.0 ([text](LICENSES/vercel-labs__agent-browser.txt)) | [work-with-agents](work-with-agents/SOURCES.md) | [review-a-skill](review-a-skill/SOURCES.md), [secure-code](secure-code/SOURCES.md) |
-| [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | `5a37a6329fba` | No license file at the root. Three skills declare `license: MIT` in their headers; those three are adapted. `web-design-guidelines` declares none and is read only ([text](LICENSES/vercel-labs__agent-skills.txt)) | [write-web](write-web/SOURCES.md) | [check-accessibility](check-accessibility/SOURCES.md), [design-interface](design-interface/SOURCES.md) |
+| [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | `5a37a6329fba` | No license file at the root. Four skills declare `license: MIT` in their headers (react-best-practices, composition-patterns, react-view-transitions, react-native-skills); the first three are adapted, the fourth is not used. `web-design-guidelines` declares none and is read only ([text](LICENSES/vercel-labs__agent-skills.txt)) | [write-web](write-web/SOURCES.md) | [check-accessibility](check-accessibility/SOURCES.md), [design-interface](design-interface/SOURCES.md) |
 | [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) | `fcc702849322` | MIT ([text](LICENSES/VoltAgent__awesome-design-md.txt)) | [design-interface](design-interface/SOURCES.md) | - |
 | [wshobson/agents](https://github.com/wshobson/agents) | `c96b5f6552db` | MIT ([text](LICENSES/wshobson__agents.txt)) | [run-servers](run-servers/SOURCES.md), [use-postgres](use-postgres/SOURCES.md) | [run-servers](run-servers/SOURCES.md), [ship-releases](ship-releases/SOURCES.md), [write-docs](write-docs/SOURCES.md) |
 
@@ -80,12 +82,10 @@ Pinned and reviewed, and no skill names them. Nothing was copied. They stay pinn
 
 ## License to confirm
 
-What a skill's own `SOURCES.md` still marks as unknown or not checked. None of this text is adapted in a skill.
+What a skill's own `SOURCES.md` still marks as not checked. These are named methods and one guide, used for ideas only; no text of theirs is adapted in a skill.
 
 | Source | Where it is named | What is open |
 |---|---|---|
-| `SuperiorByteWorks-LLC/agent-project` | [write-docs](write-docs/SOURCES.md) | Settled 2026-12-01: Apache-2.0, license and NOTICE read from the repository at `54b2b1e6616c`; both are in `LICENSES/`. |
-| `retieedra-profound/skills-marketing-library` | [grow-product](grow-product/SOURCES.md) | Settled 2026-12-01: MIT, license read from the repository at `80293f156c27`; in `LICENSES/`. |
 | Anthropic's public skills guide, as copied into `obra/superpowers` | [work-with-agents](work-with-agents/SOURCES.md) | License not checked. Ideas only. |
 | Dan Olsen, Anthony Ulwick, Agile Business Consortium, Intercom, Amplitude | [plan-product](plan-product/SOURCES.md) | Named methods. Ideas only, not checked. |
 
