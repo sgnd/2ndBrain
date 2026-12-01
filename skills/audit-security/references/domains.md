@@ -4,7 +4,7 @@ License: MIT. Condensed from cloudflare/security-audit-skill (the ten companion 
 
 Use a pack alongside `attack-classes.md`, never instead of it. Select a pack because the system map found its kind of boundary, not because a library name appears. When one path crosses several domains, apply each pack's discipline together.
 
-Every pack ends the same way: a candidate is `confirmed` only with a complete source trace and bounded local evidence of a meaningful result; it is `needs validation` when one named fact outside the source decides it (state the fact and a safe owner-observed check).
+Every pack ends the same way: a candidate is `confirmed` only with a complete source trace and bounded local evidence of a meaningful result; it is `needs validation` when one named fact outside the source decides whether the result happens at all (state the fact and a safe owner-observed check); a fact that only decides who can reach a reproduced or traced bug keeps it confirmed, with a conditional severity line per answer.
 
 ## Contents
 
@@ -69,7 +69,7 @@ Every pack ends the same way: a candidate is `confirmed` only with a complete so
 
 **Moves:** walk issue, store, transmit, consume, refresh and revoke for every credential and challenge. List every door to the same identity and the same sensitive operation. Diff parser, proxy, router, cache and application normalisation with identical local fixtures. For recovery and linking, draw the account graph before and after.
 
-**Validation:** proxy chains, edge cache keys, identity-provider policy, certificate trust and deployed auth modes are often outside the repository: use `needs validation` rather than asserting them. For CSRF, name the ambient credential, the state-changing route, the accepted cross-site request shape and the missing check; read-only routes and bearer-token routes do not qualify. Check framework and library defaults for the pinned version; never turn an unverified critical claim into a lower-severity confirmed one.
+**Validation:** proxy chains, edge cache keys, identity-provider policy, certificate trust and deployed auth modes are often outside the repository: when one of them decides whether the result happens at all and you could not reproduce or fully trace it, the lead is `needs validation`; when it only decides who can reach a bug you reproduced or traced, the bug stays confirmed with a conditional line per answer ("rated High at what was shown; Critical if the proxy lets an anonymous caller through"). For CSRF, name the ambient credential, the state-changing route, the accepted cross-site request shape and the missing check; read-only routes and bearer-token routes do not qualify. Check framework and library defaults for the pinned version; never drop the worse answer: a critical possibility is written as a conditional line, not left out.
 
 ## 3. Browser and client side
 

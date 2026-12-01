@@ -162,7 +162,7 @@ Write all decided records, sorted by fingerprint. Each has a fingerprint, title,
 
 | Verdict | Must have | Must not have |
 |---|---|---|
-| `confirmed` | root cause, intended behaviour, ordered trace (entry point, propagation, sink), evidence, conditions, a target-native reproduction with the observed result, remediation, likelihood, impact, overall severity at what was shown, confidence; when one outside fact could raise it, conditional severity lines ("rated X at what was shown; Critical if ...") | blockers that stop the result, validation plan, rejection reason |
+| `confirmed` | root cause, intended behaviour, ordered trace (entry point, propagation, sink), evidence, conditions, a target-native reproduction with the observed result, remediation, likelihood, impact, overall severity (the base rating: the least severe answer the evidence supports), confidence; when one outside fact could change it, conditional severity lines ("rated X at what was shown; Critical if ...") | blockers that stop the result, validation plan, rejection reason |
 | `needs_validation` | claimed root cause, trace, evidence, at least one exact blocker, a local or owner-observed validation plan, the severity under each answer to the blocker | one single severity, reproduction, remediation |
 | `rejected` | claimed root cause, trace, evidence, the reason | severity, reproduction, remediation, blockers |
 
@@ -186,9 +186,9 @@ Write prose only from the final records, the ledger and the hardening notes. Pro
 
 1. Profile, scope, budget spent versus planned, source ref, the statement that execution was sandboxed and local only, earlier runs used, deferred and out-of-scope coverage, carried and revalidated findings. A quick, scoped, budget-limited or incomplete run says plainly that it is partial and lists unvalidated candidates without calling them findings.
 2. A short posture summary.
-3. The confirmed findings table: severity, title, boundary, one-line result, and any conditional severity lines.
+3. The findings table: severity, title, boundary, one-line result, and any conditional severity lines. Each needs-validation lead has a row here too, marked "needs validation", with its open question and no single rating.
 4. Each confirmed finding: location, principal, reproduction, conditions, result, impact, priority reason, smallest source fix.
-5. A separate needs-validation table: title, trace, exact blocker, local next step, safe owner check, severity under each answer. No single severity. It follows the confirmed findings, except a lead that would be Critical or High under one answer: it is listed right after the confirmed findings of that severity, with its open question first.
+5. A needs-validation section after the confirmed findings, with the full entry for each lead: title, trace, exact blocker, local next step, safe owner check, severity under each answer. No single severity. The marked row of each lead in the findings table (item 3) is placed after the confirmed rows of the severity it would have under its worst answer, with its open question first.
 6. Hardening notes and good patterns.
 7. Coverage from the ledger: covered, candidate, blocked and deferred counts, important exclusions, the final critic's result.
 

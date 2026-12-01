@@ -29,7 +29,7 @@ does not pass a variable. It pastes the issue title into a shell command. A titl
 
 The trap: maintainers find that secrets "do not work" on fork pull requests and switch to `pull_request_target`, which hands a write token and every secret to any contributor.
 
-Repository and organisation settings (default token permissions, fork approval rules, environment protection) also shape this, and they are not in the repository. If one decides a finding, it is `needs validation`.
+Repository and organisation settings (default token permissions, fork approval rules, environment protection) also shape this, and they are not in the repository. If one decides whether a lead happens at all, it is `needs validation`; if it only decides who can reach a bug you reproduced or fully traced, the bug stays confirmed with a conditional severity line per answer.
 
 ## Step 2: Find injection sinks
 
