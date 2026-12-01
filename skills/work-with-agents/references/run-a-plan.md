@@ -23,7 +23,7 @@ Ruling: <what you decided> - <why> - <what it costs if wrong>
 
 A wrong ruling costs rework that the person can see and undo. A session parked on a question costs their whole day and buys nothing. Deviating from the plan without a recorded ruling is a decision made in secret.
 
-Only the four stops in `SKILL.md` ("What may stop you, and what may not") stop you. For these, stop and ask, with your recommendation. In particular a push, a merge, a publish, a release, a deploy, a payment, a deletion and sending anything out always stop for the person, whatever the project's rules say.
+Only the four stops in `SKILL.md` ("What may stop you, and what may not") stop you. For these, stop and ask, with your recommendation. A push, a merge, a publish, a release, a deploy, a payment, a deletion or sending anything out is done only when the person explicitly asked for exactly that; then you do the checks, say in one line what you are about to do, do it and report. It stops for the person when it is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named.
 
 While you wait for an answer, do other useful work (see `coordinate-and-hand-over.md`).
 
@@ -133,7 +133,7 @@ You are the worker. The brief is the spec, the ledger is your memory, test-first
 4. **Record**: `Task N: complete (changes a..b, tests: <command> -> <result>)`. Put the bookkeeping in the same step as the work. Every extra step re-reads your whole context.
 5. Long output goes to a file. Read its tail. Everything you print stays in your context.
 
-Saving work as commits: do it only as the person's rules allow. If they do not, leave the work in the working tree and record, in the ledger, the files and the base, so a diff can be made later.
+Saving work as commits: do it only when the person asked for it or the person's rules say so. If they do not, leave the work in the working tree and record, in the ledger, the files and the base, so a diff can be made later.
 
 ## 6. The final review
 
@@ -151,9 +151,9 @@ When every task is complete:
 
 Before you delete anything, collect every ledger line that contains `Ruling:` (pre-flight rulings, parked findings, breaker decisions, final rulings), in the order you made them, each with what it costs if wrong, and put them in your final message under "Rulings I made". The list is complete: if the ledger has a ruling, the list has it. Also list "Deferred minors". Your final message is the only place the decisions you took for the person, and the findings you chose not to act on, reach them.
 
-When the final review is clean and its fixes are saved, and the work is committed, you may remove the workspace files you created for this plan, since the history is now the record. Only your own files. Another plan's folder is not yours. If the work is not committed (the person's rules did not allow it), the ledger is the only record of the base and the files: keep it until the person has accepted the work, and ask before deleting any workspace file.
+When the final review is clean and its fixes are saved, and the work is committed, you may remove the workspace files you created for this plan, since the history is now the record. Only your own files. Another plan's folder is not yours. If the work is not committed (nobody asked for it and the person's rules did not call for it), the ledger is the only record of the base and the files: keep it until the person has accepted the work, and ask before deleting any workspace file.
 
-Do not merge, push, publish or deploy. Say what is ready and let the person decide.
+Do not merge, push, publish or deploy on your own. If the person asked for one of these, do the checks, say in one line what you are about to do, do it and report the result. If not, say what is ready and let the person decide.
 
 ## 8. Common excuses
 

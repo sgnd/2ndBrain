@@ -37,7 +37,7 @@ A step is one action with a checkable result:
 - run it and see it fail
 - write the smallest code that makes it pass
 - run the tests and see them pass
-- save the work (commit, only if the person's rules allow it)
+- save the work (commit, only if the person asked for it or the person's rules say so)
 
 A step is done when the reader can write exactly one reasonable thing from it. It must be unambiguous. It does not need to be complete. Each kind of step carries what makes it unambiguous and nothing more:
 

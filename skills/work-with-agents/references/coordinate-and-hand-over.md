@@ -48,7 +48,7 @@ Rules:
 
 ## 5. The handover summary
 
-Write a full handover summary when the end of your session is near, for example when your session or budget is nearly used up (name the point when you start, such as nine tenths of it), and any time the work moves to another agent or person. Then keep doing small tasks until the limit. Small means inside the work you were given: a check, a note, a small fix, a review of a small diff. Start no large task and no new branch. The stops still hold: a push, a merge, a publish, a release, a deploy, a payment, a deletion and sending anything out wait for the person, however near the limit is. Anything you leave half done goes into the summary before you start it.
+Write a full handover summary when the end of your session is near, for example when your session or budget is nearly used up (name the point when you start, such as nine tenths of it), and any time the work moves to another agent or person. Then keep doing small tasks until the limit. Small means inside the work you were given: a check, a note, a small fix, a review of a small diff. Start no large task and no new branch. The rule for irreversible actions still holds: only what the person explicitly asked for, after the checks, and nothing unasked, however near the limit is. Anything you leave half done goes into the summary before you start it.
 
 The summary stands on its own for an agent that has seen nothing. It holds:
 
@@ -74,7 +74,9 @@ An agent that is unsure asks. It does not guess. A question carries what is uncl
 
 A person's "yes" covers one use. When you forward an approval, quote the person's words and the exact commands it covers. The executor marks it "used" or "lapsed" in its notes. A second message about the same approval is checked there before anything runs again.
 
-Some actions always need the person's own yes, whatever the project's rules say: a push, a merge, a publish, a release, a deploy, a payment, a deletion, and sending anything out (a message, an email, a post). So do deleting data that has no other copy, changing settings of an account or repository, anything that costs money or signs the person up for something, an approval flag that bypasses a safety check, and anything that opens a window on the person's screen. A project may add to this list. It never shortens it. Say what you will do, the exact command and the way back, then wait while you do other work.
+Irreversible actions follow one rule, whatever the project's other rules say. You never commit, merge, push, publish, release, deploy, pay, delete or send on your own. An explicit request for one of these is the yes for exactly that action: run the checks first, say in one line what you are about to do, do it, and report the result. A person who asked for a merge or a push should not be asked the same thing twice. Ask only when the action is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named. Never skip a check or a confirmation the person asked for.
+
+Some actions are not covered by a request for something else, so each one needs its own explicit yes: deleting data that has no other copy, changing settings of an account or repository, anything that costs money or signs the person up for something, an approval flag that bypasses a safety check, and anything that opens a window on the person's screen. A project may add to this list. For these, say what you will do, the exact command and the way back, then wait while you do other work.
 
 ## 7. Readers do not fix
 
