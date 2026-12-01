@@ -33,7 +33,7 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 
 ## Written by us
 
-- The reviewer rules of section 2: a reader of a change does not also write the fix; each finding is marked "new in this change" or "already there before" and only the first kind holds the change; "not run" is said plainly; no commit, push, comment or approval by the review unless asked.
+- The reviewer rules of section 2: a reader of a change does not also write the fix; each finding is marked "new in this change" or "already there before" and only the first kind holds the change; "not run" is said plainly; no unasked commit, push, comment, approval or merge by the review. An explicit request for a comment on the host or for an approval is the yes for exactly that action, done after the checks with a one-line notice; wider than the request, or irreversible and not named, the reviewer asks.
 - The verification step (step 9): after merging the base branch build and run the checks again; files generated from changed text are regenerated and the generated diff is read; one operating system's result says nothing about another; a check that exists on only one side predicts nothing about the other.
 - The rule that lean findings on planned work or parts a project keeps on purpose are reported and not acted on.
 - The one severity scale (blocker, should fix, nit) that replaces the several scales of the sources, with its mapping in `references/writing-findings.md`.
@@ -45,7 +45,7 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 - addyosmani `doubt-driven-development`: the "Cross-model escalation" section, its checklist items and red flags, and the multi-model review pattern in `code-review-and-quality` (no code goes to another vendor's tool through this skill). The mandatory question to the person at every cycle is also left out.
 - garrytan `review/checklist.md`: every call to its helper tools, the approval-class and data-repair helper calls (the idea of a preview-first repair is kept), the time-estimate lines, and the language-specific sections for Rails and Python.
 - ponytail: the session-wide "lazy senior developer" mode, level switches and stop phrases; the legacy `ponytail:` marker spelling (our rule is one spelling only); `ponytail-gain` and `ponytail-help`.
-- waza `check` ship mode (commit, push, publish, close issues, comment publicly) and the audit scorecard mode: a review does not ship, and publication is the person's decision. Chinese trigger words and the emoji prefix.
+- waza `check` ship mode (commit, push, publish, close issues, comment publicly) and the audit scorecard mode: a review does not ship unasked, and only an explicit request is the yes for exactly one such action. Chinese trigger words and the emoji prefix.
 - mattpocock `code-review`: the instruction to run its setup command for the tracker.
 - archify `simplify-codebase`: `references/integrating-findings.md` (merging other agents' work) and its agent file.
 - trailofbits `differential-review`: the security half (attacker modeling, the adversarial phase, exploit scenarios, vulnerability patterns, the report template).

@@ -164,7 +164,7 @@ Keep or downgrade the candidate when a real consumer exists, dynamic reach is un
 - Stored data is different from code: do not remove a migration for old stored data until every place that has such data has been migrated.
 - Verify in widening rings: search for what was removed; run the decisive check; re-run the analyzer that produced the lead; the package's own gates; the broader suite if the scope justifies it; compare public output, stored form and behavior; audit the diff (every file, white space, generated files, lockfiles). Report each ring separately.
 - If a check fails after the change, compare with the baseline and decide: older failure, incomplete change, or load-bearing candidate. Repair the batch or undo it. Do not weaken the check to make the deletion pass.
-- Do not commit, push, publish or deploy as a part of simplifying.
+- Simplifying is not a request to commit, push, publish or deploy, so do none of these unasked. If the person asked for exactly one of them, do that one after the checks above and say in one line what you are about to do.
 
 Receipt of a change:
 

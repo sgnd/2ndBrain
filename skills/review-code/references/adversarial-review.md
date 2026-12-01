@@ -65,7 +65,7 @@ CONTRACT: <the contract>
 
 Give the reviewer the artifact and the contract only. Do not give it the claim: your conclusion biases it toward agreement. It must decide for itself whether the artifact meets the contract. A reviewer persona that normally gives balanced verdicts must be overridden by this brief so that it returns issues only.
 
-The reviewer is a separate session or sub-agent with a fresh context. This skill does not send code to any outside tool or service. A second opinion from another vendor's model is a separate decision for the person, with that person's explicit yes for each use.
+The reviewer is a separate session or sub-agent with a fresh context. This skill does not send code to any outside tool or service. A second opinion from another vendor's model is another audience, wider than a request to review, so it needs the person's explicit yes for each use.
 
 If you cannot start a separate reviewer (you are yourself a sub-agent), do not start one more reviewer. Report that the check cannot run in this place and let the session that started you decide. As a last resort, rewrite the artifact and the contract as a fresh self-question with a hard break from your earlier reasoning, and mark the result as degraded, because you carry your own context with you.
 
