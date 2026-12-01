@@ -117,4 +117,4 @@ Severity of token findings:
 
 ## 7. Tools
 
-State which you used. In a component workshop, an accessibility add-on can run these checks per story. Command line tools that fetch packages, and such add-ons, follow the install rule in `SKILL.md`: show the exact command with the pinned version and the file changes, and run it only after the person confirms that command. This holds even when the request says run it or gives a command. The axe rules have no rule for focus indicators, so check the indicator manually or in a browser test.
+State which you used. In a component workshop, an accessibility add-on can run these checks per story. Command line tools that fetch packages, and such add-ons, follow the install rule in `SKILL.md`: show the exact command with the pinned version and the file changes, and run it when the person gave that exact command or says yes to the one shown, without asking again. The axe rules have no rule for focus indicators, so check the indicator manually or in a browser test.
