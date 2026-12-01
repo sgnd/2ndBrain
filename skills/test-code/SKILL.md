@@ -113,7 +113,7 @@ A mutation nothing catches means the behavior is unprotected or the test says no
 
 **Real experiment for risky code.** Invert one condition the change adds (drop a negation, swap and for or) in a private copy, run the tests, restore the file from the copy. A mutation that stays green names the missing test case.
 
-**Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. A request that names a tool is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command. This holds even when the request says run it or gives a command. See `references/mutation-testing-cc-by-sa.md`.
+**Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. A request that names a tool is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command. This holds even when the request says run it or gives a command. See `references/mutation-testing-cc-by-sa.md`; where that file says to ask before installing a tool, the rule in this paragraph applies.
 
 Scope a mutation run to the files or functions the change touched. A run over the whole codebase is the person's decision, because it can take hours. For how to plan the run (count the mutants, time the tests, read each survivor) follow "Plan the campaign" in `references/mutation-testing-cc-by-sa.md`.
 
