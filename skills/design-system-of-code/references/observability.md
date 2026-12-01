@@ -9,7 +9,7 @@ Code you cannot observe is code you cannot operate. Observability is the ability
 Telemetry is data. It carries identifiers, timings and sometimes content, and sending it to another party is a decision about privacy and cost.
 
 - By default write logs to standard output or a local file, and keep metrics and traces local.
-- Do not add a hosted collector, a vendor agent, an exporter endpoint or a third-party SDK without the person's decision on where the data goes. Name the destination, what leaves, and who can read it, then ask.
+- Do not add a hosted collector, a vendor agent, an exporter endpoint or a third-party SDK without the person's decision on where the data goes. Name the destination, what leaves, and who can read it, then ask: sending data to another party is another audience, wider than a request to add logging. A request that names the SDK or collector is the yes to adding it. Before the install runs, show the exact command with the pinned version and what changes in the project files (the manifest and the lockfile, for example). If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 - Before adding any library that "just works" with telemetry, read where it sends data by default. Some send usage statistics or traces to a remote endpoint at start-up.
 - Send nothing off the machine on your own initiative: no sample of production logs pasted to a service, no trace uploaded to get a second opinion.
 - Never put secrets, tokens, passwords, connection strings or full personal data into logs, metrics or traces. Telemetry pipelines are a classic leak path. Allowlist the fields you log. Do not log whole request bodies.

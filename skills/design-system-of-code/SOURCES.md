@@ -34,7 +34,7 @@ Copyright lines of the adapted sources are kept in `LICENSES/` at the top of the
 - The rule to resolve unknown outcomes by asking the remote side with the idempotency key, and the queue note about recording the message id in the same transaction as the effect.
 - The note that a tied sort needs a stable tiebreaker, and the money and time rules in the naming table.
 - The checks lists in `SKILL.md`.
-- The rule that old unit tests are retired through the `test-code` retirement card and the person's yes, not deleted in the same change.
+- The rule that old unit tests are retired through the `test-code` retirement card, not deleted as a side effect of a design change: an explicit request that names the tests is the yes for those tests, and a general request to clean up is wider than named, so the agent lists them and asks.
 
 ## Left out on purpose
 

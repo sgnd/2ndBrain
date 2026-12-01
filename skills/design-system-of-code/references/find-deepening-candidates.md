@@ -83,4 +83,4 @@ As decisions settle, keep the model current (see `domain-model.md`):
 
 ## Sizing the work
 
-A deepening that touches more than one module's callers is a refactor in steps. Order the steps so that each one leaves the tests green: introduce the new interface, move one caller, move the next, delete the old pieces and their tests last. The person decides when to start. Make no commit, push or release unless asked.
+A deepening that touches more than one module's callers is a refactor in steps. Order the steps so that each one leaves the tests green: introduce the new interface, move one caller, move the next, delete the old pieces last, and retire their tests by the test-deletion rule in `deep-modules.md`. The person decides when to start. Make no commit, push or release that was not asked for. If one was asked for, do the checks first, say in one line what you are about to do, do it and report the result.

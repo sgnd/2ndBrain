@@ -33,7 +33,7 @@ If a `GLOSSARY-MAP.md` exists at the root, the repository has several contexts. 
       docs/adr/
 ```
 
-Create files lazily, only when you have something to write, and only once the person agrees: offer the file and its first entry, and write it after a yes. If no glossary exists, offer one when the first term is settled. If no `docs/adr/` exists, offer it when the first record is needed. When several contexts exist, infer which one the topic belongs to. If unclear, ask.
+Create files lazily, only when you have something to write, and only once the person has asked for it or agrees: offer the file and its first entry, and write it after a yes. A request to create the glossary or to keep the docs up to date is that yes. If no glossary exists, offer one when the first term is settled. If no `docs/adr/` exists, offer it when the first record is needed. When several contexts exist, infer which one the topic belongs to. If unclear, ask.
 
 ## During a design session
 
