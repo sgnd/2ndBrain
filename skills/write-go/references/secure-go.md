@@ -114,7 +114,7 @@ The numbers are examples. Pick values for the service, and use longer timeouts o
 
 - Add a module only when you have to, and prefer the standard library. A request that names a module is the yes to adding it. Show the exact command with the pinned version and the changes to `go.mod` and `go.sum` (the `go` line must not change unless the person says yes to it). If the person gave that exact command themselves, with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes.
 - Pin versions through `go.mod` and keep `go.sum` committed. Run `go mod verify`.
-- `govulncheck ./...` finds known vulnerable calls. A static analyser such as `gosec` finds some patterns. If either is not installed, show the exact `go install` command with a pinned version (not `@latest`). If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
+- `govulncheck ./...` finds known vulnerable calls. A static analyser such as `gosec` finds some patterns. If either is not installed, show the exact `go install` command with a pinned version (not `@latest`). If the person gave that exact command themselves, with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes.
 - `go test -race` and fuzzing find a different class of bug than scanners do.
 
 ## Checklist
