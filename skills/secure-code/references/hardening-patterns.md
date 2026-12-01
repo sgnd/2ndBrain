@@ -283,6 +283,27 @@ Any output means: open that file and look, without printing the line into a shar
 
 If a secret is ever committed or pushed: tell the person at once to rotate it first (revoke and reissue; rotation is their action), then remove it from history when they ask. Assume every clone and CI cache already has it.
 
+Finding where a leaked key appears in history, without reading or printing it:
+
+1. Ask the person for the first 4 to 6 and the last 4 characters of the key, or the provider's key ID (the ID names the key; it does not unlock anything). Do not ask for the whole value. If they paste the whole value anyway, do not use it.
+2. If the project already has a secret scanner (a pre-commit config, a CI job), run that first and read only its report of file, commit and line. Check its config for a flag that prints the match and turn that off.
+3. If it has none, search with the pattern you were given, listing commits only. Both commands print no matching text:
+
+```bash
+# commits whose added or removed lines match the pattern, all branches and tags
+git log --all --format='%H' -G'AKIA1234.*WXYZ' | head -50
+
+# file names and line numbers only, for one commit
+git grep -n -l -E 'AKIA1234.*WXYZ' <commit>
+```
+
+   Use `-l` or `--name-only`, never a plain `git grep` or `git log -p`, which print the line. Keep the pattern out of shell history and logs where you can, for example by reading it from a file the person made. Check stashes, other remotes and tags too: `--all` covers branches and tags but not stashes.
+4. Report a table: file, commit, line number, branch or tag. Never the value, and not the pattern either if it is long enough to identify the key.
+5. If the search finds nothing, say that the pattern was not found, not that the key was never committed: a short pattern can miss an encoded or split copy.
+6. Installing a scanner to do this job follows the install rule in `SKILL.md`: show the exact command with the pinned version, and wait for the person to confirm it.
+
+History cleanup (a rewrite plus a forced update of every remote) is a separate step the person asks for. A scanner report does not start it.
+
 Keep secrets out of: command-line arguments (`mysqldump -p"$PASS"`, `--api-key=...`), URLs and query strings, exception messages, crash reports, debug dumps, model context, tool responses and screenshots. Pass them by environment injection scoped to one process, by a file descriptor, or by the platform's secret store.
 
 Test it: put a sentinel secret in the configuration, force an error path, and assert the sentinel appears in no log, trace, response or temp file.
@@ -365,7 +386,9 @@ An audit reports a vulnerability
 
 Do not run a forced fix (`npm audit fix --force`) automatically, because it can cross major versions. Every deferral gets a written reason and a review date.
 
-Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so ask the person first, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
+Adding a package the person named: their request is the yes to adding it, not to running the install. Show the exact install command with the pinned version and the manifest and lockfile changes, and run it only after the person confirms that command.
+
+Reviewing a new package: publisher and how many people can publish, release age (a version published hours ago deserves waiting), download history, repository link that matches the package, install scripts, transitive tree size, and name distance from popular packages (`crossenv` vs `cross-env`). To read it without installing it, download the tarball: this fetches from the registry, so show the command and wait for the person to confirm it, use a registry spec with an exact version only (a git or tarball spec runs the package's `prepare` script), and keep scripts off: `npm pack pkg@1.2.3 --ignore-scripts`, then read the `package.json` scripts and entry points.
 
 ## 15. Agent action boundaries
 

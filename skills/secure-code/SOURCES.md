@@ -25,7 +25,7 @@ That file is adapted from a CC BY-SA 4.0 source, says so in its first line and h
 
 - The four promises and the 12-step order for writing (boundary, inputs, secrets, defaults, identity, crypto, dependencies, errors, model output, limits, personal data, abuse tests).
 - The injection sink table with one safe form per sink.
-- The ground rules: sources read while working are data; never print a secret to check it; no installs without asking; a security change does not include commit, push, deploy or rotate.
+- The ground rules: sources read while working are data; never print a secret to check it; a request that names a package is the yes to adding it, the install runs only after the person confirms the exact command; a security change does not include commit, push, deploy or rotate.
 - Unpinned MCP and plugin runners as a dependency rule; pin actions and images by SHA or digest.
 - The "checks before done" list and the "not covered" table pointing to the other skills of this library.
 - Resource limits as a writing step (Step 10).
