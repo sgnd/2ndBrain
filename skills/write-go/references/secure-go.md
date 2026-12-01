@@ -112,9 +112,9 @@ The numbers are examples. Pick values for the service, and use longer timeouts o
 
 ## Dependencies and tools
 
-- Add a module only when you have to, and prefer the standard library. A request that names a module is the yes to adding it, not to running `go get`: show the exact command with the pinned version and the changes to `go.mod` and `go.sum` (the `go` line must not change), and run it only after the person confirms that command.
+- Add a module only when you have to, and prefer the standard library. A request that names a module is the yes to adding it. Show the exact command with the pinned version and the changes to `go.mod` and `go.sum` (the `go` line must not change). If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 - Pin versions through `go.mod` and keep `go.sum` committed. Run `go mod verify`.
-- `govulncheck ./...` finds known vulnerable calls. A static analyser such as `gosec` finds some patterns. If either is not installed, show the exact `go install` command with a pinned version (not `@latest`) and run it only after the person confirms that command.
+- `govulncheck ./...` finds known vulnerable calls. A static analyser such as `gosec` finds some patterns. If either is not installed, show the exact `go install` command with a pinned version (not `@latest`). If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 - `go test -race` and fuzzing find a different class of bug than scanners do.
 
 ## Checklist
@@ -126,4 +126,4 @@ The numbers are examples. Pick values for the service, and use longer timeouts o
 - [ ] Every `http.Server` and `http.Client` has timeouts. Request bodies are size-limited.
 - [ ] No secret or personal data in source, logs or error text.
 - [ ] Errors from crypto, auth and parsing are checked and fail closed.
-- [ ] No new dependency without a reason and the person's confirmation of the exact `go get` command.
+- [ ] No new dependency without a reason, and the exact `go get` command was shown to the person before it ran.

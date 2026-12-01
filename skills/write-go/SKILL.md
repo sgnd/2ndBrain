@@ -20,8 +20,8 @@ Library names in this skill are examples, never requirements. Before you apply a
 1. Read `go.mod`. The `go` line is the oldest Go the module promises to build with. Do not use a language feature or an API newer than that line, and do not raise the line to make your code compile. APIs named in this skill may be newer than the module's `go` line: check before you use one.
 2. Read the linter config if there is one (`.golangci.yml`, `staticcheck.conf`) and the CI file. Your code has to pass what CI runs.
 3. Read two or three neighbouring files in the package. Match their naming, error style, logging and test layout.
-4. Use the standard library first. A new third-party module needs a reason. A request that names a module is the yes to adding it, not to running the install: show the exact `go get` command with the pinned version and what changes in `go.mod` and `go.sum` (the `go` line must not change unless the person chooses that), and run it only after the person confirms that command. This holds even when the request says run it or gives a command: the confirmation comes after the person has seen the pinned command and the file changes. A `go get` can raise the `go` line or move other modules, and the person should see that before it happens. If the module needs a newer `go` line than the project has, say so and let the person choose an older version of the module or the change to the `go` line.
-5. A tool that is missing follows the same rule: say so, show the exact `go install` command with a pinned version (not `@latest`), and run it only after the person confirms that command.
+4. Use the standard library first. A new third-party module needs a reason. A request that names a module is the yes to adding it. Show the exact `go get` command with the pinned version and what changes in `go.mod` and `go.sum` (the `go` line must not change unless the person chooses that). If the person gave that exact command, or says yes to the one shown, run it and do not ask again. A `go get` can raise the `go` line or move other modules, and the person should see that before it happens. If the module needs a newer `go` line than the project has, say so and let the person choose an older version of the module or the change to the `go` line.
+5. A tool that is missing follows the same rule: say so, show the exact `go install` command with a pinned version (not `@latest`). If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 
 ## Method
 
@@ -142,7 +142,7 @@ A repaired version takes a context, returns `(map[string][]byte, error)`, uses `
 - [ ] Every goroutine has a stop path and a waiter. No `time.Sleep` used to "wait for" something.
 - [ ] No exported function returns an internal slice, map or pointer that callers could use to break an invariant.
 - [ ] Every new test has a name, runs alone, does not depend on order, and fails when the behaviour breaks (you saw it fail once, or you can say why not).
-- [ ] No new dependency unless the person confirmed the exact command, no raised `go` line, and no new global state unless the person asked.
+- [ ] No new dependency unless the person named it and the exact command was shown first, no raised `go` line, and no new global state unless the person asked.
 - [ ] Untrusted input is validated at the edge and bounded in size and time.
 - [ ] Anything you could not run (tool missing, tests too slow here) is named in your report.
 
