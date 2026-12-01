@@ -102,7 +102,7 @@ git diff --staged --name-only
 git diff --staged -i -G'(password|secret|api[_-]?key|token|BEGIN [A-Z ]*PRIVATE KEY)' --name-only
 ```
 
-If your project has a secrets scanner, use it with redacted output. If none is installed, a request that names one is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes, and run it only after the person confirms that command. This holds even when the request says run it or gives a command. A pattern gate misses secrets with no known shape and low-entropy passwords; it is a safety net, not an audit of history.
+If your project has a secrets scanner, use it with redacted output. If none is installed, a request that names one is the yes to adding it. Show the exact command with the pinned version and what changes. If the person gave that exact command, or says yes to the one shown, run it and do not ask again. A pattern gate misses secrets with no known shape and low-entropy passwords; it is a safety net, not an audit of history.
 
 Rules:
 
@@ -113,7 +113,7 @@ Rules:
 **If a secret was already committed:**
 
 1. **Revoke or rotate it first** (`run-servers`, `references/incident-response.md`, section 8). Once it is revoked, rewriting history may not be needed.
-2. Only then consider rewriting history with a purpose-built tool (for example `git filter-repo`; it is a separate install: show the exact command with the pinned version and run it only after the person confirms that command, even when the request says run it or gives a command). A rewrite of a shared branch changes every later commit id and needs everyone to re-clone, so it is a team decision for the person.
+2. Only then consider rewriting history with a purpose-built tool (for example `git filter-repo`; it is a separate install: show the exact command with the pinned version; if the person gave that exact command or says yes to the one shown, run it and do not ask again). A rewrite of a shared branch changes every later commit id and needs everyone to re-clone, so it is a team decision for the person.
 3. Check where else it went: CI logs, build artifacts, forks, chat, pastes.
 4. Add a gate (a pre-commit check in the repository, with the person's approval) so the next one stops early.
 
