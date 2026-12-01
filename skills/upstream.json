@@ -1,0 +1,369 @@
+{
+  "about": "Sources of the skill library, each pinned to the commit we reviewed. check-upstream.sh compares these with the newest commit of each repository. A source that moved is reviewed again before anything of it is taken.",
+  "sources": [
+    {
+      "repository": "emilkowalski/skills",
+      "url": "https://github.com/emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "nutlope/hallmark",
+      "url": "https://github.com/nutlope/hallmark",
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "pbakaus/impeccable",
+      "url": "https://github.com/pbakaus/impeccable",
+      "commit": "e133001fee028d577d3640aecc107f4d6805cf34",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "license": "NONE",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "vercel-labs/agent-skills",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "license": "NONE",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "twostraws/SwiftUI-Agent-Skill",
+      "url": "https://github.com/twostraws/SwiftUI-Agent-Skill",
+      "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "AvdLee/SwiftUI-Agent-Skill",
+      "url": "https://github.com/AvdLee/SwiftUI-Agent-Skill",
+      "commit": "62bd760f005093d1e2e4de5db156e456a5f96400",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "trailofbits/skills",
+      "url": "https://github.com/trailofbits/skills",
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "license": "CC BY-SA 4.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "BagelHole/DevOps-Security-Agent-Skills",
+      "url": "https://github.com/BagelHole/DevOps-Security-Agent-Skills",
+      "commit": "0365f57a079b1332f95cf26e31dd2d5332a8399f",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "VoltAgent/awesome-agent-skills",
+      "url": "https://github.com/VoltAgent/awesome-agent-skills",
+      "commit": "e299ea59dfc94372b4d779c1de4fe98424a27782",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "vercel-labs/skills",
+      "url": "https://github.com/vercel-labs/skills",
+      "commit": "281623211e5a315d8c60dc08bf5cd911c1d8fd46",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "mattpocock/skills",
+      "url": "https://github.com/mattpocock/skills",
+      "commit": "adadb05629fd2a12717e1db6b4aa698116b6c3c9",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "DietrichGebert/ponytail",
+      "url": "https://github.com/DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "Leonxlnx/taste-skill",
+      "url": "https://github.com/Leonxlnx/taste-skill",
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "supabase/agent-skills",
+      "url": "https://github.com/supabase/agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "affaan-m/ECC",
+      "url": "https://github.com/affaan-m/ECC",
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "wshobson/agents",
+      "url": "https://github.com/wshobson/agents",
+      "commit": "c96b5f6552dba32e4492307493ee613581430715",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "alirezarezvani/claude-skills",
+      "url": "https://github.com/alirezarezvani/claude-skills",
+      "commit": "b0f2dfc1c27038155a910f7bc045d68b6e583a93",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "ComposioHQ/awesome-claude-skills",
+      "url": "https://github.com/ComposioHQ/awesome-claude-skills",
+      "commit": "be2a406907dbc61b73e6827ded415c96139d13a2",
+      "license": "NONE",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "github/awesome-copilot",
+      "url": "https://github.com/github/awesome-copilot",
+      "commit": "67a90f3aeaee0d2bb5c71bb6cc173ae1e648e1e3",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "Graphify-Labs/graphify",
+      "url": "https://github.com/Graphify-Labs/graphify",
+      "commit": "d249de367088771edfe9acbc9613583899cafc89",
+      "license": "Apache-2.0 ; MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "tt-a1i/archify",
+      "url": "https://github.com/tt-a1i/archify",
+      "commit": "f52dc31789b8babc4b0ecf1e15b90a2412d12903",
+      "license": "Apache-2.0 ; MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "morluto/rea",
+      "url": "https://github.com/morluto/rea",
+      "commit": "4b19f283d349cfa32589122635a084e9d87067f4",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "OthmanAdi/planning-with-files",
+      "url": "https://github.com/OthmanAdi/planning-with-files",
+      "commit": "fcd8e8c6657043b540e92665af2dff56237aa221",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "garrytan/gstack",
+      "url": "https://github.com/garrytan/gstack",
+      "commit": "dac70abdc0e1a7d0881642478c8e361d0f6a2fca",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "NVIDIA/SkillSpector",
+      "url": "https://github.com/NVIDIA/SkillSpector",
+      "commit": "aadffa3c4284877924df1b63e559ec3e8318281c",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "cloudflare/security-audit-skill",
+      "url": "https://github.com/cloudflare/security-audit-skill",
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "cisco-ai-defense/skill-scanner",
+      "url": "https://github.com/cisco-ai-defense/skill-scanner",
+      "commit": "2ada7e9a122b09cc1d38873b07bfef12b8c1f1fe",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "snyk/agent-scan",
+      "url": "https://github.com/snyk/agent-scan",
+      "commit": "e9cedaf1b3f4868c7962610efbfed95d87ffab51",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "mukul975/Anthropic-Cybersecurity-Skills",
+      "url": "https://github.com/mukul975/Anthropic-Cybersecurity-Skills",
+      "commit": "54a798831d2266a3ca61ce68a7acb80b81160d57",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "Community-Access/accessibility-agents",
+      "url": "https://github.com/Community-Access/accessibility-agents",
+      "commit": "a538edc9edfb98cdd8bae96d6b79542874b478f7",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "vercel-labs/agent-browser",
+      "url": "https://github.com/vercel-labs/agent-browser",
+      "commit": "f70fe8d918b364ad735d5535c853893d15d32cdb",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "microsoft/playwright-cli",
+      "url": "https://github.com/microsoft/playwright-cli",
+      "commit": "0083b63cac8b784c3fe163785b481c4734edbe26",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "antonbabenko/terraform-skill",
+      "url": "https://github.com/antonbabenko/terraform-skill",
+      "commit": "f5a195992d84c8fb075b0176d666967cd07d2081",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "aws/tools-for-devops-agent",
+      "url": "https://github.com/aws/tools-for-devops-agent",
+      "commit": "edadf591714b766a63c68c0d192bd83449f8bf61",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "google/skills",
+      "url": "https://github.com/google/skills",
+      "commit": "3d16e1103c8665a7cea4604bdf67180673a6f9d2",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "microsoft/skills",
+      "url": "https://github.com/microsoft/skills",
+      "commit": "47eb3888eb42aef074fcb617931bf6e5934e45d9",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "NVIDIA/skills",
+      "url": "https://github.com/NVIDIA/skills",
+      "commit": "a0760eb616bf6a6b862de5c3015b77edeb7320b1",
+      "license": "Apache-2.0 ; CC BY 4.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "planetscale/database-skills",
+      "url": "https://github.com/planetscale/database-skills",
+      "commit": "f6ed002d03084cb39c01d1d58904d47a36f5322a",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "neondatabase/agent-skills",
+      "url": "https://github.com/neondatabase/agent-skills",
+      "commit": "a41ede6bd5f3d90b7dfd963283675d386558bee7",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "astronomer/agents",
+      "url": "https://github.com/astronomer/agents",
+      "commit": "ca2d2e72aa216864207a3ad8c502010ff40b1dab",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "costory-io/finops-skills",
+      "url": "https://github.com/costory-io/finops-skills",
+      "commit": "2189aabf157479232fa27b93c41b4a574fadb19c",
+      "license": "Apache-2.0",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "phuryn/pm-skills",
+      "url": "https://github.com/phuryn/pm-skills",
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "coreyhaines31/marketingskills",
+      "url": "https://github.com/coreyhaines31/marketingskills",
+      "commit": "2bf95edb4ebd37198ab7fd18b99ba95c2145ec64",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "mvanhorn/last30days-skill",
+      "url": "https://github.com/mvanhorn/last30days-skill",
+      "commit": "28fc8d4f40f8a9b53278e562075b78fe333ee417",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "obsidianmd/obsidian-skills",
+      "url": "https://github.com/obsidianmd/obsidian-skills",
+      "commit": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "K-Dense-AI/scientific-agent-skills",
+      "url": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "commit": "4c84072e38c381581b8217a314211d24cc20a4d3",
+      "license": "MIT",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "Imbad0202/academic-research-skills",
+      "url": "https://github.com/Imbad0202/academic-research-skills",
+      "commit": "4dbab7671724de50341a6daa2d3a789267ae660b",
+      "license": "CC BY-NC",
+      "reviewed": "2026-12-01"
+    },
+    {
+      "repository": "openai/plugins",
+      "url": "https://github.com/openai/plugins",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "license": "NONE",
+      "reviewed": "2026-12-01"
+    }
+  ]
+}

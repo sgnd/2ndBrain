@@ -1,0 +1,155 @@
+---
+name: write-docs
+description: Use when writing or editing technical documentation, a decision record, a README, a commit message, a pull request description, an API doc, a diagram, or any text an AI agent will read such as a skill, AGENTS.md or CLAUDE.md. It makes the text true to the code, plain, and useful to the next reader.
+---
+
+# write-docs
+
+Documentation that is wrong is worse than none, because readers trust it. This skill keeps four promises:
+
+1. The text records reasons and facts the code cannot show, not a retelling of the code.
+2. Every fact in it was checked against the code, a command or a source before it was written.
+3. It reads plainly: short sentences, concrete words, nothing there to fill space.
+4. The next reader, a person or an agent, can act on it without asking you.
+
+## 1. When to read this skill
+
+Read it when you are about to:
+
+- record a decision, or explain why a design is the way it is;
+- write or improve a README, a how-to, API documentation, or an upgrade guide;
+- write a commit message or a pull request description;
+- add or review code comments;
+- draw a diagram in Markdown;
+- write or edit a skill, `AGENTS.md`, `CLAUDE.md` or any document an agent will load;
+- check whether existing documentation still matches the code.
+
+Read it most carefully when the text will be trusted without being re-read: a runbook used during an outage, a decision record cited a year from now, an instruction file loaded into every agent session.
+
+## 2. Which document, and where to look
+
+| You are writing | Reader and job | Read |
+|---|---|---|
+| A decision record (ADR) | A future maintainer asking "why is it this way?" | `references/decision-records.md` |
+| A README | A stranger deciding in 15 seconds whether to use this, then installing it | `references/readme.md` |
+| A commit message or pull request text | A reviewer now, `git blame` later | `references/commit-messages.md` |
+| Code comments, API docs, doc comments | A maintainer reading the code | `references/code-comments-and-api-docs.md` |
+| An instruction file or skill for an agent | An agent that must act the same way every time | `references/writing-for-agents.md`, `references/agent-instruction-files.md` |
+| A diagram | A reader who needs structure at a glance | `references/diagrams.md` |
+| Existing docs that may be out of date | Anyone who relies on them | `references/doc-drift-and-prose-review.md` |
+| An article built from raw notes | A reader with no context | `references/shaping-an-article.md` |
+| Any prose | The reader's time | `references/tone-for-docs.md` |
+| Release notes, a changelog entry | Users who need to know what changed | `ship-releases`, `references/release-notes.md` |
+| A postmortem or runbook for a server | The next person on call | `run-servers`, `references/postmortem.md` |
+
+## 3. Method
+
+1. **Find the convention first.** Look at the documents that already exist in the project: where they live, how they are named, their headings, their numbering, their language. Match them. If two conventions conflict, say so and ask the person which wins; do not add a third.
+2. **Name the reader and the job.** One sentence: "A developer who has cloned the repository and wants to run it locally." If you cannot write that sentence, you are not ready to write.
+3. **Gather the facts from the source.** Read the code, run the command, open the configuration, read the issue. Write down each fact with where it came from. Facts you cannot find are marked unknown, not guessed.
+4. **Outline by the reader's questions,** in the order they will ask them. Put the answer to the first question first.
+5. **Write the first draft plainly.** Lead with the point. One idea per paragraph. Use a table for facts of the same shape, a list for steps, a code block for anything the reader will type.
+6. **Check every fact.** Go sentence by sentence: names, numbers and units, commands, paths, links, versions, conditions, trade-offs. Run each command shown. Open each link target. Compare each claim with the code at the commit you describe. A sentence you cannot verify is cut, marked as unverified, or turned into a question for the person.
+7. **Do the prose pass** (`references/tone-for-docs.md`): remove filler and inflated words, give each sentence an actor, keep the qualifiers that are true, keep the repetition that helps.
+8. **Decide where it lives and what keeps it true.** A document near the code it describes drifts less. If it will drift, note which file or command it depends on, so a later reader can check (`references/doc-drift-and-prose-review.md`).
+9. **Hand it over** with a short note: what you wrote, what you verified and how, what is still unknown, what you need from the person. Do not commit or publish unless asked.
+
+## 4. Rules that apply to every document
+
+| Rule | What it means |
+|---|---|
+| Why over what | The code shows what. The text says why, what was considered, what constrains it, what is dangerous. |
+| One fact, one place | If a fact is in the code, the command output or another document, link to it instead of copying it. A copy becomes a lie when the original changes. |
+| True or marked | No unverified claim. Write "not verified" or leave it out. Do not replace a gap with an invented example or a stronger promise. |
+| Reader's words | Use the names the code and the users use. The same word for the same thing everywhere. Define a term once, where it first appears. |
+| Commands that work | Every command shown was run, or is marked as not run. Show the expected result when it is not obvious. |
+| Dated and versioned | Anything that will age carries its date or version: "as of version 2.3", "decided 2026-03-04". |
+| No secrets | No real tokens, passwords, private hostnames or personal data. Use obvious placeholders (`example.com`, `<token>`). |
+| Append, do not rewrite history | In a change log or decision record, add a dated entry instead of rewriting the old text, so the reasons survive. |
+| Short | Cut what the reader does not need for the job. A shorter document is easier to keep true. |
+| No emoji, no shouting | Plain headings. Emphasis by structure, not capitals. |
+
+## 5. Decisions in two minutes
+
+Write a decision record when the decision is hard to reverse, would surprise a newcomer, or involved a real trade-off between options. Examples: a database, a framework, an authentication scheme, an API style, a hosting platform, a data model.
+
+A decision record has: status, date, context, the decision, the options you rejected and why, and the consequences (good and bad). Keep old records; supersede them with a new one that points back. Match the project's existing format and numbering before you use the template in `references/decision-records.md`.
+
+## 6. Text for agents in two minutes
+
+An agent reads your text the same way every run, so wording decides behaviour.
+
+- A **pointer** (a skill description, a line in an instruction file that names another document) decides when the target is reached. Put the trigger first, one trigger per distinct case, and cut what the body already says.
+- Material always loaded costs the agent's attention on every turn. Material behind a pointer costs only the pointer. Put steps in the main file; push reference that only some cases need behind a pointer.
+- End each step on a **completion criterion** that a reader can check and that demands enough ("every changed model accounted for", not "produce a list").
+- Say what to do, not only what not to do. Add a prohibition only as a firm guardrail, paired with the positive target.
+- Keep each meaning in one place; do not copy what the environment already provides (a script's `--help`, a config file).
+- Delete a sentence the agent would obey anyway. Delete it whole; do not trim it.
+
+Detail and examples: `references/writing-for-agents.md`. Where instruction files load from, size limits, and what must never be in them: `references/agent-instruction-files.md`.
+
+## 7. A worked example
+
+Request: "Document the retry behaviour of the upload client."
+
+1. **Convention.** The repository keeps module docs in `docs/` as short Markdown files with a "Behaviour", "Configuration" and "Limits" section. Match that.
+2. **Reader and job.** "A developer deciding whether to set their own retry count." The first question is "what happens when an upload fails?".
+3. **Facts, with sources.** Read `upload/client.go`: it retries up to 3 times (`maxRetries`, line 41), waits 200 ms doubling each time (`backoff`, line 58), and retries only on timeouts and 5xx (`shouldRetry`, line 73). Run the test `TestRetryOnTimeout`. The default can be overridden by `UPLOAD_RETRIES`, read in `config.go` line 19. Unknown: whether a 429 is retried. The code says no, but a comment says "TODO". Mark it.
+4. **Draft.** Start with the behaviour in one sentence, then a table of what is retried and what is not, then the setting and its default, then limits (including the open 429 question).
+5. **Verify.** Run the client against a stub that fails twice; count the attempts and the waits. Compare with the text. Fix the text where the run differs.
+6. **Prose pass.** Cut "robust and resilient"; say "retries up to three times". Use "retry" everywhere, not "re-attempt".
+7. **Drift.** Name the files it depends on at the top, so a later change to `client.go` prompts a check.
+8. **Hand over.** "Written to `docs/upload-retries.md`. Checked against the code at commit `<id>` and a stub run. Open: whether 429 should be retried; the code and its TODO disagree. Not committed."
+
+## 8. Mistakes that recur
+
+| Mistake | Why it hurts | Instead |
+|---|---|---|
+| Writing from memory of how the code worked | The code has moved | Read the code at the commit you describe |
+| Copying the code into the doc | The copy drifts | Link, or describe the behaviour |
+| "Obvious" steps left out of a how-to | The reader is stuck at step 2 | Run the steps on a clean checkout |
+| An example that was never run | It fails, trust goes | Run it, show its output |
+| A decision with no rejected options | It reads as advocacy | State what you did not choose and why |
+| Instruction file that grows each month | Attention thins; contradictions appear | Prune; move reference behind pointers |
+| A doc fixed silently | Nobody knows what was wrong | List what changed and why |
+| Polished prose over a gap | It hides what is unknown | Say what is unknown |
+
+## 9. Checks before saying "done"
+
+- [ ] I followed the project's existing convention for this kind of document (or said there was none).
+- [ ] I can state the reader and the job in one sentence, and the text serves them.
+- [ ] Every fact has a source I checked; unverified items are marked or removed.
+- [ ] Every command shown was run (or is marked not run); links and paths resolve.
+- [ ] No secret, real token, private host name or personal data appears.
+- [ ] Names, numbers, units, conditions and qualifiers match the code and the sources.
+- [ ] The prose pass is done: no filler, no inflated words, actors present, terms consistent.
+- [ ] Dates and versions are present where the text will age.
+- [ ] Earlier entries in change logs and decision records were appended to, not rewritten.
+- [ ] I did not commit, push or publish unasked, and I said what is unverified.
+
+## 10. What this skill does not cover
+
+| Need | Use instead |
+|---|---|
+| Release notes, changelog entries, version numbers, announcements | `ship-releases` |
+| Postmortems, runbooks and incident messages | `run-servers` |
+| Interface copy (labels, errors, empty states), marketing and landing-page copy | `design-interface`, `grow-product` |
+| Writing a new skill's mechanics (header fields, invocation, router skills), plans in files, sub-agents | `work-with-agents` |
+| Requirements documents and prioritisation | `plan-product` |
+| Reviewing code | `review-code` |
+| Translating into other languages | The project's own localisation rules |
+
+## 11. Reference files
+
+- `references/decision-records.md`: when and how to write a decision record, with a template
+- `references/readme.md`: calibrating, testing and rewriting a README, with a manual lint list
+- `references/commit-messages.md`: subject, body, breaking changes, trailers, pull request text
+- `references/code-comments-and-api-docs.md`: what to comment, API documentation, doc comments
+- `references/writing-for-agents.md`: pointers, loads, hierarchy, completion criteria, leading words, pruning
+- `references/agent-instruction-files.md`: how instruction files layer, how big they should be, what stays out
+- `references/diagrams.md`: Mermaid in Markdown: choosing the type, accessibility, size, checking the render
+- `references/doc-drift-and-prose-review.md`: finding stale documents, editing prose without changing meaning
+- `references/shaping-an-article.md`: turning raw notes into an article one block at a time
+- `references/tone-for-docs.md`: plain words, patterns to cut, patterns to keep
+
+Sources, licenses and what changed: `SOURCES.md`.
