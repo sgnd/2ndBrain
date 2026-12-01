@@ -132,7 +132,7 @@ Use `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)` at the top and pa
 
 ## Version
 
-Embed the version at build time with `-ldflags "-X main.version=..."` from the tag, not a hard-coded string. A `version` command (and `--version`) prints version, commit and build date. For library-style builds you can also read `debug.ReadBuildInfo()`. Never tag or publish unasked. An explicit request to tag or publish is the yes for exactly that release: run the checks first, say in one line what is about to go out, do it, and report. Ask only when the request is wider (another tag, another audience) or the step cannot be undone and was not named.
+Embed the version at build time with `-ldflags "-X main.version=..."` from the tag, not a hard-coded string. A `version` command (and `--version`) prints version, commit and build date. For library-style builds you can also read `debug.ReadBuildInfo()`. Never tag or publish unasked. An explicit request to tag or publish is the yes for exactly that release: run the checks first, say in one line what is about to go out, do it, and report. Ask only when the request is wider (another tag, another audience) or the step cannot be undone and was not named. A request to tag covers the local tag; pushing it follows `ship-releases`, step 12.
 
 ## Completions
 
