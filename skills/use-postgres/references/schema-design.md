@@ -140,7 +140,7 @@ create table event_2026_01 partition of event
 
 - **Range** for time series. **List** for discrete values (tenant, region), with a `default` partition for unmatched values. **Hash** for even spread when there is no natural key.
 - A unique constraint on a partitioned table must include the partition key. Global uniqueness on other columns is not available.
-- Create future partitions ahead of time so inserts do not fail. An extension such as `pg_partman` can automate creation and cleanup. Ask before you install it.
+- Create future partitions ahead of time so inserts do not fail. An extension such as `pg_partman` can automate creation and cleanup. Installing it: a named request is the yes to adding it, not to running the install. Show the exact command with the pinned version and what changes on the host, and run it only after the person confirms that command.
 - Detach with `alter table ... detach partition ... concurrently` (PG14 and later) to avoid a strong lock on the parent; ask the person first. Dropping a partition deletes its data for good: ask first.
 - Make sure queries filter on the partition key so pruning works.
 - Use declarative partitioning, not table inheritance.
