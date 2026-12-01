@@ -53,6 +53,20 @@ Think about which isolation domain code belongs to: the main actor, a custom act
 
 Prefer structured concurrency (`async let`, task groups) over unstructured `Task`. Do not use semaphores or `DispatchQueue` for new code, and never block with a semaphore inside async code.
 
+### `@concurrent` or `nonisolated`
+
+Both leave an `async` function without an actor of its own. They differ in where it runs. Choose in this order:
+
+| Question | Answer | Use |
+|---|---|---|
+| Does the function read or write state that belongs to an actor, or to the main actor? | Yes | Keep it isolated to that actor. Pass in only the values it needs if the heavy part can be split out |
+| Is it an `async` function that must run off the caller's actor (heavy computation, parsing, file or image work), and does your compiler have `@concurrent`? | Yes | `@concurrent`. Its arguments and result cross an isolation boundary, so they must be `Sendable` values (copy them in) |
+| Is it `async`, and must it run off the caller's actor, but there is no `@concurrent` in your compiler? | Yes | `nonisolated`, and only where the upcoming feature that keeps nonisolated async functions on the caller's actor is off (step zero). With that feature on, move the work into an actor or a Sendable helper instead |
+| Is it a small synchronous function, or one that must stay on the caller's actor, that touches no isolated state? | Yes | Plain `nonisolated` (and no `@concurrent`) |
+| Is it a protocol requirement that really is main-actor work? | Yes | An isolated conformance, not `nonisolated` |
+
+A function that is `@concurrent` and is called from the main actor makes the caller wait at an `await` without blocking the UI. Do not add `@concurrent` to a function that is cheap, or to one that touches non-Sendable values you would have to copy at a cost that is larger than the work. Measure before you move work off the main actor for speed. If you cannot tell which case applies, say so and ask.
+
 ## Tasks
 
 - **Entry isolation.** Look at the part of the task body before its first `await` (the synchronous prefix). If that part needs the main actor (it touches UI state), start on the main actor. If it needs nothing from the main actor, start off it (an `@concurrent` task or function in recent compilers) and hop back for the one UI update. A trivial non-UI line next to UI work is not worth a second hop.

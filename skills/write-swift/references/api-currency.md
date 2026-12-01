@@ -22,7 +22,7 @@ Many older SwiftUI APIs are only soft-deprecated: the SDK marks them with a plac
 |---|---|---|
 | Review, audit, "modernise" | Report it with the replacement | Report it (this is the review's job) |
 | Add a feature or fix a bug | Leave it as it is. Mention it once after the change, as a separate suggestion. A swap such as `NavigationView` to `NavigationStack` can reset state and change behaviour, so it is its own change | Say nothing. Do not ask "want me to migrate the rest?" |
-| Write new code | Never introduce an old or soft-deprecated API | n/a |
+| Write new code | Do not introduce an old or soft-deprecated API. The one exception is the `else` branch of an `#available` check, when the deployment target is lower than the new API needs: the old API is the fallback there, with a comment naming the version after which it can go | n/a |
 | Migration requested | Change it, in a focused change with tests | Only what was requested |
 
 A hard-deprecated API (a compiler warning or error) is replaced when you touch the code that uses it.
@@ -83,7 +83,7 @@ A hard-deprecated API (a compiler warning or error) is replaced when you touch t
 
 ## Checklist
 
-- [ ] No old API in new code.
+- [ ] No old API in new code, except a commented `#available` fallback.
 - [ ] In a feature or a fix, unrelated old APIs were left alone and at most mentioned once.
 - [ ] Each replacement was checked against the deployment target, and gated when needed.
 - [ ] A swap that can change behaviour (navigation, colour scheme) was tested.

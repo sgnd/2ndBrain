@@ -6,6 +6,7 @@ Read this when you add a screen, a sheet, an alert, a toolbar item, a tab, or sc
 
 - Navigation stacks and split views
 - Sheets, alerts, dialogs, popovers
+- Row actions: swipe and delete
 - Toolbars
 - Tabs and sidebars
 - Inspector
@@ -35,6 +36,36 @@ Read this when you add a screen, a sheet, an alert, a toolbar item, a tab, or sc
 - Item-driven alert and dialog overloads exist in newer SDKs; check availability against the deployment target.
 - System sheets with detents and popovers adapt to different window shapes. A hand-built sheet from a `ZStack`, an offset and a drag gesture does not.
 - `fullScreenCover` for a flow that must take the whole screen.
+
+## Row actions: swipe and delete
+
+- Put row actions on the row with `swipeActions(edge:allowsFullSwipe:)`, and mark a delete button `Button(role: .destructive)`. Give every swipe button a text and an icon. On a list that supports edit mode, `onDelete` on the `ForEach` gives the system delete control.
+- `onDelete` hands you an `IndexSet` of positions. Do not delete by position from a copy of the array. Map the positions to elements and send the model the ids, so a list that changed in the meantime does not delete the wrong row.
+- Put the deletion in the model, not in the row. The view calls one method, and the model owns the list and the error.
+- When the delete is a call that can fail (network, disk, a database), say which of two choices you make. Either wait for the call and then remove the row, or remove the row at once and put it back if the call fails. The second one feels faster and needs the rollback below.
+
+```swift
+@MainActor @Observable
+final class ItemStore {
+    var items: [Item] = []
+    var deleteError: String?
+
+    func delete(_ item: Item) async {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        let removed = items.remove(at: index)
+        do {
+            try await service.delete(id: removed.id)
+        } catch {
+            // Put the row back where it was, or at the end if the list is shorter now.
+            items.insert(removed, at: min(index, items.count))
+            deleteError = "Could not delete \(removed.title). It is back in the list."
+        }
+    }
+}
+```
+
+- The row view calls it from a task: `Button("Delete", systemImage: "trash", role: .destructive) { Task { await store.delete(item) } }`. Show `deleteError` with an alert bound to it, so the person learns that the row came back and why.
+- Keep a confirmation or an undo where the project already has one, or where the data cannot be restored. A destructive swipe on data with no other copy asks first (`confirmationDialog` on the row's trigger) or offers undo. Do not remove an existing confirmation to make the swipe faster.
 
 ## Toolbars
 
@@ -87,3 +118,4 @@ Derive thresholds (is the header hidden?) instead of publishing every offset.
 - [ ] Sheets dismiss themselves.
 - [ ] Toolbar items have text plus icon and a semantic placement.
 - [ ] Navigation state survives layout changes.
+- [ ] A swipe delete maps positions to ids, deletes in the model, and puts the row back and tells the person if the call fails.
