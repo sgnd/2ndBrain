@@ -48,3 +48,10 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 | superpowers wants a human partner consulted before fix four; diagnosing-bugs wants the ranked hypotheses shown to the user first | We write a handover and name who owns the decision. Fix number four waits for that decision and the person is asked first; only work that does not depend on it goes on |
 | ponytail wants the smallest diff; superpowers wants checks at every layer | One fix at the source first; extra layers only where paths multiply, mocks bypass, or the harm is data loss |
 | diagnose-ci-gate says never retry without flaky evidence; the rea audit allows a retry to test a specific transient guess | One rerun at most, only to test a stated guess; a second red is a bug |
+
+## Choices where two places disagreed
+
+| Place A | Place B | Chosen | Why |
+|---|---|---|---|
+| `references/ci-failures.md`, "Do not": never skip, delete or weaken a failing test to make a check pass | `references/ci-failures.md`, "Flaky failures": quarantine a flaky test with an owner and a date | Quarantine is allowed only for a test proven flaky, only with the person's yes, and it is reported as "quarantined, not fixed" (status "resolved with caveats" at best). The "Do not" line now names this one exception | A quarantine weakens the gate for everyone, so the person decides; calling it fixed would hide that the cause is still open |
+| `SKILL.md` step 2: the loop must be deterministic, with a "pinned and high failure rate" for flaky bugs | `SKILL.md` step 3 and `feedback-loops.md`: raise the rate, with no number given | Target at least 1 failure in 5 runs, counted over a stated number of runs; after the fix, 3 divided by the old rate green runs in a row | A number a worker can check. The 3-divided-by-rate figure is the usual rule of three for a 95 percent bound |

@@ -50,6 +50,8 @@ In a checkout with other people's unstaged changes, a local green run does not p
 
 Run the failing command with the versions, working folder, environment variables and install step CI used. Read the versions from the log, not from your machine. If you cannot reproduce, say so and list every difference you found: operating system, runtime version, dependency resolution, environment variables, time zone, parallelism, cached state. "Cannot reproduce" is a finding, not a failure.
 
+If the failure only happens in CI, the loop is a CI run, and starting one (a push, a pull request, a rerun, a manual job) needs the person's instruction. Ask in one message: the branch and commit to push, the job to run, the change that repeats the failing test (on its own branch, so it can be dropped), and which log lines to paste back. Do not push or start the run yourself. While you wait, read the full log of the failed run and prepare the hypotheses.
+
 ## Step 6: Choose exactly one action
 
 - **Rerun once**: only to test a specific idea that the failure was transient (a network error, a runner problem). Say what you expect. If it is red again, stop: it is a bug until shown otherwise. A green rerun is not proof the cause is gone.
@@ -58,7 +60,7 @@ Run the failing command with the versions, working folder, environment variables
 
 Do not:
 
-- skip, delete or weaken a failing test to make a check pass;
+- skip, delete or weaken a failing test to make a check pass (the one exception is quarantining a proven flaky test, under "Flaky failures" below, and that needs the person's yes);
 - add blanket retries, longer timeouts, an "always run" condition or a path filter to hide a failure;
 - call a failure unrelated without comparing against the base;
 - diagnose from a summary line when the full log exists.
@@ -67,9 +69,10 @@ A failing wait or deadline in a test on a slow machine is a test problem: remove
 
 ## Flaky failures: fix, do not loop
 
-1. Run the test repeatedly and record the failure rate (for example 20 runs).
+1. Run the test repeatedly and record the failure rate (for example 4 failures in 20 runs). Aim to raise it to at least 1 in 5 before you look for the cause (see `feedback-loops.md` and step 3 of `SKILL.md`); a 1-in-20 flake in CI needs the repeat count raised, which is a CI run the person must start.
 2. Find the shared state, the timing guess or the ordering dependency behind it.
-3. Fix it, or quarantine it with an owner, a reason and a date to bring it back, and say which. A quarantined test is not a pass and needs a replacement guard.
+3. Fix it. A flaky test counts as fixed only when the cause is found and removed, and the repeated run passes 3 divided by the old failure rate times in a row (60 for 1 in 20).
+4. Or quarantine it, with the person's yes, and only when the evidence says flaky (a green and a red run on the same commit, or a recorded rate). Name an owner, a reason and a date to bring it back, and add a replacement guard (a test at another level, or a monitor). A quarantined test is not a pass and not a fix: the report says "quarantined, not fixed", the status is "resolved with caveats" at best, and the cause stays open.
 
 ## Efficiency and slowness (only when asked)
 

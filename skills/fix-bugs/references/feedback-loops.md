@@ -36,7 +36,8 @@ You do not need a clean reproduction. You need a higher reproduction rate.
 - Run the trigger 100 times in a loop and count failures.
 - Run it in parallel, add CPU or I/O load, shrink the timing window, add small delays at the suspected race.
 - Record event order with a monotonic counter, not wall-clock time.
-- Keep raising the rate until it fails often enough to debug. Fifty percent is workable. One percent is not.
+- Keep raising the rate until it fails often enough to debug. Fifty percent is workable. The lowest target is 20 percent (1 failure in 5 runs). Five percent (1 in 20) and one percent are not enough: raise the rate first. Count failures over a stated number of runs.
+- If the flake shows only in CI, raising the rate is a CI run (a repeat count, a job on a throwaway branch). That needs the person's instruction to push or start it, so ask with the branch, the job, the setting and the log lines to paste back, and read the logs of the failed runs you already have while you wait.
 
 For a failure that appears only in the project's test suite, find the polluter by bisecting the list of tests: run the first half with the failing test, then the second half, and halve again. Do it by hand or with a loop you write for the project's runner, and check each step in a private scratch copy.
 

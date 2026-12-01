@@ -58,11 +58,13 @@ Choose the first of these that fits (details and examples in `references/feedbac
 The loop is done when you can name one command that you have already run once, and it is:
 
 - **red-capable**: it asserts the reporter's exact symptom, so it can go red on this bug and green when fixed ("runs without error" is not enough);
-- **deterministic**: the same verdict every run (for flaky bugs, a pinned and high failure rate);
+- **deterministic**: the same verdict every run (for flaky bugs, a pinned and high failure rate: aim for at least 1 failure in 5 runs, see step 3);
 - **fast**: seconds, not minutes;
 - **runnable without a person**.
 
 If you cannot build one, say so plainly. List what you tried and ask for what you need: access to the environment, a redacted captured artifact, or permission to add temporary instrumentation. Do not carry on to guessing.
+
+When the loop can only run in CI or on the reporter's machine, you cannot start it yourself: a push, a pull request or a job run needs the person's instruction (section 2). Ask for it with everything they need in one message: the branch and commit to push (the throwaway change that repeats the test goes on its own branch, so it can be dropped), the job to run, the setting to change (for example a repeat count), and exactly which lines of output to paste back. Carry on with what does not depend on it (reading the code, drafting the hypotheses) while you wait.
 
 ### Step 3: Reproduce, then shrink
 
@@ -71,6 +73,8 @@ Run the loop and watch it fail. Check that it fails the way the reporter describ
 Then cut the reproduction down one piece at a time (inputs, callers, config, data, steps), running the loop after each cut. Stop when every piece left is needed for the failure. A small reproduction leaves fewer things to suspect and becomes the regression test later.
 
 For bugs that depend on timing or load, aim for a higher failure rate, not a clean case: loop the trigger a hundred times, add stress, narrow the timing window. A bug that fails half the time can be debugged; one that fails one time in a hundred cannot, so keep raising the rate.
+
+Target: at least 1 failure in 5 runs (20 percent). A test that fails 1 in 20 in CI only is below that, so raise the rate before you theorize: repeat just that test many times inside one job, run it in parallel with other load, fix the random seed and the test order, shrink the timing windows, or run it with the runner's CPU or memory limits. Count failures over a stated number of runs (for example 4 in 20), not by feel. If the rate cannot be raised, say so and keep a record of each failure with its log, because each one is the only evidence you have. After the fix, the same loop must pass at least 3 divided by the old failure rate times in a row (60 runs for 1 in 20); say that this lowers the odds the flake is still there and does not prove it is gone.
 
 ### Step 4: Find where it breaks
 
@@ -101,7 +105,7 @@ Then run the one probe that would fail if the sentence were wrong, and read the 
 Instrument with a purpose:
 
 - A debugger or a one-off inspection beats ten log lines.
-- A log line is a yes or no question about a hypothesis ("if this prints X before Y, hypothesis A lives"). Put it at a boundary that separates two hypotheses. Never log everything and search.
+- A log line is a yes or no question about a hypothesis ("if this prints X before Y, hypothesis A lives"). Put it at a boundary that separates two hypotheses. Do not log everything and search, because the answer drowns in the noise.
 - Give every temporary log a unique tag such as `[DEBUG-a4f2]` so cleanup is one search.
 - A failure that disappears when you add a log is itself evidence of a timing or lifecycle problem.
 
@@ -133,7 +137,7 @@ Rules for the change:
 - Finish every part the fix needs: the callers, tests, fixtures, docs and generated files it affects. Small does not mean unfinished.
 - Code you move or merge keeps its validation and error handling.
 - Between two options of the same size, take the one that is right on edge cases (empty, zero, last item, time zone, rounding).
-- Never remove validation at a trust boundary, error handling that prevents data loss, a security check or an accessibility feature to make a diff shorter.
+- Do not remove validation at a trust boundary, error handling that prevents data loss, a security check or an accessibility feature to make a diff shorter, because the shorter diff buys a hole someone else finds later.
 - A known limit gets a one-line comment in a fixed form the project can search for: `shortcut: <the limit>, <when to revisit>`.
 
 Adding a check at more than one layer ("defense in depth") is justified when the bad value could come from different paths, when a mock or another caller can bypass the first check, or when the damage is data loss. Add it where those apply, and test each layer by trying to get past the one before it. Otherwise one fix at the source is the fix. More on this in `references/root-cause-tracing.md`.
@@ -175,7 +179,8 @@ The same shape of bug usually sits in other places. Write down the pattern (the 
 Tick every line or say why not.
 
 - [ ] I can state the root cause in one sentence, with a file, a function and a condition, and it explains every symptom.
-- [ ] The original reproduction fails before the change and passes after, and I ran both.
+- [ ] The original reproduction fails before the change and passes after, and I ran both. For a flaky failure: I stated the failure rate before and the number of green runs after.
+- [ ] A quarantined or skipped test is not counted as fixed: the report says "quarantined", with owner, reason, return date and the replacement guard.
 - [ ] A regression test exists and I watched it fail on the unfixed code, or I stated that no seam exists.
 - [ ] The change is the smallest complete one: callers, tests, fixtures, docs and generated files that depend on it are updated.
 - [ ] If the text that a generated file is built from changed (a catalog, a golden file, a schema, a lockfile), I regenerated it and read the diff.
@@ -191,7 +196,7 @@ Tick every line or say why not.
 - **Generated files follow their source.** Catalogs, golden files, snapshots, schemas and lockfiles are rebuilt when the text they are made from changes. A stale generated file makes a correct fix look broken, or a broken one look fine. A regenerated golden file proves consistency with the code, not that the output is right: check it against an independent expectation.
 - **A red check is rerun once at most.** One rerun is allowed to test a specific guess that the failure was transient. If it is red again, it is a bug, not a flake: stop rerunning and diagnose. A green rerun does not show the cause is gone, so say what changed.
 - **After you merge the base branch into yours, build and run the checks again before saying ready.** Your last green run was on a different tree.
-- **"Not run" is said out loud.** Never let a reader assume a check ran because you did not mention it.
+- **"Not run" is said out loud.** A reader assumes a check ran when the report is silent about it, so name every one that did not.
 - **The observation beats the log.** If the reporter sees the bug and your log says it cannot happen, you probed the wrong path. Treat the gap as an unobserved path.
 - **A fix that matches only the reporter's setup is not a fix.** Say whether it changes the default experience for everyone or only one configuration, and prefer fixing the default.
 
@@ -209,7 +214,7 @@ Regression guard: <test file and line, or "none: no seam, because ...">
 Open:             <what is left or unknown>
 ```
 
-Status is one of: resolved, resolved with caveats (name them), blocked (name what is unknown).
+Status is one of: resolved, resolved with caveats (name them), blocked (name what is unknown). A test that is quarantined, skipped or only retried is never "resolved": the root cause is still open, so the status is "resolved with caveats" at best, with the quarantine named as the caveat.
 
 ## 8. What this skill does not cover
 
