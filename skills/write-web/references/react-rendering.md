@@ -75,7 +75,7 @@ Take these steps in order and stop when the list is fast enough. Measure after e
 
 1. **Show fewer rows.** Page the data, or filter on the server (`data-and-bundles.md`, "Large tables"). This is the cheapest and keeps the page accessible.
 2. **Let the browser skip off-screen rows.** `content-visibility: auto` with `contain-intrinsic-size` on each row. No dependency, find-in-page and keyboard navigation still work. Try this before any virtualisation.
-3. **Virtualise with the project's library.** If the repository already has a virtualisation library, use it. If it has none, say what it costs in bytes and ask before you add one.
+3. **Virtualise with the project's library.** If the repository already has a virtualisation library, use it. If it has none, say what it costs in bytes. Adding one follows rule 4 of `SKILL.md`.
 4. **Hand-build the window only in the narrow case:** one column, every row the same fixed height, a vertical scroll, and no library allowed or worth its size. Compute the first and last visible index from the scroll position, add a few rows of overscan, render those rows inside a container whose height is rows times row height, and place them with a transform.
 
 Do not hand-build when rows have variable heights, a grid, sticky groups, drag and drop, or a table with keyboard cell navigation. Those cases need a maintained library.

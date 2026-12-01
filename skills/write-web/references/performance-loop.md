@@ -75,7 +75,7 @@ Use both kinds of measurement:
 - **Lab (synthetic):** a browser performance trace or Lighthouse, in controlled conditions. Reproducible and good for finding causes and for CI. Throttle CPU and network to represent real devices. Your laptop is not your user's phone.
 - **Field (real users):** real-user monitoring of the vitals, with attribution that says which element or interaction was the cause. Needed to prove a fix helped real people.
 
-Use the browser tools the person already has (a DevTools performance panel, a trace, a Lighthouse run). Ask before you install a tool, and before you launch a browser against a site you do not own. If you cannot take a measurement, say which one is missing: do not invent a number.
+Use the browser tools the person already has (a DevTools performance panel, a trace, a Lighthouse run). If a tool is missing, installing it follows rule 4 of `SKILL.md`. Ask before you launch a browser against a site you do not own. If you cannot take a measurement, say which one is missing: do not invent a number.
 
 A typical lab pass:
 
@@ -169,7 +169,7 @@ Guard the metric users feel, with the same number that justified the fix.
 - **Lab gate in CI:** a budget on a synthetic run. Repeat noisy runs or compare a median so normal variance does not make the gate flaky.
 - **Field alert:** alert on a meaningful movement of the 75th percentile in real-user data. Use attribution data to find the cause. Treat any public rolling dataset as confirmation, not as an alert.
 
-Wiring this into CI is a pipeline change: use `ship-releases` and ask before you add a tool.
+Wiring this into CI is a pipeline change: use `ship-releases`. Adding a tool follows rule 4 of `SKILL.md`.
 
 ## Budgets
 
