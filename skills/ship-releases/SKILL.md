@@ -83,7 +83,7 @@ Any "no" means the release waits, or the item moves to the next release. Say whi
 ## 6. Reading CI: the short form
 
 - The first error, not the last line, is the cause.
-- A check that meets the flaky definition (`references/ci-pipelines.md`, section 7) is a flaky test: file it, fix it or quarantine it with an owner and a date. A failure that passes once on rerun is not yet that: prove it, and compare with the default branch first. A passing retry is not proof of a fix.
+- A check that meets the flaky definition (`references/ci-pipelines.md`, section 7) is a flaky test: file it, fix it or quarantine it with an owner and a date. A red run and a green rerun of the same job on the same commit are enough to call it flaky; a green rerun alone, with no red run on that commit to compare, is not. Comparing with the default branch tells you whether the change caused the failure, not whether it is flaky. A passing retry is not proof of a fix.
 - "Unrelated to my change" needs a comparison with the default branch.
 - If a check cannot pass for a reason outside the branch (service outage, expired secret, runner problem), say so with evidence and ask the person. Do not merge around it.
 

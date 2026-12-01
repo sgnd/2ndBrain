@@ -175,7 +175,7 @@ A change can cut cost without making feedback faster, and the reverse. Note conf
 
 ## 7. Flaky tests
 
-**Definition.** A check is flaky when it passes and fails on the same commit with no change to the code or the environment between the runs. A failure that also appears on the default branch for the same cause is a real failure, not a flake. Every other place in this skill that says "flaky" means this.
+**Definition.** A check is flaky when it passes and fails on the same commit with no change to the code or the environment between the runs. A red run and a green rerun of the same job on the same commit are enough to call it flaky. The definition rests on runs of one commit only; the default branch does not decide it. A failure that also appears on the default branch for the same cause was there before this change: the change did not cause it, and its owner fixes or quarantines it. Every other place in this skill that says "flaky" means this.
 
 A flaky test hides real failures and wastes everyone's time. Do not solve it by re-running until green, because the failure stays and hides the next real one. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it, only with the person's yes, with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove it with the definition above.
 
