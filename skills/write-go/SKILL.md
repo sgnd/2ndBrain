@@ -29,7 +29,7 @@ Library names in this skill are examples, never requirements. Before you apply a
 2. **Write the failure path first.** For every call that returns an error, decide now: handle it here, or wrap it and return it. Never drop it silently. See `references/errors.md`.
 3. **Decide if you need concurrency at all.** If the work is not slow and not independent, keep it synchronous. If you do start a goroutine, answer the three questions in the concurrency checklist below before you write `go`. See `references/concurrency.md`.
 4. **Make bad states hard to reach.** Check for nil, bounds and overflow at the edges where data enters. Copy slices and maps that you hand out or keep. See `references/safety.md`.
-5. **Treat outside input as hostile.** Validate at the boundary, pass arguments to commands separately, use parameterised queries, bound sizes and time. See `references/secure-go.md`.
+5. **Treat outside input as hostile.** Validate at the boundary, pass arguments to commands separately, use parameterised queries, bound sizes and time. Start with `references/secure-go.md`, then open the area file that matches the code you write (see "Where to start").
 6. **If it is a command-line tool**, keep `main` tiny, return errors from commands, write data to stdout and diagnostics to stderr, and test the commands as functions. See `references/cli.md`.
 7. **Test the behaviour, not the wiring.** Table-driven subtests with names, `t.Helper`, `t.Cleanup`, `t.TempDir`, the race detector. The process (test first, mutation checks) belongs to the test skill. The Go details are in `references/testing.md`.
 8. **Run the project's own checks** (format, vet, linters, tests with `-race`) and read the output. Do not claim "done" from reading the code.
@@ -91,7 +91,7 @@ Rules that prevent most leaks: every blocking send or receive sits in a `select`
 
 ## Security while writing (short)
 
-Use `exec.Command(name, arg1, arg2)`, never a shell string. Use `?` or `$1` placeholders, never string-built SQL. Use `html/template` for HTML. Use `crypto/rand` for tokens, never `math/rand`. Compare secrets with `crypto/subtle.ConstantTimeCompare`. Set `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout` and `IdleTimeout` on every `http.Server`, and wrap request bodies in `http.MaxBytesReader`. Keep file access inside a root (`os.Root` where the `go` line allows, otherwise explicit checks). Never log secrets or whole request bodies. Details and the longer checklist: `references/secure-go.md`. Whole-codebase reviews belong to the audit skill.
+Use `exec.Command(name, arg1, arg2)`, never a shell string. Use `?` or `$1` placeholders, never string-built SQL. Use `html/template` for HTML. Use `crypto/rand` for tokens, never `math/rand`. Compare secrets with `crypto/subtle.ConstantTimeCompare`. Set `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout` and `IdleTimeout` on every `http.Server`, and wrap request bodies in `http.MaxBytesReader`. Keep file access inside a root (`os.Root` where the `go` line allows, otherwise explicit checks). Never log secrets or whole request bodies. Details and the longer checklist: `references/secure-go.md`. Worked wrong-and-right code for each area is in the nine `references/secure-go-*.md` files (table below). Whole-codebase reviews belong to the audit skill.
 
 ## Worked example: one function, five findings
 
@@ -131,7 +131,16 @@ A repaired version takes a context, returns `(map[string][]byte, error)`, uses `
 | Fix a panic (nil map, nil pointer, bounds) | `references/safety.md`, then the `fix-bugs` skill for the method |
 | New subcommand or flag | `references/cli.md` |
 | New test, or a flaky one | `references/testing.md` |
-| New HTTP handler or file upload | `references/secure-go.md` |
+| New HTTP handler or file upload | `references/secure-go.md`, then `references/secure-go-filesystem.md` for uploads and `references/secure-go-injection.md` for decoding the body |
+| SQL, a shell command, a template or decoding input | `references/secure-go-injection.md` |
+| Reading or writing a file or archive from a path that comes from outside | `references/secure-go-filesystem.md` |
+| Encryption, hashing, passwords, tokens, TLS | `references/secure-go-crypto.md` |
+| Fetching a URL, redirects, the listen address, debug endpoints, XML | `references/secure-go-network.md` |
+| Response headers, rate limits, sign-in, token checks, permission checks, service-to-service calls | `references/secure-go-architecture.md` |
+| Cookies and sessions | `references/secure-go-cookies.md` |
+| Keys, tokens or passwords in code or configuration | `references/secure-go-secrets.md` |
+| A log line, an error shown to a client, an error tracker or analytics call | `references/secure-go-logging.md` |
+| A size, a count or a number from outside; `unsafe`; a shared counter | `references/secure-go-memory.md` |
 | New type, interface or package | `references/idioms.md` |
 
 ## Checks before saying done
@@ -170,6 +179,15 @@ When this skill and `test-code` disagree about process, `test-code` wins. On Go 
 | `references/safety.md` | Nil, slices, maps, numbers, `defer`, zero values, lazy init |
 | `references/cli.md` | Building or changing a command-line tool |
 | `references/testing.md` | Writing Go tests, benchmarks, fuzz tests, golden files, HTTP tests |
-| `references/secure-go.md` | Writing code that touches input, files, processes, crypto, HTTP servers |
+| `references/secure-go.md` | Writing code that touches input, files, processes, crypto, HTTP servers: the short rules and the checklist |
+| `references/secure-go-injection.md` | SQL lists and dynamic names, filters, commands, templates, HTML, decoding untrusted data |
+| `references/secure-go-filesystem.md` | `os.Root`, path checks, archives, decompression limits, temporary files, file modes |
+| `references/secure-go-crypto.md` | Which primitive for which job, AES-GCM, envelope encryption, passwords, random tokens, TLS and SSH |
+| `references/secure-go-network.md` | Outbound requests (SSRF), redirects, listen address, debug endpoints, XML, input patterns |
+| `references/secure-go-architecture.md` | Layers, response headers, per-client limits, token and permission checks, mutual TLS |
+| `references/secure-go-cookies.md` | Cookie flags and prefixes, signed cookie sessions, logout |
+| `references/secure-go-secrets.md` | Secrets in source and configuration, where a value comes from, finding leaked secrets |
+| `references/secure-go-logging.md` | Logs, client-facing errors, error trackers, analytics and other services that receive data |
+| `references/secure-go-memory.md` | Sizes from input, unbounded numbers, `unsafe`, data races |
 | `references/idioms.md` | Interfaces, struct design, options, package layout, allocation habits, tooling |
 | `SOURCES.md` | Where each part came from, under which license |

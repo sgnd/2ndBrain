@@ -105,6 +105,8 @@ Worked code and its tests: `references/hardening-patterns.md`, section 18.
 
 Worked examples for each of these: `references/hardening-patterns.md`.
 
+Go code: `write-go/references/secure-go-injection.md` (SQL lists and names, commands, templates, decoding), `secure-go-filesystem.md` (`os.Root`, archives, temporary files) and `secure-go-network.md` (outbound requests, redirects, debug endpoints).
+
 ### Step 3: Keep secrets where they belong
 
 - Secrets come from the environment, a secret store or a file with owner-only permissions. Not from source code or a committed config (both are copied with the repository), not from a command-line argument (visible in process lists and shell history), not from a URL (it lands in logs and referrers).
@@ -115,6 +117,8 @@ Worked examples for each of these: `references/hardening-patterns.md`.
 - To find where a leaked key sits in history without reading it: ask the person for the provider's key ID, the variable name or the file name; only for a long random key (about 32 characters or more) may it be its first and last few characters, because on a short secret those give most of it away. The ID is not the secret. Search for that pattern. Report only the file, the commit and the line number; never the matching text. A secret scanner the project already has is the first choice; installing one follows the install rule in the ground rules. The commands are in `references/hardening-patterns.md`, section 11.
 - Temporary files that hold secrets or tenant data: owner-only mode (`0600`, directories `0700`), a private directory rather than a shared temp folder, unpredictable names created atomically, removed in a `finally` path.
 - Zeroising memory is best effort; immutable strings cannot be wiped. Keep secrets in byte buffers where it matters and keep their lifetime short.
+
+Go code: `write-go/references/secure-go-secrets.md`.
 
 ### Step 4: Make the unconfigured state the secure state
 
@@ -140,12 +144,15 @@ The full catalogue of fail-open defaults, footgun APIs and their tests: `referen
 - Passwords: Argon2id, scrypt or bcrypt (cost 12 or more). Reset tokens are random, single use and short lived (one hour or less), and a reset invalidates other sessions.
 - Rate-limit authentication strictly (about 10 attempts per 15 minutes per account and per source as a starting point). With more than one instance, count in a shared store; in-memory counters become `limit × instances`, or never fire on serverless.
 
+Go code: `write-go/references/secure-go-architecture.md` (token and permission checks, headers, per-client limits, mutual TLS) and `secure-go-cookies.md`.
+
 ### Step 6: Use crypto through vetted libraries only
 
 - Do not write your own primitives or protocols. Use the platform's high-level API: authenticated encryption (AES-GCM, ChaCha20-Poly1305), a cryptographically secure random source for every token, key and nonce, standard key derivation.
 - Do not reuse a nonce with the same key: with common modes it reveals the plaintext or the authentication key. Generate nonces randomly or from a counter the library manages.
 - When a crypto call fails, fail closed. An error path that continues without encryption or without verification is the bug.
 - Compare MACs, tokens, password hashes and API keys with a constant-time function, not `==`. A plain comparison stops at the first differing byte and leaks how much matched. The per-language function is listed in `references/defaults-and-footguns.md`.
+- Go code: `write-go/references/secure-go-crypto.md` (AES-GCM, envelope encryption, password hashing, tokens, TLS and SSH).
 - Timing leaks are not limited to comparisons. If you notice you are writing low-level arithmetic over key bytes yourself, stop and use a vetted library for that part; the reasons are in `references/defaults-and-footguns.md`.
 
 ### Step 7: Treat every new dependency as code you are about to run
@@ -169,6 +176,7 @@ Install-script policies per package manager and the triage tree: `references/har
 - Do not let error text tell "does not exist" apart from "not allowed", or "wrong user" from "wrong password". Watch response codes, sizes and timing too.
 - Log security events (login, failed login, permission denied, role change, key use) with who, what, when and the outcome, without secrets or full personal data.
 - Strip newlines and control characters from user text before it reaches a log line, or log structured fields.
+- Go code: `write-go/references/secure-go-logging.md`.
 
 ### Step 9: Treat model output and tool results as untrusted input
 
@@ -186,12 +194,15 @@ This step applies to any code that sends text to a language model or acts on wha
 
 Every untrusted input needs a cap on size, count, depth and time: request bodies, uploads, decompressed size, JSON nesting, list lengths, page sizes, query complexity, regex input length, outbound call timeouts. One small input that causes large or lasting work for everyone else is a denial of service, even without a crash.
 
+Go code: `write-go/references/secure-go-memory.md` (sizes and `math/big` from input), `secure-go-filesystem.md` (decompression and archive limits) and `secure-go-architecture.md` (body limits, per-client limits).
+
 ### Step 11: Handle personal data as a liability
 
 - Classify fields as you add them: not personal, personal, sensitive (health, finance, location, government IDs, anything about children).
 - Collect only for a stated purpose. Keep personal data out of logs, analytics and model prompts unless that purpose needs it.
 - Give every store of personal data a retention period and a deletion path that reaches caches, search indexes, analytics copies and backups.
 - Sending personal data to an analytics, advertising or model vendor is sharing. It needs the person's decision and the legal basis your jurisdiction requires.
+- Go code for error trackers and analytics calls: `write-go/references/secure-go-logging.md`.
 
 ### Step 12: Write the abuse cases as tests
 
@@ -250,7 +261,7 @@ For each boundary you named in Step 1, add at least one test that tries the abus
 |---|---|
 | Reviewing a finished change, a pull request or a whole codebase for vulnerabilities; judging whether a finding is real; supply-chain and CI audits | `audit-security` |
 | General code review (correctness, design, tests) | `review-code` |
-| Language specifics beyond the security rules here | `write-go`, `write-swift`, `write-web` |
+| Language specifics beyond the security rules here | `write-go` (its `references/secure-go-*.md` files hold Go code for every step above), `write-swift`, `write-web` |
 | Database schema, row-level security and query safety in depth | `use-postgres` |
 | Server hardening, SSH, services, backups | `run-servers` |
 | CI pipelines, release signing and versioning | `ship-releases` |

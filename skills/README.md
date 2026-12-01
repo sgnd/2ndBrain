@@ -22,7 +22,7 @@ Every skill follows these rules (full list in `SPEC.md`, section 1).
 | Design | [design-interface](design-interface/SKILL.md) | Designing, building, restyling or reviewing the look and feel of an interface, web or Apple platforms. |
 | Design | [check-accessibility](check-accessibility/SKILL.md) | Building, auditing or fixing anything people see or touch: keyboard, screen readers, contrast, motion, text size, against WCAG 2.2 AA. |
 | Architecture | [design-system-of-code](design-system-of-code/SKILL.md) | Splitting code into modules, moving a boundary, designing an interface or HTTP API, changing a contract other code uses. |
-| Code | [write-go](write-go/SKILL.md) | Writing, changing or reviewing Go: errors, goroutines, nil and slice safety, command-line tools. |
+| Code | [write-go](write-go/SKILL.md) | Writing, changing or reviewing Go: errors, goroutines, nil and slice safety, command-line tools, secure Go code. |
 | Code | [write-swift](write-swift/SKILL.md) | Writing, changing or reviewing Swift and SwiftUI: state, concurrency, performance, navigation. |
 | Code | [write-web](write-web/SKILL.md) | Writing, changing or reviewing web UI code: components, state, rendering, bundle size, edge runtimes. |
 | Fix | [fix-bugs](fix-bugs/SKILL.md) | Before changing code to fix a bug, a failing test, a red CI check or a regression. |
