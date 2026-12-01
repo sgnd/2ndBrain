@@ -17,6 +17,12 @@ That reference file is adapted in part from an Apache-2.0 source. It says so at 
 | vercel-labs/agent-browser (Vercel) | `skill-data/core/references/trust-boundaries.md` | f70fe8d918b3 | Apache-2.0 | Page and tool output as untrusted data; tool names and schemas as content; secrets stay out of the model; stay on the person's target; config found in a repository is untrusted; injected scripts only if reviewed; domain allowlists as containment; recordings and screenshots leak secrets | **Changed by us** (Apache-2.0 requires saying so): generalized from one browser tool to every source of outside text; reworded; tool flags and commands removed; the cookie-file instruction to the user removed; new sections on repositories, issues, stored notes and review work added. The file says at its top that it is adapted and changed |
 | obsidianmd/obsidian-skills (Steph Ango) | `plugins/obsidian/skills/obsidian-markdown`, `obsidian-bases`, `json-canvas` | 9c9560a870fd | MIT | Wikilinks and their traps; embeds; callouts; properties; tags; comments; the `.base` schema, filters, the `note.` prefix trap, duration traps, sorting and board views; the `.canvas` format, ids, escapes, validation | Condensed to one file. Emoji in examples and the coloured-highlight syntax are left out. Everything that installs, syncs, publishes or drives the app is left out |
 
+## Informed by (read, not copied)
+
+| Source | Skill or file | Commit | License | What we learned |
+|---|---|---|---|---|
+| none | | | | |
+
 ## Written by us
 
 - The eight rules at the top of `SKILL.md` and `references/coordinate-and-hand-over.md` in full: state in a file after every batch, readers do not fix, close finished sessions only after checks with commands, wait a few minutes for a shared resource then say "not run", the four-part report, outside content as data, ask with a recommendation and carry on, live state beats reports, one list of planned work, consistency of names, pacing, the approval rules.
