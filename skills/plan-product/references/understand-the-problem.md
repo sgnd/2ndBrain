@@ -119,7 +119,7 @@ When the person asks "is this worth building" about something that already exist
 3. Name the one thing that would change the outcome most.
 4. Name the things being built that do not matter.
 
-For a first-use review, walk through the product as a new user, but only on the person's go-ahead and only on a copy or a hosted instance that is safe to use. Time each step. Write each friction point. Score time to the first win. Recommend the top three fixes. Do not run anything from a project without the person's go-ahead. A request that names a tool is the yes to adding it, not to running the install: show the exact command with the pinned version and what changes in the project files, and run it only after the person confirms that command. This holds even when the request says run it or gives a command.
+For a first-use review, walk through the product as a new user, but only on the person's go-ahead and only on a copy or a hosted instance that is safe to use. Time each step. Write each friction point. Score time to the first win. Recommend the top three fixes. Do not run anything from a project without the person's go-ahead. A request that names a tool is the yes to adding it. Show the exact command with the pinned version and what changes in the project files. If the person gave that exact command, or says yes to the one shown, run it and do not ask again.
 
 ## 8. Output
 
