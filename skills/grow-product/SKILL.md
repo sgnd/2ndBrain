@@ -106,7 +106,7 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 | A drafting tool that reads one context file against asking every time | One context file per product | Saves repeating, keeps one source of truth |
 | A single "best" title length | About 50 to 60 characters, key words in the first 50 | Engines truncate by width, not count |
 | Statistics about lift from famous cases | Not used | We cannot check them and they invite copying claims |
-| Marketing-loops that open pull requests on a schedule | Not taken | Publishing is the person's decision |
+| Marketing-loops that open pull requests on a schedule | Not taken | Nothing goes out unasked. A request to publish one item is the yes for that item; a schedule is not a request |
 | Spending money to test a competitor's checkout | Not taken | Spending needs the person's yes |
 
 ## Checks before saying "done"
@@ -115,7 +115,7 @@ Run the readiness gate first: is it simple (one job), lovable (people would choo
 - [ ] Every claim in the draft has a source, or it is declined with an unlock, or it is marked `[NEED]`.
 - [ ] The tells self-check was run on every draft.
 - [ ] Any number in a price, a market or a result has a source and a date.
-- [ ] Any change to a live page, listing, price or message is a draft for the person to approve.
+- [ ] Any change to a live page, listing, price or message is a draft until the person asks for it to go out. Then it went out as exactly that change, with one line before and a report after.
 - [ ] For a test or change, you wrote the baseline, the single change, the metric and the date to judge.
 - [ ] You said what you did not check and what you skipped on purpose.
 
