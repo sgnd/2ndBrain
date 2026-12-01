@@ -46,7 +46,7 @@ Code written by an agent needs more scrutiny, not less. If an agent says it fini
 Follow `references/requesting-and-describing.md`, section 5.
 
 - **Commit message:** a short imperative first line that stands alone; a body that says what changed and why, with context the code cannot show.
-- **Pull request body:** three sections: Summary (one small visual), Evidence (before and after), Merge danger (one-way or two-way door, and the blast radius).
+- **Pull request body:** the layout of `write-docs`, `references/commit-messages.md`, section 6 (What and why, Included, How it was checked, Risk, Notes for the reviewer). Section 5 of `references/requesting-and-describing.md` says what a reviewer needs to find in each part: one small visual, before and after evidence, and whether the change is one-way or two-way and its blast radius.
 - Say in the description why a large change could not be split (section 6 of the same file). A change that mixes a refactor and new behavior is two changes.
 
 ### Step 4: Ask the reviewer
@@ -90,14 +90,11 @@ Where the comment comes from decides how much you trust it. The owner of the wor
 
 Order the work: clear up anything unclear, then blockers, then simple fixes, then complex ones, then check that nothing else regressed.
 
-Do not thank for show. State what was fixed, or what you checked and why you disagree. Reply in the comment thread, quote the command you ran and its result, and resolve a thread only when the fix is in the branch and the check has run.
+Do not thank for show. State what was fixed, or what you checked and why you disagree. Draft each reply, quoting the command you ran and its result. Post it in the thread only when the person asks. Resolve a thread only when the person asks, the fix is in the branch and the check has run.
 
 ### Step 7: After the fixes
 
-- A fix applied after a review voids the earlier verdict. Run the checks again. If you merged the base branch, build and run them again before you say ready.
-- If the comments showed a class of problem, search for its siblings.
-- Regenerate files that depend on text you changed.
-- Say plainly what you did not run.
+Follow `references/receiving-feedback.md`, section 10: a fix voids the earlier verdict, so run the checks again (and build again if you merged the base branch); search for siblings; regenerate files that depend on changed text; say plainly what you did not run.
 
 ### Step 8: When a review missed something
 
@@ -107,14 +104,14 @@ Follow `references/after-a-miss.md`. It is a short look at the current session o
 
 - [ ] I read my own diff from the top and every changed file traces to the goal in one sentence.
 - [ ] I ran the checks myself and read their output; I do not say "it should pass".
-- [ ] The description stands alone: what changed and why, evidence, merge danger.
+- [ ] The description stands alone, in the layout of `write-docs`: what changed and why, how it was checked, the risk.
 - [ ] The request names the goal, the base and head, how I verified, what I did not run and what I am unsure about, and no part of my session history.
 - [ ] The request asks for the output a reviewer gives under `review-code`, step 8 (status line, findings by blocker, should fix and nit with file and line, a verdict, a not-checked line). I named that step and did not write another shape.
 - [ ] I did not send code to an outside tool or service without the person's yes.
 - [ ] For each comment I checked it against the code before I acted, and I asked about every unclear item before starting.
 - [ ] I pushed back only with a technical reason, and said so plainly when I was wrong.
 - [ ] After each fix I ran the checks again, searched for siblings, and regenerated what depends on changed text.
-- [ ] I did not commit, push, merge or resolve a thread unless the person asked for it.
+- [ ] I did not commit, push, merge, post a reply or resolve a thread unless the person asked for it.
 
 ## 5. What this skill does not cover
 

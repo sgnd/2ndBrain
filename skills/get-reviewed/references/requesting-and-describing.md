@@ -2,7 +2,7 @@
 
 Read this when you ask someone (a person or a fresh agent) to review your work, when you write a pull request description, or when you must review a change you wrote yourself.
 
-Credit for the pull request layout: its menu of visuals and the "door" idea come from a published skill by Dex Horthy (see `SOURCES.md`).
+Credit for the pull request advice: its menu of visuals and the "door" idea come from a published skill by Dex Horthy (see `SOURCES.md`).
 
 The reviewer's own method, and the exact shape of the report you ask for, are in `review-code`.
 
@@ -90,27 +90,9 @@ A description must stand alone in the history of the project. Someone who search
 
 **Pull request body**
 
-Skip preambles. Keep prose short. Use the project's own words for its concepts. Three sections:
+`write-docs`, `references/commit-messages.md`, section 6, owns the layout and the prose: What and why, Included, How it was checked, Risk, Notes for the reviewer. Use that layout and no other. This section says what a reviewer needs to find in each part.
 
-```markdown
-## Summary
-
-<one small visual: pseudocode, a call tree, a file tree, a diagram, or a diff sketch>
-
-## Evidence
-
-- Before: <screenshot, output or the failing test run>
-  After:  <screenshot, output or the passing test run>
-
-## Merge danger
-
-Door: <one-way | two-way>
-<optional: a sentence of description>
-Blast radius: <one word>
-<optional: the likely effects of merging>
-```
-
-**Summary.** Choose the smallest view that makes the point:
+**What and why.** The problem and the change in two or three sentences, with the smallest view that makes the point. Choose the view:
 
 - logic or an algorithm: pseudocode;
 - how the program runs: a call tree;
@@ -122,14 +104,14 @@ Blast radius: <one word>
 
 Place each visual next to the short sentence it supports. Keep only the calls, files, props, states and boundaries that answer the reader's question. Use one or two visuals, not all of them.
 
-**Evidence.** Concrete proof that it works, as before and after. A screenshot is the best for a visual change. Test output and console output come next: show the exact test that fails before and passes after, in pseudocode if needed. Say which checks did not run.
+**How it was checked.** Concrete proof that it works, as before and after. A screenshot is the best for a visual change. Test output and console output come next: show the exact test that fails before and passes after, in pseudocode if needed. Say which checks did not run ("not run: the Windows job").
 
-**Merge danger.**
+**Risk.** Two things, both stated:
 
 - **Door:** a two-way door can be walked back (a revert is cheap). A one-way door cannot (destructive actions, data changes, published artifacts, hard-to-reverse decisions). A change that is cheap to roll back is lower risk.
 - **Blast radius:** what could be affected: layout shift, a break for users of a shared library, a stored format, mobile layout, a downstream consumer. Consider all of them and write the biggest one down.
 
-Add the status of checks ("not run: the Windows job") and anything a reviewer should look at first.
+**Included and Notes for the reviewer.** Included lists each fix and where it came from. Notes say where a reviewer should look first.
 
 ## 6. Sizing and splitting
 
