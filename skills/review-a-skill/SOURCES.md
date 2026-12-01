@@ -34,7 +34,7 @@ License of this skill: MIT, except the files listed here under CC BY-SA 4.0: non
 
 ## Left out on purpose
 
-- Running SkillSpector or any other scanner as a required step (the source runs its scanner first): it needs an install the person must approve, and some scanners upload by default. A scanner is optional, offline, and never replaces reading; see `references/scanning-tools.md`.
+- Running SkillSpector or any other scanner as a required step (the source runs its scanner first): it needs an install (the exact pinned command shown first, as in the library's install rule), and some scanners upload by default. A scanner is optional, offline, and never replaces reading; see `references/scanning-tools.md`.
 - The SkillSpector score-to-posture table: a number from one tool should not set the verdict.
 - SkillSpector's PowerShell section and its emoji report style.
 - The trojan-skill-hunter's edit tool and model pin: a reviewer never edits the artefact.

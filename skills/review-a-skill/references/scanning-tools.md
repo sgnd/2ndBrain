@@ -41,5 +41,5 @@ Use these as reminders even when no scanner runs; each is a check in `checklist.
 - Cloud-storage uploads as exfiltration (F3).
 - Reflective execution beyond `eval` (E4).
 - Model or provider switching (F6).
-- High-impact actions without a confirmation (C2, F7).
+- High-impact actions the agent takes on its own, with no request for exactly that action (C2, F7).
 - Generated instruction text and the exact installed artefact (A1, A5).
