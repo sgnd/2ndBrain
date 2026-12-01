@@ -10,7 +10,7 @@ Every skill follows these rules (full list in `SPEC.md`, section 1).
 
 1. Text only: `SKILL.md` and reference `.md` files. No hook, no script that runs by itself, no plugin or server config, no binary.
 2. The header of `SKILL.md` holds `name` and `description` only. Nothing is fetched from a URL at run time.
-3. A request that names a tool or module is the yes to adding it, not to running the install. The agent shows the exact command with the pinned version and what changes in the project files, and runs it only after the person confirms that command. A skill never tells the agent to add a server.
+3. A request that names a tool or module is the yes to adding it, not to running the install. The agent shows the exact command with the pinned version and what changes in the project files, and runs it only after the person confirms that command. This holds even when the request says run it or gives a command. A skill never tells the agent to add a server.
 4. A skill never tells the agent to commit, push, publish, deploy, pay, delete or send unless the person asked, and never to skip a confirmation.
 5. No secret passes through the agent, and no paid product is the default answer.
 
