@@ -46,7 +46,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 2. **Work in reviewable commits.** One logical change per commit, each building on its own, with a message that says why. Splitting and ordering: `references/commits-and-branches.md`. Wording: the `write-docs` skill.
 3. **Run the project's own checks locally** (the commands in its documentation or CI file) for fast feedback. Say which you ran and the result. This does not replace CI.
 4. **Group related work.** When several branches or fixes belong together, merge them into one batch branch locally, one at a time: read each diff, merge it, run the checks, then the next. Push the batch only when the person asks, as one pull request whose description lists what it contains. Steps: `references/commits-and-branches.md`, section 4.
-5. **Read CI per check.** When a check is red, do not retry and do not edit the workflow. Fetch the failing job's log, read from the first error, classify (bug, flaky, environment, pipeline), compare with the default branch, choose one action. Method: `references/diagnose-red-check.md`. For the code fix itself use `fix-bugs`.
+5. **Read CI per check.** When a check is red, do not retry and do not edit the workflow. Fetch the failing job's log, read from the first error, classify (bug, flaky as defined in `references/ci-pipelines.md` section 7, environment, pipeline), compare with the default branch, choose one action. Method: `references/diagnose-red-check.md`. For the code fix itself use `fix-bugs`.
 6. **Merge on checked green.** Read the check conclusions as data (`gh pr checks <n> --json name,state,bucket,workflow`; `bucket` is pass, fail, pending, skipping or cancel; the field list differs between `gh` versions, so confirm it with `gh pr checks --help` first), not from a log tail or a hope. Required checks pass, reviews done. The person merges, or says in advance that you may.
 7. **Read the default branch after the merge.** Find the run for the merge commit (match the commit id, not just the newest run), and read its conclusion. A red default branch is fixed before anything else is merged on top.
 8. **Run a release pre-mortem.** Imagine the release failed in production; list what went wrong; sort into blocking, fast follow, track; clear every blocker. `references/pre-release-checklists.md`, section 2.
@@ -83,7 +83,7 @@ Any "no" means the release waits, or the item moves to the next release. Say whi
 ## 6. Reading CI: the short form
 
 - The first error, not the last line, is the cause.
-- A failure that passes on rerun is a flaky test: file it, fix it or quarantine it with an owner and a date. A passing retry is not proof of a fix.
+- A check that meets the flaky definition (`references/ci-pipelines.md`, section 7) is a flaky test: file it, fix it or quarantine it with an owner and a date. A failure that passes once on rerun is not yet that: prove it, and compare with the default branch first. A passing retry is not proof of a fix.
 - "Unrelated to my change" needs a comparison with the default branch.
 - If a check cannot pass for a reason outside the branch (service outage, expired secret, runner problem), say so with evidence and ask the person. Do not merge around it.
 
@@ -93,7 +93,7 @@ Any "no" means the release waits, or the item moves to the next release. Say whi
 |---|---|
 | "It is only a small fix, skip the checks" | The checks are fast for small changes. Run them. Small changes break builds too. |
 | A check fails and the cause is not yours | Compare with the default branch, show the run, tell the person. Do not merge around it and do not disable it. |
-| A test is flaky | Prove it with repeated runs, file it, fix or quarantine with an owner and a date. Do not re-run until green. |
+| A test is flaky (`references/ci-pipelines.md`, section 7) | Prove it with repeated runs, file it, fix or quarantine with an owner and a date. Do not re-run until green. |
 | Someone adds an item the day before release | It goes on the scope list as deferred unless the person says in so many words that it joins, and the list is updated. |
 | Ten fixes are ready, each on its own branch | Batch the related ones into one branch locally, one at a time, read each, and push as one pull request when asked. |
 | The notes mention a feature you cannot find in the code | Cut it, or move it to known issues. Do not keep it because it was planned. |
