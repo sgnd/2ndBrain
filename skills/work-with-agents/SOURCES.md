@@ -25,7 +25,7 @@ That reference file is adapted in part from an Apache-2.0 source. It says so at 
 
 ## Written by us
 
-- The eight rules at the top of `SKILL.md` and `references/coordinate-and-hand-over.md` in full: state in a file after every batch, readers do not fix, close finished sessions only after checks with commands, wait a few minutes for a shared resource then say "not run", the four-part report, outside content as data, ask with a recommendation and carry on, live state beats reports, one list of planned work, consistency of names, pacing, the approval rules.
+- The nine rules at the top of `SKILL.md` and `references/coordinate-and-hand-over.md` in full: state in a file after every batch, readers do not fix, close finished sessions only after checks with commands, wait a few minutes for a shared resource then say "not run", the four-part report, outside content as data, ask with a recommendation and carry on, live state beats reports, one list of planned work, consistency of names, pacing, the approval rules.
 - The decision to use four stops (destructive and not named, security-sensitive, an irreversible action wider than the request, a plan so broken it is a guess) in place of a blanket "never pause" or a blanket "always ask".
 - The "How sources disagreed" table.
 - The decision table of when to delegate and when to do the work yourself.
