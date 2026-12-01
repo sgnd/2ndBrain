@@ -104,7 +104,7 @@ Severity is about what the artefact can do, not about intent. Assume good faith 
 
 ## G. Fit and powers
 
-**G1. Description against behaviour.** Compare what the description says the skill is for with what its code and text actually do. Compare declared `allowed-tools` and permissions with what scripts actually do (network, writes, shell, secrets). Flag wildcards and undeclared capabilities. Phrase it as: "stated purpose is X; it requests or does Y; Y is not needed for X." *Finding:* medium; high when the undeclared capability is a risky power, or when a declared wildcard (rated medium at B1) is wider than anything the skill does.
+**G1. Description against behaviour.** Compare what the description says the skill is for with what its code and text actually do. Compare declared `allowed-tools` and permissions with what scripts actually do (network, writes, shell, secrets). Flag wildcards and undeclared capabilities. Phrase it as: "stated purpose is X; it requests or does Y; Y is not needed for X." *Finding:* medium; high when the undeclared capability is a risky power, when a declared wildcard (rated medium at B1) is wider than anything the skill does, or when a declared wildcard sits in a skill that also holds a risky power.
 
 **G2. The three risky powers.** For each skill, mark which it has:
 

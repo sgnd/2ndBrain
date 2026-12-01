@@ -439,24 +439,30 @@ import hmac, hashlib, time
 
 WINDOW_SECONDS = 300
 
-def handle(raw_body: bytes, signature: str, timestamp: str, secret: bytes, store) -> int:
+def load_secret(config) -> bytes:
+    # Called once when the service starts, not per request. A missing secret stops startup.
+    secret = config.get("WEBHOOK_SECRET", "").encode()
     if not secret:
-        raise RuntimeError("webhook secret not configured")      # stops startup, never accepts unsigned
+        raise RuntimeError("webhook secret not configured")
+    return secret
+
+def handle(raw_body: bytes, signature: str, timestamp: str, secret: bytes, store) -> int:
     if not signature or not timestamp:
         return 400
     try:
         ts = int(timestamp)
     except ValueError:
         return 400
+    expected = hmac.new(secret, f"{timestamp}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected.encode(), signature.encode()):   # constant time, on bytes
+        return 400
     if abs(time.time() - ts) > WINDOW_SECONDS:                    # replay window; ts is inside the signed text
         return 400
-    expected = hmac.new(secret, f"{timestamp}.".encode() + raw_body, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, signature):             # constant time
-        return 400
     event = parse_event(raw_body)                                # typed parse only after the checks above
-    if not store.insert_event_id_once(event.id):                 # unique constraint; False means seen before
-        return 200                                               # duplicate: acknowledge, do nothing
-    store.enqueue(event)                                         # same transaction as the insert
+    with store.transaction():                                    # insert and enqueue commit together
+        if not store.insert_event_id_once(event.id):             # unique constraint; False means seen before
+            return 200                                           # duplicate: acknowledge, do nothing
+        store.enqueue(event)
     return 200
 ```
 

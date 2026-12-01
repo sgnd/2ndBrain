@@ -36,7 +36,7 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 - The decision of when a test is needed at all (copy edits, mechanical edits, covered changes), joined with the value bar.
 - The step-by-step order of the method and the checklist before "done".
 - The platform paragraph about shrinking a platform matrix.
-- The size rule for a first mutation run (scope to the change, count first, about 200 mutants or an hour as the cut) and the rule for a flaky test outside the change (evidence, propose an owner, the person decides). Numbers are a starting point of ours, not from a source.
+- The scope rule for a mutation run (scope to the change; a whole-codebase run is the person's decision) and the rule for a flaky test outside the change (evidence, propose an owner, the person decides). How to plan a run (mutant count, timing, survivors) is not ours: it is in the CC BY-SA reference file, and `SKILL.md` points to it.
 - Step 5 of `SKILL.md` (look for a rule that holds for every input): written in our own words and structure; the adapted Trail of Bits text lives only in `references/property-based-testing-cc-by-sa.md`.
 
 ## Left out on purpose

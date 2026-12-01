@@ -40,7 +40,7 @@ Automated checks find only part of the real problems and cannot judge keyboard o
 
 - Web: the browser's built-in audit panel and accessibility tree first. A command-line checker (an axe-based one, or an HTML-rule checker such as `pa11y`) only after the person says yes. Write the exact version in the command you show them, taking it from the project's lockfile if the tool is already a dependency, and run nothing unpinned. If no lockfile pins it, name the version you propose, say where it came from (your own knowledge, not checked online, unless the person gave it), and let the person confirm or change it before anything runs.
 - Apple: the Accessibility Inspector audit in Xcode, and an accessibility audit in UI tests where the project has them.
-- Group findings by severity: critical (blocks a screen reader entirely: empty buttons, fields with no label, missing names on informative images), serious (low contrast, a label that is vague or leaves out the visible text), moderate (heading skips, redundant ARIA), minor. Check each one is real by inspecting the element. Discard false positives.
+- Group findings by severity: critical (blocks a screen reader entirely: empty buttons, fields with no accessible name at all, missing names on informative images), serious (low contrast, a label that is vague or leaves out the visible text), moderate (heading skips, redundant ARIA), minor. Check each one is real by inspecting the element. Discard false positives.
 
 ### 3. Keyboard walk
 

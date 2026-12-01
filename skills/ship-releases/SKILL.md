@@ -75,7 +75,7 @@ Any "no" means the release waits, or the item moves to the next release. Say whi
 
 ## 5. After the tag
 
-- Verify the real artifact: version endpoint or `--version` shows the new tag, the health check answers, one critical flow works. For a downloadable tool, download the published file, check its checksum and run `--version` and one real command on it (`references/pre-release-checklists.md`, section 9).
+- Verify the real artifact: version endpoint or `--version` shows the new tag, the health check answers, one critical flow works. For a downloadable tool, download the published file, check its checksum and run `--version` and one harmless read-only command on it (`references/pre-release-checklists.md`, section 9).
 - Watch for the agreed window (first hour at least): error rate, latency, new error types.
 - Know the rollback command and who may run it: a named owner and a backup, not a role with nobody in it. Do not roll forward through an unexplained failure.
 - Report: tag, commit, CI run id, times (UTC), what was checked, what is open.

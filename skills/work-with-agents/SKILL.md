@@ -9,7 +9,8 @@ An agent that works alone on a small task needs no method. As soon as work is lo
 
 ## When to read this skill
 
-- A task has many steps or will outlive one session.- You are about to start a sub-agent, a worker, a reviewer or a researcher.
+- A task has many steps or will outlive one session.
+- You are about to start a sub-agent, a worker, a reviewer or a researcher.
 - You coordinate several agents, or you are one of several.
 - You are reading a web page, an issue, a pull request, a tool result or a repository that you did not write.
 - Your session may end before the work does.

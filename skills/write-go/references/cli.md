@@ -87,7 +87,7 @@ Every configurable flag has an env name and a file key that follow one naming ru
 - Turn colour and progress bars off when stdout is not a terminal (check `os.Stdout.Stat()` for `ModeCharDevice`) and when `NO_COLOR` is set.
 - Do not mix log lines into stdout.
 - When the tool takes `--out FILE`, the result goes to the file and not to stdout, so a script knows where it is. Say in the help text that the two are exclusive, and let `--out -` mean stdout. Print a short "wrote FILE" line to stderr, not to stdout.
-- A failed run must not leave a half-written output file that looks complete. Open the destination first, before the long work, so a path that cannot be written fails at once with a clear error. Write to a temporary file in the same directory (`os.CreateTemp`), close it, check the error from `Close`, and only then `os.Rename` it over the target. On any error remove the temporary file and keep the old target as it was. Exit with a non-zero code.
+- A failed run must not leave a half-written output file that looks complete. Check at the start that the destination folder can be written to, so a bad path fails at once with a clear error, without touching the old target. Write to a temporary file in the same directory (`os.CreateTemp`; it is created with mode 0600, so set the wanted mode with `Chmod`), close it, check the error from `Close`, and only then `os.Rename` it over the target. On any error remove the temporary file and keep the old target as it was. Exit with a non-zero code.
 
 ## Exit codes
 

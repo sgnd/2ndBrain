@@ -78,7 +78,7 @@ Tests that press a key N times to reach an element and then assert on whatever h
 
 - A red check is rerun once at most, to test one stated guess that the failure was transient. A second red is a bug. A green rerun does not show the cause is gone.
 - Never recommend "just rerun it" for a failure you did not compare with the base branch.
-- Quarantining a test needs: the reason, an owner, a replacement guard that protects the same risk, and a condition or date to restore it. A quarantined test is not a pass, and the report says so.
+- Quarantining a test needs the person's yes and: the reason, an owner, a replacement guard that protects the same risk, and a condition or date to restore it. A quarantined test is not a pass, and the report says so.
 - Do not skip, delete or weaken a failing test to get a check green.
 
 ## Slow suites

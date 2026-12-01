@@ -175,7 +175,7 @@ A change can cut cost without making feedback faster, and the reverse. Note conf
 
 ## 7. Flaky tests
 
-A flaky test hides real failures and wastes everyone's time. Do not solve it by re-running until green, because the failure stays and hides the next real one. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove flakiness.
+A flaky test hides real failures and wastes everyone's time. Do not solve it by re-running until green, because the failure stays and hides the next real one. Find the cause (shared state, ordering, timing, network, time zone, parallel runs on one resource), fix it, or quarantine it, only with the person's yes, with an owner and a removal date and a ticket. Record the failure rate from repeated runs. `diagnose-red-check.md` shows how to prove flakiness.
 
 ## 8. Checks before saying "done"
 

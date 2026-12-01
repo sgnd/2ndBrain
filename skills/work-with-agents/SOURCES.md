@@ -37,7 +37,7 @@ That reference file is adapted in part from an Apache-2.0 source. It says so at 
 - Sections 9 and 10 of `untrusted-content.md` (suspected injection and review practice), and the handling of stored copies in `plan-in-files.md` section 6.
 - The checklist before shipping a skill in `write-a-skill.md`, and its section 9 summarizing this library's rules.
 - The rule that push, merge, publish, release, deploy, payment, deletion and sending anything out always stop for the person, whatever a project's rules say (a project may add to the list, never shorten it).
-- The default names and places for the ledger, the worker briefs and reports and the coordinator's state file (`plan-in-files.md`, section 2), and the bounds on "small tasks until the limit" (SB21).
+- The default names and places for the ledger, the worker briefs and reports and the coordinator's state file (`plan-in-files.md`, section 2), and the bounds on "small tasks until the limit".
 
 ## Left out on purpose
 

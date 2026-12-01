@@ -115,12 +115,7 @@ A mutation nothing catches means the behavior is unprotected or the test says no
 
 **Mutation testing tools** automate this at scale. Use them on the code that matters (authorization, money, parsing, storage), not as a score to push up. Ask before you install any tool. See `references/mutation-testing-cc-by-sa.md`.
 
-How big a run to start with, as a starting point you may change with a reason:
-
-- Scope it to the files or functions the change touched, not the whole codebase. A run over the whole codebase is the person's decision.
-- Generate the mutants without running tests and read the count first. Time the test command once. Worst-case time is the mutant count times the test time.
-- If the count is above about 200, or the worst case is above about an hour, cut the scope to one file or one function and run that.
-- Read the survivors one by one, the top 10 to 20 at most per sitting. If nothing is found, report the scope and that it proves little about the rest.
+Scope a mutation run to the files or functions the change touched. A run over the whole codebase is the person's decision, because it can take hours. For how to plan the run (count the mutants, time the tests, read each survivor) follow "Plan the campaign" in `references/mutation-testing-cc-by-sa.md`.
 
 Also try:
 
@@ -167,7 +162,7 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 - A test-only fix for a flake (a bigger timeout, a retry, a looser check) must state how likely the test is to fail when the code is broken, before and after. Without both numbers it is a relaxation of a gate.
 - A red check is rerun once at most. A second red is a bug.
 - A flaky test outside your change (a neighbour you did not write or touch): do not fix it inside this change, do not skip it and do not rerun until green. Show it is flaky and not yours: the failing test name, the run counts, and the same test failing on the default branch or passing on a rerun of the same commit. Then report it to the person with that evidence and propose an owner (the author of the test, or the owner of the code it covers, from the history). Say in the report that the check was red for a reason outside the change, and let the person decide to merge, wait or fix it in its own change.
-- Quarantine needs a reason, an owner, a replacement guard and a date to restore. It is not a pass.
+- Quarantine needs the person's yes, a reason, an owner, a replacement guard and a date to restore. It is not a pass.
 - Claim a speedup only from comparable measurements.
 
 ## 7. Checks before saying "done"

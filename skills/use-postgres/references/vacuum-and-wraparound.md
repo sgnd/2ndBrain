@@ -36,7 +36,7 @@ Do not disable autovacuum. It is the protection against wraparound.
 
 | Command | Lock | Effect |
 |---|---|---|
-| `vacuum` | `share update exclusive`: does not block reads or writes | Marks dead space reusable. Does not shrink the file in most cases. Ask the person first on a busy server: it adds I/O load. |
+| `vacuum` | `share update exclusive`: does not block reads or writes | Marks dead space reusable. Does not shrink the file in most cases. Ask the person first (rule 3 in `SKILL.md`): it adds I/O load. |
 | `vacuum full` | `access exclusive` for the whole run | Rewrites the table and returns space to the operating system. A last resort: ask first. |
 | `pg_repack` or `pg_squeeze` (extensions) | Short locks | Online bloat removal, needs about twice the disk and (for `pg_repack`) a primary key. Ask before installing. |
 

@@ -29,7 +29,7 @@ The copyright lines of the MIT sources above are kept in `LICENSES/` of this lib
 - The layout reference's structure-first technique list for new device shapes (kept version-neutral), and the rule that a hinge or fold angle is for effects and never for layout.
 - The additions about asking before running recording tools, writing traces to a scratch folder, and never killing a process you did not start.
 - `references/other-frameworks.md` is adapted from the AvdLee/SwiftUI-Agent-Skill references on charts, glass styles, document apps, web views and styled text, shortened by us into version-neutral rules.
-- The choice table for `@concurrent` or `nonisolated` in `references/concurrency.md`, and the swipe-to-delete section with rollback in `references/navigation-and-presentation.md` (SB24).
+- The choice table for `@concurrent` or `nonisolated` in `references/concurrency.md`, and the swipe-to-delete section with rollback in `references/navigation-and-presentation.md`.
 - The warning that signing identities and notarisation credentials are never printed, that every signing or notarisation command is run only after asking the person, and that nothing is submitted without being asked.
 - The report template in `performance.md` (labels and order are ours).
 
