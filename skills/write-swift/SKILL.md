@@ -10,7 +10,7 @@ SwiftUI rewards code that gives each view only the data it reads, keeps work out
 ## When to read this
 
 - You write or change `.swift` files, a SwiftUI view, a model, or a Swift package.
-- You fix a concurrency diagnostic, or move callbacks to `async`/`await`.
+- You fix a concurrency diagnostic, move callbacks to `async`/`await`, or migrate a codebase to Swift 6.
 - A screen is slow, or a review asks about performance.
 - You add a screen, a sheet, a toolbar, a window, or a Mac scene.
 - You review SwiftUI code and want a fixed set of checks and an output format.
@@ -42,7 +42,7 @@ Performance advice is a suggestion with its cost, unless a measurement shows a p
 1. **Read the neighbours.** Open two or three files in the same feature. Match naming, folder layout, formatting and the way models and views are split.
 2. **Design the data flow first.** Decide who owns each piece of state (this view, a model, the scene, the environment, storage) and what each view needs to read. See `references/state-and-data-flow.md`.
 3. **Structure the views.** One `View` struct per screen section, in its own file, with narrow inputs. Logic in methods and models, not in `body`, `task` or `onAppear`. See `references/views-and-modifiers.md`.
-4. **Decide the isolation of async code.** UI-bound code is main-actor. Shared mutable state sits behind an actor. Work that does not touch UI runs off the main actor. See `references/concurrency.md`.
+4. **Decide the isolation of async code.** UI-bound code is main-actor. Shared mutable state sits behind an actor. Work that does not touch UI runs off the main actor. See `references/concurrency.md`; for a migration, Core Data, streams, tests, leaks or observation, it points to the deeper `references/concurrency-*.md` files.
 5. **Check every API against the target.** Use current APIs and introduce no deprecated one, except the `#available` fallback branch when the target is older than the current API. See `references/api-currency.md`.
 6. **Navigation, layout, text.** Use system containers, size classes, flexible frames, localisable text. See `references/navigation-and-presentation.md`, `references/layout-and-adaptivity.md` and `references/swift-language.md`.
 7. **Look for performance traps while you write.** Identity, work in `body`, broad observation. Measure before any deeper change. See `references/performance.md`.
@@ -192,7 +192,14 @@ When this skill and `check-accessibility` disagree on accessibility, the stricte
 |---|---|
 | `references/state-and-data-flow.md` | You add state, a model, a binding, an environment value, or a list |
 | `references/views-and-modifiers.md` | You build or restructure a view, add modifiers, previews or animation |
-| `references/concurrency.md` | You write async code, fix a concurrency diagnostic, or migrate to strict concurrency |
+| `references/concurrency.md` | You write async code or fix a concurrency diagnostic. Short rules, the settings table and the diagnostics table; the files below go deeper |
+| `references/concurrency-migration.md` | You move a codebase to Swift 6 or complete strict checking, or a migration stalls |
+| `references/concurrency-core-data.md` | Managed objects cross contexts or actors, or generated classes clash with main-actor default isolation |
+| `references/concurrency-async-sequences.md` | You bridge a delegate to a stream, pick a buffering policy, or need debounce, throttle, merge or combine-latest |
+| `references/concurrency-linting-and-testing.md` | A linter flags a concurrency pattern, or you write or fix async tests |
+| `references/concurrency-memory-and-performance.md` | A task keeps an object alive, you need to explain where async code runs, or async code is slow |
+| `references/concurrency-observation.md` | An `@Observable` model meets actors or tasks, or you need a stream of property changes |
+| `references/concurrency-glossary.md` | A concurrency term in a diagnostic or a reference is unfamiliar |
 | `references/performance.md` | A screen is slow, scrolling drops frames, or you need a profiling plan or a report |
 | `references/navigation-and-presentation.md` | You add navigation, sheets, alerts, toolbars, tabs or scrolling behaviour |
 | `references/layout-and-adaptivity.md` | You lay out screens, handle window sizes, safe areas, text size or new device shapes |
