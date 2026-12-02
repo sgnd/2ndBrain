@@ -14,6 +14,7 @@ A product plan exists to let a team decide and start. This skill takes a vague i
 - There are more ideas than time and an order is needed.
 - A roadmap lists features and should state outcomes.
 - A launch or a large build is near and the plan has not been attacked.
+- The plan or a design hangs on one question that is cheaper to try than to argue about: whether a state model holds up, or how a screen should look.
 
 ## The method
 
@@ -99,7 +100,7 @@ Do these three attacks, in this order, before the plan is called ready. They fin
 2. **Red-team.** List the claims the plan stands on. State the strongest version of each, then attack that. Keep three to five. For each: "Fails if ...", evidence to get this week, a kill criterion, the cheapest test. Say plainly what is well reasoned. Do not invent a weakness: a false one sends the team to fix something that is fine.
 3. **Pre-mortem.** Imagine launch is in 14 days and it failed. Sort the reasons into tigers (real, act on them), paper tigers (overblown, write down why), elephants (nobody has said them out loud; say them, then sort again as tiger or paper tiger; a risk you are unsure about counts as a tiger). Sort the tigers into launch-blocking, fast-follow within 30 days, and track. Every launch-blocking tiger gets a mitigation, an owner and a date.
 
-Templates and a worked example are in `references/test-the-plan.md`.
+Templates and a worked example are in `references/test-the-plan.md`. When the cheapest test of an assumption is a throwaway prototype of the logic or of the look, follow `references/prototype-to-answer-a-question.md`.
 
 ### 8. Record
 
@@ -153,4 +154,5 @@ Write down the decisions taken (what, why, how to undo), the assumptions still o
 | `references/prioritize-with-matrices.md` | No customer data, one person's own tasks, risk is the main question, or several people must agree on several criteria: Eisenhower, impact against effort, risk against reward, weighted decision matrix, and blank templates for all nine methods |
 | `references/slice-into-tickets.md` | Turning a plan into tickets |
 | `references/test-the-plan.md` | Assumptions, red-team, pre-mortem, a worked example, the gate before launch |
+| `references/prototype-to-answer-a-question.md` | One question about a state model or a look is cheaper to try than to argue: a logic prototype or UI variants, and what to do with the answer |
 | `SOURCES.md` | Where each part came from, under which license |

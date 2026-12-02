@@ -63,6 +63,8 @@ Red, green, refactor, in small steps:
 3. **Check the rest.** Run the project's wider suite, not only your file. A green run of your own test is not a green suite. Name any failure you see, even if you did not cause it.
 4. **Refactor on green.** Remove duplication, improve names, extract helpers, add no behavior. Run again.
 
+**Cut the work in vertical slices.** When a feature has several behaviors, list them first, then take them one at a time: one test, the code that passes it, then the next test. Each test is a tracer bullet: the thinnest check that goes through the whole path, written after you saw what the last cycle taught. Do not write every test first and all the code after. Tests written in bulk describe the behavior you imagined, fix a test structure before you understand the code, and stay green when the real behavior changes.
+
 If code already exists before its test, write the test now, then prove it can fail: undo the change in a private copy, run the test, and see it fail for the right reason. Restore, run, see it pass. That red run is the value; a ritual of deleting code is not.
 
 For a bug fix the first test is the reduced reproduction from `fix-bugs`. A bug that recurred or reached users always gets its regression test in the project's own suite.

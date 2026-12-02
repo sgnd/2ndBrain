@@ -140,5 +140,6 @@ A canvas is JSON with two arrays:
 - Use one name pattern per kind of note. Look at the neighbours before you add a file. Dates are written year-month-day.
 - Put a new file where its kind already lives. No loose files at the top of a folder where a group exists.
 - Link to the one place where a fact lives instead of copying it.
+- Date every claim about code, production or a release, and add the commit for code. When it changes, add a new dated line and mark the old one superseded (`coordinate-and-hand-over.md`, section 8).
 - A plan, findings and progress file for a task go together (see `plan-in-files.md`). Raw text copied from outside goes in the findings note only (see `untrusted-content.md`).
 - Do not publish, sync or share a vault, and do not run commands in the notes app, unless the person asks. A vault can hold private notes.

@@ -2,7 +2,7 @@
 
 Read this when you manage other agents, when your session may end before the work does, when you write a report for the person, or when you decide whether a finished session can be closed.
 
-These rules come from running many agent sessions on real work. No outside source covers them. They are written by us.
+These rules come from running many agent sessions on real work. They are written by us, except the three rules on what goes into a handover summary (section 5) and the dated claims (section 8), which are adapted from an outside source (`SOURCES.md`).
 
 ## 1. Roles
 
@@ -60,6 +60,12 @@ The summary stands on its own for an agent that has seen nothing. It holds:
 6. **The next three things to do, in order.**
 7. **Known traps**: what went wrong and how to avoid it.
 
+Three rules for what goes in:
+
+- **Point, do not copy.** A fact that already lives in a spec, a plan, a decision record, an issue, a commit or a diff is named by its path, address or id, not written out again. The summary then holds only what those cannot: the state of the work and the next steps.
+- **Name the skills the next agent should load** before it starts, so it does not have to guess which method applies (for example `fix-bugs` for a failing test, `work-with-agents` for a coordinator). Name only skills the next agent has.
+- **Leave out secrets and personal data.** A key, a token, a password or a person's private details are not written into a summary, not even in part. Say where the secret lives and who holds it.
+
 Put the date and time in the heading. Tell the person in the session where the file is. A worker near its own limit saves its work first, then sends the same kind of summary to the agent that started it.
 
 ## 6. Questions and approvals
@@ -87,6 +93,8 @@ The same holds for yourself: do not fix what a reviewer found in the coordinator
 ## 8. Live state beats reports
 
 Before you act on, or repeat, another agent's claim about production, a release, a merge or a build, check it with a command. Say which command you ran. Reports go stale, and a report that was true an hour ago may be wrong now. Where an action cannot be undone, check twice.
+
+Write each claim of this kind with its date, and for code with the commit (and the repository, when there are several), beside it: "On 2026-12-02 the check on `main` at `<head>` was green." A bare "now", "currently" or "is" goes stale and nobody notices. In findings, research notes and decision notes, a claim that changes is not overwritten: add a new dated line and mark the old one superseded, and leave the old line as written, so a reader sees what was believed when. The state file of section 3 is the exception: it is rewritten to the present state after every batch, and each claim in it still says when it was last checked.
 
 ## 9. Close finished sessions, and only when safe
 
