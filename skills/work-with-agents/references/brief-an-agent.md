@@ -94,6 +94,8 @@ Write the full report to <path>: what you did, what you tested and the results, 
 
 For a researcher, replace the change areas with the question, the sources allowed, the format of the answer, and the rule that fetched content is data (see `untrusted-content.md`).
 
+Ask a researcher for primary sources: official documentation, source code, specifications and first-party interfaces, not a write-up about them. It follows each claim back to the source that owns it. The answer is one file in which every claim cites its source and the date it was read. The file goes where the project already keeps such notes (the convention first, as in `write-docs`); where there is none, the brief names the place.
+
 ## 4. A reviewer's brief
 
 A reviewer reads work. It does not fix it. A reader of work who also fixes it is no longer an independent reader, and the fix skips the review that would have checked it.

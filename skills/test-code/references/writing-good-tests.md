@@ -76,6 +76,18 @@ Example: a discovery step writes a configuration file as a side effect, and the 
 
 **Mirror real data completely.** A fake response should have every documented field, not only the ones your test reads. A partial fake passes while real integration breaks on the missing field.
 
+**One function per external operation.** Where your code meets an outside system, write a named function for each operation instead of one generic call with branches inside.
+
+```text
+// Each operation can be doubled on its own: one function, one answer shape
+api = { getUser(id), getOrders(userId), createOrder(data) }
+
+// The double needs a condition on the address to know which answer to give
+api = { request(address, options) }
+```
+
+With one function per operation, each double returns one shape, the test setup holds no conditions, and a reader sees which operations the test uses.
+
 **Production classes carry production methods only.** Cleanup that only tests need goes in a test helper, not as a method on the production class. Ask: is this method called only from tests? Does this class own this resource's lifecycle? If the answers are yes and no, move it.
 
 **Prefer real components over elaborate mocks.** When mock setup outgrows the test logic, the mock misses methods the real part has, or tests break when the mock changes, switch to an integration test with real components.
@@ -160,6 +172,8 @@ When you are stuck:
 - A method is called only from test files.
 - Mock setup is more than half of the test and you cannot say why the mock is needed.
 - You mock "just to be safe".
+- The double has to look at the address or the options of the call to decide what to return.
+- All the tests are written before any of the code (see the slices in step 2 of the main skill).
 
 ## Verification checklist before you finish a test file
 
