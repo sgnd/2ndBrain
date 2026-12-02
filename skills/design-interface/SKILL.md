@@ -167,7 +167,7 @@ These are defaults, not bans: a brief that asks for one earns it. When the axis 
 | Keyboard, focus, screen readers, contrast requirements, Dynamic Type and Reduce Motion behavior, Voice Control, Switch Control | `check-accessibility` |
 | Component code, composition, rendering, performance of web UI | `write-web` |
 | Swift and SwiftUI code: state, concurrency, performance | `write-swift` |
-| What to build, requirements, priorities | `plan-product` |
+| What to build, requirements, priorities; trying several structurally different looks of one page as a throwaway prototype | `plan-product` (its `references/prototype-to-answer-a-question.md`) |
 | Landing page positioning, conversion copy, pricing, search | `grow-product` |
 | Technical docs and README text | `write-docs` |
 | Module boundaries and API design | `design-system-of-code` |

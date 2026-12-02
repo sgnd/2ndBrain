@@ -155,6 +155,7 @@ Counter-case: a `slugify(text)` helper used in three places. It is shallow, but 
 | SQL, indexes, locks and migration mechanics inside Postgres | `use-postgres` |
 | Writing decision records, READMEs and docs in general | `write-docs` |
 | Reviewing a change someone else wrote | `review-code` |
+| Trying a state model or a data shape in a throwaway prototype before it goes into the code | `plan-product` (its `references/prototype-to-answer-a-question.md`) |
 | Test design and mutation testing | `test-code` |
 | Security checks on inputs, secrets and dependencies | `secure-code`, `audit-security` |
 | Language specifics (Go, Swift, web UI) | `write-go`, `write-swift`, `write-web` |

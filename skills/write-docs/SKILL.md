@@ -1,6 +1,6 @@
 ---
 name: write-docs
-description: Use when writing or editing technical documentation, a decision record, a README, a commit message, a pull request description, an API doc, a diagram, or any text an AI agent will read such as a skill, AGENTS.md or CLAUDE.md. It makes the text true to the code, plain, and useful to the next reader.
+description: Use when writing or editing technical documentation, a decision record, a README, the documentation of a library or command-line tool, a commit message, a pull request description, an API doc, a diagram, or any text an AI agent will read such as a skill, AGENTS.md or CLAUDE.md. It makes the text true to the code, plain, and useful to the next reader.
 ---
 
 # write-docs
@@ -18,6 +18,7 @@ Read it when you are about to:
 
 - record a decision, or explain why a design is the way it is;
 - write or improve a README, a how-to, API documentation, or an upgrade guide;
+- structure, write or audit the documentation of a library or command-line tool that has quick starts, guides and a reference;
 - write a commit message or a pull request description;
 - add or review code comments;
 - draw a diagram in Markdown;
@@ -32,6 +33,7 @@ Read it most carefully when the text will be trusted without being re-read: a ru
 |---|---|---|
 | A decision record (ADR) | A future maintainer asking "why is it this way?" | `references/decision-records.md` |
 | A README | A stranger deciding in 15 seconds whether to use this, then installing it | `references/readme.md` |
+| The documentation of a library or command-line tool: quick starts, guides, reference | A developer who uses the tool and looks things up | `references/docs-site.md` |
 | A commit message or pull request text | A reviewer now, `git blame` later | `references/commit-messages.md` |
 | Code comments, API docs, doc comments | A maintainer reading the code | `references/code-comments-and-api-docs.md` |
 | An instruction file or skill for an agent | An agent that must act the same way every time | `references/writing-for-agents.md`, `references/agent-instruction-files.md` |
@@ -146,6 +148,7 @@ Request: "Document the retry behaviour of the upload client."
 
 - `references/decision-records.md`: when and how to write a decision record, with a template
 - `references/readme.md`: calibrating, testing and rewriting a README, with a manual lint list
+- `references/docs-site.md`: where each fact lives in the documentation of a library or command-line tool, the shape of a quick start, guide and entry, five checks that keep it true
 - `references/commit-messages.md`: subject, body, breaking changes, trailers, pull request text
 - `references/code-comments-and-api-docs.md`: what to comment, API documentation, doc comments
 - `references/writing-for-agents.md`: pointers, loads, hierarchy, completion criteria, leading words, pruning
