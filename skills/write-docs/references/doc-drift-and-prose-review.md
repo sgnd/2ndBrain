@@ -13,7 +13,11 @@ For one document and the code it describes, compare the last commit that touched
 ```bash
 code=$(git log -1 --format=%H -- src/rate-limiter.go)
 doc=$(git log -1 --format=%H -- docs/rate-limiter.md)
-if   [ "$code" = "$doc" ]; then echo "current: changed together"
+shallow=$(git rev-parse --git-path shallow)
+if   [ -z "$code" ] || [ -z "$doc" ]; then echo "cannot tell: no commit touches one of the paths"
+elif [ -f "$shallow" ] && grep -qx -e "$code" -e "$doc" "$shallow"; then
+  echo "cannot tell: shallow boundary commit, older history was not fetched"
+elif [ "$code" = "$doc" ]; then echo "current: changed together"
 elif git merge-base --is-ancestor "$doc" "$code"; then echo "stale: the code changed after the doc"
 elif git merge-base --is-ancestor "$code" "$doc"; then echo "current: the doc changed after the code"
 else echo "cannot tell"; fi
@@ -21,7 +25,9 @@ else echo "cannot tell"; fi
 
 (Read-only, safe to run.) Things to remember:
 
-- Unordered history (divergent branches, a rebase, a shallow clone) means **cannot tell**. Say that. Never report "cannot tell" as "current".
+- Unordered history (divergent branches, a rebase, a pair cut apart by a shallow boundary) means **cannot tell**. Say that. Never report "cannot tell" as "current".
+- A shallow clone fails at its boundary. Git treats the oldest fetched commit as a root, so every path last changed below the cut resolves to that commit, two such paths compare equal, and a plain check reports "changed together" for files that never moved together. With `--depth 1` the boundary is the tip, so every path resolves to it. When both commits are newer than the boundary, nothing the check reads was cut off and the normal answer stands. CI checkouts are shallow by default: when the answer matters there, ask for the full history (`git fetch --unshallow`) before answering.
+- Two empty answers (a renamed path, a typo, an untracked file) are no evidence of a shared change.
 - "The doc changed after the code" is a weak signal that it was updated; it does not prove it is right. Spot-check the claims.
 - A document may describe many files. List the files it depends on and check each, or the command whose output it describes.
 - A document that depends on a version or a date is stale when those change.
