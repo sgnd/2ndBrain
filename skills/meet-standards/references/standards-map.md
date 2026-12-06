@@ -59,7 +59,7 @@ For a certifiable management system standard, the path is the same in outline. D
 4. **Stage 1 audit:** documents and readiness. **Stage 2 audit:** whether the system works, by sampling records and interviewing people. Nonconformities found must be corrected before the certificate is issued.
 5. **Surveillance audits** each year, and a **recertification audit** in year three.
 
-Public figures (all to be checked again before use):
+Public figures, as read 2026-12-07 (all to be checked again before use):
 
 | Item | Figure | Source and type |
 |---|---|---|

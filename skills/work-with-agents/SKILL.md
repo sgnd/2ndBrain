@@ -154,7 +154,7 @@ Everything else within the work you were given, you decide, write down as a ruli
 
 ### Standards this serves
 
-- Serves: ISO/IEC 42001 (AI systems in the life cycle); ISO/IEC 27001 Annex A 8.25 and 8.30 (secure development, work done by others).
+- Serves: ISO/IEC 42001 (AI systems in the life cycle); ISO/IEC 27001 Annex A 8.25 and 8.4 (secure development, access to source code).
 - Leaves: change records for agent work with the human who approved it, and the AI system inventory, linked from the evidence register.
 - How a standard maps to this work, and what an auditor asks for: `meet-standards`.
 

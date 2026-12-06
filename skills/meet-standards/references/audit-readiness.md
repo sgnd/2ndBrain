@@ -38,7 +38,7 @@ Aim for strong on everything an auditor may sample. Records that are by nature w
 - **Review of logs is a record of the review.** Raw logs show logging. A review control needs who looked, when, what was flagged and what happened to it.
 - **Leavers connect two systems.** The leaving date from the people record and the access removal time in each system, so the gap can be measured against the rule.
 - **Training needs the list of who had to take it,** not only who finished it.
-- **Redact secrets and personal data only.** Never redact the attribute under test.
+- **Redact secrets and personal data that the test does not need;** never redact the attribute under test.
 
 ## 4. Sample sizes an auditor commonly uses
 

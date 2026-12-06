@@ -4,6 +4,8 @@ Plain Markdown templates for the records the family references name. Use them as
 
 Where a tool already holds the record (a pull request is a change record, a CI run is test evidence), do not copy it into Markdown: list it in the evidence register with its link.
 
+In place: yes needs at least one evidence ID; without one it is partly or no. A record names a secret by name and location, never its value. Personal data appears only as far as the record needs (an account ID or a role).
+
 ## Contents
 
 1. Evidence register
@@ -103,6 +105,8 @@ For ISO/IEC 27001 Annex A (93 rows) or ISO/IEC 42001 Annex A.
 | Control | Short title in your own words | Included (yes/no) | Reason for inclusion or exclusion | In place (yes/partly/no) | Evidence IDs |
 |---|---|---|---|---|---|
 ```
+
+A row with "In place: yes" lists at least one evidence ID from the register; without one, the row says partly or no.
 
 ## 7. Asset list and data inventory
 

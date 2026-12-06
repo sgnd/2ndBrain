@@ -54,7 +54,7 @@ The record that ties a life cycle together is **traceability**: each requirement
 
 ## 7. ISO 9001: quality management
 
-9001 shares clauses 4 to 10 with 27001 (`security-management.md`, section 1). The parts that differ for a software company:
+9001 has the same structure of clauses 4 to 10 (the harmonized structure) as 27001 (`security-management.md`, section 1). The parts that differ for a software company:
 
 | Clause | What it asks for, in our words | Skill | Record |
 |---|---|---|---|

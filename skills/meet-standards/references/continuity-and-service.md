@@ -1,6 +1,6 @@
 # Continuity and service
 
-ISO 22301 (business continuity) and ISO/IEC 20000-1 (service management). Both are certifiable management systems with the same clauses 4 to 10 as 27001 (`security-management.md`, section 1). What follows is what each adds.
+ISO 22301 (business continuity) and ISO/IEC 20000-1 (service management). Both are certifiable management systems with the same structure of clauses 4 to 10 (the harmonized structure) as 27001 (`security-management.md`, section 1). What follows is what each adds.
 
 ## 1. ISO 22301: business continuity
 

@@ -1,6 +1,6 @@
 # AI management
 
-ISO/IEC 42001:2023 specifies an AI management system for organisations that develop, provide or use AI systems. It is certifiable by accredited bodies (ISO lists it as a management system standard). It shares clauses 4 to 10 with 27001 (`security-management.md`, section 1) and has its own Annex A of reference controls, included or excluded through a statement of applicability as in 27001.
+ISO/IEC 42001:2023 specifies an AI management system for organisations that develop, provide or use AI systems. It is certifiable by accredited bodies (ISO lists it as a management system standard). It has the same structure of clauses 4 to 10 (the harmonized structure) as 27001 (`security-management.md`, section 1) and has its own Annex A of reference controls, included or excluded through a statement of applicability as in 27001.
 
 A software company that uses AI coding agents and ships products with AI features is in scope as a user and as a provider. Both count.
 
