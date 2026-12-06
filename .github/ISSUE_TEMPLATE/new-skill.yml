@@ -1,0 +1,46 @@
+name: New skill
+description: Propose a skill for a kind of work the library does not cover yet.
+labels: [new-skill]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A skill earns its place when an agent does a kind of work better with it than without it. Read CONTRIBUTING.md and skills/SPEC.md first.
+  - type: input
+    id: name
+    attributes:
+      label: Proposed name
+      description: Lowercase English with hyphens, after the job, for example write-python
+    validations:
+      required: true
+  - type: textarea
+    id: job
+    attributes:
+      label: The job
+      description: When should an agent read this skill? Which kind of work does it cover?
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: What agents get wrong today
+      description: The failure you saw without such a skill, as concretely as you can.
+    validations:
+      required: true
+  - type: textarea
+    id: overlap
+    attributes:
+      label: Overlap with existing skills
+      description: Which existing skills come close, and why this is a separate job.
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Published skills or documents to learn from, each with its licence and a pinned commit if you know it.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: The skill is text only. It runs nothing by itself, fetches nothing at run time and sends nothing out.
+          required: true

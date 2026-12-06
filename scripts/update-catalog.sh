@@ -1,0 +1,155 @@
+#!/bin/sh
+# Writes the skill catalog into README.md, between the catalog markers.
+# The catalog is built from two places, so it is never typed by hand:
+#   - the header of each skills/<name>/SKILL.md gives the name and the description;
+#   - the table "The skills" in skills/README.md gives the stage and the order.
+# Read-only except for README.md. It contacts no network and installs nothing.
+# Usage: sh scripts/update-catalog.sh           rewrite the catalog in README.md
+#        sh scripts/update-catalog.sh --check   change nothing; fail when README.md is stale
+# Exit status: 0 on success, 1 when the catalog is stale or a skill cannot be placed,
+# 2 on a usage error.
+# Needs: python3 (standard library only).
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd)
+case "${1:-}" in
+  "" | --check) ;;
+  *) echo "usage: sh scripts/update-catalog.sh [--check]" >&2; exit 2 ;;
+esac
+python3 -I - "$root" "${1:-}" <<'PY'
+import json, os, re, sys
+
+root, mode = sys.argv[1], sys.argv[2]
+skills_dir = os.path.join(root, "skills")
+readme = os.path.join(root, "README.md")
+START, END = "<!-- catalog:start -->", "<!-- catalog:end -->"
+
+
+def fail(msg):
+    print("update-catalog: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def unquote(raw):
+    """Value of a YAML scalar written plain, in single or in double quotes."""
+    raw = raw.strip()
+    if raw.startswith('"') and raw.endswith('"') and len(raw) >= 2:
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return raw[1:-1]
+    if raw.startswith("'") and raw.endswith("'") and len(raw) >= 2:
+        return raw[1:-1].replace("''", "'")
+    return raw
+
+
+def header(path):
+    """The top-level keys of a SKILL.md header as a dict of strings.
+
+    Reads one-line values (plain or quoted), quoted values that run over
+    several lines, plain values continued on indented lines, and block
+    values (`>` folded, `|` literal). Whitespace is collapsed, because the
+    value goes into one table cell."""
+    with open(path, encoding="utf-8") as f:
+        lines = [l.rstrip("\r") for l in f.read().split("\n")]
+    if not lines or lines[0] != "---":
+        fail("%s: no header (the first line is not ---)" % path)
+    try:
+        end = lines.index("---", 1)
+    except ValueError:
+        fail("%s: the header is not closed with ---" % path)
+    body, out, i = lines[1:end], {}, 0
+    key_re = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?:\s+(.*))?$")
+    while i < len(body):
+        m = key_re.match(body[i])
+        if not m:
+            i += 1
+            continue
+        key, first = m.group(1), (m.group(2) or "").strip()
+        i += 1
+        cont = []
+        while i < len(body) and (body[i].startswith((" ", "\t")) or body[i] == ""):
+            cont.append(body[i].strip())
+            i += 1
+        if re.fullmatch(r"[>|][+-]?", first):
+            value = " ".join(c for c in cont if c)
+        else:
+            # plain or quoted, on one line or folded over indented lines
+            value = unquote(" ".join([first] + [c for c in cont if c]))
+        out[key] = " ".join(value.split())
+    return out
+
+
+def stages():
+    """(stage, skill) pairs in the order of the table "The skills" in skills/README.md."""
+    path = os.path.join(skills_dir, "README.md")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"^## The skills\n(.*?)(?=^## )", text, re.M | re.S)
+    if not m:
+        fail("skills/README.md has no section '## The skills'")
+    row = re.compile(r"^\|\s*([^|]+?)\s*\|\s*\[([a-z0-9-]+)\]\(([a-z0-9-]+)/SKILL\.md\)\s*\|", re.M)
+    pairs = []
+    for stage, name, target in row.findall(m.group(1)):
+        if name != target:
+            fail("skills/README.md: the row for %s links to %s/SKILL.md" % (name, target))
+        pairs.append((stage, name))
+    return pairs
+
+
+folders = sorted(
+    d for d in os.listdir(skills_dir)
+    if os.path.isfile(os.path.join(skills_dir, d, "SKILL.md"))
+)
+pairs = stages()
+listed = [name for _, name in pairs]
+for d in folders:
+    if d not in listed:
+        fail("skills/%s has no row in skills/README.md, section 'The skills': add one with its stage" % d)
+for name in listed:
+    if name not in folders:
+        fail("skills/README.md lists %s, but skills/%s/SKILL.md does not exist" % (name, name))
+if len(set(listed)) != len(listed):
+    fail("skills/README.md lists a skill twice in 'The skills'")
+
+rows = []
+for stage, name in pairs:
+    h = header(os.path.join(skills_dir, name, "SKILL.md"))
+    if h.get("name") != name:
+        fail("skills/%s/SKILL.md: the header name is %r, not the folder name" % (name, h.get("name")))
+    desc = h.get("description", "")
+    if not desc:
+        fail("skills/%s/SKILL.md: the header has no description" % name)
+    rows.append("| %s | [%s](skills/%s/SKILL.md) | %s |" % (stage, name, name, desc.replace("|", "\\|")))
+
+block = "\n".join(
+    [
+        START,
+        "<!-- Generated by `sh scripts/update-catalog.sh` from skills/README.md and each SKILL.md header. Do not edit by hand. -->",
+        "",
+        "%d skills. The text in the last column is the skill's own description: the line an agent reads to decide when to load it." % len(rows),
+        "",
+        "| Stage | Skill | When to read it |",
+        "|---|---|---|",
+    ]
+    + rows
+    + [END]
+)
+
+with open(readme, encoding="utf-8") as f:
+    text = f.read()
+if text.count(START) != 1 or text.count(END) != 1 or text.index(START) > text.index(END):
+    fail("README.md must hold %s and %s once each, in that order" % (START, END))
+new = text[: text.index(START)] + block + text[text.index(END) + len(END):]
+
+if mode == "--check":
+    if new != text:
+        fail("README.md catalog is stale: run sh scripts/update-catalog.sh and commit the result")
+    print("catalog up to date: %d skills" % len(rows))
+else:
+    if new != text:
+        with open(readme, "w", encoding="utf-8") as f:
+            f.write(new)
+        print("catalog written: %d skills" % len(rows))
+    else:
+        print("catalog unchanged: %d skills" % len(rows))
+PY

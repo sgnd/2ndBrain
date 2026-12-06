@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security report
+    url: https://github.com/sgnd/2ndbrain/security
+    about: A skill that makes an agent do something harmful. Report it privately, not as an issue.

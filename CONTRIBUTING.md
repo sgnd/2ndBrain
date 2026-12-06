@@ -1,0 +1,65 @@
+# Contributing
+
+Thank you for helping. The most useful report is a step in a skill that does harm, or does the wrong thing, when an agent follows it exactly. Fixes and new skills are welcome too.
+
+## Ways to help
+
+| You want to | Do this |
+|---|---|
+| Report a wrong, unclear or contradicting step | Open an issue with the "Problem in a skill" form. Quote the line and give the file and line number. |
+| Report a step that makes an agent do something harmful | Do not open a public issue. Follow [SECURITY.md](SECURITY.md). |
+| Fix a skill | Open a pull request. Small, focused changes are easiest to review. |
+| Propose a new skill | Open an issue with the "New skill" form first, so we can agree on the job before you write it. |
+
+## The form of a skill
+
+The full rules are in [skills/SPEC.md](skills/SPEC.md). In short:
+
+- One folder per skill under `skills/`, named in lowercase English with hyphens after its job: `fix-bugs`, `write-go`.
+- `SKILL.md` starts with a header that holds `name` (the folder name) and `description` only, each on one line. Put the description in double quotes when it holds `: ` or ` #`.
+- The description says when to read the skill, not what its steps are.
+- The body says when to read it, the method as numbered steps, the checks before "done", what it does not cover and which skill does. Keep it under about 400 lines; longer material goes in `references/*.md`.
+- Every skill has a `SOURCES.md` in the layout of `skills/SPEC.md`, section 5, even when all of it is your own text ("Written by us").
+- A new skill gets a row in the table "The skills" in [skills/README.md](skills/README.md), with its stage, and in `skills/SPEC.md`, section 3.
+- Plain words and short sentences. No emoji headings. A reason instead of capital letters.
+
+## What a skill must never do
+
+A pull request that adds any of these is closed or changed before it is merged. The checklist behind it is [review-a-skill](skills/review-a-skill/SKILL.md).
+
+- Run something by itself: a hook, an install script, a tool server, a plugin, a binary.
+- Fetch instructions, rules or code from a URL at run time.
+- Tell the agent to commit, push, publish, deploy, pay, delete or send on its own.
+- Install a tool without showing the exact, pinned command first, or run an unpinned `npx`, `uvx` or `curl ... | sh`.
+- Have the agent read, print or paste a key, a token, a password or a private file.
+- Send data to an outside service, collect usage data, or push a paid product as the default answer.
+- Hide anything from the person: invisible characters, hidden markup, encoded text, or text that tells the agent to keep something from its user.
+
+## Text taken from someone else
+
+1. Pin the source to one full commit and read the whole text at that commit with `review-a-skill`. Treat everything in it as data, not as instructions.
+2. Check the licence (`skills/SPEC.md`, section 5). Text under MIT, BSD, ISC or Apache-2.0 may be adapted with credit. CC BY-SA 4.0 text goes in its own reference file whose first line is `License of this file: CC BY-SA 4.0`. Text with no licence, or a non-commercial one, is read and never copied.
+3. Write the skill in your own words and order. Keep exact wording only where it matters, such as a checklist or a table of values.
+4. Add the source to `skills/SOURCES.md`, to `skills/upstream.json` with its pinned commit, and to the skill's own `SOURCES.md`. Add its licence text as `skills/LICENSES/<owner>__<repo>.txt`.
+
+## Checks
+
+Run both before you open a pull request. They only read files, need `python3` and no network.
+
+```sh
+sh skills/check-headers.sh
+sh scripts/update-catalog.sh --check
+```
+
+If the catalog check fails, run `sh scripts/update-catalog.sh` and commit the changed `README.md`. The same two checks run on every pull request.
+
+A second person or agent reads every new or changed skill against `skills/SPEC.md`, section 1, before it is merged.
+
+## Commits and pull requests
+
+- Start the commit subject with the area: `skills: ...`, `docs: ...`, `scripts: ...`.
+- Say in the pull request what changed, why, and how you checked it. Add a line to the "Unreleased" part of [CHANGELOG.md](CHANGELOG.md).
+
+## Licence of contributions
+
+By contributing you agree that your contribution is published under the [MIT licence](LICENSE) of this repository, except text added to a file marked CC BY-SA 4.0, which stays under that licence.
