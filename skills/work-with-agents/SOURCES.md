@@ -38,6 +38,7 @@ That reference file is adapted in part from an Apache-2.0 source. It says so at 
 - Sections 9 and 10 of `untrusted-content.md` (suspected injection and review practice), and the handling of stored copies in `plan-in-files.md` section 6.
 - The rule for irreversible actions: you never commit, merge, push, publish, release, deploy, pay, delete or send on your own. An explicit request is the yes for exactly that action, done after the checks with a one-line notice and a reported result; wider than the request, or irreversible and not named, the agent asks. A project may add actions that need their own yes, and never removes a check or confirmation the person asked for. The same holds for starting agents and for writing plan files into a repository.
 - The default names and places for the ledger, the worker briefs and reports and the coordinator's state file (`plan-in-files.md`, section 2), and the bounds on "small tasks until the limit".
+- The rule that a "green" in a report names every command the CI job runs and says which were left to CI (a lesson of 2026-12-06).
 
 ## Left out on purpose
 

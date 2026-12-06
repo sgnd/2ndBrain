@@ -42,6 +42,7 @@ The copyright lines of the sources that need them are in `LICENSES/` at the top 
 - The migration section (expand, write both, backfill, switch, contract) and the note on when compatibility shims are not needed.
 - The report shape at the end of a release and the table of situations.
 - The command-line tool and binary release section (section 9 of `references/pre-release-checklists.md`), the named rollback owner, and the rule that a breaking bump under `0.y.z` is the person's decision. Written from general practice; no source covered them.
+- The situation row for a sitting at production: a read-only step reads production's real shape first, and the sitting's list is checked against it (a lesson of 2026-12-06).
 
 ## Left out on purpose
 
