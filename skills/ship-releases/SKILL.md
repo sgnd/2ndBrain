@@ -100,6 +100,7 @@ Any "no" means the release waits, or the item moves to the next release. Say whi
 | The default branch run is red after the merge | Stop merging on top. Fix or revert first. No tag. |
 | CI has been slow for weeks | Run the efficiency audit (`references/ci-pipelines.md`, section 6). Do not remove checks. |
 | A time in the report is from memory | Replace it with the time from the run data or `date -u`. |
+| The person will sit at production to run or approve release steps | First run a read-only step that reads production's real shape: the file layout, the form of the config, which settings are present. Check every line of the sitting's list against it and correct the list before the person sits down. The commands are in `run-servers`. |
 | The person says "just tag it" with a check open | Ask once, quoting the open gate row and what it means. The tag waits until that row is a yes; record their answer. |
 
 ### Report shape at the end of a release

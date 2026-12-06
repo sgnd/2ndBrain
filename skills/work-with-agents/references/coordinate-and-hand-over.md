@@ -66,7 +66,7 @@ Three rules for what goes in:
 - **Name the skills the next agent should load** before it starts, so it does not have to guess which method applies (for example `fix-bugs` for a failing test, `work-with-agents` for a coordinator). Name only skills the next agent has.
 - **Leave out secrets and personal data.** A key, a token, a password or a person's private details are not written into a summary, not even in part. Say where the secret lives and who holds it.
 
-Put the date and time in the heading. Tell the person in the session where the file is. A worker near its own limit saves its work first, then sends the same kind of summary to the agent that started it.
+Start the summary with the date and time you wrote it, in the heading. Tell the next agent that every claim was true at that time and may have moved on: it checks any state (branches, change requests, issues, production) with a command before it acts on it. Tell the person in the session where the file is. A worker near its own limit saves its work first, then sends the same kind of summary to the agent that started it.
 
 ## 6. Questions and approvals
 

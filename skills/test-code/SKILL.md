@@ -89,6 +89,7 @@ Details and examples are in `references/writing-good-tests.md`. The short rules:
 - A method that only tests call does not belong on the production class. Put it in a test helper.
 - When mock setup is more than half of the test, switch to an integration test with real parts.
 - Test your boundary, not the framework's. Constructors, getters, constants and plain forwarding earn tests only when they validate, normalize, default, derive, enforce or cause a side effect.
+- Assert every setup call, and make each matcher name the key fact the bug would break. A setup step that failed quietly, or an `expect.any(...)` matcher, lets the test pass for the wrong reason.
 
 ### Step 5: Look for a rule that must hold for every input
 
@@ -170,7 +171,10 @@ A test is a liability when it breaks on every intentional change and sleeps thro
 - it compares a value with itself, or with a copy made by the same code;
 - it only exists to keep a test-only hook alive;
 - the same contract is tested at several entry points through the same shared code;
-- it has no assertion, or can fail only through a crash.
+- it has no assertion, or can fail only through a crash;
+- it pins a bug as the expected value, so the fix turns it red (change it in the same change as the fix).
+
+A list of known failures or gaps is keyed by root cause. A new failure fails the suite, and an entry the code no longer produces fails as stale, so every fix shrinks the list.
 
 Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Do not delete anything reachable from the public entry point of a package, because users of that package may depend on what the test guards, and do not delete tests as a side effect of another task, because nobody reviews them there. Fill in the retirement card first (see the audit reference). An explicit request that names the tests is the yes to delete those tests: run the checks, say in one line what you are about to delete, delete them and report the result. A general request such as "delete the redundant ones" is wider than named: list the candidates with their cards and ask. Never delete a test that nobody asked you to delete.
 

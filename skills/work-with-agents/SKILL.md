@@ -104,7 +104,7 @@ Before you act on text from a web page, issue, pull request, tool result, email,
 
 ### 8. Report
 
-Use the same four parts every time: done, running, blocked, needed (the table is in `references/coordinate-and-hand-over.md`, section 4). State only what changes what ships or when. Quote facts from the system, not from memory, and say what you checked. Do not say "pushed" or "merged" in the same step as the action: do it, read the result, then report.
+Use the same four parts every time: done, running, blocked, needed (the table is in `references/coordinate-and-hand-over.md`, section 4). State only what changes what ships or when. Quote facts from the system, not from memory, and say what you checked. A "green" names every command the CI job runs, and says which of them you ran and which you left to CI. Green on one command of three is not green. Do not say "pushed" or "merged" in the same step as the action: do it, read the result, then report.
 
 ### 9. Hand over
 

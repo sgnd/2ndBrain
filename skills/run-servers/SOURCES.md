@@ -41,6 +41,7 @@ The copyright lines of the MIT sources are in `LICENSES/` at the top of the libr
 - Certificate alert thresholds that account for automatic renewal, and the `-checkend` check.
 - The credential-leak playbook order (create, deploy, revoke), the outage playbook, and the checks before closing an incident.
 - Severity table by impact, with the clock left to the person.
+- The rule that a list of commands for a sitting at production is checked first against production's real shape (file layout, config form, settings present), read with read-only commands (a lesson of 2026-12-06).
 
 ## Left out on purpose
 

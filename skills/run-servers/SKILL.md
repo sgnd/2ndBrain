@@ -44,7 +44,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 1. **Orient.** Which host, which environment (production or not), which service, what changed recently, who depends on it. Run `date -u`, `hostname`, `uptime`. If you cannot tell whether it is production, treat it as production.
 2. **Read the state.** Use the read-only commands in the reference for the area (table in section 5). Record the output you rely on.
 3. **State the diagnosis or plan in one paragraph.** What is wrong or what must change, the evidence, what could go wrong.
-4. **Propose the exact commands.** In order, each with its effect and its undo. Mark which ones need a yes (anything in the rules table).
+4. **Propose the exact commands.** In order, each with its effect and its undo. Mark which ones need a yes (anything in the rules table). When the person will sit at the screen to run or approve them on production, first read production's real shape with read-only commands (the file layout, the form of the config, which settings are present) and check every command of the list against it. A list written from the repository or from memory fails at the first step where production differs, while the person waits.
 5. **Wait for the yes** on the marked ones. Carry on with read-only work while you wait.
 6. **Make the change, one step at a time.** After each step, run the verification command, not just the change command.
 7. **Verify from outside.** Check the way a user or a dependent service would: a request to the endpoint, a second SSH session, a test restore, `systemctl is-active` plus a health check. A service that is "active" and answers nothing is not fixed.
@@ -131,6 +131,7 @@ Undo:     restore the .bak file, nginx -t, reload.
 ## 9. Checks before saying "done"
 
 - [ ] I read the state before I changed anything and quoted it in the report.
+- [ ] Before a sitting at production, the list of commands was checked against production's real shape, read with read-only commands.
 - [ ] Every state-changing command was named in advance and, where the rules table requires it, approved.
 - [ ] A copy of every edited config file exists, and I said where.
 - [ ] I validated the config with the tool's own checker before reloading.
