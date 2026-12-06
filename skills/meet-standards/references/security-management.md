@@ -75,7 +75,7 @@ CIS Controls v8.1 lists 18 controls, each with safeguards assigned to implementa
 
 ## 7. What an auditor asks for
 
-For ISO/IEC 27001 and SOC 2 security, expect these, and sample three of each before the audit:
+For ISO/IEC 27001 and SOC 2 security, expect these. Before the audit, test recurring ones with the sample sizes in `audit-readiness.md`, section 4:
 
 - [ ] The scope, and how its boundaries were chosen.
 - [ ] The policy, approved and dated, and proof people read it.
