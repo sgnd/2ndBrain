@@ -444,6 +444,27 @@
       "license": "Apache-2.0",
       "reviewed": "2026-12-01",
       "note": "Reached us through another source (see the skill's SOURCES.md); license and newest commit read from GitHub on 2026-12-01."
+    },
+    {
+      "repository": "smerphy/cyber-grc-agent-skills",
+      "url": "https://github.com/smerphy/cyber-grc-agent-skills",
+      "commit": "068b0616e83695a0ab236353d253780987738261",
+      "license": "MIT",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "repository": "Sushegaad/Claude-Skills-Governance-Risk-and-Compliance",
+      "url": "https://github.com/Sushegaad/Claude-Skills-Governance-Risk-and-Compliance",
+      "commit": "f2112d8118588d034b87a9878425b0bdabc075fb",
+      "license": "MIT",
+      "reviewed": "2026-12-07"
+    },
+    {
+      "repository": "iam-niranjan/wcag-skills",
+      "url": "https://github.com/iam-niranjan/wcag-skills",
+      "commit": "58351730e5a0370aa0a31d91d66ab8eb2b175ee5",
+      "license": "MIT",
+      "reviewed": "2026-12-07"
     }
   ]
 }

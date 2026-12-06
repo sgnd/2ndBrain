@@ -1,6 +1,6 @@
 ---
 name: write-web
-description: Use when writing, changing or reviewing web UI code: components and their composition, state placement, rendering and data loading, bundle size, performance work, view transitions, and code that runs on an edge runtime.
+description: "Use when writing, changing or reviewing web UI code: components and their composition, state placement, rendering and data loading, bundle size, performance work, view transitions, and code that runs on an edge runtime."
 ---
 
 # Write web UI

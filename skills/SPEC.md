@@ -9,7 +9,7 @@ Most of what is here was learned from skills other people published. We say wher
 | Rule | What it means |
 |---|---|
 | Text only | A skill is `SKILL.md` plus reference `.md` files. No hook, no script that runs by itself, no plugin manifest, no MCP server config, no binary. |
-| Clean header | The header of `SKILL.md` holds `name` and `description` only. No `hooks:`, no `allowed-tools:`, no `model:`. A header is always in the agent's context, so it holds no order, no URL and no install step. |
+| Clean header | The header of `SKILL.md` holds `name` and `description` only, each on one line as valid YAML (a value with ": " is quoted); `check-headers.sh` checks it. No `hooks:`, no `allowed-tools:`, no `model:`. A header is always in the agent's context, so it holds no order, no URL and no install step. |
 | Nothing fetched at run time | A skill never tells the agent to fetch instructions, rules or code from a URL. What it needs is in its folder. |
 | Nothing installed before the person confirms the command | A skill may name a tool or a module. A request that names it is the yes to adding it. Before the install runs, the agent shows the exact command with the pinned version and what changes in the project files (for example go.mod and go.sum, Package.swift and Package.resolved, or the manifest and the lockfile). If the person gave that exact command themselves, with a pinned version, or says yes to the command shown, that is the yes: the agent runs it and does not ask again. A command the person gave without a pinned version is shown again with the version pinned and waits for a yes. A skill never tells the agent to add an MCP server on its own or to run an unpinned `npx`, `uvx` or `curl ... | sh`. |
 | The person decides | A skill never tells the agent to commit, merge, push, publish, deploy, pay, delete or send on its own. An explicit request to do one of these is the yes for exactly that action: the agent does its checks first, says in one line what it is about to do, does it, and reports the result. It asks only when the action is wider than the request (another branch, a force push, more files, another audience) or cannot be undone and was not named. It never does an unasked one. Removing what the agent's own change replaces (a copy, a fallback, an alias, its tests, a replaced decision record) is part of that change, not a separate deletion: version control keeps it, and the change description names it. A replaced note, document, plan or picture outside version control moves to a trash folder and is linked from what replaced it or from the folder's index, never deleted for good without the person's word. A skill never says to skip a check or a confirmation the person asked for. A skill may keep a stricter ask-first rule for changes on a remote or production host and for statements run against a database, and says so. The reason: a person who asked for a merge or a push should not be asked the same thing twice. |
@@ -27,6 +27,7 @@ skills/
   SOURCES.md           every source: repository, reviewed commit, license, what we took, what we changed
   upstream.json        the same pins for a machine: repository, commit, date reviewed
   check-upstream.sh    read-only: says which source has moved since its pin
+  check-headers.sh     read-only: fails when a SKILL.md header is not valid YAML with only name and description
   <skill-name>/
     SKILL.md
     SOURCES.md         the sources of this one skill
@@ -57,6 +58,7 @@ Names are lowercase with hyphens, in English, and say the job: `fix-bugs`, `writ
 | Operations | `ship-releases` | CI, release notes, versioning, safe pipelines |
 | Docs | `write-docs` | Technical docs, decision records, READMEs, text for agents |
 | Growth | `grow-product` | Positioning, copy, conversion, pricing, launch, search |
+| Standards | `meet-standards` | Which standard applies and whether it can be certified, the evidence the work must leave, audit readiness |
 | Working with agents | `work-with-agents` | Plans in files, sub-agents, handover, reading untrusted content |
 | Working with agents | `write-a-skill` | Writing a skill: structure, header, testing it with a fresh agent |
 | Working with agents | `set-agent-permissions` | What an agent may do: permissions, tool servers, plugins, instruction files, what to measure |

@@ -25,6 +25,8 @@ The description says when to read the skill, in one or two sentences. State the 
 
 Names use lowercase letters and hyphens, in English, and name the job.
 
+The header is YAML. A plain (unquoted) value cannot hold a colon followed by a space, and a space followed by `#` starts a comment, so a description such as `Use when a feature is still a plan: to write the requirements` does not parse. GitHub then shows an error in place of the header, and a strict reader drops the skill. Put such a description in double quotes and keep the words the same, because agents match on them. A double quote or a backslash inside the text is escaped (`\"`, `\\`). Keep each key on one line. `sh skills/check-headers.sh` fails when a header is not a mapping of exactly `name` and `description`, when `name` differs from the folder, or when a value is not valid YAML.
+
 ## 3. The wording
 
 How a skill is worded decides when the agent reaches it and how reliably it acts: read `write-docs`, `references/writing-for-agents.md`. The points that matter most for a skill are the description (a pointer that fires on the right cases and does not summarize the steps), steps that end in a criterion the agent can check, and a main file that discloses reference behind pointers. This library's size rule: a main file of under about 400 lines, longer material in reference files.
@@ -128,7 +130,7 @@ When person-invoked skills multiply past what anyone can remember, write one **r
 ## 11. Checklist before you ship
 
 - [ ] The failure the skill addresses was seen in a baseline run (for discipline rules), or the need was checked another way.
-- [ ] The header holds only `name` and `description`. The description says when to read the skill.
+- [ ] The header holds only `name` and `description`, and `sh skills/check-headers.sh` passes. The description says when to read the skill.
 - [ ] Each branch has one trigger word in the description.
 - [ ] The main file is under about 400 lines. Longer material is in reference files, each reached by a pointer.
 - [ ] Every step ends in a criterion the agent can check.

@@ -1,6 +1,6 @@
 ---
 name: ship-releases
-description: Use when preparing or reviewing a release: setting its scope, grouping fixes into pull requests, reading a red or green CI check, writing release notes or a changelog, choosing a version, deciding if a tag is safe, or planning a rollout and rollback. It keeps releases small, checked against the code and reversible.
+description: "Use when preparing or reviewing a release: setting its scope, grouping fixes into pull requests, reading a red or green CI check, writing release notes or a changelog, choosing a version, deciding if a tag is safe, or planning a rollout and rollback. It keeps releases small, checked against the code and reversible."
 ---
 
 # ship-releases
@@ -125,6 +125,12 @@ Needs:      <a decision that is the person's, or an action wider than the reques
 - [ ] The version number follows from the change, and the tag points at the green commit.
 - [ ] Pushes, merges, tags and publishes were each asked for. For each one I did the checks first, said in one line what I was about to do, and reported the result.
 - [ ] Open items and known issues are in the report.
+
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 8.9 and 8.32; NIST SSDF practices PS; SLSA build track; ISO 9001 8.6; ISO/IEC 20000-1 release and deployment.
+- Leaves: the release record, the SBOM and licence list, build provenance, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
 
 ## 9. What this skill does not cover
 
