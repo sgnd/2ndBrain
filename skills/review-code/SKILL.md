@@ -36,7 +36,7 @@ Asking for a review, writing the description, answering comments and learning fr
 
 - Decide the base and the head. Use the three-dot form against the merge base (`git diff <base>...<head>`), so you see only the change and not the drift of the base. Also list the commits.
 - Check that the base resolves and the diff is not empty before you go further.
-- Add the uncommitted and untracked files of the checkout as a separate surface if the review covers local work.
+- If the review covers local work, use `git diff --merge-base <base>` instead: it compares the merge base with the working tree, so uncommitted edits are in it. Add the untracked files (`git ls-files --others --exclude-standard`), which no diff shows.
 - Freeze the base, the head and the list of files. If fixes are applied or the branch moves while you review, the old verdict is void: read the head and the full diff again.
 - Before you run anything, confirm the checkout is clean and on the reviewed commit. Name that commit in the review. A working copy may hold edits from another session, so evidence taken from it can describe code that is not in the change.
 
