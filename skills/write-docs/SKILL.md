@@ -131,6 +131,12 @@ Request: "Document the retry behaviour of the upload client."
 - [ ] A document or record that this change replaces was removed (under version control) or moved to the trash folder and linked (in a notes folder), and the new one names it.
 - [ ] I did not commit, push or publish unasked. For each one I was asked to do, I checked first, said in one line what I was about to do, and reported the result. I said what is unverified.
 
+### Standards this serves
+
+- Serves: ISO/IEC/IEEE 26514 and 26515 (information for users); ISO/IEC/IEEE 42010 (architecture rationale); ISO/IEC 27001 7.5 and Annex A 5.37.
+- Leaves: user documentation tied to a version, decision records, architecture descriptions, policies, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 10. What this skill does not cover
 
 | Need | Use instead |

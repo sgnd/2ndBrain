@@ -1,6 +1,6 @@
 # Sources of the skill library
 
-Every outside source the skills were built from, with the commit we reviewed and the license. The same pins are in `upstream.json`, 62 sources in all. Each skill's own `SOURCES.md` says which files were taken and what we changed.
+Every outside source the skills were built from, with the commit we reviewed and the license. The same pins are in `upstream.json`, 65 sources in all. Each skill's own `SOURCES.md` says which files were taken and what we changed.
 
 A source listed under "adapted in" had text copied and changed under its license. Its license text is in [LICENSES/](LICENSES/), one file per source. A source listed only under "informed" was read, and none of its text was copied.
 
@@ -47,8 +47,11 @@ A source listed under "adapted in" had text copied and changed under its license
 | [phuryn/pm-skills](https://github.com/phuryn/pm-skills) | `9af7bfd0bc47` | MIT ([text](LICENSES/phuryn__pm-skills.txt)) | [grow-product](grow-product/SOURCES.md), [plan-product](plan-product/SOURCES.md), [ship-releases](ship-releases/SOURCES.md) | [write-docs](write-docs/SOURCES.md) |
 | [planetscale/database-skills](https://github.com/planetscale/database-skills) | `f6ed002d0308` | MIT ([text](LICENSES/planetscale__database-skills.txt)) | [use-postgres](use-postgres/SOURCES.md) | - |
 | [samber/cc-skills-golang](https://github.com/samber/cc-skills-golang) | `d68d80aec298` | MIT ([text](LICENSES/samber__cc-skills-golang.txt)) | [write-go](write-go/SOURCES.md) | [audit-security](audit-security/SOURCES.md), [secure-code](secure-code/SOURCES.md) |
+| [smerphy/cyber-grc-agent-skills](https://github.com/smerphy/cyber-grc-agent-skills) | `068b0616e836` | MIT ([text](LICENSES/smerphy__cyber-grc-agent-skills.txt)) | [meet-standards](meet-standards/SOURCES.md) | - |
 | [snyk/agent-scan](https://github.com/snyk/agent-scan) | `e9cedaf1b3f4` | Apache-2.0 | - | [review-a-skill](review-a-skill/SOURCES.md) |
 | [supabase/agent-skills](https://github.com/supabase/agent-skills) | `c9be0e931b79` | MIT ([text](LICENSES/supabase__agent-skills.txt)) | [use-postgres](use-postgres/SOURCES.md) | - |
+| [Sushegaad/Claude-Skills-Governance-Risk-and-Compliance](https://github.com/Sushegaad/Claude-Skills-Governance-Risk-and-Compliance) | `f2112d811858` | MIT | - | [meet-standards](meet-standards/SOURCES.md) |
+| [iam-niranjan/wcag-skills](https://github.com/iam-niranjan/wcag-skills) | `58351730e5a0` | MIT | - | [meet-standards](meet-standards/SOURCES.md) |
 | [trailofbits/skills](https://github.com/trailofbits/skills) | `149d7b21f406` | CC BY-SA 4.0 ([text](LICENSES/trailofbits__skills.txt)) | [audit-security](audit-security/SOURCES.md), [review-code](review-code/SOURCES.md), [secure-code](secure-code/SOURCES.md), [test-code](test-code/SOURCES.md) | [audit-security](audit-security/SOURCES.md), [review-a-skill](review-a-skill/SOURCES.md), [secure-code](secure-code/SOURCES.md) |
 | [tt-a1i/archify](https://github.com/tt-a1i/archify) | `f52dc31789b8` | Apache-2.0 (root `LICENSE`) and MIT (`LICENSE-MIT`); the two vendored skills used each carry an MIT `LICENSE` ([text](LICENSES/tt-a1i__archify.txt)) | [review-code](review-code/SOURCES.md), [test-code](test-code/SOURCES.md) | - |
 | [tw93/waza](https://github.com/tw93/waza) | `b944ba7b815f` | MIT ([text](LICENSES/tw93__waza.txt)) | [fix-bugs](fix-bugs/SOURCES.md), [get-reviewed](get-reviewed/SOURCES.md), [review-code](review-code/SOURCES.md), [test-code](test-code/SOURCES.md) | - |

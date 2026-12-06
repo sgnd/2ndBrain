@@ -126,6 +126,12 @@ Needs:      <a decision that is the person's, or an action wider than the reques
 - [ ] Pushes, merges, tags and publishes were each asked for. For each one I did the checks first, said in one line what I was about to do, and reported the result.
 - [ ] Open items and known issues are in the report.
 
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 8.9 and 8.32; NIST SSDF practices PS; SLSA build track; ISO 9001 8.6; ISO/IEC 20000-1 release and deployment.
+- Leaves: the release record, the SBOM and licence list, build provenance, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 9. What this skill does not cover
 
 | Need | Use instead |

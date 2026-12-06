@@ -58,6 +58,7 @@ Names are lowercase with hyphens, in English, and say the job: `fix-bugs`, `writ
 | Operations | `ship-releases` | CI, release notes, versioning, safe pipelines |
 | Docs | `write-docs` | Technical docs, decision records, READMEs, text for agents |
 | Growth | `grow-product` | Positioning, copy, conversion, pricing, launch, search |
+| Standards | `meet-standards` | Which standard applies and whether it can be certified, the evidence the work must leave, audit readiness |
 | Working with agents | `work-with-agents` | Plans in files, sub-agents, handover, reading untrusted content |
 | Working with agents | `write-a-skill` | Writing a skill: structure, header, testing it with a fresh agent |
 | Working with agents | `set-agent-permissions` | What an agent may do: permissions, tool servers, plugins, instruction files, what to measure |

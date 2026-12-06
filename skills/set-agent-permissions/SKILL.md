@@ -77,6 +77,12 @@ The person owns the policy and the exceptions. An agent does not loosen its own 
 - [ ] Each setting name was checked against the tool's current documentation, or marked as not checked.
 - [ ] Nothing was installed, enabled or changed without a request or a yes from the person.
 
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 5.15, 5.18 and 8.2 (access control, access rights, privileged access); SOC 2 CC6; ISO/IEC 42001 (use of AI systems).
+- Leaves: the access review of agent permissions and the AI system inventory, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## What this skill does not cover
 
 | Need | Use |

@@ -153,6 +153,12 @@ One task gets at most three review and fix rounds. From the second round, review
 - [ ] If anything was fixed or merged since my last read, I read the head again and re-ran the checks.
 - [ ] Generated files built from changed text are regenerated.
 
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 8.28 and 8.32 (secure coding, change management); SOC 2 CC8.1; ISO 9001 8.3.4; NIST SSDF practice PW.7.
+- Leaves: the change record (the pull request with its review and checks), linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 5. What this skill does not cover
 
 | Need | Skill |

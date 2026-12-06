@@ -208,6 +208,12 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 - [ ] What my change replaces (copies, fallbacks, aliases, wrappers and their tests) is removed in the same change and named in its description.
 - [ ] The report says what was not run.
 
+### Standards this serves
+
+- Serves: ISO/IEC/IEEE 29119 parts 2 to 4; ISO/IEC 27001 Annex A 8.29 and 8.33 (security testing, test data); IEEE 1012; ISO 9001 8.3.4.
+- Leaves: test evidence (the CI run and the test summary per release) and the test column of the traceability table, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 8. What this skill does not cover
 
 | Need | Skill |

@@ -200,6 +200,12 @@ End in one of two states only: all report files written and checked, or the run 
 - [ ] No secret value appears in the report.
 - [ ] Hardening notes are separate from findings.
 
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 5.21, 8.8 and 8.29 (supply chain, vulnerabilities, security testing); NIST SSDF practices RV; SOC 2 CC7; OWASP ASVS as the checklist; ISO/IEC 18974.
+- Leaves: vulnerability findings with severity and fix dates, the security review, corrective action records, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 9. Anti-patterns
 
 1. Checklist deviations presented as vulnerabilities.

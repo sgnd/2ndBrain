@@ -2,7 +2,7 @@
 
 This is a set of agent skills for the whole life of a product in a small team: from the first idea and the design, through code, tests, review and security, to servers, releases, docs and growth. A skill is plain text. An AI agent reads it before it does a kind of work, so that the work follows the same method each time.
 
-Most of what is here was learned from skills other people published. We say where each part came from, at which commit, under which license, and what we changed. The library watches 62 sources. We install nobody's plugin, hook or script. Each skill is a folder of text files you can read in a few minutes.
+Most of what is here was learned from skills other people published. We say where each part came from, at which commit, under which license, and what we changed. The library watches 65 sources. We install nobody's plugin, hook or script. Each skill is a folder of text files you can read in a few minutes.
 
 ## Safety rules
 
@@ -36,6 +36,7 @@ Every skill follows these rules (full list in `SPEC.md`, section 1).
 | Operations | [ship-releases](ship-releases/SKILL.md) | Preparing or reviewing a release: scope, CI, release notes, version, tag, rollout and rollback. |
 | Docs | [write-docs](write-docs/SKILL.md) | Writing or editing technical docs, decision records, READMEs, commit and pull request text, API docs, diagrams, or text an agent will read. |
 | Growth | [grow-product](grow-product/SKILL.md) | Getting a product noticed, understood, chosen or paid for: positioning, page copy, editing copy, conversion, pricing, launches, search audits, structured data, app store listings. |
+| Standards | [meet-standards](meet-standards/SKILL.md) | Work must follow a recognised standard or be ready for an audit or certification (ISO/IEC 27001, 27701, 42001, ISO 9001, SOC 2, PCI DSS, ASVS, SSDF, SLSA, WCAG, OpenChain, the life cycle standards): what each one is, whether it can be certified, and the evidence the work must leave. |
 | Working with agents | [work-with-agents](work-with-agents/SKILL.md) | Work is shared between agents or sessions, or an agent works a long time: plans in files, splitting work, briefs, handover, untrusted content. |
 | Working with agents | [write-a-skill](write-a-skill/SKILL.md) | Creating, restructuring, splitting or testing a skill: its folder, header, description, the form of its rules, and proving with a fresh agent that it works. |
 | Working with agents | [set-agent-permissions](set-agent-permissions/SKILL.md) | Setting up a coding agent for yourself or a team: permission rules, tool servers and plugins, instruction files, transcripts and telemetry, and whether a rollout is used. |
@@ -57,6 +58,7 @@ Each skill ends with a "does not cover" section that names where other work belo
 | General review against security review of a diff | `review-code` for correctness, design and tests. `audit-security` for vulnerabilities and severity. |
 | The two sides of a review | `review-code` for the reader: the method and the report. `get-reviewed` for the author: asking, describing the change, answering comments, learning from a miss. Each points to the other. |
 | Running contributor code in CI under privileged triggers | `audit-security` decides. `ship-releases` follows it when it builds or changes a pipeline. |
+| Doing the work against the evidence a standard expects of it | The skill that does the work decides how it is done. `meet-standards` names the record it leaves and where the record goes; each skill's "Standards this serves" subsection points to it. |
 | Module and contract design against Postgres schema and migrations | `design-system-of-code` for the contract and how it changes. `use-postgres` for SQL, indexes and migration mechanics. |
 | Release notes and changelogs | `ship-releases` for what they say and the version. `write-docs` for how well the prose reads. Store "what's new" text also goes to `ship-releases`. |
 | Runbooks and postmortems | `run-servers` for the content. `write-docs` for prose quality. |
@@ -77,7 +79,7 @@ Nothing to install. Do one of these:
 
 ## Sources and licenses
 
-- [SOURCES.md](SOURCES.md) lists every source (62 are watched): repository, the commit we reviewed, license, and which skills adapted it or only learned from it. Each skill also has its own `SOURCES.md` with the files taken and what we changed.
+- [SOURCES.md](SOURCES.md) lists every source (65 are watched): repository, the commit we reviewed, license, and which skills adapted it or only learned from it. Each skill also has its own `SOURCES.md` with the files taken and what we changed.
 - [LICENSES/](LICENSES/) holds the license text of every source we adapted text from, one file per source, named `<owner>__<repo>.txt`.
 - A source with no license, or one that forbids commercial use, is read only. Its text is never copied.
 - A few reference files are adapted from a CC BY-SA 4.0 source. Each sits in its own marked file, says so at its top, and stays under that license.
