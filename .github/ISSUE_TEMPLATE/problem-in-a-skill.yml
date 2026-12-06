@@ -1,0 +1,39 @@
+name: Problem in a skill
+description: A step that is wrong, unclear, contradicts another step, or makes an agent do the wrong thing.
+labels: [skill-problem]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If following the step makes an agent do something harmful (delete or send data, run unseen code, read a secret), do not report it here. Use the Security tab: see SECURITY.md.
+  - type: input
+    id: skill
+    attributes:
+      label: Skill and file
+      description: The file and line, for example skills/fix-bugs/SKILL.md:42
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: The text
+      description: Quote the exact lines.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong
+      description: What an agent does when it follows this text, or why the text is wrong or unclear.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should say or do instead
+  - type: input
+    id: agent
+    attributes:
+      label: Agent or tool
+      description: Where you saw it, if an agent was involved. Leave out anything private.

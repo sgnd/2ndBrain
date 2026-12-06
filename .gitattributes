@@ -1,0 +1,2 @@
+# Line endings stay LF: the header check and the catalog script read SKILL.md headers line by line.
+* text=auto eol=lf
