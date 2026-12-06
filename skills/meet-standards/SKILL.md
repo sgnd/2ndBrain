@@ -100,7 +100,7 @@ Never end the report with "compliant" or "certified". End it with what exists an
 A sales deadline does not change what exists. Answer each item the same day, in this shape, and run steps 2 to 7 behind it:
 
 1. Say per item what kind of thing it is (step 1) and what we hold today. "We do not hold this certificate" is a complete, honest answer; "no certificate exists for this standard" is the answer for a guidance standard.
-2. Offer only records that exist today, by name. A policy or a register that is not written yet is offered with a date, not as "available now".
+2. Offer only records that exist today, by name. A policy or a register that is not written yet is offered with a date, not as "available now". With no evidence register yet, every item has a date. A supplier's certificate or report counts once we hold a copy. Give no date for a certificate or an attestation report: an outside body decides when, after its audit.
 3. Offer the nearest real thing: a completed security questionnaire, the supplier's own certificate or report, a dated self-assessment, a conformance statement with known exceptions.
 4. Ask which items are conditions of signing and which can follow by an agreed date.
 
