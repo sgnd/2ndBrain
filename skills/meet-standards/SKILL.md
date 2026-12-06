@@ -76,7 +76,7 @@ Done when: every record from step 4 is in the register, and every policy and reg
 
 ### Step 6: Check against what an auditor asks for
 
-Each family reference ends with "What an auditor asks for". Go through it as an auditor would, with the evidence rules and sample sizes in `references/audit-readiness.md`: pick three records at random per theme, follow each link to its source, and check the dates, the owner and that the work matches the policy. Write what failed as gaps (step 4).
+Each family reference ends with "What an auditor asks for". Go through it as an auditor would, with the evidence rules in `references/audit-readiness.md`: for one-time records (scope, policy, risk register) read each one; for recurring records (changes, access reviews, incidents) take the sample size of `references/audit-readiness.md`, section 4, at random across the period. Follow each link to its source, and check the dates, the owner and that the work matches the policy. A theme with no records yet is already a gap from step 4; there is nothing to sample. Write what failed as gaps (step 4).
 
 Done when: the sample was taken, and every failure is a gap row.
 
@@ -94,6 +94,17 @@ Next step toward an audit: <one line, for example "choose an accredited certific
 ```
 
 Never end the report with "compliant" or "certified". End it with what exists and what is missing.
+
+### When a customer or partner asks this week
+
+A sales deadline does not change what exists. Answer each item the same day, in this shape, and run steps 2 to 7 behind it:
+
+1. Say per item what kind of thing it is (step 1) and what we hold today. "We do not hold this certificate" is a complete, honest answer; "no certificate exists for this standard" is the answer for a guidance standard.
+2. Offer only records that exist today, by name. A policy or a register that is not written yet is offered with a date, not as "available now".
+3. Offer the nearest real thing: a completed security questionnaire, the supplier's own certificate or report, a dated self-assessment, a conformance statement with known exceptions.
+4. Ask which items are conditions of signing and which can follow by an agreed date.
+
+Done when: the reply claims nothing that the evidence register does not hold, and each promised document has a date and an owner in the list of planned work.
 
 ## 4. Themes, skills and the records they leave
 

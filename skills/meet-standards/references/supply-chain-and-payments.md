@@ -46,6 +46,8 @@ PCI DSS (v4.0.1) applies to anyone who stores, processes or transmits payment ca
 
 The January 2025 revision of SAQ A was reported to drop two script-related requirements and add an eligibility condition that the merchant's site is protected from script attacks or that the provider gives that assurance; sources disagree on whether that covers the whole site or only the page holding the frame (secondary sources only; the PCI SSC page and its FAQ were not read; not verified).
 
+Each self-assessment questionnaire ends in an attestation of compliance that the merchant signs. It is a signed statement, not a certificate, and only the merchant's acquirer or provider decides whether it is accepted.
+
 Records: a data flow diagram of the payment path, the provider's attestation of compliance with its date, the completed questionnaire, and the change records for the payment page.
 
 ## 6. What an auditor asks for
