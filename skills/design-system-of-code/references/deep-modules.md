@@ -105,7 +105,7 @@ Third-party services you do not control. The deepened module takes the dependenc
 
 ## Testing strategy: replace, do not layer
 
-- Unit tests on the old shallow modules become candidates for retirement once tests at the deepened interface exist. Do not delete them as a side effect of the same change: fill in the retirement card of `test-code` (`references/auditing-tests.md`). An explicit request that names those tests is the yes to delete them; a general request to clean up is wider than named, so list the tests and ask.
+- Unit tests on the old shallow modules become candidates for retirement once tests at the deepened interface exist. Do not delete them as a side effect of the same change: fill in the retirement card of `test-code` (`references/auditing-tests.md`). An explicit request that names those tests is the yes to delete them; a general request to clean up is wider than named, so list the tests and ask. When the change removes a shallow module itself, its tests go with it in the same change and are named in the change description (`test-code`, step 2).
 - Write the new tests at the deepened interface.
 - Assert on observable outcomes through the interface, not on internal state.
 - Tests should survive internal refactors because they describe behaviour. A test that must change when the body changes is testing past the interface.

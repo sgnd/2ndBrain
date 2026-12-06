@@ -69,6 +69,8 @@ If code already exists before its test, write the test now, then prove it can fa
 
 For a bug fix the first test is the reduced reproduction from `fix-bugs`. A bug that recurred or reached users always gets its regression test in the project's own suite.
 
+**Remove what the change replaces.** When a fix or a change gives a behavior one new owner, remove the copies, fallbacks, aliases, wrappers and tests that it replaces, in the same change, after you check who still uses them. Version control keeps the history. Keep the coverage of malformed input, cancellation, cleanup, permissions, capacity and target identity: move it to the new owner if it lived only in a replaced test. Name every removed test in the change description, so the review sees it.
+
 Starting a prototype or exploring is fine without tests. Throw the exploration away and start the real work test-first.
 
 ### Step 3: Derive the expected value independently
@@ -176,7 +178,7 @@ A test is a liability when it breaks on every intentional change and sleeps thro
 
 A list of known failures or gaps is keyed by root cause. A new failure fails the suite, and an entry the code no longer produces fails as stale, so every fix shrinks the list.
 
-Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Do not delete anything reachable from the public entry point of a package, because users of that package may depend on what the test guards, and do not delete tests as a side effect of another task, because nobody reviews them there. Fill in the retirement card first (see the audit reference). An explicit request that names the tests is the yes to delete those tests: run the checks, say in one line what you are about to delete, delete them and report the result. A general request such as "delete the redundant ones" is wider than named: list the candidates with their cards and ask. Never delete a test that nobody asked you to delete.
+Do not delete such a test on suspicion. Delete it with evidence: what it detects, who else calls the code it protects, what stronger test remains, what history says about why it exists. Do not delete anything reachable from the public entry point of a package, because users of that package may depend on what the test guards, and do not delete tests as a side effect of another task, because nobody reviews them there. The one exception is a test that your own change replaces (step 2, "Remove what the change replaces"): it goes in the same change and is named in its description. Fill in the retirement card first (see the audit reference). An explicit request that names the tests is the yes to delete those tests: run the checks, say in one line what you are about to delete, delete them and report the result. A general request such as "delete the redundant ones" is wider than named: list the candidates with their cards and ask. Apart from the tests your change replaces, never delete a test that nobody asked you to delete.
 
 Do not weaken a check to make a result green, because the check was the only thing between a bug and the release: no bulk skips, no wider tolerances, no refreshed snapshots, no longer timeouts, no retries that hide a failure. If a threshold must move, point to a measurement or a decision.
 
@@ -203,6 +205,7 @@ Summary (full text in `references/flaky-and-slow-tests.md`):
 - [ ] Generated files and goldens that depend on changed text are regenerated and their diff read.
 - [ ] I stated which operating systems and environments the run covered and which it did not.
 - [ ] I did not weaken any gate to get green.
+- [ ] What my change replaces (copies, fallbacks, aliases, wrappers and their tests) is removed in the same change and named in its description.
 - [ ] The report says what was not run.
 
 ## 8. What this skill does not cover

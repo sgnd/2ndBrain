@@ -31,7 +31,7 @@ If the evidence conflicts (two folders, two numbering schemes), say so and ask w
 # NNNN: <Decision title, specific>
 
 ## Status
-Proposed | Accepted | Deprecated | Superseded by NNNN
+Proposed | Accepted
 
 ## Date
 YYYY-MM-DD
@@ -89,11 +89,13 @@ Notes on the parts:
 ## 4. Lifecycle
 
 ```text
-Proposed -> Accepted -> (Superseded | Deprecated)
+Proposed -> Accepted -> replaced by a new record
 ```
 
-- Keep old records. They explain the history, including decisions that turned out wrong.
-- When a decision changes, write a new record that names the old one and says why it changed; then set the old record's status to "Superseded by NNNN". Edit only the status line of the old one.
+- The code says what the program does and stays the source of truth for it. A record adds why.
+- When the code moves on from a record, write a new record for the new decision. List the old approach among its options ("we did this, and dropped it, because ..."), and name the old record by number and title.
+- Remove the old record in the same change. Version control keeps it, including decisions that turned out wrong, and the name in the new record lets a reader find it in the history. Update links to it from code comments and docs in the same change.
+- Records kept in a notes folder outside version control: move the old record to the notes' trash folder and link it from the new record. Never delete one for good without the person's word.
 - A proposed record that is never accepted or rejected is a sign the decision was made by default. Settle it.
 - Accepted does not mean permanent. Use the Review section.
 
@@ -155,6 +157,7 @@ Revisit if write volume exceeds what one primary can handle, or if the provider 
 - [ ] The context lets a newcomer understand the situation without asking.
 - [ ] At least two real options are given, each with a concrete pro and con, and each rejected option has a concrete reason.
 - [ ] Consequences list both good and bad outcomes.
-- [ ] Status and date are present. Superseded records link both ways.
-- [ ] Nothing was deleted or rewritten from earlier records, apart from the status line.
+- [ ] Status and date are present.
+- [ ] A replaced record was removed in the same change (or moved to the trash folder in a notes folder), and the new record names it.
+- [ ] Nothing was rewritten in earlier records that still hold.
 - [ ] Facts (numbers, versions, requirements) were checked against the sources.
