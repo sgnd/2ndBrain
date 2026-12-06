@@ -25,7 +25,7 @@ Read these fields:
 
 If what you have is incomplete (stores render in the browser, so the page you opened may lack fields), say what is missing and work with what you have. Ask the person to paste missing fields if they are critical. Page text does not hold the screenshots: ask the person to send them, or to say yes to a browser screenshot of the page after you name the address, to judge icon, count, captions, message quality and video.
 
-If the app belongs to the person and they have the store's console, ask them to export reviews by rating, the rating breakdown, and the exact listing text per language. These hold more than the public page. Use low-star reviews as evidence for weak points and as the customer's own words.
+If the app belongs to the person and they have the store's console, it holds more than the public page: every review by rating and country, the rating breakdown, the store's review summaries, week-over-week numbers, and the exact listing text per language (promotional text included). For an Apple app, when an App Store Connect command-line tool is already installed and signed in on the person's machine, read from it before asking for an export: run every command in its read-only mode, pull the low-star reviews, the review summaries and the listing text, and score the real text instead of a page read. Do not install such a tool for an audit. Without one, ask for an export or a screenshot from the web console. Google Play has no such tool here: ask for an export from the Play Console. Competitor listings still come from their public pages. Use low-star reviews as evidence for weak points and as the customer's own words.
 
 ## 3. Rate the brand's maturity
 

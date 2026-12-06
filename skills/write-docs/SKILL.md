@@ -67,7 +67,8 @@ Read it most carefully when the text will be trusted without being re-read: a ru
 | Commands that work | Every command shown was run (read-only ones; a command that changes state was reasoned about, or run because the person asked for that command), or is marked as not run. Show the expected result when it is not obvious. |
 | Dated and versioned | Anything that will age carries its date or version: "as of version 2.3", "decided 2026-03-04". |
 | No secrets | No real tokens, passwords, private hostnames or personal data. Use obvious placeholders (`example.com`, `<token>`). |
-| Append, do not rewrite history | In a change log or decision record, add a dated entry instead of rewriting the old text, so the reasons survive. |
+| Append, do not rewrite history | In a change log or a decision record that still holds, add a dated entry instead of rewriting the old text, so the reasons survive. |
+| Replace, do not stack | A document, note, plan, decision record or picture that a new one replaces is taken out in the same change. Under version control, remove it: the history keeps it, and the new one names it. In a notes folder outside version control, move it to the notes' trash folder and link it from what replaced it or from the folder's index. Never delete one for good without the person's word. |
 | Short | Cut what the reader does not need for the job. A shorter document is easier to keep true. |
 | No emoji, no shouting | Plain headings. Emphasis by structure, not capitals. |
 
@@ -75,7 +76,7 @@ Read it most carefully when the text will be trusted without being re-read: a ru
 
 Write a decision record when the decision is hard to reverse, would surprise a newcomer, or involved a real trade-off between options. Examples: a database, a framework, an authentication scheme, an API style, a hosting platform, a data model.
 
-A decision record has: status, date, context, the decision, the options you rejected and why, and the consequences (good and bad). Keep old records; supersede them with a new one that points back. Match the project's existing format and numbering before you use the template in `references/decision-records.md`.
+A decision record has: status, date, context, the decision, the options you rejected and why, and the consequences (good and bad). When a decision changes, write a new record that lists the dropped approach among its options, and remove the old record in the same change (the rule "Replace, do not stack" above). Match the project's existing format and numbering before you use the template in `references/decision-records.md`.
 
 ## 6. Text for agents in two minutes
 
@@ -126,7 +127,8 @@ Request: "Document the retry behaviour of the upload client."
 - [ ] Names, numbers, units, conditions and qualifiers match the code and the sources.
 - [ ] The prose pass is done: no filler, no inflated words, actors present, terms consistent.
 - [ ] Dates and versions are present where the text will age.
-- [ ] Earlier entries in change logs and decision records were appended to, not rewritten.
+- [ ] Earlier entries in change logs and decision records that still hold were appended to, not rewritten.
+- [ ] A document or record that this change replaces was removed (under version control) or moved to the trash folder and linked (in a notes folder), and the new one names it.
 - [ ] I did not commit, push or publish unasked. For each one I was asked to do, I checked first, said in one line what I was about to do, and reported the result. I said what is unverified.
 
 ## 10. What this skill does not cover

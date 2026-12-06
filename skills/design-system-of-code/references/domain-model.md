@@ -133,17 +133,16 @@ That is enough. A record may be one paragraph. The value is in recording that a 
 
 - **Considered options**: when the rejected alternatives are worth remembering.
 - **Consequences**: when downstream effects are not obvious.
-- **Status**: when a record has been replaced.
 
 ### When a decision changes
 
 The code says what the program does and stays the source of truth for it. A record adds why. When the code moves on:
 
 1. Write a new record for the new decision. In its Considered options, list the old approach: "we did this, and dropped it, because ...".
-2. Mark the old record "Superseded by NNNN" and keep it. Source note: the original skill deletes the old record and relies on version control. We keep it with a status line because links to it from issues and code comments stay valid, and not everyone who reads it has the history.
-3. Delete a record that fails the three-part bar above. That is cleanup, not supersession.
+2. Remove the old record in the same change. Version control keeps it. The new record names the old one by number and title, so a reader who follows an old link can find it in the history. Update links to it from code comments and docs in the same change.
+3. Delete a record that fails the three-part bar above only when the person asks for it. That is cleanup, not a replacement.
 
-Decide this once per repository and write the rule in the first line of `docs/adr/README.md`, so the practice is the same everywhere.
+A project that keeps its records in a notes folder outside version control moves the old record to the notes' trash folder instead, and the new record links to it (`write-docs`, section 4, "Replace, do not stack").
 
 ## Checks
 
@@ -151,4 +150,4 @@ Decide this once per repository and write the rule in the first line of `docs/ad
 - [ ] No two words in code or docs name one concept; no one word names two.
 - [ ] The glossary holds no implementation detail.
 - [ ] A record exists only where all three conditions hold.
-- [ ] A superseded record points to the one that replaced it.
+- [ ] A replaced record is gone from the folder in the same change, and the new record names it.
