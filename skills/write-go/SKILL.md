@@ -1,6 +1,6 @@
 ---
 name: write-go
-description: Use when writing, changing or reviewing Go code: error handling, goroutines and channels, nil and slice safety, command-line tools, Go security (injection, files, network, crypto), and Go-specific testing details. Pair it with the test, security and design skills for process, audits and architecture.
+description: "Use when writing, changing or reviewing Go code: error handling, goroutines and channels, nil and slice safety, command-line tools, Go security (injection, files, network, crypto), and Go-specific testing details. Pair it with the test, security and design skills for process, audits and architecture."
 ---
 
 # Write Go

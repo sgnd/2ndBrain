@@ -82,6 +82,16 @@ Nothing to install. Do one of these:
 - A source with no license, or one that forbids commercial use, is read only. Its text is never copied.
 - A few reference files are adapted from a CC BY-SA 4.0 source. Each sits in its own marked file, says so at its top, and stays under that license.
 
+## Check the headers
+
+Run:
+
+```
+sh skills/check-headers.sh
+```
+
+It reads the header of every `SKILL.md` and fails when one is not valid YAML, holds a key other than `name` and `description`, or names another folder. It only reads, needs `python3`, and exits with 1 on a failure. Run it before every commit that touches a header. A description with ": " in it must be quoted, or GitHub and strict readers refuse the header.
+
 ## Check for upstream changes
 
 Run:

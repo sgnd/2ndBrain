@@ -1,6 +1,6 @@
 ---
 name: write-swift
-description: Use when writing, changing or reviewing Swift and SwiftUI code for Apple platforms: state and data flow, view structure, Swift concurrency and Swift 6 migration, performance, navigation, adaptive layout, and macOS app structure.
+description: "Use when writing, changing or reviewing Swift and SwiftUI code for Apple platforms: state and data flow, view structure, Swift concurrency and Swift 6 migration, performance, navigation, adaptive layout, and macOS app structure."
 ---
 
 # Write Swift and SwiftUI

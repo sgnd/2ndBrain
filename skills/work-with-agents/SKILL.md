@@ -1,6 +1,6 @@
 ---
 name: work-with-agents
-description: Use when work is shared between agents or sessions, or an agent works for a long time: keeping a plan in files, splitting work, briefing a sub-agent, reviewing its work, handing over, or reading untrusted content.
+description: "Use when work is shared between agents or sessions, or an agent works for a long time: keeping a plan in files, splitting work, briefing a sub-agent, reviewing its work, handing over, or reading untrusted content."
 ---
 
 # work-with-agents

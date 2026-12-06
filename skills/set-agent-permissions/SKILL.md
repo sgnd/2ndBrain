@@ -1,6 +1,6 @@
 ---
 name: set-agent-permissions
-description: Use when you set up a coding agent for yourself or a team: its permission rules, which tool servers and plugins to allow, the instruction files it reads, transcripts and telemetry, and how to tell whether a rollout is used.
+description: "Use when you set up a coding agent for yourself or a team: its permission rules, which tool servers and plugins to allow, the instruction files it reads, transcripts and telemetry, and how to tell whether a rollout is used."
 ---
 
 # set-agent-permissions

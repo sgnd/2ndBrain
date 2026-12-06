@@ -1,6 +1,6 @@
 ---
 name: ship-releases
-description: Use when preparing or reviewing a release: setting its scope, grouping fixes into pull requests, reading a red or green CI check, writing release notes or a changelog, choosing a version, deciding if a tag is safe, or planning a rollout and rollback. It keeps releases small, checked against the code and reversible.
+description: "Use when preparing or reviewing a release: setting its scope, grouping fixes into pull requests, reading a red or green CI check, writing release notes or a changelog, choosing a version, deciding if a tag is safe, or planning a rollout and rollback. It keeps releases small, checked against the code and reversible."
 ---
 
 # ship-releases

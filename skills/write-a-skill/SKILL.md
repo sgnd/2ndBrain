@@ -1,6 +1,6 @@
 ---
 name: write-a-skill
-description: Use when you create, restructure, split or test an agent skill: its folder, its header, its description, the form of its rules, and proving with a fresh agent that it works.
+description: "Use when you create, restructure, split or test an agent skill: its folder, its header, its description, the form of its rules, and proving with a fresh agent that it works."
 ---
 
 # write-a-skill
@@ -30,6 +30,7 @@ Before you write a line, name the failure you saw in an agent's behavior, in its
 
 - The folder is named with lowercase letters and hyphens, in English, and says the job.
 - `SKILL.md` has a header with `name` and `description` only. No tool permissions, no model setting, no hooks, no commands. A header is always in the agent's context, so it holds no order, no address and no install step.
+- A description that holds ": " (a colon and a space) or " #" is put in double quotes, with the same words. Unquoted, it is not valid YAML, and GitHub and strict readers refuse the whole header. `sh skills/check-headers.sh` checks every header of the library (`references/write-a-skill.md`, section 2).
 - The description says when to read the skill, in one or two sentences, and lists the cases that should trigger it. It does not summarize the method: an agent that reads a summary of the steps may follow the summary instead of the skill.
 - The main file says: when to read it, the method as numbered steps, the checks before "done", what the skill does not cover and which skill does, and the reference files. Longer material goes in `references/`. Keep the main file under about 400 lines.
 
@@ -82,7 +83,7 @@ For the safety review of a skill that someone else wrote, use `review-a-skill`.
 The same list is in `references/write-a-skill.md`, section 11.
 
 - [ ] The failure the skill addresses was seen in a baseline run (for discipline rules), or the need was checked another way.
-- [ ] The header holds only `name` and `description`. The description says when to read the skill.
+- [ ] The header holds only `name` and `description`, and `sh skills/check-headers.sh` passes. The description says when to read the skill.
 - [ ] Each branch has one trigger word in the description.
 - [ ] The main file is under about 400 lines. Longer material is in reference files, each reached by a pointer.
 - [ ] Every step ends in a criterion the agent can check.

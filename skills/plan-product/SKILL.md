@@ -1,6 +1,6 @@
 ---
 name: plan-product
-description: Use when a product or feature is still an idea or a plan: to understand the problem, write the requirements, choose what to build first, or test the plan before launch. Also use to review an existing requirements document, roadmap or backlog.
+description: "Use when a product or feature is still an idea or a plan: to understand the problem, write the requirements, choose what to build first, or test the plan before launch. Also use to review an existing requirements document, roadmap or backlog."
 ---
 
 # plan-product
