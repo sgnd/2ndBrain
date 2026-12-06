@@ -152,6 +152,12 @@ A settings row has a toggle drawn as a styled `div` with an icon, and "Saved" ap
 9. On Apple platforms I tried Dynamic Type at the accessibility sizes, Reduce Motion, VoiceOver, Voice Control names and Switch Control reach, or I wrote which I could not test.
 10. I did not claim conformance because an automated tool passed.
 
+### Standards this serves
+
+- Serves: WCAG 2.2 and ISO/IEC 40500:2025 (which adopts WCAG 2.2).
+- Leaves: the accessibility test record per screen and criterion, and the accessibility statement, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## What this skill does not cover
 
 | Need | Read |

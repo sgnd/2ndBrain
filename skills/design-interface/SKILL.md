@@ -1,6 +1,6 @@
 ---
 name: design-interface
-description: Read before designing, building, restyling or reviewing the look and feel of an interface, web or native Apple: structure, type, color, light and dark, surfaces, states, motion and taste. For keyboard, screen reader, contrast and text-size checks read check-accessibility next to it.
+description: "Read before designing, building, restyling or reviewing the look and feel of an interface, web or native Apple: structure, type, color, light and dark, surfaces, states, motion and taste. For keyboard, screen reader, contrast and text-size checks read check-accessibility next to it."
 ---
 
 # Design an interface

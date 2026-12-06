@@ -141,6 +141,12 @@ Undo:     restore the .bak file, nginx -t, reload.
 - [ ] What is still open, and what I need from the person, is written down.
 - [ ] Nothing was installed before the exact command was shown, and nothing was committed, pushed or deployed unasked.
 
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 5.24 to 5.30, 8.13, 8.15, 8.16; ISO 22301 8.4 and 8.5; SOC 2 CC7; ISO/IEC 20000-1 incident management.
+- Leaves: incident records and postmortems, backup and restore test records, continuity exercise records, access reviews, the asset list, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 10. What this skill does not cover
 
 | Need | Use instead |

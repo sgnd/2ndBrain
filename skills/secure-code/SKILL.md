@@ -226,6 +226,12 @@ For each boundary you named in Step 1, add at least one test that tries the abus
 - [ ] Abuse-case tests exist, ran, and assert that the side effect did not happen. Say which command ran them.
 - [ ] A webhook endpoint checks the signature on the raw body, the timestamp window and the event ID, in that order.
 
+### Standards this serves
+
+- Serves: ISO/IEC 27001 Annex A 8.24 to 8.28 (cryptography, secure development, requirements, architecture, coding); OWASP ASVS requirements; NIST SSDF practices PW; ISO/IEC 27034.
+- Leaves: the security review in the change record, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
+
 ## 5. Rationalizations to reject
 
 | Thought | Why it is wrong |

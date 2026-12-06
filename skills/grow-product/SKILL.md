@@ -1,6 +1,6 @@
 ---
 name: grow-product
-description: Use when the task is to get a product noticed, understood, chosen or paid for: positioning, page copy, editing copy, conversion, pricing, launches, search audits, structured data, or an app store listing.
+description: "Use when the task is to get a product noticed, understood, chosen or paid for: positioning, page copy, editing copy, conversion, pricing, launches, search audits, structured data, or an app store listing."
 ---
 
 # grow-product

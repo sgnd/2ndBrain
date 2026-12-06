@@ -1,6 +1,6 @@
 ---
 name: work-with-agents
-description: Use when work is shared between agents or sessions, or an agent works for a long time: keeping a plan in files, splitting work, briefing a sub-agent, reviewing its work, handing over, or reading untrusted content.
+description: "Use when work is shared between agents or sessions, or an agent works for a long time: keeping a plan in files, splitting work, briefing a sub-agent, reviewing its work, handing over, or reading untrusted content."
 ---
 
 # work-with-agents
@@ -151,6 +151,12 @@ Everything else within the work you were given, you decide, write down as a ruli
 - [ ] The state or handover file is current.
 - [ ] Finished sessions were checked with commands and closed.
 - [ ] Nothing was committed, pushed, merged, published, deployed, paid, deleted or sent that the person did not ask for. Each one that was asked for was done after the checks, with a one-line notice and a reported result.
+
+### Standards this serves
+
+- Serves: ISO/IEC 42001 (AI systems in the life cycle); ISO/IEC 27001 Annex A 8.25 and 8.4 (secure development, access to source code).
+- Leaves: change records for agent work with the human who approved it, and the AI system inventory, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
 
 ## What this skill does not cover
 

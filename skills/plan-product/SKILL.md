@@ -1,6 +1,6 @@
 ---
 name: plan-product
-description: Use when a product or feature is still an idea or a plan: to understand the problem, write the requirements, choose what to build first, or test the plan before launch. Also use to review an existing requirements document, roadmap or backlog.
+description: "Use when a product or feature is still an idea or a plan: to understand the problem, write the requirements, choose what to build first, or test the plan before launch. Also use to review an existing requirements document, roadmap or backlog."
 ---
 
 # plan-product
@@ -130,6 +130,12 @@ Write down the decisions taken (what, why, how to undo), the assumptions still o
 - [ ] The three attacks were done, and every launch-blocking tiger has an owner and a date.
 - [ ] Open assumptions and deferred work are listed.
 - [ ] Your reply says what you left out on purpose, so the person can ask for it.
+
+### Standards this serves
+
+- Serves: ISO/IEC/IEEE 29148 (requirements); ISO/IEC 25010 (quality characteristics for non-functional requirements); ISO/IEC/IEEE 12207 technical processes; ISO 9001 8.2; OWASP ASVS as security requirements.
+- Leaves: the requirements document with IDs, sources and verification methods, and the traceability table, linked from the evidence register.
+- How a standard maps to this work, and what an auditor asks for: `meet-standards`.
 
 ## What this skill does not cover
 
