@@ -64,6 +64,7 @@ A test that matches one of these fails the bar unless the retention list below n
 - repeated invocations of the same contract;
 - per-caller replays of a shared helper's own tests;
 - tests whose only job is to keep a test-only export, global or wrapper alive;
+- local copies of a shared setup, removal or liveness helper;
 - production code whose only callers are tests.
 
 ## 5. Retention list
@@ -115,6 +116,10 @@ Use proof in proportion to the risk:
 - **Merging or deleting:** trace the actual call paths and show that the survivors catch the same mistake. Similar names, a shared helper or overlapping line coverage do not prove duplication.
 - **Shared fixtures:** reset mutable state; check isolation and cleanup between failures; gains must not rely on order or accidental cache hits.
 - **A suspicious green:** inject a controlled failure in a private copy and see whether the existing test or gate catches it. A test may only repeat its mock, import abandoned code, or hide a failure of a child process or checker. Restore the copy afterwards.
+- **A test that pins a bug:** look for tests that assert a wrong value as the expected one, not only for weak tests. Examples: a generic "fix your input" hint on a refusal whose input was valid; `retryable: true` where the same request can never succeed; a lifecycle state collapsed to `"unknown"`; the internal schema checked where clients receive a different, advertised one. When the fix lands, change that test in the same change. Do not keep both.
+- **Unchecked setup:** assert every setup call. A setup step that failed quietly can make the later check pass for no reason.
+- **Vague matchers:** a matcher names the key fact the bug would break (identity, linkage, retry meaning, what was written). `expect.any(...)` or a bare "an error happened" flag also passes for the wrong error.
+- **A known-failures list:** when a suite keeps a list of known failures or gaps, key each entry by its root cause. A new failure must fail the suite, and an entry the code no longer produces must fail as stale, so every fix shrinks the list.
 - **Regression tests:** it must fail at the current head before the repair, in its own assertion (a failure from an import or fixture is a test defect). It must pass at the base as a control, and pass after the repair. Record: fails at head: yes; passes at base: yes, unavailable (why) or manual; passes after fix: yes or pending.
 
 ## 9. Worked examples
