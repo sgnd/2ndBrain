@@ -67,13 +67,14 @@ Rules that hold for every page, whatever the style. The brief can override a sty
 | 5 | Grid tracks that hold images use `minmax(0, 1fr)`. Display headings can break long words and shrink |
 | 6 | Every interactive element has a visible `:focus-visible` state that appears instantly |
 | 7 | Every animation has a reduced-motion fallback, and content is visible with scripting off |
-| 8 | No invented metric, testimonial, logo wall or case-study count |
+| 8 | No invented metric, testimonial, logo wall or case-study count. Ask before replacing factual copy or adding a claim |
 | 9 | No eyebrow, and no label in tracked capitals or small caps. Labels, captions, table heads, tags and nav links are the body face, a step smaller, sentence case, untracked |
 | 10 | No middle-dot meta strings, no arrow glued to link text, no decorative status dots |
 | 11 | No purple-to-blue gradient, no card inside a card, no emoji as an icon, no hand-drawn browser or OS window |
 | 12 | The hero's headline, one sentence and the primary action are all visible without scrolling at 1280 by 800 |
 | 13 | Marketing pages only: about 80 words on any one screen. The hero's text is the headline, one sentence and its actions |
 | 14 | Marketing pages only: the container is capped and centered. At very wide screens the gutters grow, the measure and the grids do not |
+| 15 | No emblem tied to militarism, supremacy or a hate movement as ornament (rising-sun rays, the Confederate battle flag, Nazi-era insignia, or a stylized variant of one). Use a neutral form. Factual documentation stays as it is |
 
 Rules 9, 12, 13 and 14 are marketing rules. In app UI a tracked small-caps section label may be part of the system, and the first screen shows the work, not a headline. The project's own design system decides.
 

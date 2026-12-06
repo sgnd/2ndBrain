@@ -25,9 +25,9 @@
     {
       "repository": "pbakaus/impeccable",
       "url": "https://github.com/pbakaus/impeccable",
-      "commit": "e133001fee028d577d3640aecc107f4d6805cf34",
+      "commit": "2c8eadfe116fd49e53ac8bc7e0b90495758335e5",
       "license": "Apache-2.0",
-      "reviewed": "2026-12-01"
+      "reviewed": "2026-12-06"
     },
     {
       "repository": "anthropics/skills",

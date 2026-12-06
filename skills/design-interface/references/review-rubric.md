@@ -11,7 +11,7 @@ This file adapts the critique rubric and audit references of that source (the en
 1. Resolve the scope: a screen, a flow, a feature. State it. If it is too large to inspect credibly, narrow it to one complete flow (the one the request centers on, or the entry path every person passes) and state what you excluded. Never imply uninspected surfaces were reviewed.
 2. Recon: framework, styling system, component library, tokens, supported viewports. Read what the project says about its own interface.
 3. Cover empty, loading, error and narrow-width states where they exist.
-4. Every finding cites a file and line (or a screen) and shows what it is today. A visual claim from source alone is not a finding when runtime decides the result. A check you could not run is "not verified", not a finding.
+4. Every finding cites a file and line (or a screen) and shows what it is today. A visual claim from source alone is not a finding when runtime decides the result. A check you could not run is "not verified", not a finding. When the app cannot run, start from committed visual-regression goldens or screenshot fixtures: check that they match the current tokens, styles, components and assets, and compare the captures of each theme and variant.
 5. A review is read-only by default. Do not edit unless asked.
 
 ## 2. Cognitive load checklist
@@ -47,6 +47,8 @@ Score each of ten heuristics from 0 to 4. A 4 means genuinely excellent, not goo
 | 10 Help and documentation | Searchable, contextual, task-focused, concise | None | The right information at the right moment |
 
 Scores 1 to 3 sit between: 1 is mostly failing, 2 is partial with major gaps, 3 is good with minor gaps.
+
+For each heuristic below 4, name the findings whose fixes earn its next point, P0 and P1 findings first: `F3, F7 -> 3`. The score table then shows, per heuristic, the finding behind the score and its next point.
 
 ## 4. Personas
 
@@ -107,10 +109,11 @@ If the change under review adds something deletion would fix, that is the findin
 
 1. Score or verdict first (audit health score for a web screen, platform conformance verdict for native: "does this read as native or a ported website?").
 2. Summary: the count by severity, the top three to five issues, the next steps.
-3. Findings by severity. For each: the name, the location (component, file, line), the category, the impact on people, the standard it breaks (if any), the fix.
+3. Findings by severity. Give each an ID (`F1`, `F2`, ...) and: the severity, the heuristic it breaks, the location (component, file, line), what is wrong, the impact on people, the standard it breaks (if any), the fix.
 4. Systemic patterns: "hard-coded colors in 15 components", "targets under 44px throughout mobile". One root cause is one finding with every location listed.
 5. What works well. Name the good practices to keep.
 6. Recommended next actions in priority order.
 7. A coverage line: what you inspected, what was not verified, and why.
+8. Since the last review: only when an earlier written review of the same target exists. Open it after this report is written, so it cannot change this run's scores or findings. For each earlier finding, check its location in the current code (or the page, if it is still up) and mark it fixed, partly fixed, still open, or unchecked when nothing showed its state.
 
-Cap the list (about 15 findings). A short review, or no findings, is a valid result. Do not pad. Do not report an issue without saying why it matters, and verify a finding before reporting it so you do not pass on false positives. Everything cannot be P0.
+Report every distinct defect as its own finding. Do not cap the list or bundle distinct defects, because the next review checks each one; one root cause with many locations stays one finding. The summary still names only the top three to five. A short review, or no findings, is a valid result. Do not pad. Do not report an issue without saying why it matters, and verify a finding before reporting it so you do not pass on false positives. Everything cannot be P0.
