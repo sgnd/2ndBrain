@@ -1,0 +1,158 @@
+# lib.sh: helpers shared by the kit tools. Each tool sources it; it is never run by itself.
+# Every organization-specific value comes from ORGANIZATION.md (a copy of ../ORGANIZATION.example.md),
+# read by org.awk. No tool holds a name, an address or a repository of its own.
+# Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
+# KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
+# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120).
+# shellcheck shell=sh
+
+kit_name=${0##*/}
+kit_dir=$(cd "$(dirname "$0")" && pwd)
+dry=0
+
+die() { echo "$kit_name: $*" >&2; exit 1; }
+say() { echo "$kit_name: $*"; }
+today() { printf '%s\n' "${KIT_DATE:-$(date +%Y-%m-%d)}"; }
+
+# The one function that talks to GitHub. Tests point KIT_GH at a stub.
+kit_gh() { "${KIT_GH:-gh}" "$@"; }
+
+# run <command ...>: runs a command that changes something; in a dry run it only prints it.
+run() { if [ "$dry" = 1 ]; then echo "dry-run: $*"; else "$@"; fi; }
+
+org_file() {
+  if [ -n "${KIT_ORG:-}" ]; then printf '%s\n' "$KIT_ORG"; return 0; fi
+  _top=$(git rev-parse --show-toplevel 2>/dev/null || true)
+  if [ -n "$_top" ] && [ -f "$_top/ORGANIZATION.md" ]; then printf '%s\n' "$_top/ORGANIZATION.md"; return 0; fi
+  printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/2ndbrain/ORGANIZATION.md"
+}
+
+# org_all: every key and value of the organization file, tab separated.
+org_all() { _f=$(org_file); [ -f "$_f" ] && awk -f "$kit_dir/org.awk" "$_f"; return 0; }
+
+# org <key> [default]: the value of one key. Without a default, a missing key stops the tool with a sentence
+# that names the key and the file.
+org() {
+  _f=$(org_file); _v=
+  [ -f "$_f" ] && _v=$(awk -v want="$1" -f "$kit_dir/org.awk" "$_f")
+  if [ -n "$_v" ]; then printf '%s\n' "$_v"; return 0; fi
+  if [ $# -ge 2 ]; then printf '%s\n' "$2"; return 0; fi
+  [ -f "$_f" ] || die "no organization file at $_f: copy ORGANIZATION.example.md there and fill it in, or set KIT_ORG"
+  die "the key $1 is missing in $_f: add a row for it (ORGANIZATION.example.md shows each key)"
+}
+
+# product: the product key of the current repository, found by its origin address in products.<name>.repo.
+product() {
+  if [ -n "${KIT_PRODUCT:-}" ]; then printf '%s\n' "$KIT_PRODUCT"; return 0; fi
+  _url=$(git remote get-url origin 2>/dev/null) || die "no origin remote here: set KIT_PRODUCT"
+  _r=$(printf '%s\n' "$_url" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+  _p=$(org_all | awk -F'\t' -v want="$_r" '$1 ~ /^products\.[^.]+\.repo$/ && $2 == want { split($1, a, "."); print a[2]; exit }')
+  [ -n "$_p" ] || die "no products.<name>.repo row says $_r in $(org_file): add it, or set KIT_PRODUCT"
+  printf '%s\n' "$_p"
+}
+
+# pkey <field> [default]: products.<product>.<field>.
+pkey() { _p=$(product) || exit 1; if [ $# -ge 2 ]; then org "products.$_p.$1" "$2"; else org "products.$_p.$1"; fi; }
+
+repo() { pkey repo; }
+branch() { pkey branch main; }
+# list_file: products.<name>.list. A path that is not absolute starts at org.notes_dir (when it is set).
+list_file() {
+  _l=$(pkey list)
+  # shellcheck disable=SC2088  # "~/" is matched as text on purpose: a value read from the file is not expanded
+  case $_l in "~/"*) _l="$HOME/${_l#"~/"}" ;; esac
+  case $_l in
+    /*) ;;
+    *) _n=$(org org.notes_dir "")
+       # shellcheck disable=SC2088
+       case $_n in "~/"*) _n="$HOME/${_n#"~/"}" ;; esac
+       [ -z "$_n" ] || _l="$_n/$_l" ;;
+  esac
+  printf '%s\n' "$_l"
+}
+
+# visibility_raw: public, private, internal or unknown. KIT_VISIBILITY, then products.<name>.visibility, then GitHub.
+# Anything else, or a failed call to GitHub, is unknown.
+visibility_raw() {
+  _v=${KIT_VISIBILITY:-}
+  [ -n "$_v" ] || _v=$(pkey visibility "")
+  [ -n "$_v" ] || _v=$(kit_gh repo view "$(repo)" --json visibility -q .visibility 2>/dev/null || true)
+  _v=$(printf '%s' "$_v" | tr '[:upper:]' '[:lower:]')
+  case $_v in public|private|internal) printf '%s\n' "$_v" ;; *) echo unknown ;; esac
+}
+
+# visibility: public, private or internal. When it cannot be read it says so and counts as public, the strict
+# side: the privacy gate runs and nothing is skipped.
+visibility() {
+  _v=$(visibility_raw)
+  if [ "$_v" = unknown ]; then
+    echo "$kit_name: could not read the visibility of $(repo): treated as public (set products.$(product).visibility to stop this)" >&2
+    echo public
+  else printf '%s\n' "$_v"; fi
+}
+
+# ids_public: yes when the row IDs of this product may appear on its public pages (products.<name>.public_ids).
+# An unreadable visibility counts as public with private IDs: the strict side on both counts.
+ids_public() {
+  _v=$(visibility_raw)
+  case $_v in
+    unknown) return 1 ;;
+    public) [ "$(pkey public_ids yes)" = yes ] ;;
+    *) return 0 ;;
+  esac
+}
+
+# sha256: the SHA-256 of standard input.
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+
+# need_number <value>: a pull request is given by its number. An address would send gh to the repository in it.
+need_number() { case $1 in ''|*[!0-9]*) die "$1 is not a pull request number: give the number, not an address" ;; esac; }
+
+# kit_login: the GitHub login the tools act as.
+kit_login() { kit_gh api user -q .login; }
+
+# rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
+rows() { awk -f "$kit_dir/rows.awk" "${1:-$(list_file)}"; }
+
+# body_rows <file> and body_issues <file> <owner/repo>: what a pull request text names.
+# A row is named on a line "Row: AB12" (several IDs may follow); an issue on a line
+# "Closes #12", "Fixes <repository>#12", or "Refs" and the address of an issue.
+body_rows() {
+  grep -iE '^Row:' "$1" | sed -E 's/^[Rr][Oo][Ww]: *//' | awk '{ gsub(/[,;. ]+/, "\n"); print }' |
+    grep -E '^[A-Z][A-Z]?[A-Z]?[0-9]+$' || true
+}
+body_issues() {
+  grep -iE '^(closes|fixes|resolves|refs) +' "$1" | awk -v R="$2" '{
+    t = $2
+    if (t ~ /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/issues\/[0-9]/) { split(t, a, "/"); t = a[4] "/" a[5] "#" a[7] }
+    else if (t ~ /^#[0-9]/) t = R t
+    sub(/[^0-9]+$/, "", t)
+    if (t ~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/) print t }'
+}
+
+# private_names <string> [<string>]: the privacy gate on short texts that go public: a branch name, a title.
+private_names() {
+  sh "$kit_dir/check-private.sh" --no-files --name "$1" --name "${2:-$1}" >/dev/null 2>&1 || {
+    sh "$kit_dir/check-private.sh" --no-files --name "$1" --name "${2:-$1}" >&2 || true
+    die "private text in a name that would be public: see the lines above"; }
+}
+
+# private_check <file ...>: the privacy gate on text that is about to go to a public page.
+private_check() { sh "$kit_dir/check-private.sh" --no-files --file "$@" >/dev/null 2>&1 || {
+  sh "$kit_dir/check-private.sh" --no-files --file "$@" >&2 || true
+  die "private text in what would be public: see the lines above"; }; }
+
+# set_cell <ID> <issue|status> <text> [list]: writes one cell of one row; refuses when the row is not there once
+# or the file changed meanwhile. In a dry run it prints the new row instead.
+set_cell() {
+  _l=${4:-$(list_file)}
+  [ -f "$_l" ] || die "no list at $_l"
+  _new=$(mktemp "${TMPDIR:-/tmp}/kit-row.XXXXXX")
+  _before=$(cksum <"$_l")
+  if ! KIT_VALUE=$3 awk -v id="$1" -v cell="$2" -f "$kit_dir/set-cell.awk" "$_l" >"$_new"; then
+    rm -f "$_new"; die "row $1 is not in $_l exactly once: nothing written"
+  fi
+  if [ "$dry" = 1 ]; then echo "dry-run: row $1 would read:"; grep -E "^\| *\**$1\** *\|" "$_new"; rm -f "$_new"; return 0; fi
+  [ "$(cksum <"$_l")" = "$_before" ] || { rm -f "$_new"; die "$_l changed while writing: nothing written, try again"; }
+  cat "$_new" >"$_l"; rm -f "$_new"
+}

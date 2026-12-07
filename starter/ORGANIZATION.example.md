@@ -1,0 +1,72 @@
+# Organization file (example)
+
+This is the one file that holds data about you or your organization: names, repositories, the author, the
+security contact, words that must never go public, and where your notes live. Every tool and template of the
+kit reads its values from here. No tool holds a value of its own.
+
+How to use it:
+
+1. Copy this file to `ORGANIZATION.md`. Put the copy at `~/.config/2ndbrain/ORGANIZATION.md`, or at the top of
+   the repository you work in. Git ignores the name `ORGANIZATION.md` in this repository; add it to the
+   `.gitignore` of every other repository too.
+2. Replace every sample value. Keep the key in the first column: a tool finds a row by its key.
+3. Run `sh tools/check-kit.sh` to see that nothing is tracked or hardcoded that should not be.
+
+The format: a table row whose first cell is a key (lowercase words joined by dots) gives that key the text of
+its second cell. A value may sit in backticks. A pipe inside a value is written `\|`. Text outside the tables
+is ignored. The sample values below are made up; none of them is a real name, address or word.
+
+## The organization
+
+| Key | Value | What reads it |
+|---|---|---|
+| `org.name` | Acme Example Ltd | templates: the full name, for legal and formal text |
+| `org.short_name` | Acme | templates: the name used in everyday text |
+| `org.author` | Jane Example <jane@example.com> | check-commits.sh: the only author and committer of a commit |
+| `org.security_contact` | security@example.com | templates: where a security report goes |
+| `org.notes_dir` | ~/2ndbrain/starter/notes | list_file in lib.sh: a relative `products.<name>.list` starts here; right after a clone, the notes folder of the clone |
+| `org.kit_dir` | ~/2ndbrain/starter | templates: where the kit lives, so that `{{org.kit_dir}}/tools/ship.sh` is a path that works in any repository |
+| `org.subject_pattern` | `^[a-z][a-z0-9/-]*: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title |
+
+## One block per product
+
+Replace `app` with a short key for each product. A product is one repository and one list of planned work.
+
+| Key | Value | What reads it |
+|---|---|---|
+| `products.app.repo` | acme/app | every tool: the GitHub repository, owner/name |
+| `products.app.list` | planned-work/index.md | the list of planned work, a path (relative to `org.notes_dir`) |
+| `products.app.prefix` | AP | next-id.sh: the letters before a row number |
+| `products.app.branch` | main | the default branch (default main) |
+| `products.app.visibility` | public | public or private (default: asked from GitHub) |
+| `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes) |
+| `products.app.review_lines` | 40 | land.sh: more changed lines than this need a posted review (default 40) |
+| `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh: a change to a path that matches needs a posted review (default `^\.github/`) |
+| `products.app.min_checks` | 1 | merge-when-green.sh: the least passing checks that count as a real CI run (default 1) |
+| `products.app.required_checks` | lint,test | merge-when-green.sh: names of checks that must all pass, separated by commas (default none: set it) |
+| `products.app.require_review` | no | land.sh: yes means every change needs a posted review, not only a large one (default no) |
+| `products.app.require_other_reviewer` | no | land.sh: yes means a review by the pull request's author does not count (default no) |
+| `products.app.since_pr` | 0 | sync-check.sh: pull requests up to this number are not checked for a row |
+
+## Private words
+
+Text that must never reach a public page: a client name, an internal product name, a server name, a person's
+name. check-private.sh refuses a file or a commit message that holds one. A value is an extended regular
+expression (grep -E), matched with case. Add one row per word, numbered.
+
+| Key | Value | What reads it |
+|---|---|---|
+| `private.word.1` | `Acme Internal` | check-private.sh |
+| `private.word.2` | `project-nightingale` | check-private.sh |
+
+Text that is fine although it looks private, such as the address of your own public repository, goes in
+`private.allow` rows. It is removed before the words are checked.
+
+| Key | Value | What reads it |
+|---|---|---|
+| `private.allow.1` | `github\.com/acme/app` | check-private.sh |
+| `private.allow.2` | `name@company\.com` | check-private.sh: a sample address in the skill texts of this repository; delete in your copy |
+| `private.allow.3` | `/home/rev/` | check-private.sh: a sample path in the skill texts of this repository; delete in your copy |
+
+A private word can also come from a CI secret: put one pattern per line in the secret `PRIVATE_WORDS_TEXT` and
+pass it to the job as an environment variable. It is added to the rows above.

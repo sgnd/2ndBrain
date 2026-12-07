@@ -1,0 +1,237 @@
+#!/bin/sh
+# check-private.sh: the privacy gate. Fails when a file, a file name, a commit message or a short text (a branch
+# name, a pull request title) holds private text.
+# Usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...]
+#                            [--example-words] [--fail-on-binary]
+#                            [--allow-binary <regex> ...]
+#   no option: every file git tracks or would track (not ignored) in the current repository, and its name
+#   --file: these files too (a pull request text, a review, release notes); --commits: these commit messages;
+#   --name: a short text to check as it is (a branch name, a title; repeat the option for each)
+#   --example-words: CI of a repository that has no organization file and no PRIVATE_WORDS_TEXT (a fork): check
+#     the sample words only, and say so loudly
+#   --fail-on-binary: a file that cannot be read as text is a hit, not only a count (CI should pass it)
+#   --allow-binary: with --fail-on-binary, a regular expression for the paths of binary files the repository
+#     really holds (images, for example); repeat the option for each
+# Each hit is printed as "<where>:<line>: <rule>", never with the matched text, so a hit in a public CI log does
+# not repeat the private word. A file name that holds a private word is printed as "file name #N", not by name.
+# Rules:
+#   token              the shape of a common API token or a private key
+#   home path          /Users/<name>/ or /home/<name>/, except placeholder names (you, user, runner, ...)
+#   email              an address outside example domains and noreply addresses
+#   private word #N    pattern N of the private word list (case does not matter; a zero-width character or a
+#                      line break inside a word does not hide it: "(across a line break)" says so; runs of
+#                      spaces, tabs and other space characters count as one space; invisible format characters
+#                      are removed)
+#   organization file  a file named ORGANIZATION.md is tracked or staged in a public repository
+#   not read as text   (with --fail-on-binary, or a UTF-16 file iconv cannot convert) a file the gate cannot read
+# The private word list never ships: it is read from the rows private.word.* of your ORGANIZATION.md (lib.sh says
+# where that file is) and from the environment variable PRIVATE_WORDS_TEXT (one pattern per line, for a CI
+# secret). Without both the gate fails: a missing file must not turn the check off. Rows private.allow.* name text
+# that is fine (for example your public repository's address); it is removed before the words are checked.
+# Patterns are extended regular expressions (grep -E). A pattern that is not valid is a hit.
+# What a text gate cannot see, said plainly:
+#   - look-alike letters (a Cyrillic "a" for a Latin one) and other spellings of a word;
+#   - words in images, PDFs, compressed files, archives and other binary files (they are counted, not read);
+#   - private facts that hold no word you listed.
+# The example organization file is not word-checked, because it holds the sample words.
+# Reads only. Needs: git, grep, awk, sed, od; iconv for UTF-16 files.
+# Exit: 0 clean, 1 private text found or the gate cannot run safely, 2 usage error.
+set -eu
+. "$(dirname "$0")/lib.sh"
+files=1; extra=; commits=; names=; example_words=0; fail_bin=0; binallow=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --no-files) files=0; shift ;;
+    --file) shift; while [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; do extra="$extra
+$1"; shift; done ;;
+    --name) names="$names
+${2:?}"; shift 2 ;;
+    --commits) commits=${2:?}; shift 2 ;;
+    --example-words) example_words=1; shift ;;
+    --fail-on-binary) fail_bin=1; shift ;;
+    --allow-binary) binallow="$binallow
+${2:?}"; shift 2 ;;
+    *) echo "usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...] [--example-words] [--fail-on-binary] [--allow-binary <regex> ...]" >&2; exit 2 ;;
+  esac
+done
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-private.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+printf '%s\n' "$binallow" | sed '/^$/d' >"$T/binallow"; [ -s "$T/binallow" ] || echo '^$^' >"$T/binallow"
+mkdir -p "$T/m/f" "$T/m/x" "$T/m/c" "$T/e/f" "$T/e/x" "$T/e/c" "$T/j/f" "$T/j/x" "$T/j/c"
+: >"$T/map"; : >"$T/exkeys"
+example="$kit_dir/../ORGANIZATION.example.md"
+
+# The word and allow lists. A missing file or an empty list fails closed.
+real=$(org_file)
+: >"$T/words"; : >"$T/allow"
+source_kind=
+if [ -f "$real" ]; then
+  awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+  awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
+  source_kind="organization file"
+fi
+if [ -n "${PRIVATE_WORDS_TEXT:-}" ]; then
+  printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
+  source_kind="${source_kind:+$source_kind and }PRIVATE_WORDS_TEXT"
+fi
+if [ ! -s "$T/words" ]; then
+  if [ "$example_words" = 1 ]; then
+    awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+    awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
+    source_kind="EXAMPLE WORDS ONLY"
+    echo "check-private: EXAMPLE WORDS ONLY: your own private words were not checked, only the sample words" >&2
+  elif [ -f "$real" ]; then
+    die "$real has no private.word row and PRIVATE_WORDS_TEXT is empty: the gate would check no word of yours. Add a row, or pass --example-words to check the sample words only"
+  else
+    die "no organization file at $real and no PRIVATE_WORDS_TEXT: the gate would check no word of yours. Create ORGANIZATION.md, set PRIVATE_WORDS_TEXT, or pass --example-words to check the sample words only (a fork's CI)"
+  fi
+fi
+# Text that is fine for the email and home path rules only (never removed before a private word is checked).
+cat >"$T/ballow" <<'EOF'
+[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)*example\.(com|org|net)
+[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.example
+[A-Za-z0-9._%+-]+@users\.noreply\.github\.com
+noreply@github\.com
+git@github\.com
+/(Users|home)/(you|user|me|runner|example|name|alice|bob|ubuntu|jane|someone)([^A-Za-z0-9._-]|$)
+EOF
+
+# mirror <source> <key>: copies of the text under $T/{m,e,j}/<key>, with carriage returns and zero-width characters
+# removed. m: the allowed text of your file removed too (used for words and tokens); e: the built-in allowed text
+# removed as well (email and home path rules); j: the lines joined, once with nothing and once with a space between
+# them (a word split by a line break).
+mirror() {
+  LC_ALL=C awk -v AL="$T/allow" -v BL="$T/ballow" -v OM="$T/m/$2" -v OE="$T/e/$2" -v OJ="$T/j/$2" '
+    BEGIN {
+      # invisible format characters (Unicode Cf and look-alikes of nothing), removed
+      z[1] = "\342\200[\213-\217\252-\256]"; z[2] = "\342\201[\240-\244\246-\257]"; z[3] = "\357\273\277"
+      z[4] = "\302\255"; z[5] = "\330\234"; z[6] = "\341\240\216"; z[7] = "\357\277[\271-\273]"; z[8] = "\363\240[\200\201][\200-\277]"
+      # spaces of other kinds, each one a plain space
+      sp[1] = "\302\240"; sp[2] = "\342\200[\200-\212\250\251\257]"; sp[3] = "\342\201\237"; sp[4] = "\343\200\200"; sp[5] = "\341\232\200"
+      while ((getline l < AL) > 0) if (l != "") a[++na] = l
+      while ((getline l < BL) > 0) if (l != "") b[++nb] = l
+      printf "" > OM; printf "" > OE; printf "" > OJ
+    }
+    { line = $0; gsub(/\r/, "", line)
+      for (k = 1; k <= 8; k++) gsub(z[k], "", line)
+      for (k = 1; k <= 5; k++) gsub(sp[k], " ", line)
+      gsub(/[ \t]+/, " ", line)
+      for (i = 1; i <= na; i++) gsub(a[i], "", line)
+      print line > OM
+      for (i = 1; i <= nb; i++) gsub(b[i], "", line)
+      print line > OE
+      j0 = j0 line; j1 = j1 (NR > 1 ? " " : "") line }
+    END { print j0 > OJ; print j1 > OJ; close(OM); close(OE); close(OJ) }' "$1"
+}
+
+nf=0; nc=0; nbin=0; hits=0
+hit() { printf '%s\n' "$1"; hits=$((hits + 1)); }
+# ingest <source> <key> <display>: reads one file as text, or counts it as not readable as text.
+ingest() {
+  _s=$1
+  [ -s "$_s" ] || { nf=$((nf + 1)); return 0; }
+  enc=
+  case $(od -An -tx1 -N2 "$_s" | tr -d ' \n') in fffe|feff) enc=UTF-16 ;; esac
+  # UTF-16 without a byte-order mark: every other byte is zero
+  case $(od -An -tx1 -N4 "$_s" | tr -d ' \n') in
+    [0-9a-f][0-9a-f]00[0-9a-f][0-9a-f]00) [ -n "$enc" ] || enc=UTF-16LE ;;
+    00[0-9a-f][0-9a-f]00[0-9a-f][0-9a-f]) [ -n "$enc" ] || enc=UTF-16BE ;;
+  esac
+  if [ -n "$enc" ]; then
+    if command -v iconv >/dev/null 2>&1 && iconv -f "$enc" -t UTF-8 "$_s" >"$T/conv" 2>/dev/null; then _s=$T/conv
+    else hit "$3:0: not read as text ($enc, and iconv could not convert it)"; return 0; fi
+  fi
+  if ! grep -qI '' "$_s" 2>/dev/null; then
+    nbin=$((nbin + 1))
+    if [ "$fail_bin" = 1 ] && ! printf '%s\n' "$3" | grep -qE -f "$T/binallow"; then hit "$3:0: not read as text (binary)"; fi
+    return 0
+  fi
+  mirror "$_s" "$2"; printf '%s\t%s\n' "$2" "$3" >>"$T/map"; nf=$((nf + 1))
+}
+
+top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+: >"$T/names.txt"
+if [ "$files" = 1 ]; then
+  mkdir "$T/names"
+  (cd "$top" && git ls-files -z -co --exclude-standard) | tr '\0' '\001' |
+    awk -v dir="$T/names" 'BEGIN { RS = "\001"; ORS = "" } length($0) { n++; printf "%s", $0 > (dir "/" n); close(dir "/" n) }'
+  i=1
+  while [ -f "$T/names/$i" ]; do
+    p=$(cat "$T/names/$i")
+    printf '%s\n' "$p" | tr '\n\r' '  ' >>"$T/names.txt"
+    disp=$(printf '%s' "$p" | LC_ALL=C tr -c '[:print:]' '?')
+    case $p in ORGANIZATION.example.md|*/ORGANIZATION.example.md) echo "f/$i" >>"$T/exkeys" ;; esac
+    [ -f "$top/$p" ] && ingest "$top/$p" "f/$i" "$disp"
+    i=$((i + 1))
+  done
+fi
+x=0
+printf '%s\n' "$extra" | sed '/^$/d' >"$T/extra"
+while IFS= read -r p; do
+  [ -f "$p" ] || die "no file $p"
+  x=$((x + 1)); ingest "$p" "x/$x" "$(basename "$p")"
+done <"$T/extra"
+if [ -n "$commits" ]; then
+  for h in $(git rev-list "$commits"); do
+    git log -1 --format=%B "$h" >"$T/msg"; k=c/$(printf %s "$h" | cut -c1-8)
+    mirror "$T/msg" "$k"; printf '%s\tcommit-%s\n' "$k" "$(printf %s "$h" | cut -c1-8)" >>"$T/map"; nc=$((nc + 1))
+  done
+fi
+[ ! -s "$T/names.txt" ] || mirror "$T/names.txt" "@name"
+printf '%s\n' "$names" | sed '/^$/d' >"$T/str.txt"
+[ ! -s "$T/str.txt" ] || mirror "$T/str.txt" "@str"
+
+# report <rule> <pattern> <mirror folder> <case flag: -i or empty> [<suffix>]: prints where the pattern matches.
+# A pattern grep cannot compile is a hit.
+# shellcheck disable=SC2086  # $4 is empty or the one flag -i
+report() {
+  _rc=0
+  (cd "$T/$3" && grep -rnIE $4 -e "$2" .) >"$T/out" 2>"$T/err" || _rc=$?
+  if [ "$_rc" -ge 2 ]; then hit "check-private: $1: not a valid regular expression"; return 0; fi
+  [ -s "$T/out" ] || return 0
+  sed -E 's#^\./##; s#^([^:]*:[0-9]+):.*#\1#' "$T/out" >"$T/hits"
+  if [ -n "${6:-}" ]; then
+    # drop places that the plain check of the same word has found already
+    sed -E 's#:[0-9]+$##' "$T/hits" | sort -u >"$T/k1"
+    grep -vxFf "$6" "$T/k1" >"$T/k2" || true
+    sed 's#$#:0#' "$T/k2" >"$T/hits"
+  fi
+  [ -s "$T/hits" ] || return 0
+  awk -F: -v MAP="$T/map" -v RULE="$1${5:+ $5}" 'BEGIN { while ((getline l < MAP) > 0) { split(l, a, "\t"); d[a[1]] = a[2] } }
+    { k = $1; ln = $2
+      if (k == "@name") print "file name #" ln ": " RULE
+      else if (k == "@str") print "name string #" ln ": " RULE
+      else print ((k in d) ? d[k] : k) ":" ln ": " RULE }' "$T/hits" >"$T/pr"
+  cat "$T/pr"
+  hits=$((hits + $(wc -l <"$T/pr")))
+}
+report token '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})' m ""
+report "home path" '/(Users|home)/[A-Za-z0-9._-]+/' e ""
+report email '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+' e ""
+while IFS= read -r k; do rm -f "$T/m/$k" "$T/e/$k" "$T/j/$k"; done <"$T/exkeys"
+i=0
+while IFS= read -r w; do
+  i=$((i + 1))
+  report "private word #$i" "$w" m -i
+  # the plain hits of this word, as places, so that the joined check reports only what is new
+  (cd "$T/m" && grep -rlIiE -e "$w" . 2>/dev/null | sed 's#^\./##' || true) >"$T/plain"
+  report "private word #$i" "$w" j -i "(across a line break)" "$T/plain"
+done <"$T/words"
+nw=$i
+
+# The real organization file must never be in a public repository.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  org_tracked=$(cd "$top" && git ls-files --cached | grep -E '(^|/)ORGANIZATION\.md$' || true)
+  if [ -n "$org_tracked" ]; then
+    vis=${KIT_VISIBILITY:-}
+    [ -n "$vis" ] || vis=$( (pkey visibility "") 2>/dev/null || true)
+    [ -n "$vis" ] || vis=public
+    if [ "$vis" = public ]; then
+      printf '%s\n' "$org_tracked" | sed 's/$/:0: organization file (tracked or staged in a public repository)/'
+      hits=$((hits + $(printf '%s\n' "$org_tracked" | wc -l)))
+    fi
+  fi
+fi
+
+echo "check-private: $nf files, $nc commit messages, $nw private patterns from the $source_kind: $hits hits" >&2
+[ "$nbin" = 0 ] || echo "check-private: $nbin binary files not checked (the gate reads text only; use --fail-on-binary to fail on them)" >&2
+[ "$hits" = 0 ]

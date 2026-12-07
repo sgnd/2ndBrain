@@ -1,0 +1,719 @@
+#!/bin/sh
+# tools.test.sh: one tool at a time, with the cases the walk does not reach: the refusals and edge cases of every
+# tool. Each case runs a tool against a local fixture (a bare git repository as the remote, gh-stub.sh in place
+# of gh) and compares the exit code and a piece of the output. Nothing is published, and the real gh is never
+# called. Sample secrets are built from parts at run time, so this file holds no token, address or path of
+# its own that the privacy gate would flag.
+# Usage: sh starter/tools/tests/tools.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
+#   The folder defaults to the one beside tests/; breakage.test.sh points it at a broken copy.
+# Needs: git, awk, sed. Ends with "tools: N cases as expected, M not". Exit 0 when every case went as expected.
+# shellcheck disable=SC2016  # backticks in the sample rows are text, not command substitution
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+tools=$(cd "${1:-$(dirname "$here")}" && pwd)
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-tools.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
+export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
+unset PRIVATE_WORDS_TEXT KIT_VISIBILITY
+
+ok=0; bad=0; OUT=
+# t <name> <want exit> <want text or -> <command ...>: runs in the current folder.
+t() {
+  name=$1; want=$2; text=$3; shift 3
+  OUT=$("$@" 2>&1); rc=$?
+  has=0; case $OUT in *"$text"*) has=1 ;; esac
+  if [ "$rc" = "$want" ] && { [ "$text" = - ] || [ "$has" = 1 ]; }; then ok=$((ok + 1))
+  else bad=$((bad + 1)); echo "FAIL: $name (exit $rc, wanted $want, text \"$text\")"; printf '%s\n' "$OUT" | sed 's/^/    /'; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; fi
+}
+# absent <name> <text>: the output of the last t does not hold the text.
+absent() {
+  has=0; case $OUT in *"$2"*) has=1 ;; esac
+  if [ "$has" = 1 ]; then bad=$((bad + 1)); echo "FAIL: $1 (the output holds \"$2\")"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; else ok=$((ok + 1)); fi
+}
+# present <name> <text>: the output of the last t holds the text.
+present() {
+  has=0; case $OUT in *"$2"*) has=1 ;; esac
+  if [ "$has" = 1 ]; then ok=$((ok + 1)); else bad=$((bad + 1)); echo "FAIL: $1 (the output lacks \"$2\")"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; fi
+}
+sha() { git -C "$1" rev-parse HEAD; }
+
+# fx <name> [visibility]: a fresh remote, clone, organization file, list and stub, in $F.
+fx() {
+  F=$T/$1; vis=${2-public}; visrow=; [ -z "$vis" ] || visrow="| \`products.app.visibility\` | $vis |"
+  mkdir -p "$F/gh/runs" "$F/gh/checks" "$F/notes"
+  export STUB_DIR="$F/gh" STUB_BARE="$F/remote.git" KIT_ORG="$F/ORGANIZATION.md"
+  cat >"$KIT_ORG" <<EOF
+| Key | Value |
+|---|---|
+| \`org.author\` | Jane Example <jane@example.com> |
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | $F/notes/gaps.md |
+| \`products.app.prefix\` | AB |
+$visrow
+| \`products.app.review_lines\` | 40 |
+| \`private.word.1\` | \`Secret Project Q\` |
+| \`private.allow.1\` | \`github\\.com/demo/app\` |
+EOF
+  cat >"$F/notes/gaps.md" <<'EOF'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| AB01 | First gap | P1 | S | not assigned | none | none | Open (2026-12-01) |
+| AB02 | Second gap | P2 | S | not assigned | none | none | Open (2026-12-01) |
+EOF
+  git init -q --bare -b main "$STUB_BARE"
+  git clone -q "$STUB_BARE" "$F/app" 2>/dev/null
+  (cd "$F/app" && echo "# app" >README.md && git add README.md && git commit -q -m "docs: start" && git push -q origin main)
+  echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-parse main)"
+  cd "$F/app" || exit 1
+}
+# mkpr <branch> <title> <body text>: a branch with one file, shipped with ship.sh (pushed, pull request opened, ship
+# record posted); sets PR and H.
+mkpr() {
+  slug=${1#*/}
+  git checkout -q -b "$1" origin/main
+  echo "$1" >"file-$slug.txt"; git add "file-$slug.txt"; git commit -q -m "$2"
+  printf '%s\n' "$3" >"$F/body-$slug"
+  shipout=$(sh "$tools/ship.sh" "$2" "$F/body-$slug" 2>&1)
+  PR=$(printf '%s\n' "$shipout" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); H=$(sha .)
+  git checkout -q main
+}
+# mkpr_raw: the same, but the pull request is opened straight on the stand-in, with no ship record.
+mkpr_raw() {
+  slug=${1#*/}
+  git checkout -q -b "$1" origin/main
+  echo "$1" >"file-$slug.txt"; git add "file-$slug.txt"; git commit -q -m "$2"; git push -q origin "$1"
+  printf '%s\n' "$3" >"$F/body-$slug"
+  url=$("$KIT_GH" pr create -R demo/app -H "$1" -B main -t "$2" -F "$F/body-$slug")
+  PR=${url##*/}; H=$(sha .)
+  git checkout -q main
+}
+mark() { echo "SUCCESS test" >"$STUB_DIR/checks/$H"; }
+
+# ---------------------------------------------------------------- org.awk and lib.sh
+fx org
+t "org.awk: the last row of a key wins and backticks go" 0 "Jane Example <jane@example.com>" awk -v want=org.author -f "$tools/org.awk" "$KIT_ORG"
+printf '| `products.app.prefix` | ZZ |\n' >>"$KIT_ORG"
+t "org.awk: a later row replaces an earlier one" 0 "ZZ" awk -v want=products.app.prefix -f "$tools/org.awk" "$KIT_ORG"
+printf '| `x.pipe` | a \\| b |\n' >>"$KIT_ORG"
+t "org.awk: an escaped pipe stays in the value" 0 "a | b" awk -v want=x.pipe -f "$tools/org.awk" "$KIT_ORG"
+grep -v 'products.app.prefix' "$KIT_ORG" >"$F/noprefix.md"
+t "next-id: a missing organization key names the key and the file" 1 "the key products.app.prefix is missing" env KIT_ORG="$F/noprefix.md" sh "$tools/next-id.sh" --list "$F/notes/gaps.md"
+t "next-id: no organization file says where to put it" 1 "no organization file at" sh -c "KIT_ORG=$T/none.md sh $tools/next-id.sh --list $F/notes/gaps.md"
+fx notes-dir
+printf '| `org.notes_dir` | %s |\n' "$F/notes" >>"$KIT_ORG"
+printf '| `products.app.list` | gaps.md |\n' >>"$KIT_ORG"
+t "list_file: a relative list starts at org.notes_dir" 0 "AB03" sh "$tools/next-id.sh"
+
+# The product is found from the address of origin when KIT_PRODUCT is not set.
+fx origin
+git remote set-url origin https://github.com/demo/app.git
+t "product: found from an https origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+git remote set-url origin git@github.com:demo/app.git
+t "product: found from an ssh origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+git remote set-url origin https://github.com/other/thing.git
+t "product: an origin that no products row names is refused" 1 "no products.<name>.repo row says other/thing" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+
+# ---------------------------------------------------------------- next-id, add-row, mark-row
+fx ids
+t "next-id: the next number after the highest" 0 "AB03" sh "$tools/next-id.sh"
+printf '| AB09 | Late gap | P2 | S | x | none | none | Open (2026-12-01) |\n' >>"$F/notes/gaps.md"
+t "next-id: a gap in the numbers is not filled; 09 counts as nine" 0 "AB10" sh "$tools/next-id.sh"
+printf '| AB09 | Same ID again | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
+t "next-id: warns about one ID on two rows" 0 "one ID is on two rows: AB09" sh "$tools/next-id.sh"
+t "next-id: a list that is not there" 1 "no list at" sh "$tools/next-id.sh" --list "$F/none.md"
+t "next-id: an option it does not know" 2 "usage:" sh "$tools/next-id.sh" --bogus
+
+fx rows
+t "add-row: writes the next ID and prints it" 0 "AB03" sh "$tools/add-row.sh" "A pipe | in the gap" --priority P1 --size M
+t "add-row: the row is in the list, the pipe escaped, the status dated" 0 "| AB03 | A pipe \\| in the gap | P1 | M | not assigned | none | none | Open (2026-12-07) |" grep '^| AB03' "$F/notes/gaps.md"
+t "add-row: a dry run writes nothing" 0 "would add" sh "$tools/add-row.sh" "Not written" --dry-run
+t "add-row: the dry run left the list alone" 1 - grep -q 'Not written' "$F/notes/gaps.md"
+t "add-row: no text is a usage error" 2 "usage:" sh "$tools/add-row.sh"
+t "add-row: two texts are a usage error" 2 "give the text once" sh "$tools/add-row.sh" one two
+printf '# empty\n' >"$F/empty.md"
+sed "s#products.app.list\` | .*#products.app.list\` | $F/empty.md |#" "$KIT_ORG" >"$F/org-empty.md"
+t "add-row: a list without a table is refused" 1 "no table" env KIT_ORG="$F/org-empty.md" sh "$tools/add-row.sh" "x"
+t "mark-row: done goes first and the old status stays after Earlier" 0 "row AB01: Done (2026-12-07)" sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app/pull/7"
+t "mark-row: the cell reads as written" 0 "Done (2026-12-07): https://github.com/demo/app/pull/7 Earlier: Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
+cp "$F/notes/gaps.md" "$F/before.md"
+t "mark-row: a row that is not there writes nothing" 1 "is not in" sh "$tools/mark-row.sh" AB99 "done" "x"
+t "mark-row: the list is unchanged after the refusal" 0 - cmp "$F/before.md" "$F/notes/gaps.md"
+printf '| AB02 | Twin | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
+cp "$F/notes/gaps.md" "$F/before.md"
+t "mark-row: a row on two lines writes nothing" 1 "exactly once" sh "$tools/mark-row.sh" AB02 "done" "x"
+t "mark-row: the list is unchanged after the refusal on two lines" 0 - cmp "$F/before.md" "$F/notes/gaps.md"
+t "mark-row: an unknown state word" 2 "done, part, released, deferred or dropped" sh "$tools/mark-row.sh" AB01 finished "x"
+t "mark-row: text is required" 2 "usage:" sh "$tools/mark-row.sh" AB01 "done"
+t "mark-row: a dry run shows the row and writes nothing" 0 "would read" sh "$tools/mark-row.sh" AB01 part "half" --dry-run
+t "mark-row: the dry run kept the done state first" 0 "Done (2026-12-07)" grep '^| AB01' "$F/notes/gaps.md"
+t "mark-row: deferred is its own state for rows.awk" 0 "deferred" sh -c "sh $tools/mark-row.sh AB01 deferred 'waits on X' >/dev/null && awk -f $tools/rows.awk $F/notes/gaps.md | awk -F'\\t' '\$1 == \"AB01\" { print \$2 }'"
+
+# ---------------------------------------------------------------- check-private
+fx priv
+tok="ghp_$(printf '%036d' 0)"; key="-----BEGIN ""RSA PRIVATE KEY-----"; mail="bob@real""corp.io"; home="/Us""ers/carol/x"; hp="/ho""me/dave/y"
+grep -v 'private.word' "$KIT_ORG" >"$F/org-nowords.md"
+printf 'clean text\n' >"$F/p-clean"
+printf 'the key is %s\n' "$tok" >"$F/p-token"
+printf '%s\nabc\n' "$key" >"$F/p-key"
+printf 'write to %s\n' "$mail" >"$F/p-mail"
+printf 'see %s\n' "$home" >"$F/p-home"
+printf 'see %s\n' "$hp" >"$F/p-hp"
+printf 'about Secret Project Q\n' >"$F/p-word"
+printf 'write to a@example.com and noreply@github.com and /Us''ers/you/x and git@github.com:o/r\n' >"$F/p-ok"
+printf 'see github.com/demo/app and Secret Project Q\n' >"$F/p-allowed-then-word"
+t "check-private: clean text passes" 0 "0 hits" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
+t "check-private: an API token" 1 "p-token:1: token" sh "$tools/check-private.sh" --no-files --file "$F/p-token"
+absent "check-private: the token is not printed" "$tok"
+t "check-private: a private key header" 1 "p-key:1: token" sh "$tools/check-private.sh" --no-files --file "$F/p-key"
+t "check-private: an email address" 1 "p-mail:1: email" sh "$tools/check-private.sh" --no-files --file "$F/p-mail"
+absent "check-private: the address is not printed" "$mail"
+t "check-private: a macOS home path" 1 "p-home:1: home path" sh "$tools/check-private.sh" --no-files --file "$F/p-home"
+t "check-private: a Linux home path" 1 "p-hp:1: home path" sh "$tools/check-private.sh" --no-files --file "$F/p-hp"
+t "check-private: a private word from ORGANIZATION.md" 1 "p-word:1: private word #1" sh "$tools/check-private.sh" --no-files --file "$F/p-word"
+absent "check-private: the word is not printed" "Secret Project"
+t "check-private: example domains, noreply, placeholder paths and git@github.com are fine" 0 "0 hits" sh "$tools/check-private.sh" --no-files --file "$F/p-ok"
+t "check-private: an allowed text is removed, a word beside it still hits" 1 "private word #1" sh "$tools/check-private.sh" --no-files --file "$F/p-allowed-then-word"
+t "check-private: a word from PRIVATE_WORDS_TEXT" 1 "private word #2" env PRIVATE_WORDS_TEXT="clean" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
+t "check-private: no organization file and no PRIVATE_WORDS_TEXT fails closed" 1 "no organization file" env KIT_ORG="$T/none.md" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
+t "check-private: --example-words checks the sample words and says so" 0 "EXAMPLE WORDS ONLY" env KIT_ORG="$T/none.md" sh "$tools/check-private.sh" --no-files --example-words --file "$F/p-clean"
+t "check-private: a file with no private.word row fails closed" 1 "has no private.word row" env KIT_ORG="$F/org-nowords.md" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
+t "check-private: PRIVATE_WORDS_TEXT alone is enough" 0 "0 hits" env KIT_ORG="$T/none.md" PRIVATE_WORDS_TEXT="zzzz" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
+t "check-private: an option it does not know" 2 "usage:" sh "$tools/check-private.sh" --bogus
+t "check-private: a file that is not there" 1 "no file" sh "$tools/check-private.sh" --no-files --file "$F/none"
+printf 'tracked\n' >"$F/app/ORGANIZATION.md"; git add -f ORGANIZATION.md
+t "check-private: a tracked ORGANIZATION.md in a public repository" 1 "organization file (tracked or staged" sh "$tools/check-private.sh" --no-files
+git rm -q --cached ORGANIZATION.md; rm -f ORGANIZATION.md
+printf 'hello\n' >hello.txt; git add hello.txt; git commit -q -m "docs: about Secret Project Q"
+t "check-private: a commit message is read" 1 "commit-" sh "$tools/check-private.sh" --no-files --commits HEAD~1..HEAD
+printf 'a file with Secret Project Q in it\n' >tracked-word.txt; git add tracked-word.txt
+t "check-private: the default run reads every tracked file" 1 "tracked-word.txt:1: private word #1" sh "$tools/check-private.sh"
+git rm -q -f --cached tracked-word.txt; rm -f tracked-word.txt
+
+# ---------------------------------------------------------------- check-commits
+fx commits
+git checkout -q -b feat/x origin/main
+echo a >a.txt; git add a.txt; git commit -q -m "scripts: add a"
+t "check-commits: a good commit" 0 "1 commits pass" sh "$tools/check-commits.sh"
+echo b >b.txt; git add b.txt; git -c user.name="Other Person" -c user.email=other@example.com commit -q --author="Other Person <other@example.com>" -m "scripts: add b"
+export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
+t "check-commits: another author" 1 "author is Other Person" sh "$tools/check-commits.sh"
+git reset -q --hard HEAD~1
+echo c >c.txt; git add c.txt; git commit -q -m "Added c"
+t "check-commits: a subject without an area" 1 "the subject does not match" sh "$tools/check-commits.sh"
+git commit -q --amend -m "fixup! scripts: add a"
+t "check-commits: a fixup commit" 1 "fixup, squash or WIP" sh "$tools/check-commits.sh"
+git commit -q --amend -m "scripts: WIP on c"
+t "check-commits: a WIP commit" 1 "fixup, squash or WIP" sh "$tools/check-commits.sh"
+git commit -q --amend -m "scripts: a subject that is far too long to read in one line of a log, as it runs past seventy-two"
+t "check-commits: a subject over 72 characters" 1 "longer than 72" sh "$tools/check-commits.sh"
+git commit -q --amend -m "scripts: add c"
+t "check-commits: an empty range" 1 "no commits in" sh "$tools/check-commits.sh" HEAD..HEAD
+t "check-commits: two ranges are a usage error" 2 "usage:" sh "$tools/check-commits.sh" one two
+fx commits-private private
+git checkout -q -b feat/y origin/main
+echo a >a.txt; git add a.txt; git commit -q -m "scripts: about Secret Project Q"
+t "check-commits: private text passes in a private repository" 0 "1 commits pass" sh "$tools/check-commits.sh"
+
+# ---------------------------------------------------------------- issue-for-row, start-branch
+fx issue
+t "issue-for-row: opens the issue and writes owner/repo#n into the row" 0 "issue demo/app#1" sh "$tools/issue-for-row.sh" AB01
+t "issue-for-row: the title carries the row ID when IDs are public" 0 "AB01: First gap" cat "$STUB_DIR/issue/1/title"
+t "issue-for-row: the row links the issue" 0 "demo/app#1" grep '^| AB01' "$F/notes/gaps.md"
+t "issue-for-row: a linked row opens nothing again" 0 "already links" sh "$tools/issue-for-row.sh" AB01
+t "issue-for-row: no second issue was made" 1 - test -d "$STUB_DIR/issue/2"
+t "issue-for-row: a row that is not there" 1 "is not in" sh "$tools/issue-for-row.sh" AB77
+t "issue-for-row: a dry run opens nothing" 0 "would open an issue" sh "$tools/issue-for-row.sh" AB02 --dry-run
+t "issue-for-row: the dry run opened nothing" 1 - test -d "$STUB_DIR/issue/2"
+t "issue-for-row: no ID is a usage error" 2 "usage:" sh "$tools/issue-for-row.sh"
+fx issue-noid
+printf '| `products.app.public_ids` | no |\n' >>"$KIT_ORG"
+t "issue-for-row: private IDs are left out of a public title" 0 "issue demo/app#1" sh "$tools/issue-for-row.sh" AB01
+t "issue-for-row: the public title is the gap alone" 0 "First gap" cat "$STUB_DIR/issue/1/title"
+absent "issue-for-row: no ID in the public title" "AB01"
+sed -i.bak 's/Second gap/Second gap for Secret Project Q/' "$F/notes/gaps.md"
+t "issue-for-row: private text in a public issue is refused" 1 "private text" sh "$tools/issue-for-row.sh" AB02 --dry-run
+t "issue-for-row: the refusal opened nothing" 1 - test -d "$STUB_DIR/issue/2"
+fx branch
+t "start-branch: makes the branch and the worktree from origin/main" 0 "branch feat/AB01-greet" sh "$tools/start-branch.sh" AB01 feat greet
+t "start-branch: the worktree is there" 0 - test -d "$F/wt-AB01-greet"
+t "start-branch: a kind it does not know" 1 "kind is feat" sh "$tools/start-branch.sh" AB01 wip greet
+t "start-branch: a slug with capitals" 1 "lowercase words" sh "$tools/start-branch.sh" AB01 feat Greet
+t "start-branch: a row that is not there" 1 "is not in" sh "$tools/start-branch.sh" AB77 feat greet
+t "start-branch: a missing slug is a usage error" 2 "usage:" sh "$tools/start-branch.sh" AB01 feat
+t "start-branch: the same branch twice fails" 1 "exists already" sh "$tools/start-branch.sh" AB01 feat greet
+git worktree remove --force "$F/wt-AB01-greet"
+t "start-branch: a branch that exists without its worktree is refused with its own message" 1 "the branch feat/AB01-greet exists already" sh "$tools/start-branch.sh" AB01 feat greet
+fx branch-noid
+printf '| `products.app.public_ids` | no |\n' >>"$KIT_ORG"
+t "start-branch: private IDs stay out of branch and worktree names" 0 "branch feat/greet in" sh "$tools/start-branch.sh" AB01 feat greet
+t "start-branch: a dry run adds nothing" 0 "dry-run:" sh "$tools/start-branch.sh" AB02 fix typo --dry-run
+t "start-branch: the dry run made no worktree" 1 - test -d "$F/wt-typo"
+
+# ---------------------------------------------------------------- ship, post-review
+fx ship
+printf 'Row: AB01\n' >"$F/text"
+git checkout -q -b feat/s origin/main; echo s >s.txt; git add s.txt; git commit -q -m "scripts: add s"
+t "ship: a text file that is not there" 1 "is empty" sh "$tools/ship.sh" "scripts: add s" "$F/none-text-here"
+printf 'No row here.\n' >"$F/text0"
+t "ship: a text that names no row and no issue" 1 "names no row and no issue" sh "$tools/ship.sh" "scripts: add s" "$F/text0"
+printf 'Row: AB99\n' >"$F/text9"
+t "ship: a row that is not in the list" 1 "names row AB99" sh "$tools/ship.sh" "scripts: add s" "$F/text9"
+git commit -q --amend -m "Added s"
+t "ship: a commit that fails the commit checks, with a good title" 1 "a commit fails the checks" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+git commit -q --amend -m "scripts: add s"
+t "ship: a title without an area" 1 "title does not match" sh "$tools/ship.sh" "Add s" "$F/text"
+echo dirty >dirty.txt
+t "ship: uncommitted changes" 1 "uncommitted changes" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+rm -f dirty.txt
+printf 'Row: AB01\nSecret Project Q\n' >"$F/textp"
+t "ship: private text in a public pull request text" 1 "private text" sh "$tools/ship.sh" "scripts: add s" "$F/textp"
+t "ship: a dry run says what it would do and pushes nothing" 0 "would push" sh "$tools/ship.sh" "scripts: add s" "$F/text" --dry-run
+t "ship: the dry run pushed nothing" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/heads/feat/s
+git checkout -q main
+t "ship: refuses the default branch" 1 "work on a branch" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+git checkout -q feat/s
+(cd "$F" && git clone -q "$STUB_BARE" other 2>/dev/null && cd other && git config user.name x && git config user.email x@example.com && echo o >o.txt && git add o.txt && git commit -q -m "docs: other" && git push -q origin main)
+t "ship: a branch that does not hold origin/main" 1 "does not hold origin/main" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+git merge -q origin/main -m "scripts: merge main" 2>/dev/null || git merge -q origin/main --no-edit
+t "ship: pushes and opens the pull request" 0 "SHIPPED demo/app#1" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+t "ship: the same branch again does not open a second pull request" 0 "SHIPPED demo/app#1" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+t "ship: no force push, the remote branch equals the local head" 0 "$(sha .)" git --git-dir="$STUB_BARE" rev-parse refs/heads/feat/s
+git commit -q --allow-empty -m "scripts: more"
+git checkout -q --detach
+t "ship: a detached head is refused" 1 "work on a branch" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+git checkout -q feat/s
+printf 'Verdict: ready\n\nRead by someone who did not write it.\n' >"$F/rv"
+printf 'No verdict line.\n' >"$F/rvbad"
+printf 'Verdict: ready\nSecret Project Q is named.\n' >"$F/rvpriv"
+t "post-review: a first line that is not a verdict" 1 "is not 'Verdict: ready'" sh "$tools/post-review.sh" 1 "$F/rvbad"
+t "post-review: private text in a public review" 1 "private text" sh "$tools/post-review.sh" 1 "$F/rvpriv"
+t "post-review: an empty file" 1 "no review text" sh "$tools/post-review.sh" 1 "$F/none-rv"
+t "post-review: no pull request number is a usage error" 2 "usage:" sh "$tools/post-review.sh" 1
+t "post-review: a dry run posts nothing" 0 "would post" sh "$tools/post-review.sh" 1 "$F/rv" --dry-run
+t "post-review: nothing was posted by the dry run" 0 - test ! -s "$STUB_DIR/pr/1/reviews"
+echo "0000000000000000000000000000000000000000" >"$STUB_DIR/review-commit"
+t "post-review: a review recorded on another head is not accepted" 1 "not on the head" sh "$tools/post-review.sh" 1 "$F/rv"
+rm -f "$STUB_DIR/review-commit"
+t "post-review: posts and reads the review back on the head" 0 "REVIEWED demo/app#1 on head" sh "$tools/post-review.sh" 1 "$F/rv"
+t "post-review: it is a comment review" 0 - grep -q -e "pr review 1 -R demo/app --comment" "$STUB_DIR/calls"
+t "post-review: never an approval" 1 - grep -q -e "--approve" "$STUB_DIR/calls"
+
+# A branch whose remote copy has a commit the local one lacks: the push must be refused, never forced.
+fx ship-ff
+git checkout -q -b feat/f origin/main; echo f >f.txt; git add f.txt; git commit -q -m "scripts: add f"
+printf 'Row: AB01\n' >"$F/text"
+(cd "$F" && git clone -q "$STUB_BARE" other 2>/dev/null && cd other && git config user.name x && git config user.email x@example.com && git checkout -q -b feat/f origin/main && echo g >g.txt && git add g.txt && git commit -q -m "scripts: remote only" && git push -q origin feat/f)
+remote_before=$(git --git-dir="$STUB_BARE" rev-parse refs/heads/feat/f)
+t "ship: a remote branch that has moved is refused, not overwritten" 1 - sh "$tools/ship.sh" "scripts: add f" "$F/text"
+t "ship: the remote branch is untouched after the refusal" 0 "$remote_before" git --git-dir="$STUB_BARE" rev-parse refs/heads/feat/f
+
+# ---------------------------------------------------------------- merge-when-green
+fx mwg
+mkpr feat/m "scripts: add m" "Row: AB01"; M=$PR; MH=$H
+t "merge-when-green: a short sha" 1 "full 40-character" sh "$tools/merge-when-green.sh" "$M" abc123
+t "merge-when-green: no checks yet" 1 "no checks on" sh "$tools/merge-when-green.sh" "$M" "$MH"
+echo "PENDING test" >"$STUB_DIR/checks/$MH"
+t "merge-when-green: a check that never finishes" 1 "still running" sh "$tools/merge-when-green.sh" "$M" "$MH"
+printf 'SUCCESS lint\nFAILURE test\n' >"$STUB_DIR/checks/$MH"
+t "merge-when-green: one red check in two" 1 "not green" sh "$tools/merge-when-green.sh" "$M" "$MH"
+for s in CANCELLED TIMED_OUT ACTION_REQUIRED STARTUP_FAILURE; do
+  printf 'SUCCESS lint\n%s test\n' "$s" >"$STUB_DIR/checks/$MH"
+  t "merge-when-green: a $s check is not green" 1 "not green" sh "$tools/merge-when-green.sh" "$M" "$MH"
+done
+echo "SKIPPED test" >"$STUB_DIR/checks/$MH"
+t "merge-when-green: every check skipped is not a pass" 1 "fewer than" sh "$tools/merge-when-green.sh" "$M" "$MH"
+printf 'SUCCESS test\n' >"$STUB_DIR/checks/$MH"
+printf '| `products.app.min_checks` | 2 |\n' >>"$KIT_ORG"
+t "merge-when-green: fewer passing checks than min_checks" 1 "1 passing checks, fewer than 2" sh "$tools/merge-when-green.sh" "$M" "$MH"
+sed -i.bak '/min_checks/d' "$KIT_ORG"
+echo true >"$STUB_DIR/pr/$M/draft"
+t "merge-when-green: a draft" 1 "still a draft" sh "$tools/merge-when-green.sh" "$M" "$MH"
+echo false >"$STUB_DIR/pr/$M/draft"
+echo develop >"$STUB_DIR/pr/$M/base"
+t "merge-when-green: a base that is not the default branch" 1 "the base is develop" sh "$tools/merge-when-green.sh" "$M" "$MH"
+echo main >"$STUB_DIR/pr/$M/base"
+t "merge-when-green: a head that is not the sha given" 1 "the head is" sh "$tools/merge-when-green.sh" "$M" "0000000000000000000000000000000000000000"
+t "merge-when-green: a dry run merges nothing" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$M" "$MH" --dry-run
+t "merge-when-green: the dry run left the pull request open" 0 "OPEN" cat "$STUB_DIR/pr/$M/state"
+t "merge-when-green: no pull request number is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$M"
+t "merge-when-green: merges when every check passed" 0 "MERGED " sh "$tools/merge-when-green.sh" "$M" "$MH"
+t "merge-when-green: the merge call never used --admin" 1 - grep -q -e "--admin" "$STUB_DIR/calls"
+t "merge-when-green: the merge call named the head it was checked at" 0 "--match-head-commit $MH" grep -- "--match-head-commit" "$STUB_DIR/calls"
+
+# ---------------------------------------------------------------- land
+fx land
+fx land2
+mkpr_raw feat/l2 "docs: add l2" "No row."; L=$PR; LH=$H; mark
+t "land: a pull request opened by hand has no ship record and no review" 1 "no ship record" sh "$tools/land.sh" "$L" "$LH"
+fx land3
+git checkout -q -b feat/big origin/main; i=1; while [ $i -le 50 ]; do echo "line $i" >>big.txt; i=$((i + 1)); done
+git add big.txt; git commit -q -m "docs: a big text"
+printf 'Row: AB01\n\nNo independent read: just text.\n' >"$F/bigbody"
+L=$(sh "$tools/ship.sh" "docs: a big text" "$F/bigbody" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); LH=$(sha .); git checkout -q main; mark
+t "land: more changed lines than review_lines need a review, and the text line \"No independent read\" does not change that" 1 "more than 40" sh "$tools/land.sh" "$L" "$LH"
+fx land4
+mkpr feat/l4 "docs: add l4" "Row: AB01"; L=$PR; LH=$H; mark
+t "land: a dry run reads and merges nothing" 0 "would squash-merge" sh "$tools/land.sh" "$L" "$LH" --dry-run
+t "land: the dry run left the row open" 0 "Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
+t "land: lands, marks the row done with the pull request address" 0 "LANDED $L" sh "$tools/land.sh" "$L" "$LH"
+t "land: the row is done and names the pull request" 0 "Done (2026-12-07): https://github.com/demo/app/pull/$L" grep '^| AB01' "$F/notes/gaps.md"
+t "land: the merge commit is on origin/main" 0 - sh -c "git fetch -q origin && git merge-base --is-ancestor \$(git --git-dir=$STUB_BARE rev-parse main) origin/main"
+fx land5
+t "land: an issue the text closes is closed and its row done" 0 - sh "$tools/issue-for-row.sh" AB02
+mkpr feat/l5 "docs: add l5" "Closes #1"; L=$PR; LH=$H; mark
+t "land: lands a change that closes an issue" 0 "issue demo/app#1: closed by land" sh "$tools/land.sh" "$L" "$LH"
+t "land: the row that links the issue is done" 0 "Done (2026-12-07)" grep '^| AB02' "$F/notes/gaps.md"
+t "land: the issue is closed" 0 "CLOSED" cat "$STUB_DIR/issue/1/state"
+fx land6
+mkpr feat/l6 "docs: add l6" "Row: AB01"; L=$PR; LH=$H; mark
+t "land: a red check blocks the merge" 1 "NOT LANDED" sh -c "echo 'FAILURE test' >$STUB_DIR/checks/$LH; sh $tools/land.sh $L $LH"
+echo "SUCCESS test" >"$STUB_DIR/checks/$LH"
+echo "CI:completed:failure" >"$STUB_DIR/main-run"
+t "land: a red main after the merge is reported and exits 1" 1 "RED" sh "$tools/land.sh" "$L" "$LH"
+fx land7
+mkpr feat/l7 "docs: add l7" "Row: AB01"; L=$PR; LH=$H; mark
+echo "CI:in_progress:" >"$STUB_DIR/main-run"
+t "land: a main run that never finishes is not called green" 1 "NO FINISHED RUN" sh "$tools/land.sh" "$L" "$LH"
+fx land8
+mkpr feat/l8 "docs: add l8" "Row: AB01"; L=$PR; LH=$H; mark
+t "land: --no-main-run skips the read of main" 0 "main: not read" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+t "land: no sha is a usage error" 2 "usage:" sh "$tools/land.sh" "$L"
+
+# ---------------------------------------------------------------- release
+fx rel
+printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
+printf '## v0.1.0\n\n- A thing.\n' >"$F/notes-norollback"
+printf '## v0.1.0\n\nRollback: no.\n\nSecret Project Q\n' >"$F/notes-private"
+: >"$F/notes-empty"
+t "release: a version that is not vX.Y.Z" 1 "the version is vX.Y.Z" sh "$tools/release.sh" 0.1.0 "$F/notes-ok"
+t "release: empty notes" 1 "is empty" sh "$tools/release.sh" v0.1.0 "$F/notes-empty"
+t "release: notes without a Rollback line" 1 "no line 'Rollback:" sh "$tools/release.sh" v0.1.0 "$F/notes-norollback"
+t "release: private text in public notes" 1 "private text" sh "$tools/release.sh" v0.1.0 "$F/notes-private"
+t "release: no notes file is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0
+t "release: an asset that is not there" 1 "no asset" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$F/none-asset"
+t "release: a major version needs the person's yes" 1 "major release" sh "$tools/release.sh" v1.0.0 "$F/notes-ok"
+t "release: a standing KIT_MAJOR_YES=yes is not enough, it must name the version" 1 "KIT_MAJOR_YES=v1.0.0" env KIT_MAJOR_YES=yes sh "$tools/release.sh" v1.0.0 "$F/notes-ok"
+t "release: the yes names the version, and the dry run shows it" 0 "would tag v1.0.0" env KIT_MAJOR_YES=v1.0.0 sh "$tools/release.sh" v1.0.0 "$F/notes-ok" --dry-run
+rm -f "$STUB_DIR/runs/"*
+t "release: no CI run on main means no tag" 1 "no CI run on main" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+echo "CI:in_progress:" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
+t "release: a CI run still going means no tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+echo "CI:completed:failure" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
+t "release: a red CI run means no tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+printf 'CI:completed:success\nAudit:completed:failure\n' >"$STUB_DIR/runs/$(git rev-parse origin/main)"
+t "release: one red run among green ones means no tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
+t "release: a dry run tags nothing" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: the dry run made no tag" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
+echo bin >"$F/app-linux"
+t "release: tags, writes the entry with checksums" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$F/app-linux"
+t "release: the tag is on the remote" 0 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
+t "release: checksums.txt names the asset with its SHA-256" 0 "app-linux" cat "$STUB_DIR/release/v0.1.0/checksums.txt"
+t "release: the title is the tag alone" 0 "--title v0.1.0" grep -- "release create" "$STUB_DIR/calls"
+t "release: the same tag again" 1 "exists already" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: a version below the newest tag" 1 "is not above the newest tag" sh "$tools/release.sh" v0.0.9 "$F/notes-ok"
+
+# ---------------------------------------------------------------- sync-check
+# sc: the pull request, issue and release state is crafted straight into the stub's folders.
+mpr() { d="$STUB_DIR/pr/$1"; mkdir -p "$d"; echo "$2" >"$d/head"; echo main >"$d/base"; echo t >"$d/title"; printf '%s\n' "$3" >"$d/body"; echo MERGED >"$d/state"; }
+mis() { d="$STUB_DIR/issue/$1"; mkdir -p "$d"; echo "$2" >"$d/state"; printf '%s\n' "$3" >"$d/title"; }
+fx sync
+t "sync-check: a list with open rows and nothing else is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+t "sync-check: --summary prints one line" 0 "SUMMARY demo/app: in sync" sh "$tools/sync-check.sh" --summary
+t "sync-check: an option it does not know" 2 "usage:" sh "$tools/sync-check.sh" --bogus
+fx sync-dup
+printf '| AB01 | Again | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
+t "sync-check: one ID on two rows" 1 "duplicate-id AB01" sh "$tools/sync-check.sh"
+fx sync-doneopen
+sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app/pull/9." >/dev/null; sed -i.bak 's#| none | Done#| demo/app\#4 | Done#' "$F/notes/gaps.md"; mis 4 OPEN "AB01: First gap"
+t "sync-check: a done row whose issue is open" 1 "done-row-open-issue AB01" sh "$tools/sync-check.sh"
+fx sync-openclosed
+sed -i.bak 's#| none | none | Open (2026-12-01) |$#| none | demo/app\#4 | Open (2026-12-01) |#;t' "$F/notes/gaps.md"; sed -i.bak 's#^| AB01 \(.*\)| none | none | Open#| AB01 \1| none | demo/app\#4 | Open#' "$F/notes/gaps.md"; mis 4 CLOSED "AB01: First gap"
+t "sync-check: an open row whose issue is closed" 1 "open-row-closed-issue AB01" sh "$tools/sync-check.sh"
+fx sync-noissuerow
+mis 5 OPEN "Something nobody listed"
+t "sync-check: an open issue no row links" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
+mis 5 OPEN "AB02: Second gap"
+t "sync-check: an issue whose title names a row of the list is fine" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-pr
+mpr 8 feat/x "Row: AB01"
+t "sync-check: a merged pull request names a row that is still open" 1 "open-row-merged-pr AB01" sh "$tools/sync-check.sh"
+sh "$tools/mark-row.sh" AB01 part "see https://github.com/demo/app/pull/8" >/dev/null
+t "sync-check: the row records the pull request: in sync" 0 "in sync" sh "$tools/sync-check.sh"
+mpr 9 feat/y "Nothing named here."
+t "sync-check: a merged pull request that names no row" 1 "merged-pr-without-row #9" sh "$tools/sync-check.sh"
+printf '| `products.app.since_pr` | 9 |\n' >>"$KIT_ORG"
+t "sync-check: pull requests up to since_pr are not asked for a row" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-donepr
+sh "$tools/mark-row.sh" AB02 "done" "finished" >/dev/null
+t "sync-check: a done row that names no pull request" 1 "done-row-without-pr AB02" sh "$tools/sync-check.sh"
+sh "$tools/mark-row.sh" AB02 "done" "no pull request: a note" >/dev/null
+t "sync-check: 'no pull request' is a stated reason" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-release
+git tag -a v0.1.0 -m v0.1.0; git push -q origin v0.1.0
+t "sync-check: a tag without a release entry" 1 "tag-without-release v0.1.0" sh "$tools/sync-check.sh"
+mkdir -p "$STUB_DIR/release/v0.1.0"; printf 'Notes only.\n' >"$STUB_DIR/release/v0.1.0/notes"
+t "sync-check: a release entry without a Rollback line" 1 "release-without-rollback v0.1.0" sh "$tools/sync-check.sh"
+printf 'Notes.\n\nRollback: do it again.\n' >"$STUB_DIR/release/v0.1.0/notes"
+t "sync-check: tag, release and rollback agree" 0 "in sync" sh "$tools/sync-check.sh"
+t "sync-check: an unreadable list is NOT CHECKED, never in sync" 2 "NOT CHECKED" sh -c "rm $F/notes/gaps.md; sh $tools/sync-check.sh"
+
+# ---------------------------------------------------------------- fill-template, check-kit
+fx fill
+printf '| `org.name` | Acme Example Ltd |\n| `org.short_name` | Acme |\n' >>"$KIT_ORG"
+printf 'Hello {{org.short_name}}, from {{org.name}}.\nNo key here.\n' >"$F/tpl"
+t "fill-template: replaces every key" 0 "wrote" sh "$tools/fill-template.sh" "$F/tpl" "$F/out"
+t "fill-template: the text reads as filled" 0 "Hello Acme, from Acme Example Ltd." cat "$F/out"
+t "fill-template: never overwrites" 1 "exists already" sh "$tools/fill-template.sh" "$F/tpl" "$F/out"
+printf 'Hello {{org.nothing}}.\n' >"$F/tpl2"
+t "fill-template: a key with no value stops and names the key" 1 "org.nothing" sh "$tools/fill-template.sh" "$F/tpl2" "$F/out2"
+t "fill-template: nothing was written for the missing key" 1 - test -e "$F/out2"
+t "fill-template: one word is a usage error" 2 "usage:" sh "$tools/fill-template.sh" "$F/tpl"
+
+# check-kit runs in a fresh git repository that holds a copy of the tools and a .gitignore.
+fx kit
+K=$F/kit; mkdir -p "$K/starter" && cp -R "$tools" "$K/starter/tools" && rm -rf "$K/starter/tools/tests"
+cp "$tools/../ORGANIZATION.example.md" "$K/starter/" 2>/dev/null || true
+(cd "$K" && git init -q -b main && printf 'ORGANIZATION.md\n**/ORGANIZATION.md\n' >.gitignore && git add -A && git commit -q -m "docs: kit copy")
+ck="$K/starter/tools/check-kit.sh"
+t "check-kit: a clean copy passes" 0 "0 hits" sh "$ck"
+printf 'x\n' >"$K/ORGANIZATION.md"; (cd "$K" && git add -f ORGANIZATION.md)
+t "check-kit: a tracked ORGANIZATION.md fails" 1 "ORGANIZATION.md: the real organization file is tracked" sh "$ck"
+(cd "$K" && git rm -q -f --cached ORGANIZATION.md); rm -f "$K/ORGANIZATION.md"
+printf '# a tool\nmail=%s\n' "ann@real""corp.io" >"$K/starter/tools/x.sh"
+t "check-kit: an email address in a tool" 1 "x.sh:2: a email" sh "$ck"
+absent "check-kit: the address is not printed" "corp.io"
+printf '# a tool\nrepo=github.com/some''one/thing\n' >"$K/starter/tools/x.sh"
+t "check-kit: a GitHub address in a tool" 1 "x.sh:2: a GitHub address" sh "$ck"
+printf '# a tool\nhome=/Us''ers/zed/x\n' >"$K/starter/tools/x.sh"
+t "check-kit: a home path in a tool" 1 "x.sh:2: a home path" sh "$ck"
+printf '# a tool\nname="Secret Project Q"\n' >"$K/starter/tools/x.sh"
+t "check-kit: a private word of ORGANIZATION.md in a tool" 1 "x.sh:2: the value of private.word.1 is hardcoded" sh "$ck"
+printf '| `org.short_name` | Zorbalux |\n' >>"$KIT_ORG"
+printf '# a tool\nname="Zorbalux"\n' >"$K/starter/tools/x.sh"
+t "check-kit: a value of ORGANIZATION.md (a name) in a tool" 1 "x.sh:2: the value of org.short_name is hardcoded" sh "$ck"
+rm -f "$K/starter/tools/x.sh"
+printf 'Zorbalux\n' >"$K/starter/AGENTS.example.md"
+t "check-kit: a value of ORGANIZATION.md in a template" 1 "AGENTS.example.md:1: the value of org.short_name is hardcoded" sh "$ck"
+rm -f "$K/starter/AGENTS.example.md"
+mkdir -p "$K/starter/notes/sub"; printf '# p\n' >"$K/starter/notes/plan.md"
+printf '# i\n\nSee [[other]].\n' >"$K/starter/notes/index.md"
+t "check-kit: a wikilink fails" 1 "index.md:3: a [[wikilink]]" sh "$ck"
+printf '# i\n\n[gone](missing.md)\n' >"$K/starter/notes/index.md"
+t "check-kit: a relative link to no file fails" 1 "index.md:3: the link missing.md points to no file" sh "$ck"
+printf '# i\n\n[gone](plan.md#top)\n[also](sub/gone.md)\n' >"$K/starter/notes/index.md"
+t "check-kit: a link with an anchor to a file that is there passes, one in a folder that lacks the file fails" 1 "index.md:4: the link sub/gone.md points to no file" sh "$ck"
+printf '# i\n\n[ok](plan.md) [web](https://example.com/x) [top](#top) [dir](sub/) and `[[code]]` `[x](nofile.md)`\n\n```\n[[fenced]] [x](nofile.md)\n```\n' >"$K/starter/notes/index.md"
+t "check-kit: good links, web links, anchors, code spans and fenced code pass" 0 "0 hits" sh "$ck"
+printf '# i\n\n[x]: missing.md\n[y]: plan.md "title"\n[z]: <sub/>\n\n[use][x]\n' >"$K/starter/notes/index.md"
+t "check-kit: a reference-style link to no file fails, one to a file that is there passes" 1 "index.md:3: the link missing.md points to no file" sh "$ck"
+absent "check-kit: the good reference-style links are not reported" "plan.md"
+printf '# i\n\n[out](../../../../../../../../../../../../../../../../../../../../../../../../etc/hosts) [out2](../../../../../../../../../../../../../../../../../../../../../../../../)\n' >"$K/starter/notes/index.md"
+t "check-kit: a link that leaves the repository fails even when the target exists" 1 "leaves the repository" sh "$ck"
+mkdir -p "$K/starter/notes/odd dir"; printf '# p\n' >"$K/starter/notes/odd dir/a name.md"; printf '# i\n\n[ok](odd%%20dir/a%%20name.md)\n' >"$K/starter/notes/index.md"
+t "check-kit: a file name with a space is read, not a crash" 0 "0 hits" sh "$ck"
+t "check-kit: a folder name with a space can be named on the command line" 0 "0 hits" sh "$ck" "$K/starter/notes/odd dir"
+rm -rf "$K/starter/notes"
+printf '' >"$K/.gitignore"
+t "check-kit: the name ORGANIZATION.md must be ignored" 1 "not in .gitignore" sh "$ck"
+mkdir -p "$F/mynotes/sub dir"
+printf '# My notes\n\nOur repository is github.com/demo/app and we mention Secret Project Q and jane@example.com.\n\n[plan](sub%%20dir/my%%20plan.md)\n' >"$F/mynotes/index.md"
+printf '# plan\n\n[back](../index.md)\n' >"$F/mynotes/sub dir/my plan.md"
+t "check-kit --notes: a person's own notes may name their repository and private words; only links are checked" 0 "0 hits" sh "$ck" --notes "$F/mynotes"
+t "check-kit: the same notes as kit files do hit (the hardcoded rule is for kit files)" 1 "hardcoded" sh "$ck" "$F/mynotes"
+printf '[gone](nothing.md) [[wiki]]\n' >>"$F/mynotes/sub dir/my plan.md"
+t "check-kit --notes: a broken link in a note with a space in its name is found" 1 "my plan.md:4: the link nothing.md points to no file" sh "$ck" --notes "$F/mynotes"
+present "check-kit --notes: and the wikilink" "a [[wikilink]]"
+t "check-kit --notes: a folder is required" 2 "usage:" sh "$ck" --notes
+
+# ---------------------------------------------------------------- the privacy gate: what it must not let through
+sc() { sh "$tools/check-private.sh" "$@"; }
+fx gate
+printf '| `private.word.2` | `nightjar` |\n' >>"$KIT_ORG"
+zw=$(printf '\342\200\213')
+for n in "$(printf 'plan-\303\251.md')" "a name with spaces.md" "$(printf 'tab\tname.md')" 'quote"name.md' "$(printf 'new\nline.md')"; do
+  printf 'about Secret Project Q\n' >"$n"
+  t "gate: a file with an awkward name is still read" 1 "private word #1" sc
+  absent "gate: the hit does not print the word" "Secret Project"
+  rm -f "$n"
+done
+printf 'x\n' >nightjar-roadmap.md
+t "gate: a file name that holds a private word" 1 "file name" sc
+absent "gate: the name is not printed" "nightjar"
+rm -f nightjar-roadmap.md
+t "gate: a name string (a branch, a title) with a private word" 1 "private word #2" sc --no-files --name "feat/nightjar-x"
+absent "gate: the string is not printed" "nightjar"
+t "gate: a clean name string" 0 "0 hits" sc --no-files --name "feat/greet"
+printf 'about secret project q\n' >"$F/g-case"
+t "gate: a word in other case" 1 "private word #1" sc --no-files --file "$F/g-case"
+printf 'about Sec%sret Project Q\n' "$zw" >"$F/g-zw"
+t "gate: a zero-width character inside a word" 1 "private word #1" sc --no-files --file "$F/g-zw"
+printf 'about Secret Pro\nject Q\n' >"$F/g-nl"
+t "gate: a word split by a line break" 1 "across a line break" sc --no-files --file "$F/g-nl"
+printf 'about Secret Project\nQ\n' >"$F/g-nl2"
+t "gate: a word with spaces split at a space by a line break" 1 "across a line break" sc --no-files --file "$F/g-nl2"
+printf 'write to noreply@night''jar.com\n' >"$F/g-m1"
+t "gate: a private word in a noreply domain" 1 "private word #2" sc --no-files --file "$F/g-m1"
+printf 'write to x@night''jar.example\n' >"$F/g-m2"
+t "gate: a private word in an .example domain" 1 "private word #2" sc --no-files --file "$F/g-m2"
+printf 'write to nightjar@example.com\n' >"$F/g-m3"
+t "gate: a private word in the local part of an example address" 1 "private word #2" sc --no-files --file "$F/g-m3"
+printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16 >"$F/g-16"
+t "gate: a UTF-16 file is read" 1 "private word #1" sc --no-files --file "$F/g-16"
+printf '\211PNG\r\n\032\n\0\0\0\rIHDR' >"$F/g-bin"
+t "gate: a binary file is counted as not checked" 0 "1 binary files not checked" sc --no-files --file "$F/g-bin"
+t "gate: --fail-on-binary fails on a binary file" 1 "not read as text" sc --no-files --fail-on-binary --file "$F/g-bin"
+printf 'about Secret\302\240Project Q\n' >"$F/g-nbsp"
+t "gate: a non-breaking space inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-nbsp"
+printf 'about Secret   Project \t Q\n' >"$F/g-runs"
+t "gate: a run of spaces and tabs inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-runs"
+printf 'about Secret\343\200\200Project\342\200\203Q\n' >"$F/g-wide"
+t "gate: an ideographic or em space inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-wide"
+for cp in '\342\201\243' '\342\200\256' '\302\255' '\341\240\216' '\342\201\244' '\363\240\201\201' '\357\273\277' '\330\234'; do
+  # shellcheck disable=SC2059  # the code point is an octal escape in the format on purpose
+  printf "about Sec${cp}ret Project Q\n" >"$F/g-fmt"
+  t "gate: an invisible format character inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-fmt"
+done
+printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16LE >"$F/g-16le"
+t "gate: UTF-16 little endian without a byte-order mark" 1 "private word #1" sc --no-files --file "$F/g-16le"
+printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16BE >"$F/g-16be"
+t "gate: UTF-16 big endian without a byte-order mark" 1 "private word #1" sc --no-files --file "$F/g-16be"
+printf 'about Secret Project Q\n' | gzip >"$F/g-gz.gz"
+t "gate: a compressed file is counted as binary, not read" 0 "1 binary files not checked" sc --no-files --file "$F/g-gz.gz"
+t "gate: --fail-on-binary fails on a compressed file" 1 "not read as text" sc --no-files --fail-on-binary --file "$F/g-gz.gz"
+t "gate: --allow-binary names the binary files the repository really holds" 0 "0 hits" sc --no-files --fail-on-binary --allow-binary 'g-gz\.gz$' --file "$F/g-gz.gz"
+t "gate: --allow-binary does not allow another binary file" 1 "not read as text" sc --no-files --fail-on-binary --allow-binary 'g-gz\.gz$' --file "$F/g-bin"
+fx gate2
+printf '| `private.word.2` | `(unclosed` |\n' >>"$KIT_ORG"
+printf 'clean\n' >"$F/g-clean"
+t "gate: a word that is not a valid regular expression fails" 1 "not a valid regular expression" sc --no-files --file "$F/g-clean"
+fx gate3
+printf '| `private.word.2` | `nightjar` |\n' >>"$KIT_ORG"
+printf 'Row: AB01\n' >"$F/text"
+git checkout -q -b feat/s origin/main; echo s >s.txt; git add s.txt; git commit -q -m "scripts: add s"
+t "ship: a title that holds a private word is refused" 1 "private word #2" sh "$tools/ship.sh" "scripts: nightjar release" "$F/text"
+git branch -q -m feat/nightjar-s
+t "ship: a branch name that holds a private word is refused" 1 "private word #2" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+git checkout -q main
+t "start-branch: a slug that holds a private word is refused" 1 "private word #2" sh "$tools/start-branch.sh" AB01 feat nightjar-x
+
+# ---------------------------------------------------------------- unreadable visibility is treated as public
+fx vis ""
+touch "$STUB_DIR/repo-view-fails"
+printf 'Verdict: ready\nSecret Project Q is named.\n' >"$F/rvpriv"
+t "visibility: unreadable counts as public, so the privacy gate runs" 1 "private text" sh "$tools/post-review.sh" 1 "$F/rvpriv"
+present "visibility: the tool says it could not read it" "could not read the visibility"
+t "visibility: unreadable hides row IDs from branch names" 0 "branch feat/greet in" sh "$tools/start-branch.sh" AB01 feat greet
+t "visibility: unreadable hides row IDs from issue titles" 0 "issue demo/app#1" sh "$tools/issue-for-row.sh" AB02
+t "visibility: the issue title has no row ID" 0 "Second gap" cat "$STUB_DIR/issue/1/title"
+absent "visibility: no ID in the title" "AB02"
+rm -f "$STUB_DIR/repo-view-fails"; echo WEIRD >"$STUB_DIR/visibility"
+t "visibility: an answer that is not public, private or internal counts as unreadable" 1 "private text" sh "$tools/post-review.sh" 1 "$F/rvpriv"
+echo PRIVATE >"$STUB_DIR/visibility"
+t "visibility: a readable private repository skips the gate (then fails on the missing pull request)" 1 "Could not" sh -c "sh $tools/post-review.sh 1 $F/rvpriv 2>&1; echo Could not; exit 1"
+absent "visibility: private text did not stop a private repository" "private text"
+
+# ---------------------------------------------------------------- the ship record and what land trusts
+fx rec
+mkpr feat/r1 "scripts: add r1" "Row: AB01"; R1=$PR; RH=$H
+t "ship: posts a record, as the logged-in user, naming head and rows" 0 "kit-ship: head=$RH" cat "$STUB_DIR/pr/$R1/comments"
+t "ship: the record names the row" 0 "rows=AB01" cat "$STUB_DIR/pr/$R1/comments"
+git checkout -q -b feat/r2 origin/main; echo 2 >r2.txt; git add r2.txt; git commit -q -m "scripts: add r2"
+printf 'Closes https://github.com/other/thing/issues/9\n' >"$F/b-other"
+t "ship: an issue in another repository is refused" 1 "another repository" sh "$tools/ship.sh" "scripts: add r2" "$F/b-other"
+git checkout -q main
+fx rec2
+mkpr feat/e1 "docs: add e1" "Row: AB01"; E=$PR; EH=$H; mark
+printf 'Row: AB02\nCloses other/thing#9\n' >"$STUB_DIR/pr/$E/body"
+t "land: the rows come from the ship record, not from the text edited afterwards" 0 "LANDED $E" sh "$tools/land.sh" "$E" "$EH"
+present "land: says the text changed after ship" "changed after ship"
+t "land: the row of the record is done" 0 "Done (2026-12-07)" grep '^| AB01' "$F/notes/gaps.md"
+t "land: the row only the edited text named stays open" 0 "Open (2026-12-01)" grep '^| AB02' "$F/notes/gaps.md"
+t "land: no issue of another repository was closed" 1 - grep -q "issue close 9" "$STUB_DIR/calls"
+fx rec4
+mkpr feat/f1 "docs: add f1" "Row: AB01"; F1=$PR; F1H=$H; mark
+"$KIT_GH" pr comment "$F1" -R demo/app -b "kit-ship: head=$F1H body=x rows=AB01 issues=other/thing#9" >/dev/null
+t "land: an issue of another repository in a record is not closed" 3 "issue other/thing#9: in another repository, not closed" sh "$tools/land.sh" "$F1" "$F1H"
+t "land: no issue close call went to another repository" 1 - grep -q "issue close 9" "$STUB_DIR/calls"
+fx rec3
+mkpr_raw feat/n1 "docs: add n1" "Row: AB01"; N1=$PR; N1H=$H; mark
+t "land: no ship record and no review is refused" 1 "no ship record" sh "$tools/land.sh" "$N1" "$N1H"
+echo other >"$STUB_DIR/login"
+"$KIT_GH" pr comment "$N1" -R demo/app -b "kit-ship: head=$N1H body=x rows=AB02 issues=" >/dev/null
+echo maintainer >"$STUB_DIR/login"
+t "land: a record written by another login is not trusted" 1 "no ship record" sh "$tools/land.sh" "$N1" "$N1H"
+printf 'Verdict: ready\n\nRead by someone else.\n' >"$F/rv"
+mkdir -p "$STUB_DIR/perm"; echo write >"$STUB_DIR/perm/reviewer"
+echo reviewer >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$N1" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
+t "land: a review without a ship record lands, but leaves the plan alone" 3 "no ship record: the plan is not updated" sh "$tools/land.sh" "$N1" "$N1H"
+t "land: the row stayed open" 0 "Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
+
+fx rec5
+mkpr_raw feat/n5 "docs: add n5" "Row: AB01"; N5=$PR; N5H=$H; mark
+printf 'Verdict: ready\n\nRead.\n' >"$F/rv"
+echo stranger >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$N5" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
+t "land: with no ship record, a review by an outside login is not enough" 1 "no ship record and no review" sh "$tools/land.sh" "$N5" "$N5H"
+present "land: it says why the review did not count" "without write permission"
+
+# ---------------------------------------------------------------- who reviewed
+fx who
+git checkout -q -b feat/big origin/main; i=1; while [ $i -le 50 ]; do echo "line $i" >>big.txt; i=$((i + 1)); done
+git add big.txt; git commit -q -m "docs: a big text"
+printf 'Row: AB01\n' >"$F/bigbody"
+B=$(sh "$tools/ship.sh" "docs: a big text" "$F/bigbody" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); BH=$(sha .); git checkout -q main; H=$BH; mark
+printf 'Verdict: ready\n\nRead.\n' >"$F/rv"
+t "post-review: by the author, it says it cannot prove independence" 0 "you are the author of this pull request" sh "$tools/post-review.sh" "$B" "$F/rv"
+t "land: a review by the author is accepted, with a note" 0 "the only review on this head is by the pull request's author" sh "$tools/land.sh" "$B" "$BH" --dry-run
+printf '| `products.app.require_other_reviewer` | yes |\n' >>"$KIT_ORG"
+t "land: require_other_reviewer refuses a review by the author" 1 "someone other than the author" sh "$tools/land.sh" "$B" "$BH" --dry-run
+echo stranger >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$B" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
+t "land: a review by a login without write permission does not count, even as another login" 1 "without write permission" sh "$tools/land.sh" "$B" "$BH" --dry-run
+mkdir -p "$STUB_DIR/perm"; echo write >"$STUB_DIR/perm/reviewer"
+echo reviewer >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$B" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
+t "land: a review by a login with write permission passes the option" 0 "would squash-merge" sh "$tools/land.sh" "$B" "$BH" --dry-run
+absent "land: no note when someone else read it" "only review"
+fx many
+printf '| `products.app.review_lines` | 100000 |\n' >>"$KIT_ORG"
+git checkout -q -b feat/many origin/main; mkdir d; i=1; while [ $i -le 100 ]; do echo "$i" >"d/f$i.txt"; i=$((i + 1)); done
+git add d; git commit -q -m "docs: many files"
+printf 'Row: AB01\n' >"$F/manybody"
+M2=$(sh "$tools/ship.sh" "docs: many files" "$F/manybody" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); H=$(sha .); git checkout -q main; mark
+t "land: 100 or more changed files fail closed, the list may be cut short" 1 "100 or more files" sh "$tools/land.sh" "$M2" "$H"
+t "land: a pull request address is not a number" 1 "not a pull request number" sh "$tools/land.sh" "https://github.com/x/y/pull/1" "$H"
+t "merge-when-green: a pull request address is not a number" 1 "not a pull request number" sh "$tools/merge-when-green.sh" "https://github.com/x/y/pull/1" "$H"
+t "post-review: a pull request address is not a number" 1 "not a pull request number" sh "$tools/post-review.sh" "https://github.com/x/y/pull/1" "$F/rv"
+fx req
+mkpr feat/q1 "docs: add q1" "Row: AB01"; Q=$PR; QH=$H
+printf '| `products.app.required_checks` | lint,test |\n' >>"$KIT_ORG"
+echo "SUCCESS test" >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a named required check that is missing blocks the merge" 1 "required check lint has not appeared" sh "$tools/merge-when-green.sh" "$Q" "$QH"
+printf 'SUCCESS test\nSKIPPED lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a named required check that was skipped is not a pass" 1 "required check lint is not passing" sh "$tools/merge-when-green.sh" "$Q" "$QH"
+printf 'SUCCESS test\nFAILURE lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a named required check that failed blocks the merge" 1 "not green" sh "$tools/merge-when-green.sh" "$Q" "$QH"
+printf 'SUCCESS test\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: every named required check passing is enough" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
+fx req2
+mkpr feat/q3 "docs: add q3" "Row: AB01"; Q=$PR; QH=$H
+printf '| `products.app.required_checks` | checks / starter, lint |\n' >>"$KIT_ORG"
+printf 'SUCCESS checks / starter\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a required check name with spaces matches whole" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
+printf 'SUCCESS checks\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a part of a required name is not the name" 1 "required check checks / starter has not appeared" sh "$tools/merge-when-green.sh" "$Q" "$QH"
+fx onecheck
+mkpr feat/q2 "docs: add q2" "Row: AB01"; Q=$PR; QH=$H; echo "SUCCESS test" >"$STUB_DIR/checks/$QH"
+t "merge-when-green: without required_checks it warns that one check may not be all of them" 0 "set products.app.required_checks" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
+
+# ---------------------------------------------------------------- release: recovery
+fx rel2
+printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
+touch "$STUB_DIR/release-create-fails"
+t "release: a failed release entry says the tag is on origin and how to recover" 1 "the tag v0.1.0 is on origin but" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+present "release: it names the command to write the entry by hand" "gh release create v0.1.0"
+
+echo "tools: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]

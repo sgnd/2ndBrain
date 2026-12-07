@@ -1,0 +1,79 @@
+# The starter kit
+
+A set of small shell tools, two templates and a notes skeleton that connect the whole path of a change:
+
+```text
+list of planned work (row) -> issue -> branch -> commits -> pull request -> posted review
+    -> merge on green checks -> release -> a check that all of it still agrees
+```
+
+The kit is for a person or a team that works with coding agents and wants the plan, the review and the release
+kept in step without remembering the steps. It holds no name, address or product of its own: everything about
+you comes from one file, `ORGANIZATION.md`, which you fill in and Git never tracks.
+
+## What is in it
+
+| Part | Where | What it is |
+|---|---|---|
+| Tools | `tools/` | POSIX `sh` and `awk` scripts, one job each. They read and write your list of planned work and call `gh` for GitHub. |
+| Organization file | `ORGANIZATION.example.md` | The one file of your own data. Copy it to `ORGANIZATION.md` and fill it in. |
+| Templates | `AGENTS.example.md`, `CLAUDE.example.md` | Working rules for agents, with {{placeholders}} that `tools/fill-template.sh` fills from your organization file. |
+| Notes | `notes/` | Plain Markdown files, ready after a clone: the list of planned work, plans, handovers and minutes, each folder with an `index.md` and one example. No app is needed: [notes are plain files](../docs/notes-are-plain-files.md). |
+| Tests | `tools/tests/` | A walk through the whole chain, a test of every tool's refusals, and a breakage run that proves the tests can fail. |
+
+## The tools
+
+Run each with `sh`. Every tool prints what it refused and why, and exits with 0 on success, 1 on a refusal or
+failure and 2 on a usage error (`land.sh` also uses 3, `sync-check.sh` also uses 2 for "could not read"; each tool's header
+says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
+
+| Tool | Job |
+|---|---|
+| `add-row.sh` | Adds a row to the list with the next free ID. |
+| `next-id.sh` | Prints the next free ID. |
+| `mark-row.sh` | Writes a new state at the start of a row's status. |
+| `issue-for-row.sh` | Opens the issue for a row and writes it into the row. |
+| `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |
+| `check-commits.sh` | Checks author, subject and private text of the commits of a branch. |
+| `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles and branch names. Fails closed without a word list. |
+| `ship.sh` | Pushes the branch, opens the pull request and posts the ship record. Never forces, never merges. |
+| `post-review.sh` | Posts a review verdict on the pull request. |
+| `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. |
+| `land.sh` | Review gate, merge, then closes the issues and marks the rows done as the ship record says, then reads main's CI. |
+| `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
+| `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree. |
+| `fill-template.sh` | Fills a template from your organization file. |
+| `check-kit.sh` | Fails when `ORGANIZATION.md` is tracked, a tool holds a value that belongs in it, or a note holds a `[[wikilink]]` or a link to no file. |
+
+## Five-minute start
+
+You need `git`, `awk`, `sed`, a POSIX shell and, for the GitHub steps, [`gh`](https://cli.github.com/) logged in.
+
+```sh
+git clone https://github.com/sgnd/2ndbrain.git
+mkdir -p ~/.config/2ndbrain
+cp 2ndbrain/starter/ORGANIZATION.example.md ~/.config/2ndbrain/ORGANIZATION.md
+$EDITOR ~/.config/2ndbrain/ORGANIZATION.md       # your product, list, author, private words, kit and notes folders
+sh 2ndbrain/starter/tools/tests/walk.test.sh      # watch the whole chain run on a local fixture
+```
+
+The last command touches nothing of yours and never calls the real GitHub. It ends with `walk: N steps as
+expected, 0 not`. Then, inside your own repository:
+
+```sh
+sh ~/2ndbrain/starter/tools/add-row.sh "What is missing"
+sh ~/2ndbrain/starter/tools/sync-check.sh
+```
+
+The tools find your product from the `origin` address of the repository you are in, through the row
+`products.<name>.repo` of your organization file. [docs/adopt.md](../docs/adopt.md) has the full steps and how to take updates.
+
+## What the tools never do
+
+- They make no network call of their own. The only outside program they run is `gh`, and only for the step you
+  asked for. `KIT_GH` can point it at something else.
+- They send no telemetry, install nothing and change nothing outside the list file, the repository you run
+  them in and GitHub through `gh`.
+- They never use `--admin`, never force push, never turn a check off and never commit your notes.
+- They never print private text they find: the privacy gate prints where, not what.
+- They do not prove who read a change: a review by the pull request's own author is recorded and labelled as such. What the kit trusts, and what it does not, is in [docs/adopt.md](../docs/adopt.md#what-the-kit-trusts-and-what-it-does-not).

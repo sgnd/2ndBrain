@@ -53,6 +53,17 @@ sh scripts/update-catalog.sh --check
 
 If the catalog check fails, run `sh scripts/update-catalog.sh` and commit the changed `README.md`. The same two checks run on every pull request.
 
+If you change the starter kit in `starter/`, run these too (shell tools, `git` and `awk` only; `shellcheck` is optional locally and runs in CI):
+
+```sh
+sh starter/tools/check-private.sh
+sh starter/tools/check-kit.sh
+sh starter/tools/tests/walk.test.sh
+sh starter/tools/tests/tools.test.sh
+```
+
+A tool you add or change needs a test that fails when the tool is broken. `sh starter/tools/tests/breakage.test.sh <file name>` breaks the tool in a private copy and says whether a test noticed; add a line to it for a new rule. It takes half a minute or more per mutation, so it is not part of CI. Notes and docs under `starter/` and `docs/` use standard relative Markdown links, never `[[wikilinks]]`, and `check-kit.sh` fails on a link to no file. Never put a name, address, repository or private word in a tool or template: it belongs in `ORGANIZATION.md`, and `check-kit.sh` fails when it finds one.
+
 A second person or agent reads every new or changed skill against `skills/SPEC.md`, section 1, before it is merged.
 
 ## Commits and pull requests
