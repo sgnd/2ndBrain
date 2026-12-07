@@ -1,0 +1,28 @@
+#!/bin/sh
+# post-review.sh: posts an independent read's verdict on a pull request as a review, so the proof sits on the
+# change. A comment review, because the account that opened a pull request cannot approve it.
+# Usage: sh post-review.sh <pr number> <review file> [--dry-run]
+# The file starts with a line "Verdict: <ready|ready after fixes|not ready>" and then says who read (a session
+# or person that did not write the change), each finding with its severity and state, what was checked and
+# what was not. In a public repository it holds the verdict and a summary only, never the detail of an open
+# security finding, and it must pass the privacy gate.
+# Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
+set -eu
+. "$(dirname "$0")/lib.sh"
+pr=; f=
+for a in "$@"; do
+  case $a in --dry-run) dry=1 ;; -*) echo "usage: sh post-review.sh <pr number> <review file> [--dry-run]" >&2; exit 2 ;;
+    *) if [ -z "$pr" ]; then pr=$a; else f=$a; fi ;; esac
+done
+[ -n "$f" ] || { echo "usage: sh post-review.sh <pr number> <review file> [--dry-run]" >&2; exit 2; }
+[ -s "$f" ] || die "no review text in $f"
+head -1 "$f" | grep -qiE '^Verdict: *(ready|ready after fixes|not ready)$' ||
+  die "the first line of $f is not 'Verdict: ready', 'Verdict: ready after fixes' or 'Verdict: not ready'"
+R=$(repo)
+[ "$(visibility)" != public ] || private_check "$f"
+sha=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
+if [ "$dry" = 1 ]; then echo "dry-run: would post $(wc -c <"$f" | tr -d ' ') characters on $R#$pr (head $sha)"; exit 0; fi
+kit_gh pr review "$pr" -R "$R" --comment --body-file "$f" >/dev/null
+got=$(kit_gh api "repos/$R/pulls/$pr/reviews" -q '.[].commit_id' | tail -1)
+[ "$got" = "$sha" ] || die "GitHub shows the last review on $got, not on the head $sha"
+echo "REVIEWED $R#$pr on head $sha"
