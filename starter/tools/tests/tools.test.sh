@@ -92,6 +92,15 @@ printf '| `org.notes_dir` | %s |\n' "$F/notes" >>"$KIT_ORG"
 printf '| `products.app.list` | gaps.md |\n' >>"$KIT_ORG"
 t "list_file: a relative list starts at org.notes_dir" 0 "AB03" sh "$tools/next-id.sh"
 
+# The product is found from the address of origin when KIT_PRODUCT is not set.
+fx origin
+git remote set-url origin https://github.com/demo/app.git
+t "product: found from an https origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+git remote set-url origin git@github.com:demo/app.git
+t "product: found from an ssh origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+git remote set-url origin https://github.com/other/thing.git
+t "product: an origin that no products row names is refused" 1 "no products.<name>.repo row says other/thing" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+
 # ---------------------------------------------------------------- next-id, add-row, mark-row
 fx ids
 t "next-id: the next number after the highest" 0 "AB03" sh "$tools/next-id.sh"
@@ -216,6 +225,8 @@ t "start-branch: a slug with capitals" 1 "lowercase words" sh "$tools/start-bran
 t "start-branch: a row that is not there" 1 "is not in" sh "$tools/start-branch.sh" AB77 feat greet
 t "start-branch: a missing slug is a usage error" 2 "usage:" sh "$tools/start-branch.sh" AB01 feat
 t "start-branch: the same branch twice fails" 1 "exists already" sh "$tools/start-branch.sh" AB01 feat greet
+git worktree remove --force "$F/wt-AB01-greet"
+t "start-branch: a branch that exists without its worktree is refused with its own message" 1 "the branch feat/AB01-greet exists already" sh "$tools/start-branch.sh" AB01 feat greet
 fx branch-noid
 printf '| `products.app.public_ids` | no |\n' >>"$KIT_ORG"
 t "start-branch: private IDs stay out of branch and worktree names" 0 "branch feat/greet in" sh "$tools/start-branch.sh" AB01 feat greet
@@ -231,6 +242,9 @@ printf 'No row here.\n' >"$F/text0"
 t "ship: a text that names no row and no issue" 1 "names no row and no issue" sh "$tools/ship.sh" "scripts: add s" "$F/text0"
 printf 'Row: AB99\n' >"$F/text9"
 t "ship: a row that is not in the list" 1 "names row AB99" sh "$tools/ship.sh" "scripts: add s" "$F/text9"
+git commit -q --amend -m "Added s"
+t "ship: a commit that fails the commit checks, with a good title" 1 "a commit fails the checks" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+git commit -q --amend -m "scripts: add s"
 t "ship: a title without an area" 1 "title does not match" sh "$tools/ship.sh" "Add s" "$F/text"
 echo dirty >dirty.txt
 t "ship: uncommitted changes" 1 "uncommitted changes" sh "$tools/ship.sh" "scripts: add s" "$F/text"
@@ -261,6 +275,9 @@ t "post-review: an empty file" 1 "no review text" sh "$tools/post-review.sh" 1 "
 t "post-review: no pull request number is a usage error" 2 "usage:" sh "$tools/post-review.sh" 1
 t "post-review: a dry run posts nothing" 0 "would post" sh "$tools/post-review.sh" 1 "$F/rv" --dry-run
 t "post-review: nothing was posted by the dry run" 0 - test ! -s "$STUB_DIR/pr/1/reviews"
+echo "0000000000000000000000000000000000000000" >"$STUB_DIR/review-commit"
+t "post-review: a review recorded on another head is not accepted" 1 "not on the head" sh "$tools/post-review.sh" 1 "$F/rv"
+rm -f "$STUB_DIR/review-commit"
 t "post-review: posts and reads the review back on the head" 0 "REVIEWED demo/app#1 on head" sh "$tools/post-review.sh" 1 "$F/rv"
 t "post-review: it is a comment review" 0 - grep -q -e "pr review 1 -R demo/app --comment" "$STUB_DIR/calls"
 t "post-review: never an approval" 1 - grep -q -e "--approve" "$STUB_DIR/calls"

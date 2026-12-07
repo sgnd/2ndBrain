@@ -24,7 +24,8 @@ you comes from one file, `ORGANIZATION.md`, which you fill in and Git never trac
 ## The tools
 
 Run each with `sh`. Every tool prints what it refused and why, and exits with 0 on success, 1 on a refusal or
-failure and 2 on a usage error. A tool that changes something has `--dry-run`.
+failure and 2 on a usage error (`land.sh` also uses 3, `sync-check.sh` also uses 2 for "could not read"; each tool's header
+says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 
 | Tool | Job |
 |---|---|

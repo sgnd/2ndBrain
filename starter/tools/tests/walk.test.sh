@@ -82,6 +82,7 @@ echo "SUCCESS test" >"$STUB_DIR/checks/$H"
 step 0 "$T/app" sh "$tools/land.sh" 2 "$H" --dry-run
 step 0 "$T/app" sh "$tools/land.sh" 2 "$H"
 step 0 "$T/app" row AB01
+step 0 "$T/app" grep -c "Done (2026-12-07): https://github.com/demo/app/pull/2 " "$T/notes/gaps.md"
 
 echo "== 5. Release: notes need a rollback line"
 (cd "$T/app" && git pull -q origin main)
@@ -93,6 +94,7 @@ step 0 "$T/app" sh "$tools/release.sh" v0.1.0 "$T/notes1" "$T/app-linux" --dry-r
 step 0 "$T/app" sh "$tools/release.sh" v0.1.0 "$T/notes1" "$T/app-linux"
 step 0 "$T/app" ls "$STUB_DIR/release/v0.1.0"
 step 0 "$T/app" row AB01
+step 0 "$T/app" grep -c "Released (2026-12-07): v0.1.0. Earlier: Done" "$T/notes/gaps.md"
 step 0 "$T/app" sh "$tools/sync-check.sh"
 
 echo "== 6. A small fix: no review needs a plain line; a red main is reported"

@@ -3,7 +3,8 @@
 # kit tools make. It keeps its state in files under STUB_DIR and works on the bare repository STUB_BARE as
 # GitHub would: a squash merge makes a real commit on main and pushes it.
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
-# main-run (the run a merge commit gets, default "CI:completed:success").
+# main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
+# review is recorded on, to test a review that landed on another head).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -65,7 +66,7 @@ case $cmd in
     esac ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
   "pr checks") cat "$D/checks/$(headsha "$1")" 2>/dev/null || true ;;
-  "pr review") headsha "$1" >>"$D/pr/$1/reviews" ;;
+  "pr review") if [ -f "$D/review-commit" ]; then cat "$D/review-commit" >>"$D/pr/$1/reviews"; else headsha "$1" >>"$D/pr/$1/reviews"; fi ;;
   "pr merge")
     p="$D/pr/$1"; h=$(headsha "$1")
     [ "$sha" = "$h" ] || { echo "head moved" >&2; exit 1; }
