@@ -610,9 +610,17 @@ echo other >"$STUB_DIR/login"
 echo maintainer >"$STUB_DIR/login"
 t "land: a record written by another login is not trusted" 1 "no ship record" sh "$tools/land.sh" "$N1" "$N1H"
 printf 'Verdict: ready\n\nRead by someone else.\n' >"$F/rv"
+mkdir -p "$STUB_DIR/perm"; echo write >"$STUB_DIR/perm/reviewer"
 echo reviewer >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$N1" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
 t "land: a review without a ship record lands, but leaves the plan alone" 3 "no ship record: the plan is not updated" sh "$tools/land.sh" "$N1" "$N1H"
 t "land: the row stayed open" 0 "Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
+
+fx rec5
+mkpr_raw feat/n5 "docs: add n5" "Row: AB01"; N5=$PR; N5H=$H; mark
+printf 'Verdict: ready\n\nRead.\n' >"$F/rv"
+echo stranger >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$N5" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
+t "land: with no ship record, a review by an outside login is not enough" 1 "no ship record and no review" sh "$tools/land.sh" "$N5" "$N5H"
+present "land: it says why the review did not count" "without write permission"
 
 # ---------------------------------------------------------------- who reviewed
 fx who
@@ -625,8 +633,11 @@ t "post-review: by the author, it says it cannot prove independence" 0 "you are 
 t "land: a review by the author is accepted, with a note" 0 "the only review on this head is by the pull request's author" sh "$tools/land.sh" "$B" "$BH" --dry-run
 printf '| `products.app.require_other_reviewer` | yes |\n' >>"$KIT_ORG"
 t "land: require_other_reviewer refuses a review by the author" 1 "someone other than the author" sh "$tools/land.sh" "$B" "$BH" --dry-run
+echo stranger >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$B" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
+t "land: a review by a login without write permission does not count, even as another login" 1 "without write permission" sh "$tools/land.sh" "$B" "$BH" --dry-run
+mkdir -p "$STUB_DIR/perm"; echo write >"$STUB_DIR/perm/reviewer"
 echo reviewer >"$STUB_DIR/login"; sh "$tools/post-review.sh" "$B" "$F/rv" >/dev/null; echo maintainer >"$STUB_DIR/login"
-t "land: a review by another login passes the option" 0 "would squash-merge" sh "$tools/land.sh" "$B" "$BH" --dry-run
+t "land: a review by a login with write permission passes the option" 0 "would squash-merge" sh "$tools/land.sh" "$B" "$BH" --dry-run
 absent "land: no note when someone else read it" "only review"
 fx many
 printf '| `products.app.review_lines` | 100000 |\n' >>"$KIT_ORG"

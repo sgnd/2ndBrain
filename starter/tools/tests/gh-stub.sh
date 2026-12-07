@@ -5,7 +5,7 @@
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
-# exits 1), login (who the stub is logged in as, default maintainer), release-create-fails (any file).
+# exits 1), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -85,6 +85,7 @@ case $cmd in
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
     cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
   "api user") login ;;
+  "api repos/"*/collaborators/*/permission) l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
   "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p')
     case $q in *user.login*) cat "$D/pr/$n/reviews" ;; *) awk '{ print $1 }' "$D/pr/$n/reviews" ;; esac ;;
   "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;

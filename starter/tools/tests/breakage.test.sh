@@ -108,6 +108,7 @@ mutate start-branch.sh 'private_names "$kind/$name"' ':' "a branch name is not c
 mutate land.sh '$1 == me &&' '1 &&' "a record by another login is trusted"
 mutate land.sh 'if [ "${i%#*}" != "$R" ]' 'if [ 0 = 1 ]' "an issue of another repository is closed"
 mutate land.sh '[ "$nfiles" -lt 100 ] ||' 'true ||' "100 files or more escape the review gate"
+mutate land.sh 'admin|maintain|write) echo' '*) echo' "a review by any login counts"
 mutate land.sh 'counted=$other' 'counted=$any' "a review by the author counts when another reviewer is required"
 mutate land.sh '[ -n "$rec" ] || no "no ship record' 'true || no "no ship record' "a change with no record and no review lands"
 mutate land.sh 'ids=$rec_rows' 'ids=$(printf "%s" "$rec_rows")x' "rows are not taken from the record"

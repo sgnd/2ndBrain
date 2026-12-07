@@ -16,7 +16,9 @@
 #   2. Review: a change of more than products.<name>.review_lines changed lines (default 40), one that touches a
 #      path matching products.<name>.review_paths (default "^\.github/"), one of 100 or more files (the list GitHub
 #      returns may be cut short), or any change when products.<name>.require_review is yes, needs a review posted
-#      on this head (post-review.sh). A review by the pull request's author is accepted with a note: the kit
+#      on this head (post-review.sh) by the logged-in user or by a login with write access to the repository
+#      (on a public repository any account can post a review, so others do not count). A review by the pull
+#      request's author is accepted with a note: the kit
 #      records the read but cannot prove it was independent. products.<name>.require_other_reviewer = yes
 #      accepts only a review by another login.
 #   3. merge-when-green.sh: every check on the head passed.
@@ -67,8 +69,18 @@ nfiles=$(wc -l <"$T/files" | tr -d ' ')
 touched=$(grep -E "$paths" "$T/files" | head -1 || true)
 author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
 kit_gh api "repos/$R/pulls/$pr/reviews" -q '.[] | "\(.commit_id) \(.user.login)"' >"$T/reviews"
-any=$(awk -v h="$sha" '$1 == h' "$T/reviews" | wc -l | tr -d ' ')
-other=$(awk -v h="$sha" -v a="$author" '$1 == h && $2 != a' "$T/reviews" | wc -l | tr -d ' ')
+# Only a review by the logged-in user, or by a login with write access to the repository, counts. On a public
+# repository any GitHub account can post a review.
+: >"$T/eligible"; outside=0
+# shellcheck disable=SC2013  # logins hold no spaces
+for l in $(awk -v h="$sha" '$1 == h { print $2 }' "$T/reviews" | sort -u); do
+  if [ "$l" = "$me" ]; then echo "$l" >>"$T/eligible"; continue; fi
+  perm=$(kit_gh api "repos/$R/collaborators/$l/permission" -q .permission 2>/dev/null || true)
+  case $perm in admin|maintain|write) echo "$l" >>"$T/eligible" ;; *) outside=$((outside + 1)) ;; esac
+done
+[ "$outside" = 0 ] || echo "NOTE: $outside review(s) on this head are by logins without write permission on $R and do not count"
+any=$(wc -l <"$T/eligible" | tr -d ' ')
+other=$(grep -cvxF "$author" "$T/eligible" || true)
 require_other=$(pkey require_other_reviewer no)
 if [ "$any" != 0 ] && [ "$other" = 0 ]; then
   echo "NOTE: the only review on this head is by the pull request's author: the kit records the read but cannot prove it was independent"
@@ -82,9 +94,9 @@ need=
 if [ "$counted" = 0 ]; then
   if [ -n "$need" ]; then
     if [ "$any" != 0 ]; then no "$need: it needs a review by someone other than the author of the pull request on $sha"; fi
-    no "$need: post an independent review on $sha first"
+    no "$need: post an independent review on $sha first (reviews by logins without write permission do not count)"
   fi
-  [ -n "$rec" ] || no "no ship record and no review on $sha: ship the pull request with ship.sh, or post a review"
+  [ -n "$rec" ] || no "no ship record and no review on $sha: ship the pull request with ship.sh, or post a review (a review by a login without write permission does not count)"
 fi
 
 # 3. Merge only on green.
