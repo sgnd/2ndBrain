@@ -22,7 +22,7 @@ summary=0
 for a in "$@"; do case $a in --summary) summary=1 ;; *) echo "usage: sh sync-check.sh [--summary]" >&2; exit 2 ;; esac; done
 R=$(repo) || exit 2
 since=$(pkey since_pr 0) || exit 2
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sync.XXXXXX"); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sync.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 cant() { echo "SUMMARY $R: NOT CHECKED ($*)"; exit 2; }
 rows >"$T/rows" || cant "cannot read the list"
 kit_gh issue list -R "$R" --state all --limit 1000 --json number,state,title \
@@ -33,10 +33,12 @@ kit_gh release list -R "$R" --limit 200 --json tagName -q '.[].tagName' >"$T/rel
 git ls-remote --tags origin >"$T/refs" 2>/dev/null || cant "cannot read the tags of origin"
 sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' "$T/refs" | sort -u >"$T/tags"
 : >"$T/out"
+# shellcheck disable=SC2013  # tag names hold no spaces
 for v in $(cat "$T/releases"); do
   kit_gh release view "$v" -R "$R" --json body -q .body >"$T/rel" || cant "cannot read the release $v"
   grep -qE '^Rollback: *[^ ]' "$T/rel" || printf 'release-without-rollback\t%s\tthe notes have no Rollback: line\n' "$v" >>"$T/out"
 done
+# shellcheck disable=SC2013
 for v in $(cat "$T/tags"); do grep -qx "$v" "$T/releases" || printf 'tag-without-release\t%s\tno release entry\n' "$v" >>"$T/out"; done
 
 awk -F'\t' -v R="$R" -v since="$since" -v OUT="$T/out" '

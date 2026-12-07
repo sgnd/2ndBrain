@@ -29,7 +29,7 @@ $1"; shift; done ;;
     *) echo "usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>]" >&2; exit 2 ;;
   esac
 done
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-private.XXXXXX"); trap 'rm -rf "$T"' EXIT INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-private.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 mkdir "$T/m"
 example="$kit_dir/../ORGANIZATION.example.md"
 

@@ -18,7 +18,7 @@ cell=$(printf '%s\n' "$line" | cut -f3)
 case $cell in ""|none|-) ;; *) say "row $id already links $cell"; exit 0 ;; esac
 gap=$(printf '%s\n' "$line" | cut -f6 | cut -c1-70)
 if ids_public; then title="$id: $gap"; else title=$gap; fi
-tmp=$(mktemp "${TMPDIR:-/tmp}/kit-issue.XXXXXX"); trap 'rm -f "$tmp"' EXIT
+tmp=$(mktemp "${TMPDIR:-/tmp}/kit-issue.XXXXXX"); trap 'rm -f "$tmp"' EXIT; trap 'exit 130' INT TERM
 printf '%s\n\nFrom the list of planned work.\n' "$title" >"$tmp"
 [ "$(visibility)" != public ] || private_check "$tmp"
 if [ "$dry" = 1 ]; then echo "dry-run: would open an issue in $R titled: $title"; exit 0; fi

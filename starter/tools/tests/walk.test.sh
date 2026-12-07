@@ -7,13 +7,13 @@
 # Usage: sh starter/tools/tests/walk.test.sh   Needs: git, awk, sed. Exit 0 when every step went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd); tools=$(dirname "$here")
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX"); trap 'rm -rf "$T"' EXIT INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 export STUB_DIR="$T/gh" STUB_BARE="$T/remote.git" STUB_REPO=demo/app KIT_GH="$here/gh-stub.sh"
 export KIT_ORG="$T/ORGANIZATION.md" KIT_PRODUCT=app KIT_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
 export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
-mkdir -p "$STUB_DIR" "$T/notes"
+mkdir -p "$STUB_DIR/runs" "$STUB_DIR/checks" "$T/notes"
 cat >"$KIT_ORG" <<EOF
 | Key | Value |
 |---|---|
@@ -44,7 +44,7 @@ step() {
   echo "\$ $*" | sed "s#$tools/##g; s#$T#<tmp>#g"
   out=$(cd "$dir" && "$@" 2>&1); rc=$?
   printf '%s\n' "$out" | sed "s#$T#<tmp>#g; s/^/    /"
-  if [ "$rc" = "$want" ]; then ok=$((ok + 1)); else bad=$((bad + 1)); echo "    UNEXPECTED: exit $rc, wanted $want"; fi
+  if [ "$rc" = "$want" ]; then ok=$((ok + 1)); else bad=$((bad + 1)); echo "    UNEXPECTED: exit $rc, wanted $want"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; fi
 }
 sha() { git -C "$1" rev-parse HEAD; }
 row() { grep -E "^\| $1 " "$T/notes/gaps.md"; }

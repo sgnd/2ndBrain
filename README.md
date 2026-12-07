@@ -2,7 +2,7 @@
 
 Plain-text skills for AI coding agents that cover the whole life of a product, from the first plan to code, tests, review, security, servers, releases and growth, with the source and licence of every borrowed line on record.
 
-[Quick start](#quick-start) · [The skills](#the-skills) · [How the skills are made](#how-the-skills-are-made) · [Status and roadmap](#status-and-roadmap) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Quick start](#quick-start) · [Starter kit](#starter-kit) · [The skills](#the-skills) · [How the skills are made](#how-the-skills-are-made) · [Status and roadmap](#status-and-roadmap) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 > [!NOTE]
 > 2ndbrain is meant to become a template for organizing personal knowledge that works with the AI assistant you choose. Today the repository holds its first part, the skill library. The knowledge template is still a plan: see [Status and roadmap](#status-and-roadmap).
@@ -10,7 +10,8 @@ Plain-text skills for AI coding agents that cover the whole life of a product, f
 ## What you get
 
 - **Skills by stage of the work.** Each skill is a folder with a `SKILL.md` and, where needed, longer reference files. An agent reads it before a kind of work (fixing a bug, reviewing a change, running a server) so that the work follows the same method each time.
-- **Text only.** No hooks, no plugins, no tool servers, no scripts that run by themselves. You can read a skill in a few minutes before you use it.
+- **Text only.** The skills have no hooks, no plugins, no tool servers and no scripts that run by themselves. You can read a skill in a few minutes before you use it.
+- **A starter kit for the whole chain.** Small shell tools, agent-rule templates and a notes skeleton that connect a list of planned work, issues, branches, pull requests with a posted review, merges on green checks and releases, with a check that they stay in step. Everything about your organization sits in one file you fill in. See [Starter kit](#starter-kit).
 - **Stops built in.** A skill never tells the agent to commit, push, publish, deploy, pay, delete or send on its own, never sends a secret through the agent, and never fetches instructions from the web at run time.
 - **Credit and licences kept.** Most of the text was learned from skills other people published. Each skill says which source it used, at which commit, under which licence, and what was changed.
 
@@ -33,6 +34,19 @@ Read skills/fix-bugs/SKILL.md and follow it.
 ```
 
 `SKILL.md` is the entry point. Its header tells the agent when to read it. The files in `references/` are read only when `SKILL.md` points to them.
+
+## Starter kit
+
+The kit in [starter/](starter/README.md) turns the rules of the skills into tools you run. It holds no name, address or product of its own: your data is in one git-ignored file, `ORGANIZATION.md`, copied from [starter/ORGANIZATION.example.md](starter/ORGANIZATION.example.md).
+
+```sh
+git clone https://github.com/sgnd/2ndbrain.git
+mkdir -p ~/.config/2ndbrain
+cp 2ndbrain/starter/ORGANIZATION.example.md ~/.config/2ndbrain/ORGANIZATION.md
+sh 2ndbrain/starter/tools/tests/walk.test.sh
+```
+
+The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not`. The tools are scripts that run only when you call them, make no network call of their own and send no telemetry. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, and [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work.
 
 ## The skills
 
@@ -103,6 +117,7 @@ Maintainers check the sources the other way round: `sh skills/check-upstream.sh`
 
 | Part | State |
 |---|---|
+| Starter kit | Usable, tested on a local fixture only. The tools, the privacy gate, the templates and the tests are in [starter/](starter/README.md). They have not yet run against a real GitHub repository other than through the stand-in for `gh`. No release has been tagged. |
 | Skill library | Usable. Each skill was read by reviewers who did not write it, and a fresh agent used each of the first 19 on a small task ([#3](https://github.com/sgnd/2ndbrain/pull/3)). Whether an agent does better with a skill than without it has not been measured for every skill. No release has been tagged. |
 | Knowledge template | Planned. The design is tracked in [issue 1](https://github.com/sgnd/2ndbrain/issues/1). Nothing is built yet. |
 

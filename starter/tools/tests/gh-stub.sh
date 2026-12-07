@@ -9,7 +9,7 @@ D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-R=; json=; title=; bodyf=; text=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
+R=; json=; title=; bodyf=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
     -q|--limit|--branch) shift 2 ;;
     -t|--title) title=$2; shift 2 ;;
     -F|--body-file) bodyf=$2; shift 2 ;;
-    -b|-c) text=$2; shift 2 ;;
+    -b|-c) shift 2 ;;
     -H|--head) head=$2; shift 2 ;;
     -B) base=$2; shift 2 ;;
     --state) state=$2; shift 2 ;;
@@ -77,7 +77,7 @@ case $cmd in
     m=$(git --git-dir="$G" rev-parse refs/heads/main); rm -rf "$w"
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
     cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
-  "api") n=$(printf '%s\n' "$1" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p'); cat "$D/pr/$n/reviews" ;;
+  "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p'); cat "$D/pr/$n/reviews" ;;
   "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;
   "release create")
     v=$1; shift

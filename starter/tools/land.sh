@@ -27,7 +27,7 @@ done
 [ -n "$sha" ] || { echo "usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run]" >&2; exit 2; }
 no() { echo "NOT LANDED $pr: $*"; exit 1; }
 R=$(repo); b=$(branch)
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 
 # 1. What the text names.
 kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/body"
@@ -67,8 +67,8 @@ for i in $issues; do
   esac
   ids="$ids $(rows | awk -F'\t' -v i="$i" '$3 == i { print $1 }')"
 done
-for id in $(printf '%s\n' $ids | sort -u); do
-  if sh "$kit_dir/mark-row.sh" "$id" done "$url ($short)." >/dev/null; then echo "row $id: done"; else echo "row $id: NOT marked"; rc=3; fi
+for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u); do
+  if sh "$kit_dir/mark-row.sh" "$id" "done" "$url ($short)." >/dev/null; then echo "row $id: done"; else echo "row $id: NOT marked"; rc=3; fi
 done
 
 # 6. The default branch's own runs.
@@ -83,7 +83,7 @@ while :; do
   sleep "${KIT_WAIT:-30}"
 done
 res=$(printf '%s\n' "$runs" | tr ' ' '\n' | awk -F: 'NF { print $1 ":" $3 }' | tr '\n' ' ')
-if printf '%s\n' "$runs" | grep -qE ':(failure|cancelled|timed_out|startup_failure|action_required):'; then
+if printf '%s\n' "$runs" | grep -qE ':(failure|cancelled|timed_out|startup_failure|action_required)( |$)'; then
   echo "LANDED $pr $m main: RED: $res: fix main before the next merge"; exit 1
 fi
 echo "LANDED $pr $m main: $res"

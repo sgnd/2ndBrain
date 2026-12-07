@@ -22,6 +22,8 @@ rows | awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }' || die "row $
 if ids_public; then name="$id-$slug"; else name=$slug; fi
 b=$(branch)
 top=$(git rev-parse --show-toplevel)
+git show-ref -q --verify "refs/heads/$kind/$name" && die "the branch $kind/$name exists already"
+[ ! -e "$(dirname "$top")/wt-$name" ] || die "$(dirname "$top")/wt-$name exists already"
 git fetch -q origin
 run git worktree add -q -b "$kind/$name" "$(dirname "$top")/wt-$name" "origin/$b"
 [ "$dry" = 1 ] || say "branch $kind/$name in $(dirname "$top")/wt-$name, from origin/$b"

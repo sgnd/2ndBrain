@@ -23,4 +23,6 @@ dup=$(printf '%s\n' "$ids" | sed '/^$/d' | sort | uniq -d | tr '\n' ' ')
 max=$(printf '%s\n' "$ids" | sed -n "s/^$prefix\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
 [ -n "$max" ] || max=00
 w=${#max}; [ "$w" -ge 2 ] || w=2
+# expr, not $(( )): a number such as 09 must stay decimal, and POSIX arithmetic reads it as octal.
+# shellcheck disable=SC2003
 printf "%s%0${w}d\n" "$prefix" "$(expr "$max" + 1)"

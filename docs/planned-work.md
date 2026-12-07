@@ -1,0 +1,47 @@
+# The list of planned work
+
+Reader: someone who keeps a product's planned work in one file and wants the kit's tools to read and update it.
+The tools that use this format are in [starter/tools](../starter/tools). A sample list is
+[starter/notes/gaps.md](../starter/notes/gaps.md).
+
+## The format
+
+One Markdown table per product, with these eight columns in this order:
+
+| Column | Holds |
+|---|---|
+| ID | Letters and a number: `AB12`. One to three capital letters, then digits. The letters are `products.<name>.prefix` in `ORGANIZATION.md`. The ID is never reused. |
+| Gap | What is missing, in one or two sentences. |
+| Priority | `P0` before the next release, `P1` the next one or two, `P2` when there is room, `later` only when asked. |
+| Size | `S` up to 2 days, `M` 1 to 2 weeks, `L` more. |
+| Owner | The person or session that does the work, or `not assigned`. |
+| Depends on | Another ID, an outside thing, or `none`. |
+| Issue | `owner/repo#12` once an issue exists, otherwise `none`. `issue-for-row.sh` writes it. |
+| Status | The newest state first, then `Earlier:` and the older text. The tools write it. |
+
+Text before and after the table is free. A pipe inside a cell is written `\|`.
+
+## The states
+
+The first word of the Status cell is the state. `rows.awk` reads it.
+
+| First word | State | Meaning |
+|---|---|---|
+| `Open`, `Started`, `Part done` or anything else | open | Work is not finished. |
+| `Done`, `Merged`, `Shipped`, `Fixed` | done | The change is in. `mark-row.sh <ID> done` writes it with the pull request address. |
+| `Released` | done | A release brought it. `release.sh` writes it. |
+| `Deferred` | deferred | Waiting. The text says why and on what. |
+| `Dropped`, `Closed`, `Superseded` | dropped | Only on a person's word. |
+
+## How the chain uses the list
+
+| Link | Where the list is read or written |
+|---|---|
+| Row to issue | `issue-for-row.sh` writes the issue into the Issue cell. |
+| Row to branch | `start-branch.sh` makes `<kind>/<ID>-<slug>`. |
+| Pull request to row | The pull request text has a line `Row: AB12`, or `Closes #12`. `ship.sh` refuses a text that has neither. |
+| Merge to row | `land.sh` marks the named rows, and the rows that link a closed issue, as done, with the pull request address. |
+| Release to row | `release.sh` marks the done rows of the merged pull requests as released. |
+| Check | `sync-check.sh` lists every place where the list, the issues, the pull requests and the releases disagree. |
+
+The tools change the list file only. They never commit it: commit your notes with your own tool.
