@@ -70,7 +70,7 @@ Read it most carefully when the text will be trusted without being re-read: a ru
 | Append, do not rewrite history | In a change log or a decision record that still holds, add a dated entry instead of rewriting the old text, so the reasons survive. |
 | Replace, do not stack | A document, note, plan, decision record or picture that a new one replaces is taken out in the same change. Under version control, remove it: the history keeps it, and the new one names it. In a notes folder outside version control, move it to the notes' trash folder and link it from what replaced it or from the folder's index. Never delete one for good without the person's word. |
 | Short | Cut what the reader does not need for the job. A shorter document is easier to keep true. |
-| No emoji, no shouting | Plain headings. Emphasis by structure, not capitals. |
+| No emoji, no shouting | Plain headings. Emphasis by structure, not capitals. The one exception is the section marks of release notes, set by `emoji_marks` in `ship-releases`, `references/release-notes-readable.md`; never in a commit, a README, an error message, docs text or UI copy |
 
 ## 5. Decisions in two minutes
 
@@ -155,9 +155,9 @@ Request: "Document the retry behaviour of the upload client."
 ## 11. Reference files
 
 - `references/decision-records.md`: when and how to write a decision record, with a template
-- `references/readme.md`: calibrating, testing and rewriting a README, with a manual lint list
+- `references/readme.md`: calibrating, testing and rewriting a README, the six parts of the first screen, with a manual lint list
 - `references/docs-site.md`: where each fact lives in the documentation of a library or command-line tool, the shape of a quick start, guide and entry, five checks that keep it true
-- `references/commit-messages.md`: subject, body, breaking changes, trailers, pull request text
+- `references/commit-messages.md`: the subject shape `type(scope): effect`, body, breaking changes, trailers, pull request text
 - `references/code-comments-and-api-docs.md`: what to comment, API documentation, doc comments
 - `references/writing-for-agents.md`: pointers, loads, hierarchy, completion criteria, leading words, pruning
 - `references/agent-instruction-files.md`: how instruction files layer, how big they should be, what stays out

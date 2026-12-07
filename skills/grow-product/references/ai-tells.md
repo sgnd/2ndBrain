@@ -118,7 +118,7 @@ Favored words drift as models change. Treat the lists as current examples, and r
 
 ## 7. Formatting
 
-- Emoji as structure (ban in business copy): an emoji leading a bullet or a heading.
+- Emoji as structure (ban in business copy): an emoji leading a bullet or a heading. The one exception is the section marks of release notes (`ship-releases`, `references/release-notes-readable.md`, setting `emoji_marks`).
 - Bold label on every bullet (cap): keep it for reference tables.
 - Parallel bullet openers (cap): every bullet starting "Ensures", "Provides", "Enables". Start with the customer outcome and vary the grammar.
 - Title Case Everywhere (cap): use sentence case unless a style guide says otherwise.

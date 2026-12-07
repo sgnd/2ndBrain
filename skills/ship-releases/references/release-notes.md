@@ -2,6 +2,8 @@
 
 Read this when you write or review release notes, a changelog entry, an announcement, or store "what's new" text. Release notes tell the people who use the product what changed and whether they need to act. A changelog is the same record kept in the repository over time.
 
+This file makes the notes true. How they are shaped so that people read them (headline, lead, New, Fixes by area, Upgrade, Rollback, length, marks) is `release-notes-readable.md`; read both.
+
 The first rule overrides style: **a release note is a claim about the code, and every claim is checked against the code before the tag.**
 
 ## 1. Notes, changelog, commit log: three different things
@@ -21,7 +23,7 @@ A changelog is not `git log`. Dumping commit messages buries what matters and ex
 3. **Read the code for each one.** Open the diff or the file. Run the feature if you can. Find the test that covers it.
 4. **Build the claim ledger** (section 3). Keep, cut or move each line.
 5. **Group** the kept lines (section 4). Put breaking changes and required actions first.
-6. **Write** each line (section 5).
+6. **Write** each line (section 5), in the shape of `release-notes-readable.md`.
 7. **Add known issues** for what you found that is wrong, missing or unproven.
 8. **Read the result once more** against the ledger, and give it to the person. Publishing it follows the rule in `SKILL.md`, section 2: a request to publish is the yes, an unasked publish is never done.
 9. **Save it where the project keeps release text.** Do not overwrite earlier entries.
@@ -54,9 +56,9 @@ Use few groups and use the same names every time, so readers know where to look.
 | Group | What goes in |
 |---|---|
 | Breaking changes | Anything that makes existing use stop working. Each with "Action required" and the steps |
-| Added | New capabilities |
+| New | New capabilities (the "Added" group of the common changelog format) |
 | Changed | Different behaviour or improved existing features |
-| Fixed | Bugs removed, described by what the user saw |
+| Fixes | Bugs removed, described by what the user saw, grouped by area (the "Fixed" group of the common format) |
 | Removed | Features taken away, after the notice period if you gave one |
 | Deprecated | Still works, will go; say when and what to use instead |
 | Security | Fixes of vulnerabilities, with the version where they landed; follow the project's disclosure policy |
@@ -85,6 +87,8 @@ Before and after:
 
 ## 6. Template
 
+This is the changelog form, kept in the repository. The text of a release page uses the shape in `release-notes-readable.md`, section 7, from the same entry: one source, no second list.
+
 ```markdown
 # <Product> <version> (<YYYY-MM-DD>)
 
@@ -93,14 +97,14 @@ Before and after:
 ## Breaking changes
 - **Action required:** <what changed, who is affected, steps>
 
-## Added
+## New
 - **<Feature>**: <what it does and why it matters>.
 
 ## Changed
 - **<Area>**: <what is different and how it helps>.
 
-## Fixed
-- Fixed <the symptom the user saw>.
+## Fixes
+- **<Area>:** <the symptom the user saw, now gone>, <another symptom>.
 
 ## Removed
 - <what, and what replaces it>.
@@ -142,3 +146,4 @@ The date is the date of the tag, read from the clock when you tag. The version m
 - [ ] Known issues are present and honest, including what you could not verify.
 - [ ] Version and date match the tag and the clock.
 - [ ] Prose follows `write-docs`: plain, concrete, no filler.
+- [ ] The shape checklist of `release-notes-readable.md`, section 8, passes.
