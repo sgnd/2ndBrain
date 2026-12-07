@@ -677,6 +677,13 @@ printf 'SUCCESS test\nFAILURE lint\n' >"$STUB_DIR/checks/$QH"
 t "merge-when-green: a named required check that failed blocks the merge" 1 "not green" sh "$tools/merge-when-green.sh" "$Q" "$QH"
 printf 'SUCCESS test\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
 t "merge-when-green: every named required check passing is enough" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
+fx req2
+mkpr feat/q3 "docs: add q3" "Row: AB01"; Q=$PR; QH=$H
+printf '| `products.app.required_checks` | checks / starter, lint |\n' >>"$KIT_ORG"
+printf 'SUCCESS checks / starter\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a required check name with spaces matches whole" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
+printf 'SUCCESS checks\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
+t "merge-when-green: a part of a required name is not the name" 1 "required check checks / starter has not appeared" sh "$tools/merge-when-green.sh" "$Q" "$QH"
 fx onecheck
 mkpr feat/q2 "docs: add q2" "Row: AB01"; Q=$PR; QH=$H; echo "SUCCESS test" >"$STUB_DIR/checks/$QH"
 t "merge-when-green: without required_checks it warns that one check may not be all of them" 0 "set products.app.required_checks" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run

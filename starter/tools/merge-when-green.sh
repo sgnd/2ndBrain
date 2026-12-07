@@ -4,7 +4,7 @@
 # It refuses: a short sha; a base that is not the default branch; a draft; a head that moved away from <sha>;
 # no checks, or fewer passing checks than products.<name>.min_checks (default 1), because a pull request whose
 # CI has not started yet shows few or none; a check named in products.<name>.required_checks (names separated by
-# commas) that has not passed or has not appeared; any check that failed, was cancelled, timed out or needs action;
+# commas; a name may hold spaces, for example "checks / starter") that has not passed or has not appeared; any check that failed, was cancelled, timed out or needs action;
 # every check skipped. Set required_checks to the names of the checks that must pass: with only min_checks, the
 # first of several checks to turn green can be enough on a repository without branch protection. While a check runs it waits (KIT_WAIT seconds, at most KIT_TRIES reads).
 # It never uses --admin, never turns a check off, never force pushes.
@@ -23,16 +23,17 @@ R=$(repo); b=$(branch); min=$(pkey min_checks 1); required=$(pkey required_check
 base=$(kit_gh pr view "$pr" -R "$R" --json baseRefName -q .baseRefName)
 [ "$base" = "$b" ] || die "the base is $base, not $b: no merge"
 [ "$(kit_gh pr view "$pr" -R "$R" --json isDraft -q .isDraft)" = false ] || die "still a draft: no merge"
+# req_names: one required check name per line (names are separated by commas and may hold spaces).
+req_names() { printf '%s\n' "$required" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d'; }
 tries=0
 while :; do
   head=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
   [ "$head" = "$sha" ] || die "the head is $head, not $sha: read the new head, then try again. No merge"
   states=$(kit_gh pr checks "$pr" -R "$R" --json name,state -q '.[] | "\(.state) \(.name)"' 2>/dev/null || true)
   [ -n "$states" ] || die "no checks on $sha: no merge"
-  missing=
-  for c in $(printf '%s\n' "$required" | tr ',' ' '); do
-    printf '%s\n' "$states" | grep -qE "^[A-Z_]+ $c\$" || { missing=$c; break; }
-  done
+  missing=$(req_names | while IFS= read -r c; do
+    printf '%s\n' "$states" | awk -v c="$c" '{ s = $0; sub(/^[A-Z_]+ /, "", s); if (s == c) f = 1 } END { exit !f }' || { printf '%s\n' "$c"; break; }
+  done)
   if [ -n "$missing" ] || printf '%s\n' "$states" | grep -qE '^(PENDING|IN_PROGRESS|QUEUED|WAITING|REQUESTED|EXPECTED) '; then
     tries=$((tries + 1))
     if [ "$tries" -ge "${KIT_TRIES:-120}" ]; then
@@ -47,9 +48,8 @@ red=$(printf '%s\n' "$states" | grep -vE '^(SUCCESS|SKIPPED|NEUTRAL) ' || true)
 [ -z "$red" ] || { printf '%s\n' "$red" >&2; die "not green: no merge"; }
 pass=$(printf '%s\n' "$states" | grep -c '^SUCCESS ' || true)
 [ "$pass" -ge "$min" ] || die "$pass passing checks, fewer than $min: CI has not really run. No merge"
-for c in $(printf '%s\n' "$required" | tr ',' ' '); do
-  printf '%s\n' "$states" | grep -qx "SUCCESS $c" || die "required check $c is not passing: no merge"
-done
+notpass=$(req_names | while IFS= read -r c; do printf '%s\n' "$states" | grep -qxF "SUCCESS $c" || { printf '%s\n' "$c"; break; }; done)
+[ -z "$notpass" ] || die "required check $notpass is not passing: no merge"
 [ -n "$required" ] || say "only $pass passing checks are needed (min_checks $min): set products.$(product).required_checks to the names of the checks that must pass"
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($pass checks passed)"; exit 0; fi
 kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
