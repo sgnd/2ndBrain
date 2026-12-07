@@ -31,6 +31,8 @@ Use it where it is, in a clone you keep private, or copy the folder anywhere and
 
 ## What keeps it plain
 
-`sh starter/tools/check-kit.sh` fails on a `[[wikilink]]` and on a relative link that points to no file, in the
-notes and in the docs. It runs in the workflow of this repository, and you can run it on your own notes:
-`sh starter/tools/check-kit.sh <folder>`. It skips fenced code and inline code, and it does not follow web links.
+`sh starter/tools/check-kit.sh` fails on a `[[wikilink]]` and on a relative link that points to no file or leaves
+the repository, in the notes and in the docs. It checks inline links and reference-style links, and it runs in the
+workflow of this repository. Your own notes name your own repositories and words on purpose, so check them in
+notes mode, which checks links only and keeps them inside the folder: `sh starter/tools/check-kit.sh --notes <folder>`.
+It skips fenced code and inline code, and it does not follow web links.

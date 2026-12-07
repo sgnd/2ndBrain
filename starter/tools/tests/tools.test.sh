@@ -509,9 +509,26 @@ printf '# i\n\n[gone](plan.md#top)\n[also](sub/gone.md)\n' >"$K/starter/notes/in
 t "check-kit: a link with an anchor to a file that is there passes, one in a folder that lacks the file fails" 1 "index.md:4: the link sub/gone.md points to no file" sh "$ck"
 printf '# i\n\n[ok](plan.md) [web](https://example.com/x) [top](#top) [dir](sub/) and `[[code]]` `[x](nofile.md)`\n\n```\n[[fenced]] [x](nofile.md)\n```\n' >"$K/starter/notes/index.md"
 t "check-kit: good links, web links, anchors, code spans and fenced code pass" 0 "0 hits" sh "$ck"
+printf '# i\n\n[x]: missing.md\n[y]: plan.md "title"\n[z]: <sub/>\n\n[use][x]\n' >"$K/starter/notes/index.md"
+t "check-kit: a reference-style link to no file fails, one to a file that is there passes" 1 "index.md:3: the link missing.md points to no file" sh "$ck"
+absent "check-kit: the good reference-style links are not reported" "plan.md"
+printf '# i\n\n[out](../../../../../../../../../../../../../../../../../../../../../../../../etc/hosts) [out2](../../../../../../../../../../../../../../../../../../../../../../../../)\n' >"$K/starter/notes/index.md"
+t "check-kit: a link that leaves the repository fails even when the target exists" 1 "leaves the repository" sh "$ck"
+mkdir -p "$K/starter/notes/odd dir"; printf '# p\n' >"$K/starter/notes/odd dir/a name.md"; printf '# i\n\n[ok](odd%%20dir/a%%20name.md)\n' >"$K/starter/notes/index.md"
+t "check-kit: a file name with a space is read, not a crash" 0 "0 hits" sh "$ck"
+t "check-kit: a folder name with a space can be named on the command line" 0 "0 hits" sh "$ck" "$K/starter/notes/odd dir"
 rm -rf "$K/starter/notes"
 printf '' >"$K/.gitignore"
 t "check-kit: the name ORGANIZATION.md must be ignored" 1 "not in .gitignore" sh "$ck"
+mkdir -p "$F/mynotes/sub dir"
+printf '# My notes\n\nOur repository is github.com/demo/app and we mention Secret Project Q and jane@example.com.\n\n[plan](sub%%20dir/my%%20plan.md)\n' >"$F/mynotes/index.md"
+printf '# plan\n\n[back](../index.md)\n' >"$F/mynotes/sub dir/my plan.md"
+t "check-kit --notes: a person's own notes may name their repository and private words; only links are checked" 0 "0 hits" sh "$ck" --notes "$F/mynotes"
+t "check-kit: the same notes as kit files do hit (the hardcoded rule is for kit files)" 1 "hardcoded" sh "$ck" "$F/mynotes"
+printf '[gone](nothing.md) [[wiki]]\n' >>"$F/mynotes/sub dir/my plan.md"
+t "check-kit --notes: a broken link in a note with a space in its name is found" 1 "my plan.md:4: the link nothing.md points to no file" sh "$ck" --notes "$F/mynotes"
+present "check-kit --notes: and the wikilink" "a [[wikilink]]"
+t "check-kit --notes: a folder is required" 2 "usage:" sh "$ck" --notes
 
 # ---------------------------------------------------------------- the privacy gate: what it must not let through
 sc() { sh "$tools/check-private.sh" "$@"; }

@@ -116,8 +116,10 @@ mutate post-review.sh '"$(kit_login)" = "$author"' '"$(kit_login)" = "nobody"' "
 mutate merge-when-green.sh 'grep -qx "SUCCESS $c" ||' 'true ||' "a required check that did not pass is accepted"
 mutate merge-when-green.sh '|| { missing=$c; break; }' '|| { :; }' "a required check that has not appeared is ignored"
 mutate release.sh '[ "${KIT_MAJOR_YES:-}" != "$v" ]' '[ "${KIT_MAJOR_YES:-}" != yes ]' "a standing yes covers any major version"
-mutate check-kit.sh '[ -e "$dir/$path" ] ||' 'true ||' "a link to no file passes"
+mutate check-kit.sh 'if [ ! -e "$dir/$path" ]' 'if false' "a link to no file passes"
 mutate check-kit.sh 'if [ "$kind" = W ]' 'if [ "$kind" = Z ]' "a wikilink passes"
+mutate check-kit.sh 'case $real/ in "$root"/*) ;;' 'case $real/ in *) ;;' "a link that leaves the repository passes"
+mutate check-kit.sh 'if [ "$notes_mode" = 0 ]; then' 'if true; then' "notes mode applies the hardcoded rule to a person's notes"
 mutate check-kit.sh 'fence = !fence' 'fence = 0' "links in fenced code are checked"
 
 wait

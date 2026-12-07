@@ -41,6 +41,7 @@ You run the tools by path, from inside your product repository. The kit is never
    sh $KIT/tools/check-kit.sh
    ```
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
+   To check your own notes for wikilinks and broken links: `sh $KIT/tools/check-kit.sh --notes <your notes folder>`.
 5. **Write your agent rules.**
    ```sh
    sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /path/to/your/repo/AGENTS.md
