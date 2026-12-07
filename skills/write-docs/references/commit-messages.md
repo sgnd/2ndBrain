@@ -8,6 +8,36 @@ Read the last 30 to 50 subjects (`git log --oneline -50`) and the contributing g
 
 ## 2. Subject
 
+For our own projects, and for any repository with no rule of its own, use the shape in section 2a. In a repository that has its own convention, section 1 wins.
+
+### 2a. The shape we use
+
+`type(scope): what now works, or what changes, for the user or the code`
+
+| Part | Rule | Why |
+|---|---|---|
+| `type` | One of `feat`, `fix`, `perf`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `revert` | The type tells a reader, and the release notes, whether a user can notice the change. Only `feat`, `fix`, `perf` and a breaking change go into the release notes |
+| `(scope)` | The area a user or maintainer knows by name, in lowercase: `doctor`, `vault`, `sidebar`. Leave it out only for a change that spans the whole repository | A reader scans down a log for one area. Scopes that are file names or ticket codes cannot be scanned |
+| description | Starts with a lowercase verb in the base form (`keep`, `show`, `stop`). Names the effect: what now works, what no longer breaks, what is now possible. No full stop | The effect is what a reviewer and `git blame` need; the mechanism is in the diff |
+| `(#123)` | The pull request number, last on the line. A squash merge adds it; do not type it by hand on a commit that is not squashed | A reader reaches the review and the discussion from the log |
+| length | 72 characters or fewer including the prefix | Tools cut longer subjects. A subject that needs more is two commits |
+| breaking | A `!` before the colon, and a `BREAKING CHANGE:` line in the body that says who must do what | Section 4 |
+
+Never in a subject: a row or ticket id, a branch name, "WIP", "address review", a person's name, emoji.
+
+Before and after (ours, shortened):
+
+| Before | After |
+|---|---|
+| `doctor: --credential-duplicates lists credential names two records share, --rename gives the newer one a new name` | `feat(doctor): list credential names that two records share and rename the newer one` |
+| `cli: komando alone says when its saved data does not open` | `fix(cli): say in one line when the saved data does not open` |
+| `Errors reach a person in plain words on every path, with a lint` | `fix(errors): show plain words on every error path`, and the lint as its own `test(errors): ...` commit |
+
+### When a body is needed, and what it holds
+
+A `fix`, a behaviour change, a new dependency or a change of 40 lines or more gets a body. A `docs`, `test`, `chore` or `ci` change of a few lines does not. The body has four short parts: the problem (what the user saw), the cause or the choice, how it was checked (the test that fails without the change, or the command run), and a trailer `Fixes #123` or `Refs #123` for the issue. Section 3 has the detail.
+
+
 - **Imperative mood.** It completes the sentence "If applied, this commit will ...". "Add retry to the upload client", not "Added" or "Adds".
 - **Short.** About 50 characters is the aim; 72 is the point past which many tools cut it off. No full stop. With a type prefix, count the prefix.
 - **Specific.** "fix", "update", "address review comments", "misc" give `git bisect` and `git blame` nothing. Name the thing: "Reject two-letter currency codes at the API".
@@ -99,7 +129,7 @@ When a pull request is squashed, the squash message becomes the history. Write o
 
 ## 8. Checks
 
-- [ ] The subject is imperative, specific, within about 50 (at most 72) characters.
+- [ ] The subject is imperative, specific, within about 50 (at most 72) characters. In our projects it has the shape of section 2a: `type(scope): effect`, no id, no full stop.
 - [ ] The body says why, not just what, and mentions surprises and checks that were really run.
 - [ ] One logical change; the repository's own convention is followed.
 - [ ] Breaking changes are marked.

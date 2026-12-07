@@ -57,6 +57,27 @@ Project rules about badges win: when in doubt, keep a license badge and a versio
 
 An unchecked line is a work item. A README that hides its value inside a collapsed section fails the test.
 
+## 4a. The first screen
+
+The first screen is what shows before any scrolling, about 40 lines. It has six parts, in this order. Each is a work item when missing.
+
+| # | Part | Rule | Check |
+|---|---|---|---|
+| 1 | What it is | One line of about 15 words or fewer, in the user's words, that names the thing and the gain. Not a list of everything it covers | Read it aloud; a stranger can say what the project is |
+| 2 | Who it is for | One sentence, right under the line: who uses it and what they bring (their own agent, their own servers) | The sentence names a reader, not a market |
+| 3 | A picture or a short demo | A real screenshot of the current interface, or a short block of real terminal output for a command-line tool. A library with no visible output gets a five-line usage example instead | The file exists and was made from the current version |
+| 4 | Install | One command, in a code block, that works on the main platform. Other ways go behind a link | Run it, or mark it "not run" |
+| 5 | The first three things people do | Three short headings or bullets, each one sentence and one link to its guide ("Ask a bot to fix a bug", "Add a server") | Each leads to something the reader can do in five minutes |
+| 6 | Links | Docs, changelog, issues, license, in one row | Every link resolves |
+
+Keep the part about how the project is built, its sources, its limits and its roadmap below the first screen.
+
+Before and after (ours): a first sentence of about 50 words ("Plain-text skills for AI coding agents that cover the whole life of a product, from the first plan to code, tests, review, security, servers, releases and growth, ...") becomes "Skills for AI coding agents: text files an agent reads before it fixes a bug, reviews a change or ships a release." A project that has only a problem paragraph and a six-line feature list before the install command moves the install command up and the feature list below it.
+
+The picture rule has one exception to the "no banner" rule of section 5: a real screenshot of a product with an interface is information, not decoration.
+
+For a deeper upgrade of an existing README (badges, diagrams, callouts, a lint gate), use `readme-polish` if your library has it; this file does not repeat it.
+
 ## 5. Components and their limits
 
 | Component | Use when | Skip when |
