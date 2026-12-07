@@ -28,6 +28,7 @@ Every source was read as text at the commit shown. No source script, hook, plugi
 | addyosmani/agent-skills | `skills/documentation-and-adrs/SKILL.md`, the Documentation Drift check (changed since e997ac5b9a74) | 57d90c8b288b | MIT | The check answers "cannot tell" when a path has no commit and when either commit is a shallow boundary; why a shallow clone gives a false "changed together"; ask for the full history in shallow CI checkouts; empty answers are no evidence | Taken on 2026-12-06 in round two into section 1.1 of `references/doc-drift-and-prose-review.md`, reworded; the script keeps our "cannot tell" wording |
 | wshobson/agents | `plugins/incident-response/skills/postmortem-writing` (MIT) | c96b5f6552db | MIT | Adapted in `run-servers`, not here. `write-docs` only points to it |
 | phuryn/pm-skills | `pm-execution/skills/release-notes` (MIT) | 9af7bfd0bc47 | MIT | Adapted in `ship-releases`. `write-docs` only points to it |
+| stablyai/orca | README and the last 60 commit subjects on main (text, not skill files) | c8007949a527 (main on 2026-12-07) | MIT | The six-part first screen (one line, who it is for, a real picture, a download or install path, short feature blocks with one link each) and the `type(scope): effect (#PR)` subject. Described in our own words; no sentence copied. We left out the badge wall, the centred layout and the contributor and star charts, and kept subjects at 72 characters or fewer |
 
 ## Written by us
 
