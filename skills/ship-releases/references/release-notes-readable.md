@@ -23,8 +23,8 @@ The parts come in this order. Leave out a part that has no content, except Rollb
 | 1 | Headline | The first line of the body, as a `##` heading. It names what the user gets: the one to three biggest changes, in plain nouns and verbs, about ten words. No version number and no "improvements". The release title stays the tag |
 | 2 | Lead | Two sentences. The first says what the release does in the user's words. The second names the rest in one clause, or says who should read on |
 | 3 | New | One bullet for each change a user can notice. Three to eight bullets |
-| 4 | Fixes | One bullet for each area (Chat, Files, Windows, Install). The bullet lists the fixes of that area as the symptoms the user saw, separated by commas |
-| 5 | Upgrade | Only when the user has to act. Numbered steps with the exact commands. For a library or tool with a stable interface, one line that says what did not change |
+| 4 | Fixes | One bullet for each area (Chat, Files, Windows, Install). The bullet lists the fixes of that area as the symptoms the user saw, separated by commas. Group by where the user meets the problem, not by file. With five fixes or fewer, use at most three areas; a fix that has no neighbour joins the nearest area instead of getting a bullet of its own |
+| 5 | Upgrade | Only when updating needs steps beyond the usual update command, and not when a Breaking changes section already holds the steps (one place for the steps). Numbered steps with the exact commands. For a library or tool with a stable interface, one line that says what did not change. Otherwise leave the part out and put the update command in Links |
 | 6 | Rollback | Always. The exact command or step to go back to the previous version, and what stays changed after going back |
 | 7 | Known issues | Only what you know is wrong or unproven, with the workaround |
 | 8 | Links | The full changelog, and the install or update command |
