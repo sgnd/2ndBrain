@@ -1,6 +1,6 @@
 # Plan: example task
 
-Row: EX01
+Row: EX01 (see [planned work](../planned-work/index.md))
 Date: 2026-01-15
 
 ## Goal
@@ -23,4 +23,4 @@ Step 1.
 
 ## Log
 
-- 2026-01-15: plan written.
+- 2026-01-15: plan written. Back to the [list of plans](index.md).

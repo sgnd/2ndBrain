@@ -1,5 +1,7 @@
 # Handover: example
 
+Back to the [list of handovers](index.md).
+
 ## Handover summary
 
 Written 2026-01-15 14:00, because the session limit was near. This summary stands on its own.

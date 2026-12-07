@@ -4,21 +4,23 @@
 # GitHub would: a squash merge makes a real commit on main and pushes it.
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
-# review is recorded on, to test a review that landed on another head).
+# review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
+# exits 1), login (who the stub is logged in as, default maintainer), release-create-fails (any file).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-R=; json=; title=; bodyf=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
+R=; q=; text=; json=; title=; bodyf=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
     --json) json=$2; shift 2 ;;
-    -q|--limit|--branch) shift 2 ;;
+    -q) q=$2; shift 2 ;;
+    --limit|--branch) shift 2 ;;
     -t|--title) title=$2; shift 2 ;;
     -F|--body-file) bodyf=$2; shift 2 ;;
-    -b|-c) shift 2 ;;
+    -b|-c) text=$2; shift 2 ;;
     -H|--head) head=$2; shift 2 ;;
     -B) base=$2; shift 2 ;;
     --state) state=$2; shift 2 ;;
@@ -33,9 +35,11 @@ done
 # shellcheck disable=SC2086  # positional words on purpose
 set -- $pos
 num() { n=$(cat "$D/next" 2>/dev/null || echo 1); echo $((n + 1)) >"$D/next"; echo "$n"; }
+login() { cat "$D/login" 2>/dev/null || echo maintainer; }
 headsha() { if [ -f "$D/pr/$1/headsha" ]; then cat "$D/pr/$1/headsha"; else git --git-dir="$G" rev-parse "refs/heads/$(cat "$D/pr/$1/head")"; fi; }
 case $cmd in
   "repo view")
+    [ ! -e "$D/repo-view-fails" ] || { echo "gh: HTTP 401" >&2; exit 1; }
     case $json in visibility) cat "$D/visibility" 2>/dev/null || echo PUBLIC ;; defaultBranchRef) echo main ;; nameWithOwner) echo "$STUB_REPO" ;; esac ;;
   "issue create")
     n=$(num); mkdir -p "$D/issue/$n"; echo OPEN >"$D/issue/$n/state"; printf '%s\n' "$title" >"$D/issue/$n/title"
@@ -47,7 +51,7 @@ case $cmd in
   "pr create")
     n=$(num); p="$D/pr/$n"; mkdir -p "$p"
     echo "$head" >"$p/head"; echo "$base" >"$p/base"; printf '%s\n' "$title" >"$p/title"; cp "$bodyf" "$p/body"
-    echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"
+    echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
     for d in "$D"/pr/*; do
@@ -62,11 +66,13 @@ case $cmd in
       mergeCommit) cat "$p/merge" ;; body) cat "$p/body" ;; url) echo "https://github.com/$R/pull/$1" ;;
       additions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $1 } END { print s + 0 }' ;;
       deletions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $2 } END { print s + 0 }' ;;
+      author) cat "$p/author" ;; comments) cat "$p/comments" 2>/dev/null || true ;;
       files) git --git-dir="$G" diff --name-only "main...$h" ;;
     esac ;;
+  "pr comment") printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
   "pr checks") cat "$D/checks/$(headsha "$1")" 2>/dev/null || true ;;
-  "pr review") if [ -f "$D/review-commit" ]; then cat "$D/review-commit" >>"$D/pr/$1/reviews"; else headsha "$1" >>"$D/pr/$1/reviews"; fi ;;
+  "pr review") if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; printf '%s %s\n' "$c" "$(login)" >>"$D/pr/$1/reviews" ;;
   "pr merge")
     p="$D/pr/$1"; h=$(headsha "$1")
     [ "$sha" = "$h" ] || { echo "head moved" >&2; exit 1; }
@@ -78,10 +84,13 @@ case $cmd in
     m=$(git --git-dir="$G" rev-parse refs/heads/main); rm -rf "$w"
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
     cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
-  "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p'); cat "$D/pr/$n/reviews" ;;
+  "api user") login ;;
+  "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p')
+    case $q in *user.login*) cat "$D/pr/$n/reviews" ;; *) awk '{ print $1 }' "$D/pr/$n/reviews" ;; esac ;;
   "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;
   "release create")
     v=$1; shift
+    [ ! -e "$D/release-create-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     git --git-dir="$G" rev-parse -q --verify "refs/tags/$v" >/dev/null || { echo "tag $v not found" >&2; exit 1; }
     mkdir -p "$D/release/$v"; cp "$notes" "$D/release/$v/notes"
     for f in "$@"; do cp "$f" "$D/release/$v/"; done ;;

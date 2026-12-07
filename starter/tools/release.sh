@@ -4,12 +4,16 @@
 #   Run it in a checkout of the repository.
 # It refuses:
 #   - a version that is not vX.Y.Z, that exists already, or that is not above the newest vX.Y.Z tag;
-#     a major version (v1.0.0 and up, or a new major) unless KIT_MAJOR_YES=yes, the person's yes;
+#     a major version (v1.0.0 and up, or a new major) unless KIT_MAJOR_YES names that version
+#     (KIT_MAJOR_YES=v2.0.0), the person's yes for this version only;
 #   - notes that are empty or have no line starting "Rollback:" (how to undo this release);
 #   - in a public repository, notes that hold private text (the privacy gate);
 #   - a head of origin/<default branch> whose CI runs are not all finished and green (a green pull request run
 #     is not enough).
-# With assets, it writes checksums.txt (SHA-256) and attaches it with them. The release title is the tag alone.
+# With assets, it writes checksums.txt (SHA-256) and attaches it with them. The assets are the files you name, from
+# your disk: nothing ties them to the tagged commit, so build them from that commit first.
+# If the entry cannot be written after the tag was pushed, the tool says so and how to recover (a tag without an
+# entry is also what sync-check.sh reports as tag-without-release). The release title is the tag alone.
 # Then each row marked done with a pull request that this release brings is marked "Released".
 # Needs: git, gh, sha256sum or shasum. Exit: 0 released, 1 refused or failed, 2 usage error.
 set -eu
@@ -34,8 +38,8 @@ if [ -n "$prev" ]; then
   [ "$top" = "$v" ] && [ "$v" != "$prev" ] || die "$v is not above the newest tag $prev"
 fi
 major=${v#v}; major=${major%%.*}; pmajor=${prev#v}; pmajor=${pmajor%%.*}
-if [ "$major" -ge 1 ] && [ "$major" != "${pmajor:-0}" ] && [ "${KIT_MAJOR_YES:-}" != yes ]; then
-  die "$v is a major release: it needs the person's yes (KIT_MAJOR_YES=yes for this one run)"
+if [ "$major" -ge 1 ] && [ "$major" != "${pmajor:-0}" ] && [ "${KIT_MAJOR_YES:-}" != "$v" ]; then
+  die "$v is a major release: it needs the person's yes for this version (KIT_MAJOR_YES=$v for this one run)"
 fi
 target=$(git rev-parse "origin/$b")
 runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$target" --json name,status,conclusion -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion)"' | tr '\n' ' ')
@@ -57,7 +61,8 @@ fi
 git tag -a "$v" -m "$v" "$target"
 git push -q origin "refs/tags/$v"
 # shellcheck disable=SC2086  # the asset list is words on purpose
-kit_gh release create "$v" -R "$R" --title "$v" --notes-file "$notes" --verify-tag $files >/dev/null
+kit_gh release create "$v" -R "$R" --title "$v" --notes-file "$notes" --verify-tag $files >/dev/null ||
+  die "the tag $v is on origin but the release entry failed. Write the entry by hand: gh release create $v -R $R --title $v --notes-file $notes --verify-tag$files. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
 kit_gh release view "$v" -R "$R" --json tagName -q .tagName | grep -qx "$v" || die "the release entry of $v cannot be read back"
 echo "tag $v at $target, release entry written$( [ -z "$assets" ] || echo ", with checksums.txt")"
 

@@ -97,7 +97,7 @@ step 0 "$T/app" row AB01
 step 0 "$T/app" grep -c "Released (2026-12-07): v0.1.0. Earlier: Done" "$T/notes/gaps.md"
 step 0 "$T/app" sh "$tools/sync-check.sh"
 
-echo "== 6. A small fix: no review needs a plain line; a red main is reported"
+echo "== 6. A small fix needs no review: its size decides, not its text; a red main is reported"
 step 0 "$T/app" sh "$tools/add-row.sh" "Fix a typo in the README" --priority P2
 step 0 "$T/app" sh "$tools/start-branch.sh" AB02 fix readme-typo
 W2="$T/wt-AB02-readme-typo"
@@ -105,8 +105,6 @@ W2="$T/wt-AB02-readme-typo"
 printf 'Fixes the title.\n\nRow: AB02\n' >"$T/body2"
 step 0 "$W2" sh "$tools/ship.sh" "docs: fix the title case" "$T/body2"
 H2=$(sha "$W2"); echo "SUCCESS test" >"$STUB_DIR/checks/$H2"
-step 1 "$T/app" sh "$tools/land.sh" 3 "$H2"
-printf 'Fixes the title.\n\nRow: AB02\n\nNo independent read: a one-line text fix.\n' >"$STUB_DIR/pr/3/body"
 echo "CI:completed:failure" >"$STUB_DIR/main-run"
 step 1 "$T/app" sh "$tools/land.sh" 3 "$H2"
 

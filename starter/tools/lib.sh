@@ -71,16 +71,45 @@ list_file() {
   printf '%s\n' "$_l"
 }
 
-# visibility: public or private. KIT_VISIBILITY, then products.<name>.visibility, then GitHub.
+# visibility_raw: public, private, internal or unknown. KIT_VISIBILITY, then products.<name>.visibility, then GitHub.
+# Anything else, or a failed call to GitHub, is unknown.
+visibility_raw() {
+  _v=${KIT_VISIBILITY:-}
+  [ -n "$_v" ] || _v=$(pkey visibility "")
+  [ -n "$_v" ] || _v=$(kit_gh repo view "$(repo)" --json visibility -q .visibility 2>/dev/null || true)
+  _v=$(printf '%s' "$_v" | tr '[:upper:]' '[:lower:]')
+  case $_v in public|private|internal) printf '%s\n' "$_v" ;; *) echo unknown ;; esac
+}
+
+# visibility: public, private or internal. When it cannot be read it says so and counts as public, the strict
+# side: the privacy gate runs and nothing is skipped.
 visibility() {
-  if [ -n "${KIT_VISIBILITY:-}" ]; then printf '%s\n' "$KIT_VISIBILITY"; return 0; fi
-  _v=$(pkey visibility "")
-  [ -n "$_v" ] || _v=$(kit_gh repo view "$(repo)" --json visibility -q .visibility | tr '[:upper:]' '[:lower:]')
-  printf '%s\n' "$_v"
+  _v=$(visibility_raw)
+  if [ "$_v" = unknown ]; then
+    echo "$kit_name: could not read the visibility of $(repo): treated as public (set products.$(product).visibility to stop this)" >&2
+    echo public
+  else printf '%s\n' "$_v"; fi
 }
 
 # ids_public: yes when the row IDs of this product may appear on its public pages (products.<name>.public_ids).
-ids_public() { [ "$(visibility)" != public ] || [ "$(pkey public_ids yes)" = yes ]; }
+# An unreadable visibility counts as public with private IDs: the strict side on both counts.
+ids_public() {
+  _v=$(visibility_raw)
+  case $_v in
+    unknown) return 1 ;;
+    public) [ "$(pkey public_ids yes)" = yes ] ;;
+    *) return 0 ;;
+  esac
+}
+
+# sha256: the SHA-256 of standard input.
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+
+# need_number <value>: a pull request is given by its number. An address would send gh to the repository in it.
+need_number() { case $1 in ''|*[!0-9]*) die "$1 is not a pull request number: give the number, not an address" ;; esac; }
+
+# kit_login: the GitHub login the tools act as.
+kit_login() { kit_gh api user -q .login; }
 
 # rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
 rows() { awk -f "$kit_dir/rows.awk" "${1:-$(list_file)}"; }
@@ -99,6 +128,13 @@ body_issues() {
     else if (t ~ /^#[0-9]/) t = R t
     sub(/[^0-9]+$/, "", t)
     if (t ~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/) print t }'
+}
+
+# private_names <string> [<string>]: the privacy gate on short texts that go public: a branch name, a title.
+private_names() {
+  sh "$kit_dir/check-private.sh" --no-files --name "$1" --name "${2:-$1}" >/dev/null 2>&1 || {
+    sh "$kit_dir/check-private.sh" --no-files --name "$1" --name "${2:-$1}" >&2 || true
+    die "private text in a name that would be public: see the lines above"; }
 }
 
 # private_check <file ...>: the privacy gate on text that is about to go to a public page.

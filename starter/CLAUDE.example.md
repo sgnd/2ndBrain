@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Personal rules for Claude Code in every project of {{org.short_name}}. Fill in `ORGANIZATION.md` first, then run
-`sh tools/fill-template.sh CLAUDE.example.md CLAUDE.md` and put the result at `~/.claude/CLAUDE.md`. For another agent, use
+`sh {{org.kit_dir}}/tools/fill-template.sh CLAUDE.example.md CLAUDE.md` and put the result at `~/.claude/CLAUDE.md`. For another agent, use
 the same text under the file name that agent reads. A project's own `AGENTS.md` adds to this file and wins
 where they differ.
 
@@ -15,7 +15,8 @@ where they differ.
 
 - Do not wait idle. While something runs, do the next independent step.
 - Send a question to the person with your recommendation, then carry on with the recommendation. Write the
-  assumption where the work is tracked.
+  assumption where the work is tracked. This is not a yes for anything on the ask-first list of the project's
+  `AGENTS.md` (a major release, deleting data, a setting, money): for those, do nothing until the person says yes.
 - Plan in files, keep one list of planned work, and update both after every batch of work.
 - Commit as {{org.author}} only. Stage by path. Never `git commit -a`, never `git stash` in a shared worktree.
 - Push, merge and release only when asked, and only after the checks pass. Never force push, never skip a

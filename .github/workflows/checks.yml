@@ -30,10 +30,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Privacy gate on every tracked file
-        run: sh starter/tools/check-private.sh
         env:
           PRIVATE_WORDS_TEXT: ${{ secrets.PRIVATE_WORDS_TEXT }}
-      - name: No organization file tracked, no value hardcoded in a tool
+        run: |
+          if [ -n "$PRIVATE_WORDS_TEXT" ]; then
+            sh starter/tools/check-private.sh
+          else
+            echo "no PRIVATE_WORDS_TEXT (a pull request from a fork has no secret): checking the sample words only"
+            sh starter/tools/check-private.sh --example-words
+          fi
+      - name: No organization file tracked, no value hardcoded in a tool, notes are plain files
         run: sh starter/tools/check-kit.sh
       - name: Shellcheck of the tools and their tests
         run: cd starter/tools && shellcheck -x -s sh ./*.sh tests/*.sh

@@ -15,14 +15,19 @@ for a in "$@"; do
     *) if [ -z "$pr" ]; then pr=$a; else f=$a; fi ;; esac
 done
 [ -n "$f" ] || { echo "usage: sh post-review.sh <pr number> <review file> [--dry-run]" >&2; exit 2; }
+need_number "$pr"
 [ -s "$f" ] || die "no review text in $f"
 head -1 "$f" | grep -qiE '^Verdict: *(ready|ready after fixes|not ready)$' ||
   die "the first line of $f is not 'Verdict: ready', 'Verdict: ready after fixes' or 'Verdict: not ready'"
 R=$(repo)
 [ "$(visibility)" != public ] || private_check "$f"
 sha=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
+author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
+if [ "$(kit_login)" = "$author" ]; then
+  say "NOTE: you are the author of this pull request: this review records the read, but the kit cannot prove it is independent. GitHub does not let an author approve; with one account the same person wrote and read the change"
+fi
 if [ "$dry" = 1 ]; then echo "dry-run: would post $(wc -c <"$f" | tr -d ' ') characters on $R#$pr (head $sha)"; exit 0; fi
 kit_gh pr review "$pr" -R "$R" --comment --body-file "$f" >/dev/null
-got=$(kit_gh api "repos/$R/pulls/$pr/reviews" -q '.[].commit_id' | tail -1)
+got=$(kit_gh api "repos/$R/pulls/$pr/reviews" -q '.[] | "\(.commit_id) \(.user.login)"' | tail -1 | cut -d' ' -f1)
 [ "$got" = "$sha" ] || die "GitHub shows the last review on $got, not on the head $sha"
 echo "REVIEWED $R#$pr on head $sha"

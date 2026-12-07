@@ -2,7 +2,7 @@
 
 Reader: someone who keeps a product's planned work in one file and wants the kit's tools to read and update it.
 The tools that use this format are in [starter/tools](../starter/tools). A sample list is
-[starter/notes/gaps.md](../starter/notes/gaps.md).
+[starter/notes/planned-work/index.md](../starter/notes/planned-work/index.md).
 
 ## The format
 
@@ -44,4 +44,4 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 | Release to row | `release.sh` marks the done rows of the merged pull requests as released. |
 | Check | `sync-check.sh` lists every place where the list, the issues, the pull requests and the releases disagree. |
 
-The tools change the list file only. They never commit it: commit your notes with your own tool.
+The tools change the list file only. They never commit it: commit your notes with your own tool. The notes around the list are plain Markdown files: [notes are plain files](notes-are-plain-files.md).

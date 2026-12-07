@@ -1,71 +1,106 @@
 # Adopt the starter kit
 
 Reader: a person who has cloned, forked or downloaded 2ndbrain and wants the kit in `starter/` to run their
-own plan-to-release chain. About 30 minutes for the first product. What the kit is: [starter/README.md](../starter/README.md).
+own plan-to-release chain for a product repository. About 30 minutes for the first product. What the kit is:
+[starter/README.md](../starter/README.md).
 
 ## Before you start
 
 | You need | Why |
 |---|---|
-| `git`, `awk`, `sed`, a POSIX shell | the tools use nothing else |
+| `git`, `awk`, `sed`, `od`, a POSIX shell | the tools use nothing else (`iconv` too, to read UTF-16 files) |
 | `gh`, logged in, for the repository you manage | issues, pull requests, reviews, merges and releases go through it |
 | One repository on GitHub per product | the tools find the product from the repository's `origin` address |
-| A folder for your notes, outside the repository or inside a private one | the list of planned work, plans, handovers, minutes |
+| CI on the product repository, with at least one check on pull requests | `land.sh` and `merge-when-green.sh` refuse a pull request with no check |
+| The notes folder of the kit, or a copy | the list of planned work, plans, handovers, minutes: [notes are plain files](notes-are-plain-files.md) |
+
+In the steps below, `$KIT` is the `starter` folder of your clone of 2ndbrain, for example `~/2ndbrain/starter`.
+You run the tools by path, from inside your product repository. The kit is never copied into the product repository.
 
 ## Step by step
 
-1. **Get the kit.** Clone it, or fork it and clone your fork. The kit never needs to be copied into your
-   product repository; you call its tools by path.
+1. **Get the kit.**
    ```sh
-   git clone https://github.com/sgnd/2ndbrain.git
+   git clone https://github.com/sgnd/2ndbrain.git ~/2ndbrain
+   KIT=~/2ndbrain/starter
    ```
-2. **Fill in your organization file.** Copy `starter/ORGANIZATION.example.md` to
-   `~/.config/2ndbrain/ORGANIZATION.md` (or to the top of a repository you work in). Replace every sample value.
-   This is the only file with data about you. It is git-ignored in this repository; add the name
-   `ORGANIZATION.md` to the `.gitignore` of every other repository too.
-3. **Make your notes folder.** Copy `starter/notes/` to the folder `org.notes_dir` names. Keep
-   `gaps.md`; delete the example row when you add your first real one. Point `products.<name>.list` at it.
+2. **Fill in your organization file.** Copy `$KIT/ORGANIZATION.example.md` to
+   `~/.config/2ndbrain/ORGANIZATION.md` (or to the top of a repository you work in). Replace every sample value:
+   the author, the repository of each product, `org.notes_dir`, `org.kit_dir`, and at least one `private.word` row.
+   This is the only file with data about you. It is git-ignored in this repository; add the name `ORGANIZATION.md`
+   to the `.gitignore` of every other repository too. Without it, and without `PRIVATE_WORDS_TEXT`, the privacy
+   gate refuses to run: a missing file must not turn the word check off.
+3. **Use the notes folder.** `$KIT/notes` is ready as it is: a list of planned work, plans, handovers and minutes,
+   each with an `index.md`. Keep using it in a private clone, or copy it anywhere and point `org.notes_dir` at the
+   copy. Point `products.<name>.list` at `planned-work/index.md`, and delete the example row when you add your first
+   real one.
 4. **Check the kit on your machine.**
    ```sh
-   sh 2ndbrain/starter/tools/tests/walk.test.sh
-   sh 2ndbrain/starter/tools/tests/tools.test.sh
-   sh 2ndbrain/starter/tools/check-kit.sh
+   sh $KIT/tools/tests/walk.test.sh
+   sh $KIT/tools/tests/tools.test.sh
+   sh $KIT/tools/check-kit.sh
    ```
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
-5. **Write your agent rules.** From `starter/`:
+5. **Write your agent rules.**
    ```sh
-   sh tools/fill-template.sh AGENTS.example.md /path/to/your/repo/AGENTS.md
-   sh tools/fill-template.sh CLAUDE.example.md ~/.claude/CLAUDE.md
+   sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /path/to/your/repo/AGENTS.md
+   sh $KIT/tools/fill-template.sh $KIT/CLAUDE.example.md ~/.claude/CLAUDE.md
    ```
-   The tool stops and names the key if your organization file lacks a value. It never overwrites a file.
-   Then fill in the model table in `AGENTS.md` for the tools you use.
-6. **Put the privacy gate in your CI.** In each public repository, run `check-private.sh` on every pull
-   request. Keep your private words in the repository secret `PRIVATE_WORDS_TEXT` (one pattern per line), so
-   the words themselves are never in a file:
+   The tool stops and names the key if your organization file lacks a value. It never overwrites a file. Then fill
+   in the model table in `AGENTS.md` for the tools you use. The commands in the filled file use your `org.kit_dir`,
+   so they work from inside any repository.
+6. **Put the privacy gate in your CI.** The product repository does not hold the kit, so the job checks it out,
+   pinned by the full commit SHA of the release you reviewed. Keep your private words in the repository secret
+   `PRIVATE_WORDS_TEXT` (one pattern per line), so the words are never in a file:
    ```yaml
+   - uses: actions/checkout@<full commit SHA> # <version>
+     with:
+       persist-credentials: false
+   - uses: actions/checkout@<full commit SHA> # <version>
+     with:
+       repository: sgnd/2ndbrain
+       ref: <full commit SHA of the 2ndbrain commit you reviewed>
+       path: .kit
+       persist-credentials: false
    - name: Privacy gate
-     run: sh path/to/2ndbrain/starter/tools/check-private.sh
      env:
        PRIVATE_WORDS_TEXT: ${{ secrets.PRIVATE_WORDS_TEXT }}
+     run: |
+       if [ -n "$PRIVATE_WORDS_TEXT" ]; then
+         sh .kit/starter/tools/check-private.sh
+       else
+         echo "no PRIVATE_WORDS_TEXT (a pull request from a fork has no secret): checking the sample words only"
+         sh .kit/starter/tools/check-private.sh --example-words
+       fi
    ```
-   CI has no `ORGANIZATION.md`, so the gate reads the example words plus your secret. Pin every action by its
-   full commit SHA, as this repository's own workflow does.
+   A pull request from a fork gets no secret, so for it the gate checks only the sample words and says so in the
+   log. Your own words are checked on the branches of people who can read the secret, and again on the default
+   branch. Fork pull requests are therefore not covered by your word list until a maintainer looks at them.
 7. **Walk your first change.** In your product repository:
    ```sh
-   sh 2ndbrain/starter/tools/add-row.sh "What is missing"          # prints the new ID
-   sh 2ndbrain/starter/tools/issue-for-row.sh AP01                 # optional
-   sh 2ndbrain/starter/tools/start-branch.sh AP01 feat my-change
+   sh $KIT/tools/add-row.sh "What is missing"          # prints the new ID
+   sh $KIT/tools/issue-for-row.sh AP01                 # optional
+   sh $KIT/tools/start-branch.sh AP01 feat my-change
    # ... work and commit in the new worktree ...
-   sh 2ndbrain/starter/tools/check-commits.sh
-   sh 2ndbrain/starter/tools/ship.sh "area: what changed" body.md   # body.md has the line "Row: AP01"
-   sh 2ndbrain/starter/tools/post-review.sh <PR> review.md          # review.md starts "Verdict: ready"
-   sh 2ndbrain/starter/tools/land.sh <PR> <full head sha>
-   sh 2ndbrain/starter/tools/sync-check.sh
+   sh $KIT/tools/check-commits.sh
+   sh $KIT/tools/ship.sh "area: what changed" body.md   # body.md has the line "Row: AP01"
+   sh $KIT/tools/post-review.sh <PR number> review.md   # review.md starts "Verdict: ready"
+   sh $KIT/tools/land.sh <PR number> <full head sha>
+   sh $KIT/tools/sync-check.sh
    ```
-   Add `--dry-run` to any step that changes something to see what it would do.
+   Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. Three things to know:
+   - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
+     default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
+     `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
+   - Set `products.<name>.required_checks` to the names of the checks that must pass. Without it, one passing check
+     is enough on a repository without branch protection, and the tool says so.
+   - `ship.sh` posts a record on the pull request. `land.sh` takes the rows and issues from that record, not from the
+     text of the pull request, and decides whether a review is needed by the size of the change and its paths.
 8. **Release.** Write notes with a line `Rollback: <how to undo this release>`, then
-   `sh 2ndbrain/starter/tools/release.sh v0.1.0 notes.md`. The tool refuses a red or unfinished CI run on main,
-   a version below the newest tag and, for v1.0.0 and up, a missing yes (`KIT_MAJOR_YES=yes`).
+   `sh $KIT/tools/release.sh v0.1.0 notes.md`. The tool refuses a red or unfinished CI run on the default branch, a
+   version below the newest tag and, for v1.0.0 and up, a missing yes: `KIT_MAJOR_YES=v1.0.0` names the version for
+   one run. Assets come from your disk: build them from the tagged commit first. If the release entry cannot be
+   written after the tag was pushed, the tool says how to write it by hand or take the tag back.
 9. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
    number from before, so old pull requests are not asked for a row.
@@ -77,20 +112,37 @@ own plan-to-release chain. About 30 minutes for the first product. What the kit 
 | `ORGANIZATION.md`, your lists, plans, handovers, minutes | `starter/tools/`, the `*.example.md` files, `starter/notes/` as a model |
 | `AGENTS.md` and `CLAUDE.md` after you filled them in | the tests and `docs/` |
 
-`check-kit.sh` keeps this line sharp: it fails when `ORGANIZATION.md` is tracked, and when a tool or a template
-holds an email address, a GitHub address, a home path or any value your organization file has.
+`check-kit.sh` keeps this line sharp: it fails when `ORGANIZATION.md` is tracked, when a tool or a template holds an
+email address, a GitHub address, a home path or any value your organization file has, and when a note holds a
+`[[wikilink]]` or a link to no file.
+
+## What the kit trusts, and what it does not
+
+| Trusted | Not trusted |
+|---|---|
+| The maintainer who runs the tools: their `gh` login, their token, their organization file | The text of a pull request: anyone who can edit it may change it, so rows and issues come from the ship record |
+| A ship record written by the logged-in user | A record written by another login |
+| A review comment as a record that someone read the change | A review as proof that the reader was independent: with one account the author may review their own pull request. The tool says so, and `require_other_reviewer` refuses it |
+
+What stays trust in the maintainer: whoever has write access to the repository and uses the same login as the tools
+can post a ship record and a review. The kit does not protect a repository from its own maintainer; branch
+protection and required reviews on GitHub do.
+
+What the privacy gate cannot see: look-alike letters, words in images, PDFs and other binary files (counted, not
+read; `--fail-on-binary` fails on them), and private facts that hold no word you listed. Its header says the same.
 
 ## Take updates
 
-1. `git -C 2ndbrain pull`, then read [CHANGELOG.md](../CHANGELOG.md) for what changed in the starter kit.
+1. `git -C ~/2ndbrain pull`, then read [CHANGELOG.md](../CHANGELOG.md) for what changed in the starter kit.
 2. Compare your organization file with the new example, so you see keys you have not set:
-   `diff ~/.config/2ndbrain/ORGANIZATION.md 2ndbrain/starter/ORGANIZATION.example.md`. A new key has a default in
-   its tool, or the tool stops and names it.
+   `diff ~/.config/2ndbrain/ORGANIZATION.md $KIT/ORGANIZATION.example.md`. A new key has a default in its tool, or
+   the tool stops and names it.
 3. Run the three checks of step 4 again. A red run after an update is a report for the maintainers.
 4. Templates are copies. To take a change in `AGENTS.example.md`, fill the new template into a scratch file and
-   compare it with your `AGENTS.md`: `sh tools/fill-template.sh AGENTS.example.md /tmp/new-agents.md`, then
+   compare it with your `AGENTS.md`: `sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /tmp/new-agents.md`, then
    `diff AGENTS.md /tmp/new-agents.md`. Keep your own edits.
-5. If you forked and changed a tool, merge the update on a branch and run the tests before you use it.
+5. In your CI, move the `ref` of the kit checkout to the new commit you reviewed.
+6. If you forked and changed a tool, merge the update on a branch and run the tests before you use it.
 
 ## When something refuses
 

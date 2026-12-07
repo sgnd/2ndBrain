@@ -4,8 +4,10 @@
 #     the name ORGANIZATION.md is not ignored;
 #   - a tool or a template holds a value that belongs in ORGANIZATION.md: an email address, a GitHub address
 #     of the form github.com/<owner>/<name>, a home folder path, or any value of the organization file
-#     (names, author, repositories, private words).
-# Usage: sh check-kit.sh [<folder> ...]    (default: the tools folder and the *.example.md files beside it)
+#     (names, author, repositories, private words);
+#   - a markdown file holds a [[wikilink]] or a relative link that points to no file.
+# Usage: sh check-kit.sh [<folder> ...]    (default: the tools folder, the *.example.md files and the notes beside it;
+#   the markdown links of everything in starter/ and of the docs folder next to it)
 # Which organization file is read: lib.sh says. Without a real one, the example file is used, so the check
 # also runs in CI, where no real file exists. The test files in tests/ and the example organization file are
 # not scanned: they hold made-up sample values on purpose.
@@ -54,5 +56,38 @@ for p in $files; do
     esac
   done <"$T/hunt"
 done
-echo "check-kit: $(printf '%s\n' "$files" | sed '/^$/d' | wc -l | tr -d ' ') files, organization values from $f: $hits hits" >&2
+
+# Notes are plain files: standard relative markdown links only. A [[wikilink]] fails, and so does a relative link
+# that points to no file. Fenced code and inline code are skipped; web links, mailto links and links to an anchor of
+# the same page are not followed.
+if [ $# -gt 0 ]; then mdroots=$*; else
+  mdroots="$kit_dir/.."; [ -z "$top" ] || [ ! -d "$top/docs" ] || mdroots="$mdroots $top/docs"
+fi
+nmd=0
+for r in $mdroots; do
+  [ -e "$r" ] || continue
+  for p in $(find "$r" -type f -name '*.md' | sort); do
+    nmd=$((nmd + 1))
+    name=$p; [ -z "$top" ] || name=$(cd "$(dirname "$p")" && pwd)/$(basename "$p"); [ -z "$top" ] || name=${name#"$top"/}
+    dir=$(dirname "$p")
+    awk -v F="$name" '
+      /^[ \t]*(```|~~~)/ { fence = !fence; next }
+      fence { next }
+      { line = $0; gsub(/`[^`]*`/, "", line)
+        if (line ~ /\[\[[^]]+\]\]/) print "W\t" NR "\t"
+        t = line
+        while (match(t, /\]\([^)]*\)/)) { print "L\t" NR "\t" substr(t, RSTART + 2, RLENGTH - 3); t = substr(t, RSTART + RLENGTH) } }' "$p" >"$T/links"
+    while IFS="$(printf '\t')" read -r kind n target; do
+      if [ "$kind" = W ]; then hit "$name:$n" "a [[wikilink]]: use a relative markdown link"; continue; fi
+      target=${target%% *}; target=${target#<}; target=${target%>}
+      case $target in ''|http://*|https://*|mailto:*|'#'*|*://*) continue ;; /*) hit "$name:$n" "the link $target is absolute: use a relative link"; continue ;; esac
+      path=${target%%#*}; path=${path%%\?*}
+      [ -n "$path" ] || continue
+      path=$(printf '%s' "$path" | sed 's/%20/ /g')
+      [ -e "$dir/$path" ] || hit "$name:$n" "the link $target points to no file"
+    done <"$T/links"
+  done
+done
+
+echo "check-kit: $(printf '%s\n' "$files" | sed '/^$/d' | wc -l | tr -d ' ') files and $nmd markdown files, organization values from $f: $hits hits" >&2
 [ "$hits" = 0 ]

@@ -21,6 +21,7 @@ printf '%s' "$slug" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' || die "the slug is lo
 rows | awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }' || die "row $id is not in $(list_file)"
 if ids_public; then name="$id-$slug"; else name=$slug; fi
 b=$(branch)
+[ "$(visibility)" != public ] || private_names "$kind/$name"
 top=$(git rev-parse --show-toplevel)
 git show-ref -q --verify "refs/heads/$kind/$name" && die "the branch $kind/$name exists already"
 [ ! -e "$(dirname "$top")/wt-$name" ] || die "$(dirname "$top")/wt-$name exists already"

@@ -24,7 +24,8 @@ is ignored. The sample values below are made up; none of them is a real name, ad
 | `org.short_name` | Acme | templates: the name used in everyday text |
 | `org.author` | Jane Example <jane@example.com> | check-commits.sh: the only author and committer of a commit |
 | `org.security_contact` | security@example.com | templates: where a security report goes |
-| `org.notes_dir` | ~/notes/acme | list_file in lib.sh: a relative `products.<name>.list` starts here |
+| `org.notes_dir` | ~/2ndbrain/starter/notes | list_file in lib.sh: a relative `products.<name>.list` starts here; right after a clone, the notes folder of the clone |
+| `org.kit_dir` | ~/2ndbrain/starter | templates: where the kit lives, so that `{{org.kit_dir}}/tools/ship.sh` is a path that works in any repository |
 | `org.subject_pattern` | `^[a-z][a-z0-9/-]*: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title |
 
 ## One block per product
@@ -34,7 +35,7 @@ Replace `app` with a short key for each product. A product is one repository and
 | Key | Value | What reads it |
 |---|---|---|
 | `products.app.repo` | acme/app | every tool: the GitHub repository, owner/name |
-| `products.app.list` | app/gaps.md | the list of planned work, a path (relative to `org.notes_dir`) |
+| `products.app.list` | planned-work/index.md | the list of planned work, a path (relative to `org.notes_dir`) |
 | `products.app.prefix` | AP | next-id.sh: the letters before a row number |
 | `products.app.branch` | main | the default branch (default main) |
 | `products.app.visibility` | public | public or private (default: asked from GitHub) |
@@ -42,6 +43,9 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.review_lines` | 40 | land.sh: more changed lines than this need a posted review (default 40) |
 | `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh: a change to a path that matches needs a posted review (default `^\.github/`) |
 | `products.app.min_checks` | 1 | merge-when-green.sh: the least passing checks that count as a real CI run (default 1) |
+| `products.app.required_checks` | lint,test | merge-when-green.sh: names of checks that must all pass, separated by commas (default none: set it) |
+| `products.app.require_review` | no | land.sh: yes means every change needs a posted review, not only a large one (default no) |
+| `products.app.require_other_reviewer` | no | land.sh: yes means a review by the pull request's author does not count (default no) |
 | `products.app.since_pr` | 0 | sync-check.sh: pull requests up to this number are not checked for a row |
 
 ## Private words

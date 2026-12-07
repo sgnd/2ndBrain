@@ -46,7 +46,7 @@ cp 2ndbrain/starter/ORGANIZATION.example.md ~/.config/2ndbrain/ORGANIZATION.md
 sh 2ndbrain/starter/tools/tests/walk.test.sh
 ```
 
-The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not`. The tools are scripts that run only when you call them, make no network call of their own and send no telemetry. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, and [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work.
+The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not`. The tools are scripts that run only when you call them, make no network call of their own and send no telemetry. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work, and [docs/notes-are-plain-files.md](docs/notes-are-plain-files.md) for the notes folder: plain Markdown files with relative links, usable right after a clone with any editor.
 
 ## The skills
 
