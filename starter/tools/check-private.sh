@@ -3,12 +3,15 @@
 # name, a pull request title) holds private text.
 # Usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...]
 #                            [--example-words] [--fail-on-binary]
+#                            [--allow-binary <regex> ...]
 #   no option: every file git tracks or would track (not ignored) in the current repository, and its name
 #   --file: these files too (a pull request text, a review, release notes); --commits: these commit messages;
 #   --name: a short text to check as it is (a branch name, a title; repeat the option for each)
 #   --example-words: CI of a repository that has no organization file and no PRIVATE_WORDS_TEXT (a fork): check
 #     the sample words only, and say so loudly
-#   --fail-on-binary: a file that cannot be read as text is a hit, not only a count
+#   --fail-on-binary: a file that cannot be read as text is a hit, not only a count (CI should pass it)
+#   --allow-binary: with --fail-on-binary, a regular expression for the paths of binary files the repository
+#     really holds (images, for example); repeat the option for each
 # Each hit is printed as "<where>:<line>: <rule>", never with the matched text, so a hit in a public CI log does
 # not repeat the private word. A file name that holds a private word is printed as "file name #N", not by name.
 # Rules:
@@ -16,7 +19,9 @@
 #   home path          /Users/<name>/ or /home/<name>/, except placeholder names (you, user, runner, ...)
 #   email              an address outside example domains and noreply addresses
 #   private word #N    pattern N of the private word list (case does not matter; a zero-width character or a
-#                      line break inside a word does not hide it: "(across a line break)" says so)
+#                      line break inside a word does not hide it: "(across a line break)" says so; runs of
+#                      spaces, tabs and other space characters count as one space; invisible format characters
+#                      are removed)
 #   organization file  a file named ORGANIZATION.md is tracked or staged in a public repository
 #   not read as text   (with --fail-on-binary, or a UTF-16 file iconv cannot convert) a file the gate cannot read
 # The private word list never ships: it is read from the rows private.word.* of your ORGANIZATION.md (lib.sh says
@@ -26,14 +31,14 @@
 # Patterns are extended regular expressions (grep -E). A pattern that is not valid is a hit.
 # What a text gate cannot see, said plainly:
 #   - look-alike letters (a Cyrillic "a" for a Latin one) and other spellings of a word;
-#   - words in images, PDFs, archives and other binary files (they are counted and listed, not read);
+#   - words in images, PDFs, compressed files, archives and other binary files (they are counted, not read);
 #   - private facts that hold no word you listed.
 # The example organization file is not word-checked, because it holds the sample words.
 # Reads only. Needs: git, grep, awk, sed, od; iconv for UTF-16 files.
 # Exit: 0 clean, 1 private text found or the gate cannot run safely, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
-files=1; extra=; commits=; names=; example_words=0; fail_bin=0
+files=1; extra=; commits=; names=; example_words=0; fail_bin=0; binallow=
 while [ $# -gt 0 ]; do
   case $1 in
     --no-files) files=0; shift ;;
@@ -44,10 +49,13 @@ ${2:?}"; shift 2 ;;
     --commits) commits=${2:?}; shift 2 ;;
     --example-words) example_words=1; shift ;;
     --fail-on-binary) fail_bin=1; shift ;;
-    *) echo "usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...] [--example-words] [--fail-on-binary]" >&2; exit 2 ;;
+    --allow-binary) binallow="$binallow
+${2:?}"; shift 2 ;;
+    *) echo "usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...] [--example-words] [--fail-on-binary] [--allow-binary <regex> ...]" >&2; exit 2 ;;
   esac
 done
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-private.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+printf '%s\n' "$binallow" | sed '/^$/d' >"$T/binallow"; [ -s "$T/binallow" ] || echo '^$^' >"$T/binallow"
 mkdir -p "$T/m/f" "$T/m/x" "$T/m/c" "$T/e/f" "$T/e/x" "$T/e/c" "$T/j/f" "$T/j/x" "$T/j/c"
 : >"$T/map"; : >"$T/exkeys"
 example="$kit_dir/../ORGANIZATION.example.md"
@@ -94,14 +102,19 @@ EOF
 mirror() {
   LC_ALL=C awk -v AL="$T/allow" -v BL="$T/ballow" -v OM="$T/m/$2" -v OE="$T/e/$2" -v OJ="$T/j/$2" '
     BEGIN {
-      z[1] = sprintf("%c%c%c", 226, 128, 139); z[2] = sprintf("%c%c%c", 226, 128, 140); z[3] = sprintf("%c%c%c", 226, 128, 141)
-      z[4] = sprintf("%c%c%c", 226, 129, 160); z[5] = sprintf("%c%c%c", 239, 187, 191); z[6] = sprintf("%c%c", 194, 173)
+      # invisible format characters (Unicode Cf and look-alikes of nothing), removed
+      z[1] = "\342\200[\213-\217\252-\256]"; z[2] = "\342\201[\240-\244\246-\257]"; z[3] = "\357\273\277"
+      z[4] = "\302\255"; z[5] = "\330\234"; z[6] = "\341\240\216"; z[7] = "\357\277[\271-\273]"; z[8] = "\363\240[\200\201][\200-\277]"
+      # spaces of other kinds, each one a plain space
+      sp[1] = "\302\240"; sp[2] = "\342\200[\200-\212\250\251\257]"; sp[3] = "\342\201\237"; sp[4] = "\343\200\200"; sp[5] = "\341\232\200"
       while ((getline l < AL) > 0) if (l != "") a[++na] = l
       while ((getline l < BL) > 0) if (l != "") b[++nb] = l
       printf "" > OM; printf "" > OE; printf "" > OJ
     }
     { line = $0; gsub(/\r/, "", line)
-      for (k = 1; k <= 6; k++) gsub(z[k], "", line)
+      for (k = 1; k <= 8; k++) gsub(z[k], "", line)
+      for (k = 1; k <= 5; k++) gsub(sp[k], " ", line)
+      gsub(/[ \t]+/, " ", line)
       for (i = 1; i <= na; i++) gsub(a[i], "", line)
       print line > OM
       for (i = 1; i <= nb; i++) gsub(b[i], "", line)
@@ -116,14 +129,20 @@ hit() { printf '%s\n' "$1"; hits=$((hits + 1)); }
 ingest() {
   _s=$1
   [ -s "$_s" ] || { nf=$((nf + 1)); return 0; }
-  case $(od -An -tx1 -N2 "$_s" | tr -d ' \n') in
-    fffe|feff)
-      if command -v iconv >/dev/null 2>&1 && iconv -f UTF-16 -t UTF-8 "$_s" >"$T/conv" 2>/dev/null; then _s=$T/conv
-      else hit "$3:0: not read as text (UTF-16, and iconv could not convert it)"; return 0; fi ;;
+  enc=
+  case $(od -An -tx1 -N2 "$_s" | tr -d ' \n') in fffe|feff) enc=UTF-16 ;; esac
+  # UTF-16 without a byte-order mark: every other byte is zero
+  case $(od -An -tx1 -N4 "$_s" | tr -d ' \n') in
+    [0-9a-f][0-9a-f]00[0-9a-f][0-9a-f]00) [ -n "$enc" ] || enc=UTF-16LE ;;
+    00[0-9a-f][0-9a-f]00[0-9a-f][0-9a-f]) [ -n "$enc" ] || enc=UTF-16BE ;;
   esac
+  if [ -n "$enc" ]; then
+    if command -v iconv >/dev/null 2>&1 && iconv -f "$enc" -t UTF-8 "$_s" >"$T/conv" 2>/dev/null; then _s=$T/conv
+    else hit "$3:0: not read as text ($enc, and iconv could not convert it)"; return 0; fi
+  fi
   if ! grep -qI '' "$_s" 2>/dev/null; then
     nbin=$((nbin + 1))
-    if [ "$fail_bin" = 1 ]; then hit "$3:0: not read as text (binary)"; fi
+    if [ "$fail_bin" = 1 ] && ! printf '%s\n' "$3" | grep -qE -f "$T/binallow"; then hit "$3:0: not read as text (binary)"; fi
     return 0
   fi
   mirror "$_s" "$2"; printf '%s\t%s\n' "$2" "$3" >>"$T/map"; nf=$((nf + 1))

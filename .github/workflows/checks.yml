@@ -34,10 +34,10 @@ jobs:
           PRIVATE_WORDS_TEXT: ${{ secrets.PRIVATE_WORDS_TEXT }}
         run: |
           if [ -n "$PRIVATE_WORDS_TEXT" ]; then
-            sh starter/tools/check-private.sh
+            sh starter/tools/check-private.sh --fail-on-binary
           else
             echo "no PRIVATE_WORDS_TEXT (a pull request from a fork has no secret): checking the sample words only"
-            sh starter/tools/check-private.sh --example-words
+            sh starter/tools/check-private.sh --fail-on-binary --example-words
           fi
       - name: No organization file tracked, no value hardcoded in a tool, notes are plain files
         run: sh starter/tools/check-kit.sh

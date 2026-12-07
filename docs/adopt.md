@@ -68,10 +68,10 @@ You run the tools by path, from inside your product repository. The kit is never
        PRIVATE_WORDS_TEXT: ${{ secrets.PRIVATE_WORDS_TEXT }}
      run: |
        if [ -n "$PRIVATE_WORDS_TEXT" ]; then
-         sh .kit/starter/tools/check-private.sh
+         sh .kit/starter/tools/check-private.sh --fail-on-binary
        else
          echo "no PRIVATE_WORDS_TEXT (a pull request from a fork has no secret): checking the sample words only"
-         sh .kit/starter/tools/check-private.sh --example-words
+         sh .kit/starter/tools/check-private.sh --fail-on-binary --example-words
        fi
    ```
    A pull request from a fork gets no secret, so for it the gate checks only the sample words and says so in the
@@ -129,8 +129,10 @@ What stays trust in the maintainer: whoever has write access to the repository a
 can post a ship record and a review. The kit does not protect a repository from its own maintainer; branch
 protection and required reviews on GitHub do.
 
-What the privacy gate cannot see: look-alike letters, words in images, PDFs and other binary files (counted, not
-read; `--fail-on-binary` fails on them), and private facts that hold no word you listed. Its header says the same.
+What the privacy gate cannot see: look-alike letters (a Cyrillic "a" for a Latin one), words in images, PDFs,
+compressed files and other binary files, and private facts that hold no word you listed. Binary files are counted, not
+read. The CI snippets above pass `--fail-on-binary`, so a binary file fails the gate; if your repository really holds
+images, name them with `--allow-binary '<regex of the paths>'`. Its header says the same.
 
 ## Take updates
 

@@ -567,6 +567,26 @@ t "gate: a UTF-16 file is read" 1 "private word #1" sc --no-files --file "$F/g-1
 printf '\211PNG\r\n\032\n\0\0\0\rIHDR' >"$F/g-bin"
 t "gate: a binary file is counted as not checked" 0 "1 binary files not checked" sc --no-files --file "$F/g-bin"
 t "gate: --fail-on-binary fails on a binary file" 1 "not read as text" sc --no-files --fail-on-binary --file "$F/g-bin"
+printf 'about Secret\302\240Project Q\n' >"$F/g-nbsp"
+t "gate: a non-breaking space inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-nbsp"
+printf 'about Secret   Project \t Q\n' >"$F/g-runs"
+t "gate: a run of spaces and tabs inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-runs"
+printf 'about Secret\343\200\200Project\342\200\203Q\n' >"$F/g-wide"
+t "gate: an ideographic or em space inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-wide"
+for cp in '\342\201\243' '\342\200\256' '\302\255' '\341\240\216' '\342\201\244' '\363\240\201\201' '\357\273\277' '\330\234'; do
+  # shellcheck disable=SC2059  # the code point is an octal escape in the format on purpose
+  printf "about Sec${cp}ret Project Q\n" >"$F/g-fmt"
+  t "gate: an invisible format character inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-fmt"
+done
+printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16LE >"$F/g-16le"
+t "gate: UTF-16 little endian without a byte-order mark" 1 "private word #1" sc --no-files --file "$F/g-16le"
+printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16BE >"$F/g-16be"
+t "gate: UTF-16 big endian without a byte-order mark" 1 "private word #1" sc --no-files --file "$F/g-16be"
+printf 'about Secret Project Q\n' | gzip >"$F/g-gz.gz"
+t "gate: a compressed file is counted as binary, not read" 0 "1 binary files not checked" sc --no-files --file "$F/g-gz.gz"
+t "gate: --fail-on-binary fails on a compressed file" 1 "not read as text" sc --no-files --fail-on-binary --file "$F/g-gz.gz"
+t "gate: --allow-binary names the binary files the repository really holds" 0 "0 hits" sc --no-files --fail-on-binary --allow-binary 'g-gz\.gz$' --file "$F/g-gz.gz"
+t "gate: --allow-binary does not allow another binary file" 1 "not read as text" sc --no-files --fail-on-binary --allow-binary 'g-gz\.gz$' --file "$F/g-bin"
 fx gate2
 printf '| `private.word.2` | `(unclosed` |\n' >>"$KIT_ORG"
 printf 'clean\n' >"$F/g-clean"
