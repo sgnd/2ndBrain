@@ -36,7 +36,7 @@ jobs:
       - name: No organization file tracked, no value hardcoded in a tool
         run: sh starter/tools/check-kit.sh
       - name: Shellcheck of the tools and their tests
-        run: cd starter/tools && shellcheck -x -s sh *.sh tests/*.sh
+        run: cd starter/tools && shellcheck -x -s sh ./*.sh tests/*.sh
       - name: Walk test, the whole chain on a local fixture
         run: sh starter/tools/tests/walk.test.sh
       - name: Tool tests, the refusals of every tool
