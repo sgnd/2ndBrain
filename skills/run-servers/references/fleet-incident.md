@@ -36,7 +36,7 @@ Every row is a read. Fixing what you find (moving a script, removing a key, filt
 ## 4. Change without breaking anything
 
 - **No rebuild unless the person says so.** When a rebuild is off the table, contain instead: quarantine, lock, rotate, then watch with a nightly read-only sweep. Write the risk that is left in the incident report, under the area it belongs to.
-- **Quarantine, do not delete.** Move suspect files to a root-only folder (`/root/quarantine-<date>/<topic>/`). Write `sha256sum` and a full listing first, in the same folder.
+- **Quarantine, do not delete.** Move suspect files to a root-only folder (`/root/quarantine-<date>/<topic>/`). Write `sha256sum` and a full listing first, in the same folder. Match folders as well as files: a kit often keeps its harvest in a subfolder, and a `-type f -maxdepth 1` sweep leaves that folder behind.
 - **Lock accounts that can still log in, do not delete them.** Use `usermod -L -e 1 <user>`. To undo: `usermod -U -e '' <user>`. Verify the lock afterwards with a read (`passwd -S`, `chage -l`).
 - **Pause before reset.** For CI runners: pause, then reset the token. Nothing is deleted. A runner that turns out to be yours is registered again.
 - **Every change script states its undo** in the header, prints one result line per host, and stops when the system is busy (for example while a job of the code platform's script runner is running).
@@ -49,6 +49,9 @@ Every row is a read. Fixing what you find (moving a script, removing a key, filt
 - Collect every rotation into one list and run it as one batch after containment. Mark each item done, partial or open, with its owner.
 - Credentials that another team owns get a notice to that team. Write no console steps for systems you do not run.
 - Before you delete a stored credential, read what still uses it. Before you revoke a key, check that it is not your own tool's login.
+
+- **Read every member of a replicated service before you judge who uses it.** A database replica set, a cluster or a load-balanced pool has several members. A hung or idle member can show no clients while the healthy primary serves the apps. Check the logins on each member, and capture a short count of new connections per source address, before you say "no app uses this credential".
+- **A credential baked into Git or an image cannot be swapped in one step.** Changing it breaks every running copy. Add a second identity with the same rights first, move the apps to it (read from a secret, then a rolling deploy), and only then change or remove the leaked one. The old value stays in the Git history, so it must be changed even after the files are cleaned.
 
 ## 6. Clean up after yourself
 
