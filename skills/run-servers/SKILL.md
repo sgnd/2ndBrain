@@ -70,6 +70,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 | "I cannot reach it", DNS, latency, timeouts, 502 | `references/connectivity-triage.md` | Evidence labels, fault domains, read-only probes, result format |
 | Firewall, TLS certificate, reverse proxy | `references/edge-firewall-tls-proxy.md` | Changing a firewall over the connection you depend on, certificate expiry checks, nginx essentials |
 | Outage, suspected compromise, leaked credential | `references/incident-response.md` | First 15 minutes, severity, evidence before change, credential playbook, updates |
+| Break-in or a security test that spread over many hosts, a code platform and stored credentials | `references/fleet-incident.md` | Skip list first, indicators checked against your own hosts, scripts that print no values, where persistence hides, quarantine and lock instead of delete, one rotation batch, clean your own temp files |
 | Writing the review after an incident | `references/postmortem.md` | Blameless method, timeline, causes, action items, templates |
 | Shell script for a server or cron | `references/defensive-shell.md` | Strict mode, cleanup, dry run, safe delete, locking |
 | Alerts, uptime targets, what to page on | `references/slo-and-alerts.md` | SLI choice, error budget, burn-rate alerts, budget policy |
@@ -82,7 +83,7 @@ When something is on fire, the order matters more than the cleverness.
 2. **Stabilise before you investigate** when users are being hurt and a known safe action exists (roll back the last deploy, disable the feature flag, restart a stuck worker). Each of these still needs the person's yes if it touches production.
 3. **Preserve evidence before you change** anything on a machine you suspect is compromised: copy the relevant logs and a process and connection listing to a place off the host. Reading is free, changing is not.
 4. **Contain with the smallest action** that stops the harm: revoke a token, block one address, stop one service, take one host off the network. A person approves each.
-5. **Do not clean a compromised host by hand.** Rebuild from known-good sources, restore data from a verified backup, rotate every credential the host could reach.
+5. **Do not clean a compromised host by hand.** Rebuild from known-good sources, restore data from a verified backup, rotate every credential the host could reach. When the person rules out a rebuild, or the incident spans many hosts, follow `references/fleet-incident.md`.
 6. **Update on a schedule**, short and factual (what we know, what we do not, what we do next, when the next update comes).
 7. **Review afterwards**, blameless, with a timeline built from logs. See `references/postmortem.md`.
 
@@ -168,6 +169,7 @@ Kubernetes, cloud-provider consoles and Terraform are out of scope here. The rul
 - `references/connectivity-triage.md`
 - `references/edge-firewall-tls-proxy.md`
 - `references/incident-response.md`
+- `references/fleet-incident.md`
 - `references/postmortem.md`
 - `references/defensive-shell.md`
 - `references/slo-and-alerts.md`
