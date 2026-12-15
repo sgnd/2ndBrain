@@ -111,8 +111,19 @@ need_number() { case $1 in ''|*[!0-9]*) die "$1 is not a pull request number: gi
 # kit_login: the GitHub login the tools act as.
 kit_login() { kit_gh api user -q .login; }
 
+# columns: "<issue cell> <status cell>" of the list, from products.<name>.columns ("<issue>,<status>", the ID cell
+# is 1, an issue of 0 means no issue cell). Default 7,8: | ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |.
+columns() {
+  _c=$(pkey columns "7,8")
+  case $_c in
+    [0-9],[1-9]|[0-9],[1-9][0-9]|[1-9][0-9],[1-9]|[1-9][0-9],[1-9][0-9]) ;;
+    *) die "products.$(product).columns is \"$_c\": write it as <issue cell>,<status cell>, for example 7,8 (0 for no issue cell)" ;;
+  esac
+  printf '%s %s\n' "${_c%,*}" "${_c#*,}"
+}
+
 # rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
-rows() { awk -f "$kit_dir/rows.awk" "${1:-$(list_file)}"; }
+rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
 
 # body_rows <file> and body_issues <file> <owner/repo>: what a pull request text names.
 # A row is named on a line "Row: AB12" (several IDs may follow); an issue on a line
@@ -149,8 +160,9 @@ set_cell() {
   [ -f "$_l" ] || die "no list at $_l"
   _new=$(mktemp "${TMPDIR:-/tmp}/kit-row.XXXXXX")
   _before=$(cksum <"$_l")
-  if ! KIT_VALUE=$3 awk -v id="$1" -v cell="$2" -f "$kit_dir/set-cell.awk" "$_l" >"$_new"; then
-    rm -f "$_new"; die "row $1 is not in $_l exactly once: nothing written"
+  _cols=$(columns) || { rm -f "$_new"; exit 1; }
+  if ! KIT_VALUE=$3 awk -v id="$1" -v cell="$2" -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/set-cell.awk" "$_l" >"$_new"; then
+    rm -f "$_new"; die "row $1 is not in $_l exactly once, or has no $2 cell (products.$(product).columns): nothing written"
   fi
   if [ "$dry" = 1 ]; then echo "dry-run: row $1 would read:"; grep -E "^\| *\**$1\** *\|" "$_new"; rm -f "$_new"; return 0; fi
   [ "$(cksum <"$_l")" = "$_before" ] || { rm -f "$_new"; die "$_l changed while writing: nothing written, try again"; }

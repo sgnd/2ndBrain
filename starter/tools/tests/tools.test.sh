@@ -715,5 +715,33 @@ touch "$STUB_DIR/release-create-fails"
 t "release: a failed release entry says the tag is on origin and how to recover" 1 "the tag v0.1.0 is on origin but" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 present "release: it names the command to write the entry by hand" "gh release create v0.1.0"
 
+# ---------------------------------------------------------------- columns: a list with other cells
+fx cols
+cat >"$F/notes/gaps.md" <<'ROWS'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | First step |
+|---|---|---|---|---|---|---|
+| AB01 | First gap. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | Open (2026-12-01) |
+| AB07 | Done gap | P2 | S | x | none | Done (2026-12-02): finished |
+ROWS
+t "columns: without the setting no row of a 7-cell list is found, so the next ID is the first" 0 "AB01" sh "$tools/next-id.sh"
+printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
+t "columns: with the setting the next ID follows the highest" 0 "AB08" sh "$tools/next-id.sh"
+t "columns: rows reads the status cell and an empty issue" 0 "AB07	done		Done (2026-12-02): finished" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "columns: mark-row writes the status cell" 0 "row AB01: Done" sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app/pull/7"
+t "columns: the row keeps 7 cells and the old status" 0 "| AB01 | First gap. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | Done (2026-12-07): https://github.com/demo/app/pull/7 Earlier: Open (2026-12-01) |" grep '^| AB01' "$F/notes/gaps.md"
+t "columns: add-row writes the next ID" 0 "AB08" sh "$tools/add-row.sh" "New one"
+t "columns: the new row has 7 cells and no issue cell" 0 "| AB08 | New one | P2 | S | not assigned | none | Open (2026-12-07) |" grep '^| AB08' "$F/notes/gaps.md"
+t "columns: an issue cell cannot be set when the list has none" 1 "no issue cell" sh -c '. "$(dirname "$0")/lib.sh"; set_cell AB01 issue x' "$tools/probe"
+printf '| `products.app.columns` | seven |\n' >>"$KIT_ORG"
+t "columns: a bad value names the key" 1 "products.app.columns is" sh "$tools/next-id.sh"
+fx cols8
+t "columns: the default is the 8-cell layout" 0 "AB03" sh "$tools/next-id.sh"
+printf '| AB03 | Wide | P2 | S | x | none | none | Done | extra |\n' >>"$F/notes/gaps.md"
+t "columns: a cell after the status cell is not the status" 0 "AB03	done	none	Done" sh -c '. "$(dirname "$0")/lib.sh"; rows | grep "^AB03"' "$tools/probe"
+printf '| `products.app.columns` | 7,9 |\n' >>"$KIT_ORG"
+t "columns: an issue and a status cell are read where the setting says" 0 "AB03	open	none	extra" sh -c '. "$(dirname "$0")/lib.sh"; rows | grep "^AB03"' "$tools/probe"
+
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

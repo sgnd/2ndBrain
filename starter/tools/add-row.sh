@@ -21,7 +21,15 @@ list=$(list_file)
 [ -f "$list" ] || die "no list at $list"
 id=$(sh "$kit_dir/next-id.sh" --list "$list")
 safe=$(printf '%s' "$gap" | sed 's/|/\\|/g')
-row="| $id | $safe | $prio | $size | not assigned | none | none | Open ($(today)) |"
+cols=$(columns); icol=${cols% *}; scol=${cols#* }
+# The first six cells are fixed; the issue and status cells go where products.<name>.columns says. Any other cell is empty.
+row=$(KIT_ID=$id KIT_GAP=$safe KIT_PRIO=$prio KIT_SIZE=$size KIT_ST="Open ($(today))" awk -v icol="$icol" -v scol="$scol" 'BEGIN {
+  c[1] = ENVIRON["KIT_ID"]; c[2] = ENVIRON["KIT_GAP"]; c[3] = ENVIRON["KIT_PRIO"]; c[4] = ENVIRON["KIT_SIZE"]; c[5] = "not assigned"; c[6] = "none"
+  if (icol > 0) c[icol] = "none"
+  c[scol] = ENVIRON["KIT_ST"]
+  m = (scol > icol) ? scol : icol; if (m < 6) m = 6
+  r = "|"; for (i = 1; i <= m; i++) r = r " " c[i] " |"
+  print r }')
 if [ "$dry" = 1 ]; then echo "dry-run: would add to $list:"; echo "$row"; exit 0; fi
 last=$(awk '/^\|/ { n = NR } END { print n + 0 }' "$list")
 [ "$last" -gt 0 ] || die "no table in $list: start it from docs/planned-work.md"
