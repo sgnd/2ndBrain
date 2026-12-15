@@ -36,7 +36,7 @@ Replace `app` with a short key for each product. A product is one repository and
 |---|---|---|
 | `products.app.repo` | acme/app | every tool: the GitHub repository, owner/name |
 | `products.app.list` | planned-work/index.md | the list of planned work, a path (relative to `org.notes_dir`) |
-| `products.app.prefix` | AP | next-id.sh: the letters before a row number |
+| `products.app.prefix` | AP | next-id.sh, add-row.sh: the letters before a row number. A list with several prefixes: write them with commas (`A,C,PQ`); a new row then needs `--prefix` |
 | `products.app.columns` | 7,8 | every tool that reads the list: the number of the issue cell and of the status cell, counting the ID cell as 1 (default 7,8). A list with no issue cell and the status in the 7th cell: `0,7` |
 | `products.app-cloud.shares_list_with` | app | one product in several repositories: give each repository its own `products.<name>.repo` row, and a sibling names here the key that holds the list. It then takes `list`, `prefix` and `columns` from that key unless it sets its own |
 | `products.app.branch` | main | the default branch (default main) |
