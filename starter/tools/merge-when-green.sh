@@ -7,6 +7,9 @@
 # commas; a name may hold spaces, for example "checks / starter") that has not passed or has not appeared; any check that failed, was cancelled, timed out or needs action;
 # every check skipped. Set required_checks to the names of the checks that must pass: with only min_checks, the
 # first of several checks to turn green can be enough on a repository without branch protection. While a check runs it waits (KIT_WAIT seconds, at most KIT_TRIES reads).
+# products.<name>.neutral_squash = yes (default no) makes the squash commit neutral, for a public repository whose
+# pull request text should not enter the history: the subject is the title and the number ("<title> (#<n>)"), the
+# body is empty. Not set: GitHub's own text.
 # It never uses --admin, never turns a check off, never force pushes.
 # The last line is "MERGED <merge commit>" or the reason for no merge. Exit: 0 merged, 1 not, 2 usage error.
 set -eu
@@ -19,7 +22,8 @@ done
 [ -n "$sha" ] || { echo "usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run]" >&2; exit 2; }
 need_number "$pr"
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "give the full 40-character head sha, not $sha"
-R=$(repo); b=$(branch); min=$(pkey min_checks 1); required=$(pkey required_checks "")
+R=$(repo); b=$(branch); min=$(pkey min_checks 1); required=$(pkey required_checks ""); neutral=$(pkey neutral_squash no)
+case $neutral in yes|no) ;; *) die "products.$(product).neutral_squash is \"$neutral\": write yes or no" ;; esac
 base=$(kit_gh pr view "$pr" -R "$R" --json baseRefName -q .baseRefName)
 [ "$base" = "$b" ] || die "the base is $base, not $b: no merge"
 [ "$(kit_gh pr view "$pr" -R "$R" --json isDraft -q .isDraft)" = false ] || die "still a draft: no merge"
@@ -52,7 +56,12 @@ notpass=$(req_names | while IFS= read -r c; do printf '%s\n' "$states" | grep -q
 [ -z "$notpass" ] || die "required check $notpass is not passing: no merge"
 [ -n "$required" ] || say "only $pass passing checks are needed (min_checks $min): set products.$(product).required_checks to the names of the checks that must pass"
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($pass checks passed)"; exit 0; fi
-kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
+if [ "$neutral" = yes ]; then
+  ttl=$(kit_gh pr view "$pr" -R "$R" --json title -q .title)
+  kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" --subject "$ttl (#$pr)" --body "" >/dev/null 2>&1 || true
+else
+  kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
+fi
 state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state)
 [ "$state" = MERGED ] || die "pull request $pr is $state after the merge call: not merged"
 echo "MERGED $(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid)"

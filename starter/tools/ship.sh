@@ -6,11 +6,14 @@
 #   - uncommitted changes, the default branch itself, a branch that does not hold origin/<default branch>;
 #   - a commit that fails check-commits.sh (author, subject pattern, private text in a public repository);
 #   - a title that does not match org.subject_pattern;
-#   - a text that names no row ("Row: AB12", the row must be in the list) and no issue ("Closes #12");
+#   - a text that names no row and no issue. A row is named on a line "Row: AB12" (finishes the row), "Row: AB12 part"
+#     (part of the row; the row stays open) or "Row: none, <reason>" (the work has no row); a row must be in the list.
+#     Optional: products.<name>.row_required_from = YYYY-MM-DD refuses from that day any text without a "Row:" line,
+#     an issue alone does not do (before the day: a warning). Not set: a row or an issue is enough;
 #   - a text that closes an issue of another repository;
 #   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate).
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
-# "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> issues=<owner/repo#n ...>". land.sh trusts the rows and
+# "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.
 # It never force pushes. Needs: git, gh. Exit: 0 pushed and opened, 1 refused or failed, 2 usage error.
 set -eu
@@ -36,17 +39,52 @@ sh "$kit_dir/check-commits.sh" "origin/$b..HEAD" >/dev/null || die "a commit fai
 pattern=$(org org.subject_pattern '^[a-z][a-z0-9/-]*: [^ ]')
 printf '%s\n' "$title" | grep -qE "$pattern" || die "the title does not match $pattern: $title"
 known=$(rows | cut -f1)
+# row_forms <file>: one line per fact of the "Row:" lines, tab separated: "done <ID>", "part <ID>" (the ID is
+# followed by "part"), "none <reason>" ("Row: none, <reason>") or "bad <text>" (a Row: line that names nothing).
+row_forms() {
+  tr -d '\r' <"$1" | grep -iE '^Row:' | awk '{
+    l = $0; sub(/^[Rr][Oo][Ww]: */, "", l); k = 0
+    if (tolower(l) ~ /^none([,;. ]|$)/) { r = l; sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", r); print "none\t" r; next }
+    s = l; gsub(/[,;. ]+/, " ", s); n = split(s, w, " ")
+    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?[0-9]+$/) { part = (tolower(w[i + 1]) == "part"); print (part ? "part" : "done") "\t" w[i]; k++ }
+    if (!k) print "bad\t" $0 }' || true
+}
+forms=$(row_forms "$body")
+form() { printf '%s\n' "$forms" | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
+[ -z "$(form bad)" ] || die "the Row: line names no row ID and not 'none': $(form bad | head -1)"
+none=$(form none | head -1); hasnone=no
+if printf '%s\n' "$forms" | grep -q '^none'; then
+  hasnone=yes
+  [ -n "$none" ] || die "'Row: none' needs a reason: write 'Row: none, <reason>'"
+  [ -z "$(form "done")$(form part)" ] || die "the text names a row and 'none': pick one"
+fi
 named=
-for id in $(body_rows "$body"); do
+for id in $(form "done") $(form part); do
   printf '%s\n' "$known" | grep -qx "$id" || die "the text names row $id, which is not in $(list_file)"
-  named="$named row $id"
 done
+for id in $(form "done"); do named="$named row $id"; done
+for id in $(form part); do named="$named row $id (part)"; done
+[ "$hasnone" = no ] || named="$named no row ($none)"
 issues=
 for i in $(body_issues "$body" "$R"); do
   [ "${i%#*}" = "$R" ] || die "the text closes an issue of another repository ($i): the kit closes only issues of $R"
   named="$named issue $i"; issues="$issues $i"
 done
-rowlist=$(body_rows "$body" | sort -u | tr '\n' ',' | sed 's/,$//')
+rowlist=$(form "done" | sort -u | tr '\n' ',' | sed 's/,$//')
+partlist=$(form part | sort -u | tr '\n' ',' | sed 's/,$//')
+# products.<name>.row_required_from (YYYY-MM-DD): from that day a text without a Row: line is refused, before it
+# only warned about. Not set: a text must name a row or an issue.
+from=$(pkey row_required_from "")
+case $from in
+  ''|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+  *) die "products.$(product).row_required_from is \"$from\": write a date as YYYY-MM-DD" ;;
+esac
+if [ -n "$from" ] && ! grep -qiE '^Row:' "$body"; then
+  if [ "$(printf '%s\n%s\n' "$from" "$(today)" | sort | head -1)" = "$from" ]; then
+    die "the text has no 'Row: <ID>' line, required since $from (write 'Row: none, <reason>' for work without a row): no push"
+  fi
+  say "the text has no 'Row: <ID>' line: land will not mark a row (required from $from)" >&2
+fi
 [ -n "$named" ] || die "the text names no row and no issue: add a line 'Row: <ID>' or 'Closes #<n>'"
 if [ "$(visibility)" = public ]; then private_check "$body"; private_names "$title" "$cur"; fi
 sha=$(git rev-parse HEAD)
@@ -58,5 +96,5 @@ if [ -z "$pr" ]; then
   kit_gh pr create -R "$R" -H "$cur" -B "$b" -t "$title" -F "$body" $draft >/dev/null
   pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')
 fi
-kit_gh pr comment "$pr" -R "$R" -b "kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist issues=${issues# }" >/dev/null
+kit_gh pr comment "$pr" -R "$R" -b "kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist part=$partlist none=$hasnone issues=${issues# }" >/dev/null
 echo "SHIPPED $R#$pr at $sha for:$named"

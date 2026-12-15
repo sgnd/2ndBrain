@@ -36,10 +36,10 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |
 | `check-commits.sh` | Checks author, subject and private text of the commits of a branch. |
 | `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles and branch names. Fails closed without a word list. |
-| `ship.sh` | Pushes the branch, opens the pull request and posts the ship record. Never forces, never merges. |
+| `ship.sh` | Pushes the branch, opens the pull request and posts the ship record (rows done, rows part done, or no row). Never forces, never merges. |
 | `post-review.sh` | Posts a review verdict on the pull request. |
-| `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. |
-| `land.sh` | Review gate, merge, then closes the issues and marks the rows done as the ship record says, then reads main's CI. |
+| `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. Optionally with a neutral squash text (title only, empty body). |
+| `land.sh` | Review gate, merge, then closes the issues and marks the rows done or part done as the ship record says, then reads main's CI. |
 | `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
 | `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree. |
 | `fill-template.sh` | Fills a template from your organization file. |

@@ -5,13 +5,13 @@
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
-# exits 1), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file).
+# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-R=; q=; text=; json=; title=; bodyf=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
+R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
@@ -21,6 +21,8 @@ while [ $# -gt 0 ]; do
     -t|--title) title=$2; shift 2 ;;
     -F|--body-file) bodyf=$2; shift 2 ;;
     -b|-c) text=$2; shift 2 ;;
+    --subject) subject=$2; shift 2 ;;
+    --body) text=$2; shift 2 ;;
     -H|--head) head=$2; shift 2 ;;
     -B) base=$2; shift 2 ;;
     --state) state=$2; shift 2 ;;
@@ -63,7 +65,7 @@ case $cmd in
     p="$D/pr/$1"; h=$(headsha "$1")
     case $json in
       headRefOid) echo "$h" ;; baseRefName) cat "$p/base" ;; isDraft) cat "$p/draft" ;; state) cat "$p/state" ;;
-      mergeCommit) cat "$p/merge" ;; body) cat "$p/body" ;; url) echo "https://github.com/$R/pull/$1" ;;
+      mergeCommit) cat "$p/merge" ;; title) cat "$p/title" ;; body) cat "$p/body" ;; url) echo "https://github.com/$R/pull/$1" ;;
       additions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $1 } END { print s + 0 }' ;;
       deletions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $2 } END { print s + 0 }' ;;
       author) cat "$p/author" ;; comments) cat "$p/comments" 2>/dev/null || true ;;
@@ -79,7 +81,7 @@ case $cmd in
     w=$(mktemp -d "${TMPDIR:-/tmp}/stub-merge.XXXXXX")
     git clone -q "$G" "$w/c"
     ( cd "$w/c" && git merge -q --squash "origin/$(cat "$p/head")" >/dev/null &&
-      GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com git commit -q -m "$(cat "$p/title") (#$1)" &&
+      GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com git commit -q -m "${subject:-$(cat "$p/title") (#$1)}" ${text:+-m "$text"} &&
       git push -q origin HEAD:main )
     m=$(git --git-dir="$G" rev-parse refs/heads/main); rm -rf "$w"
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
