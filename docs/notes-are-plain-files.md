@@ -26,6 +26,8 @@ The folder is [starter/notes](../starter/notes/index.md). Every folder has an `i
 | `handover/` | the summary a replacement agent starts from | `YYYY-MM-DD-<name>-handover.md` |
 | `minutes/` | what was said and decided in a session | `YYYY-MM-DD-<name>.md` |
 
+For one person with several owners and products, read [the layout for several owners and products](layout-owners-products.md).
+
 Use it where it is, in a clone you keep private, or copy the folder anywhere and point `org.notes_dir` in your
 `ORGANIZATION.md` at it. The tools read only the list of planned work, at `products.<name>.list`.
 
@@ -36,3 +38,5 @@ the repository, in the notes and in the docs. It checks inline links and referen
 workflow of this repository. Your own notes name your own repositories and words on purpose, so check them in
 notes mode, which checks links only and keeps them inside the folder: `sh starter/tools/check-kit.sh --notes <folder>`.
 It skips fenced code and inline code, and it does not follow web links.
+
+If you come from an app that uses wiki-style links, `sh starter/tools/convert-links.sh --dry-run <folder>` shows what would become a relative link, and without `--dry-run` it converts them. Keep the folder in git and read the diff.

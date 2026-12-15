@@ -30,7 +30,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | Tool | Job |
 |---|---|
 | `add-row.sh` | Adds a row to the list with the next free ID. |
-| `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. |
+| `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. One product in several repositories: one product key per repository, the siblings set `shares_list_with` (see `ORGANIZATION.example.md`). |
 | `mark-row.sh` | Writes a new state at the start of a row's status. |
 | `issue-for-row.sh` | Opens the issue for a row and writes it into the row. |
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |
@@ -43,6 +43,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
 | `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree. |
 | `fill-template.sh` | Fills a template from your organization file. |
+| `convert-links.sh` | Turns wiki-style links and embeds in a notes folder into relative Markdown links; `--dry-run` writes nothing; a link whose note does not exist becomes plain text and is listed. |
 | `check-kit.sh` | Fails when `ORGANIZATION.md` is tracked, a tool holds a value that belongs in it, or a note holds a `[[wikilink]]` or a link to no file. |
 
 ## Five-minute start

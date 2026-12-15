@@ -1,7 +1,7 @@
 #!/bin/sh
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
-# tools folder (a mutation), runs walk.test.sh and then tools.test.sh from the copy, and expects at least one
-# of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
+# tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
+# least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -27,13 +27,18 @@ mutate() {
       { if (!done && (i = index($0, o)) > 0) { $0 = substr($0, 1, i - 1) n substr($0, i + length(o)); done = 1 }
         print }' "$d/$f" >"$d/$f.new" && mv "$d/$f.new" "$d/$f"
     if cmp -s "$tools/$f" "$d/$f"; then echo "BAD MUTATION: \"$2\" is not in $f" >"$T/res.$n"
-    elif KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1; then
+    elif KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
+         && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
     rm -rf "$d"
   ) &
 }
 
+mutate lib.sh 'list|prefix|columns)' 'list|prefix)' "a sibling repository does not share the columns"
+mutate lib.sh '_v=$(org "products.$_s.$1" "")' '_v=$(org "products.$_p.$1" "")' "a sibling repository does not read the shared key"
+mutate lib.sh '[ -n "$(org "products.$_s.repo" "")" ] ||' 'true ||' "a shared key that is not a product passes"
+mutate lib.sh 'if [ -z "$_v" ]; then' 'if true; then' "a sibling's own value is replaced by the shared one"
 mutate rows.awk 'st = trim(f[scol + 1])' 'st = trim(f[n - 1])' "the status cell is the last cell, not the one the setting names"
 mutate rows.awk 'iss = (icol > 0) ? trim(f[icol + 1]) : ""' 'iss = trim(f[8])' "the issue cell is always the 7th"
 mutate set-cell.awk 'last = scol + 1' 'last = 8' "the status is always written in the 8th cell"
@@ -132,6 +137,26 @@ mutate check-kit.sh 'if [ "$kind" = W ]' 'if [ "$kind" = Z ]' "a wikilink passes
 mutate check-kit.sh 'case $real/ in "$root"/*) ;;' 'case $real/ in *) ;;' "a link that leaves the repository passes"
 mutate check-kit.sh 'if [ "$notes_mode" = 0 ]; then' 'if true; then' "notes mode applies the hardcoded rule to a person's notes"
 mutate check-kit.sh 'fence = !fence' 'fence = 0' "links in fenced code are checked"
+mutate check-kit.sh '|\.[A-Za-z]+\.|=[A-Za-z]+=)' ')' "a character class with dots or equals signs is a wikilink"
+mutate check-kit.sh 'gsub(/\[\[(:' 'gsub(/\[\[NOPE(:' "a shell character class is a wikilink"
+mutate convert-links.awk 'if (inner ~ /^(:' 'if (0 && inner ~ /^(:' "a character class is turned into a link"
+mutate convert-links.awk 'if (fence != "") { if (mark == fence) fence = ""; buf[++nl] = line; continue }' 'if (0) { }' "links in fenced code are converted"
+mutate convert-links.awk 'while ((p = index(line, "`")) > 0) {' 'while (0) {' "links in inline code are converted"
+mutate convert-links.awk 'gsub(/ /, "%20", link)' 'link = link' "a space in a path is not encoded"
+mutate convert-links.awk 'if (r == "" || r == "?" || r ~ /[()#%]/) {' 'if (r == "?" || r ~ /[()#%]/) {' "a link with no note is linked anyway"
+mutate convert-links.awk 'return cnt == 1 ? pick : "?"' 'return pick' "an ambiguous name is guessed"
+mutate convert-links.awk 'if (kk > best) {' 'if (kk >= best) {' "the farthest of equal notes wins, not the nearest"
+mutate convert-links.awk 'if (lcase(c) in low) return low[lcase(c)]' ':' "a name in another case is not found"
+mutate convert-links.awk 'i = index(inner, "\\|")' 'i = 0' "an escaped bar in a table cell is not an alias separator"
+mutate convert-links.awk 'if (embed && is_image(r))' 'if (0)' "a picture embed loses its mark"
+mutate convert-links.awk 'link = link "#" slug(anchor)' 'link = link' "an anchor is dropped"
+mutate convert-links.sh 'if [ "$dry" = 1 ]; then echo "dry-run: would change $f"' 'if false; then echo "dry-run: would change $f"' "a dry run writes the files"
+mutate convert-links.sh 'cat "$T/unlinked"' ':' "the links with no note are not listed"
+mutate convert-links.sh 'die "awk failed; no note was changed"' ':' "a failed awk is ignored"
+mutate convert-links.sh "grep -q '^N' \"\$T/out\" || die" 'true || die' "an awk that ends without its total is accepted"
+mutate convert-links.sh '[ -n "$(tail -c1 "$f")" ]' 'false' "a file with no line break at its end gains one"
+mutate convert-links.awk 'if (m == n) return i + m' 'if (m >= 1) return i + m' "a span closes on a run of another length"
+mutate convert-links.awk 'r ~ /[()#%]/' 'r ~ /[()]/' "a name with a percent sign is linked"
 
 # row forms, the date from which a row is required, the squash text
 mutate ship.sh '[ -n "$none" ] || die' ':' "'Row: none' without a reason passes"
