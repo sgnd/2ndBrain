@@ -34,6 +34,10 @@ mutate() {
   ) &
 }
 
+mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
+mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
+mutate next-id.sh '[A-Z]|[A-Z][A-Z]|[A-Z][A-Z][A-Z]) ;;' '*) ;;' "a prefix of any characters passes"
+mutate add-row.sh '--prefix) prefix=${2:?}; shift 2 ;;' '--prefix) shift 2 ;;' "add-row ignores --prefix"
 mutate rows.awk 'st = trim(f[scol + 1])' 'st = trim(f[n - 1])' "the status cell is the last cell, not the one the setting names"
 mutate rows.awk 'iss = (icol > 0) ? trim(f[icol + 1]) : ""' 'iss = trim(f[8])' "the issue cell is always the 7th"
 mutate set-cell.awk 'last = scol + 1' 'last = 8' "the status is always written in the 8th cell"
