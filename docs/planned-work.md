@@ -10,13 +10,13 @@ One Markdown table per product, with these eight columns in this order:
 
 | Column | Holds |
 |---|---|
-| ID | Letters and a number: `AB12`. One to three capital letters, then digits. The letters are `products.<name>.prefix` in `ORGANIZATION.md`. The ID is never reused. |
+| ID | Letters and a number: `AB12`. One to three capital letters, then digits. The letters are `products.<name>.prefix` in `ORGANIZATION.md`, or several separated by commas (`A,C,PQ`) when one list uses more than one; `next-id.sh` and `add-row.sh` then take `--prefix`. The ID is never reused. |
 | Gap | What is missing, in one or two sentences. |
 | Priority | `P0` before the next release, `P1` the next one or two, `P2` when there is room, `later` only when asked. |
 | Size | `S` up to 2 days, `M` 1 to 2 weeks, `L` more. |
 | Owner | The person or session that does the work, or `not assigned`. |
 | Depends on | Another ID, an outside thing, or `none`. |
-| Issue | `owner/repo#12` once an issue exists, otherwise `none`. `issue-for-row.sh` writes it. |
+| Issue | `owner/repo#12` once an issue exists, otherwise `none`. `issue-for-row.sh` writes it. A list with no Issue cell, or a row whose cell is empty or `none`, may name its issue in the gap text as `Issue: https://github.com/<owner>/<repo>/issues/<n>`; the tools read that as `owner/repo#n`, and a real Issue cell wins. |
 | Status | The newest state first, then `Earlier:` and the older text. The tools write it. |
 
 Text before and after the table is free. A pipe inside a cell is written `\|`.

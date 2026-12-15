@@ -35,10 +35,18 @@ mutate() {
   ) &
 }
 
+mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
+mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
+mutate next-id.sh '[A-Z]|[A-Z][A-Z]|[A-Z][A-Z][A-Z]) ;;' '*) ;;' "a prefix of any characters passes"
+mutate add-row.sh '--prefix) prefix=${2:?}; shift 2 ;;' '--prefix) shift 2 ;;' "add-row ignores --prefix"
 mutate lib.sh 'list|prefix|columns)' 'list|prefix)' "a sibling repository does not share the columns"
 mutate lib.sh '_v=$(org "products.$_s.$1" "")' '_v=$(org "products.$_p.$1" "")' "a sibling repository does not read the shared key"
 mutate lib.sh '[ -n "$(org "products.$_s.repo" "")" ] ||' 'true ||' "a shared key that is not a product passes"
 mutate lib.sh 'if [ -z "$_v" ]; then' 'if true; then' "a sibling's own value is replaced by the shared one"
+mutate rows.awk 'if (iss == "" || iss == "none" || iss == "-") iss = gapissue(gap)' 'iss = gapissue(gap)' "the issue in the gap text replaces a real issue cell"
+mutate rows.awk 'return a[4] "/" a[5] "#" a[7]' 'return a[5] "#" a[7]' "the repository is read without its owner"
+mutate rows.awk '[A-Za-z0-9_.-]+\/issues\/[0-9]+/' '[A-Za-z0-9_.-]+\/issues\/[0-9]+./' "the full stop after an address is part of the number"
+mutate issue-for-row.sh '[ "${cols% *}" != 0 ] || die' ': || die' "an issue is opened for a list that has no issue cell"
 mutate rows.awk 'st = trim(f[scol + 1])' 'st = trim(f[n - 1])' "the status cell is the last cell, not the one the setting names"
 mutate rows.awk 'iss = (icol > 0) ? trim(f[icol + 1]) : ""' 'iss = trim(f[8])' "the issue cell is always the 7th"
 mutate set-cell.awk 'last = scol + 1' 'last = 8' "the status is always written in the 8th cell"

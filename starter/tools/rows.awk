@@ -2,8 +2,10 @@
 # tab separated: ID, state, issue cell, status cell, line number, gap.
 # The row is | ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |. A list with other cells sets
 # -v icol=<n> -v scol=<n>: the number of the issue cell and of the status cell, counting the ID cell as 1
-# (products.<name>.columns, "7,8" by default). icol 0 means the list has no issue cell: the issue is then
-# empty here and rows are linked to issues in another way. The default is read by lib.sh, not here.
+# (products.<name>.columns, "7,8" by default). icol 0 means the list has no issue cell. The default is read by
+# lib.sh, not here. When the issue cell is missing, empty, "none" or "-", the issue is read from the gap text, from
+# the first "Issue: https://github.com/<owner>/<repo>/issues/<n>" in it, and printed as <owner>/<repo>#<n>.
+# A real issue cell always wins over the text.
 # The state comes from the first word of the status cell, because mark-row.sh writes the newest state first:
 #   done: Done Released Merged Shipped Fixed; dropped: Dropped Closed Superseded; deferred: Deferred;
 #   anything else (Open, Part done, Started) is open.
@@ -14,6 +16,12 @@ function state(s,   w) {
   if (w ~ /^(dropped|closed|superseded)$/) return "dropped"
   if (w == "deferred") return "deferred"
   return "open"
+}
+function gapissue(g,   t, a) {
+  if (!match(g, /[Ii]ssue: *https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+/)) return iss
+  t = substr(g, RSTART, RLENGTH); sub(/^[Ii]ssue: */, "", t)
+  split(t, a, "/")
+  return a[4] "/" a[5] "#" a[7]
 }
 BEGIN { SOH = sprintf("%c", 1) }
 /^\|/ {
@@ -26,5 +34,6 @@ BEGIN { SOH = sprintf("%c", 1) }
   if (n < scol + 1 || (n == scol + 1 && trim(f[n]) == "")) next
   st = trim(f[scol + 1]); gsub(SOH, "|", st); gap = trim(f[3]); gsub(SOH, "|", gap)
   iss = (icol > 0) ? trim(f[icol + 1]) : ""
+  if (iss == "" || iss == "none" || iss == "-") iss = gapissue(gap)
   printf "%s\t%s\t%s\t%s\t%d\t%s\n", id, state(st), iss, st, NR, gap
 }

@@ -1,25 +1,26 @@
 #!/bin/sh
 # add-row.sh: adds one row to the list of planned work, with the next free ID, and prints the ID.
-# Usage: sh add-row.sh "<what is missing>" [--priority P1] [--size S] [--dry-run]
+# Usage: sh add-row.sh "<what is missing>" [--priority P1] [--size S] [--prefix AB] [--dry-run]
 # The row is written after the last table line of the list, in the format of docs/planned-work.md, with the
 # status "Open (<today>)". The list is a file in your notes; nothing is committed or pushed.
 # Needs: a POSIX shell, awk. Exit: 0 written, 1 failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
-gap=; prio=P2; size=S
+gap=; prio=P2; size=S; prefix=
 while [ $# -gt 0 ]; do
   case $1 in
     --priority) prio=${2:?}; shift 2 ;;
     --size) size=${2:?}; shift 2 ;;
+    --prefix) prefix=${2:?}; shift 2 ;;
     --dry-run) dry=1; shift ;;
-    -*) echo "usage: sh add-row.sh \"<what is missing>\" [--priority P1] [--size S] [--dry-run]" >&2; exit 2 ;;
+    -*) echo "usage: sh add-row.sh \"<what is missing>\" [--priority P1] [--size S] [--prefix AB] [--dry-run]" >&2; exit 2 ;;
     *) [ -z "$gap" ] || { echo "add-row.sh: give the text once, in quotes" >&2; exit 2; }; gap=$1; shift ;;
   esac
 done
-[ -n "$gap" ] || { echo "usage: sh add-row.sh \"<what is missing>\" [--priority P1] [--size S] [--dry-run]" >&2; exit 2; }
+[ -n "$gap" ] || { echo "usage: sh add-row.sh \"<what is missing>\" [--priority P1] [--size S] [--prefix AB] [--dry-run]" >&2; exit 2; }
 list=$(list_file)
 [ -f "$list" ] || die "no list at $list"
-id=$(sh "$kit_dir/next-id.sh" --list "$list")
+id=$(if [ -n "$prefix" ]; then sh "$kit_dir/next-id.sh" --list "$list" --prefix "$prefix"; else sh "$kit_dir/next-id.sh" --list "$list"; fi) || exit 1
 safe=$(printf '%s' "$gap" | sed 's/|/\\|/g')
 cols=$(columns); icol=${cols% *}; scol=${cols#* }
 # The first six cells are fixed; the issue and status cells go where products.<name>.columns says. Any other cell is empty.

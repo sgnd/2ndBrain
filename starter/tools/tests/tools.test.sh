@@ -821,6 +821,35 @@ printf '| `products.app.neutral_squash` | maybe |\n' >>"$KIT_ORG"
 mkpr feat/s4 "docs: add s4" "Row: AB01"; S4=$PR; S4H=$H; mark
 t "merge-when-green: neutral_squash must be yes or no" 1 "neutral_squash" sh "$tools/merge-when-green.sh" "$S4" "$S4H"
 
+
+# ---------------------------------------------------------------- several prefixes in one list
+fx prefixes
+cat >"$F/notes/gaps.md" <<'ROWS'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| A01 | One | P1 | S | x | none | none | Open (2026-12-01) |
+| C03 | Three | P1 | S | x | none | none | Open (2026-12-01) |
+| P09 | Nine | P1 | S | x | none | none | Open (2026-12-01) |
+| PQ12 | Twelve | P1 | S | x | none | none | Open (2026-12-01) |
+ROWS
+sed 's#`products.app.prefix` | AB |#`products.app.prefix` | A,C,P,PQ |#' "$KIT_ORG" >"$F/org-many.md"
+KIT_ORG="$F/org-many.md"; export KIT_ORG
+t "prefixes: several prefixes and none given is refused and names them" 1 "several prefixes (A,C,P,PQ)" sh "$tools/next-id.sh"
+t "prefixes: the prefix A" 0 "A02" sh "$tools/next-id.sh" --prefix A
+t "prefixes: the prefix C" 0 "C04" sh "$tools/next-id.sh" --prefix C
+t "prefixes: P is not taken from PQ" 0 "P10" sh "$tools/next-id.sh" --prefix P
+t "prefixes: PQ counts its own numbers" 0 "PQ13" sh "$tools/next-id.sh" --prefix PQ
+t "prefixes: a prefix that is not in the list of the product is refused" 1 "not one of products.app.prefix (A,C,P,PQ)" sh "$tools/next-id.sh" --prefix ZZ
+grep -v 'products.app.prefix' "$F/ORGANIZATION.md" >"$F/org-nopre.md"
+t "prefixes: a part of a prefix is not a prefix" 1 "not one of products.app.prefix" sh "$tools/next-id.sh" --prefix Q
+t "prefixes: a prefix with other characters is refused" 1 "not one to three capital letters" env KIT_ORG="$F/org-nopre.md" sh "$tools/next-id.sh" --list "$F/notes/gaps.md" --prefix 'A.*'
+t "prefixes: add-row with several prefixes needs --prefix" 1 "several prefixes" sh "$tools/add-row.sh" "No prefix"
+t "prefixes: add-row writes the row with the prefix given" 0 "C04" sh "$tools/add-row.sh" "A new C row" --prefix C
+t "prefixes: the row is in the list" 0 "| C04 | A new C row |" grep '^| C04' "$F/notes/gaps.md"
+export KIT_ORG="$F/ORGANIZATION.md"
+t "prefixes: one configured prefix still needs no flag" 0 "AB01" sh "$tools/next-id.sh"
 # ---------------------------------------------------------------- one product in several repositories
 fx sibling
 printf '| `products.app-cloud.repo` | demo/app-cloud |\n| `products.app-cloud.shares_list_with` | app |\n' >>"$KIT_ORG"
@@ -837,6 +866,32 @@ printf '| AB05 | Seven cells | P2 | S | x | none | Open |\n' >>"$F/notes/gaps.md
 t "sibling: the columns are the shared ones too" 0 "AB05	open" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; rows | grep ^AB05' "$tools/probe"
 printf '| `products.app-cloud.shares_list_with` | nothere |\n' >>"$KIT_ORG"
 t "sibling: a key that is not a product is refused" 1 "names nothere, but no products.nothere.repo" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+
+# ---------------------------------------------------------------- the issue address inside the gap text
+fx issuetext
+cat >"$F/notes/gaps.md" <<'ROWS'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | First step |
+|---|---|---|---|---|---|---|
+| AB01 | First gap. Issue: https://github.com/demo/app/issues/4 | P1 | S | x | none | Open (2026-12-01) |
+| AB02 | Second gap, no issue | P1 | S | x | none | Open (2026-12-01) |
+| AB03 | Third gap. Issue: https://github.com/demo/app/issues/6. More text | P1 | S | x | none | Done (2026-12-02): https://github.com/demo/app/pull/2 |
+ROWS
+printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
+t "issue text: rows reads the address in the gap as owner/repo#n" 0 "AB01	open	demo/app#4" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "issue text: a gap with no address has an empty issue" 0 "AB02	open		Open" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "issue text: a full stop after the address is not part of it" 0 "AB03	done	demo/app#6	" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "issue text: a row that already links an issue opens none" 0 "already links demo/app#4" sh "$tools/issue-for-row.sh" AB01
+t "issue text: a list with no issue cell does not open an issue it cannot record" 1 "has no issue cell" sh "$tools/issue-for-row.sh" AB02
+t "issue text: nothing was opened" 1 - test -d "$STUB_DIR/issue/1"
+mis 4 OPEN "AB01: First gap"
+mis 6 OPEN "AB03: Third gap"
+t "issue text: a done row whose issue is open is found through the text" 1 "done-row-open-issue AB03" sh "$tools/sync-check.sh"
+absent "issue text: an open issue linked in the text is not reported as unlinked" "issue-without-row demo/app#4"
+fx issuecell
+sed -i.bak 's#| AB02 | Second gap | P2 | S | not assigned | none | none |#| AB02 | Second gap. Issue: https://github.com/demo/app/issues/9 | P2 | S | not assigned | none | demo/app\#3 |#' "$F/notes/gaps.md"
+t "issue text: the issue cell wins over the text" 0 "AB02	open	demo/app#3" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
