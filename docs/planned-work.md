@@ -16,7 +16,7 @@ One Markdown table per product, with these eight columns in this order:
 | Size | `S` up to 2 days, `M` 1 to 2 weeks, `L` more. |
 | Owner | The person or session that does the work, or `not assigned`. |
 | Depends on | Another ID, an outside thing, or `none`. |
-| Issue | `owner/repo#12` once an issue exists, otherwise `none`. `issue-for-row.sh` writes it. |
+| Issue | `owner/repo#12` once an issue exists, otherwise `none`. `issue-for-row.sh` writes it. A list with no Issue cell, or a row whose cell is empty or `none`, may name its issue in the gap text as `Issue: https://github.com/<owner>/<repo>/issues/<n>`; the tools read that as `owner/repo#n`, and a real Issue cell wins. |
 | Status | The newest state first, then `Earlier:` and the older text. The tools write it. |
 
 Text before and after the table is free. A pipe inside a cell is written `\|`.

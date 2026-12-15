@@ -788,5 +788,31 @@ t "sibling: the columns are the shared ones too" 0 "AB05	open" env -u KIT_PRODUC
 printf '| `products.app-cloud.shares_list_with` | nothere |\n' >>"$KIT_ORG"
 t "sibling: a key that is not a product is refused" 1 "names nothere, but no products.nothere.repo" env -u KIT_PRODUCT sh "$tools/next-id.sh"
 
+# ---------------------------------------------------------------- the issue address inside the gap text
+fx issuetext
+cat >"$F/notes/gaps.md" <<'ROWS'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | First step |
+|---|---|---|---|---|---|---|
+| AB01 | First gap. Issue: https://github.com/demo/app/issues/4 | P1 | S | x | none | Open (2026-12-01) |
+| AB02 | Second gap, no issue | P1 | S | x | none | Open (2026-12-01) |
+| AB03 | Third gap. Issue: https://github.com/demo/app/issues/6. More text | P1 | S | x | none | Done (2026-12-02): https://github.com/demo/app/pull/2 |
+ROWS
+printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
+t "issue text: rows reads the address in the gap as owner/repo#n" 0 "AB01	open	demo/app#4" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "issue text: a gap with no address has an empty issue" 0 "AB02	open		Open" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "issue text: a full stop after the address is not part of it" 0 "AB03	done	demo/app#6	" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+t "issue text: a row that already links an issue opens none" 0 "already links demo/app#4" sh "$tools/issue-for-row.sh" AB01
+t "issue text: a list with no issue cell does not open an issue it cannot record" 1 "has no issue cell" sh "$tools/issue-for-row.sh" AB02
+t "issue text: nothing was opened" 1 - test -d "$STUB_DIR/issue/1"
+mis 4 OPEN "AB01: First gap"
+mis 6 OPEN "AB03: Third gap"
+t "issue text: a done row whose issue is open is found through the text" 1 "done-row-open-issue AB03" sh "$tools/sync-check.sh"
+absent "issue text: an open issue linked in the text is not reported as unlinked" "issue-without-row demo/app#4"
+fx issuecell
+sed -i.bak 's#| AB02 | Second gap | P2 | S | not assigned | none | none |#| AB02 | Second gap. Issue: https://github.com/demo/app/issues/9 | P2 | S | not assigned | none | demo/app\#3 |#' "$F/notes/gaps.md"
+t "issue text: the issue cell wins over the text" 0 "AB02	open	demo/app#3" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
