@@ -39,8 +39,8 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 |---|---|
 | Row to issue | `issue-for-row.sh` writes the issue into the Issue cell. |
 | Row to branch | `start-branch.sh` makes `<kind>/<ID>-<slug>`. |
-| Pull request to row | The pull request text has a line `Row: AB12`, or `Closes #12`. `ship.sh` refuses a text that has neither. |
-| Merge to row | `land.sh` marks the named rows, and the rows that link a closed issue, as done, with the pull request address. |
+| Pull request to row | The pull request text has a line `Row: AB12` (finishes the row), `Row: AB12 part` (part of it) or `Row: none, <reason>` (no row), or `Closes #12`. `ship.sh` refuses a text that has none of them. With `products.<name>.row_required_from` set, it refuses from that day a text without a `Row:` line. |
+| Merge to row | `land.sh` marks the named rows, and the rows that link a closed issue, as done, with the pull request address. A row named `part` is marked "Part done" and stays open. |
 | Release to row | `release.sh` marks the done rows of the merged pull requests as released. |
 | Check | `sync-check.sh` lists every place where the list, the issues, the pull requests and the releases disagree. |
 

@@ -95,6 +95,13 @@ You run the tools by path, from inside your product repository. The kit is never
      `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
    - Set `products.<name>.required_checks` to the names of the checks that must pass. Without it, one passing check
      is enough on a repository without branch protection, and the tool says so.
+   - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` marks it "Part done" and leaves it
+     open, `Row: none, <reason>` says the work has no row. To make the line a habit, set
+     `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
+     `Row:` line; before it, it only warns.
+   - For a public repository whose pull request text should not enter the history, set
+     `products.<name>.neutral_squash` to `yes`: the squash commit then holds the title and the number only, with an
+     empty body (`merge-when-green.sh`, and so `land.sh`). Not set: GitHub's own text.
    - `ship.sh` posts a record on the pull request. `land.sh` takes the rows and issues from that record, not from the
      text of the pull request, and decides whether a review is needed by the size of the change and its paths.
 8. **Release.** Write notes with a line `Rollback: <how to undo this release>`, then

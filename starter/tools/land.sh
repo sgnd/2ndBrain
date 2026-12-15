@@ -5,7 +5,8 @@
 # What it trusts, and what it does not:
 #   - The text of a pull request can be edited by anyone who can edit the pull request, so land.sh does not
 #     read rows or issues from it. It reads the ship record that ship.sh posted as a comment, by the logged-in
-#     user and for exactly this head ("kit-ship: head=<sha> body=<hash> rows=<IDs> issues=<owner/repo#n ...>").
+#     user and for exactly this head ("kit-ship: head=<sha> body=<hash> rows=<IDs> part=<IDs> none=<yes|no>
+#     issues=<owner/repo#n ...>").
 #     A record written by another login is ignored. If the text changed after ship, land.sh says so.
 #   - Whether a review is needed is decided by the size of the change and the paths it touches, never by a line
 #     in the text. A person who can write a comment as the logged-in user, or push to the repository, is still
@@ -21,11 +22,13 @@
 #      request's author is accepted with a note: the kit
 #      records the read but cannot prove it was independent. products.<name>.require_other_reviewer = yes
 #      accepts only a review by another login.
-#   3. merge-when-green.sh: every check on the head passed.
+#   3. merge-when-green.sh: every check on the head passed. With products.<name>.neutral_squash = yes the squash
+#      commit holds the title and the number only, with an empty body (for a public repository whose pull request
+#      text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
 #   5. The issues of the record (only issues of this repository) are closed; the rows of the record, and the rows
 #      that link those issues, are marked done with the pull request address (mark-row.sh; the list is changed,
-#      not committed).
+#      not committed); the rows the record names as "part" are marked part done and stay open.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
 #      --no-main-run skips this, for a repository whose CI does not run on the default branch. Without it, a
 #      repository with no CI run on the default branch makes land.sh wait KIT_TRIES reads of KIT_WAIT seconds.
@@ -50,14 +53,16 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 
 me=$(kit_login)
 kit_gh pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv' >"$T/comments"
 rec=$(awk -F'\t' -v me="$me" -v h="$sha" '$1 == me && index($2, "kit-ship: head=" h " ") == 1 { l = $2 } END { print l }' "$T/comments")
-rec_rows=; rec_issues=; rec_body=
+rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
 if [ -n "$rec" ]; then
   rec_body=$(printf '%s\n' "$rec" | sed -n 's/.* body=\([^ ]*\).*/\1/p')
   rec_rows=$(printf '%s\n' "$rec" | sed -n 's/.* rows=\([^ ]*\).*/\1/p' | tr ',' ' ')
+  rec_part=$(printf '%s\n' "$rec" | sed -n 's/.* part=\([^ ]*\).*/\1/p' | tr ',' ' ')
+  rec_none=$(printf '%s\n' "$rec" | sed -n 's/.* none=\([^ ]*\).*/\1/p')
   rec_issues=$(printf '%s\n' "$rec" | sed -n 's/.* issues=\(.*\)$/\1/p')
   now_body=$(printf '%s' "$(kit_gh pr view "$pr" -R "$R" --json body -q .body)" | sha256)
   if [ "$now_body" != "$rec_body" ]; then
-    echo "NOTE: the text of the pull request changed after ship: the plan follows the ship record (rows: ${rec_rows:-none}; issues: ${rec_issues:-none}), not the text"
+    echo "NOTE: the text of the pull request changed after ship: the plan follows the ship record (rows: ${rec_rows:-none}${rec_part:+; part: $rec_part}; issues: ${rec_issues:-none}), not the text"
   fi
 fi
 
@@ -125,9 +130,15 @@ for i in $rec_issues; do
   esac
   ids="$ids $(rows | awk -F'\t' -v i="$i" '$3 == i { print $1 }')"
 done
-for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u); do
+# a row the record names as part stays part, even when a closed issue links it
+for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u | grep -vxF "$(printf '%s\n' "$rec_part" | tr ' ' '\n' | sed '/^$/d')" || true); do
   if sh "$kit_dir/mark-row.sh" "$id" "done" "$url ($short)." >/dev/null; then echo "row $id: done"; else echo "row $id: NOT marked"; rc=3; fi
 done
+
+for id in $rec_part; do
+  if sh "$kit_dir/mark-row.sh" "$id" part "$url ($short)." >/dev/null; then echo "row $id: part done"; else echo "row $id: NOT marked"; rc=3; fi
+done
+[ -z "$rec" ] || [ "$rec_none" != yes ] || echo "row none: nothing to mark"
 
 # 6. The default branch's own runs.
 if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read"; exit $rc; fi

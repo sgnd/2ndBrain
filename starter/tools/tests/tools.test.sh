@@ -743,5 +743,76 @@ t "columns: a cell after the status cell is not the status" 0 "AB03	done	none	Do
 printf '| `products.app.columns` | 7,9 |\n' >>"$KIT_ORG"
 t "columns: an issue and a status cell are read where the setting says" 0 "AB03	open	none	extra" sh -c '. "$(dirname "$0")/lib.sh"; rows | grep "^AB03"' "$tools/probe"
 
+# ---------------------------------------------------------------- row forms, the date from which a row is required, the squash text
+# nb <branch> <title>: a branch off origin/main with one commit, checked out.
+nb() { slug=${1#*/}; git checkout -q -b "$1" origin/main; echo "$1" >"file-$slug.txt"; git add "file-$slug.txt"; git commit -q -m "$2"; }
+fx rf
+nb feat/rf0 "docs: add rf0"
+printf 'Row: none\n' >"$F/b1"; t "ship: 'Row: none' without a reason is refused" 1 "needs a reason" sh "$tools/ship.sh" "docs: add rf0" "$F/b1"
+printf 'Row: please\n' >"$F/b2"; t "ship: a Row: line that names nothing is refused" 1 "names no row ID and not 'none'" sh "$tools/ship.sh" "docs: add rf0" "$F/b2"
+printf 'Row: AB01\nRow: none, a chore\n' >"$F/b3"; t "ship: a row and 'none' together are refused" 1 "a row and 'none'" sh "$tools/ship.sh" "docs: add rf0" "$F/b3"
+printf 'Row: AB99 part\n' >"$F/b4"; t "ship: a part row that is not in the list is refused" 1 "names row AB99" sh "$tools/ship.sh" "docs: add rf0" "$F/b4"
+printf 'Row: AB01 part\n' >"$F/b5"; t "ship: 'Row: <ID> part' is accepted" 0 "row AB01 (part)" sh "$tools/ship.sh" "docs: add rf0" "$F/b5"
+t "ship: the record names the part row, not a done row" 0 "rows= part=AB01 none=no" cat "$STUB_DIR/pr/1/comments"
+nb feat/rf1 "docs: add rf1"
+printf 'Row: none, a chore\n' >"$F/b6"; t "ship: 'Row: none, <reason>' is accepted" 0 "SHIPPED demo/app#2" sh "$tools/ship.sh" "docs: add rf1" "$F/b6"
+t "ship: the record says none" 0 "rows= part= none=yes" cat "$STUB_DIR/pr/2/comments"
+nb feat/rf2 "docs: add rf2"
+printf 'Row: AB01\nRow: AB02 part\n' >"$F/b7"; t "ship: done and part rows in one text" 0 "SHIPPED demo/app#3" sh "$tools/ship.sh" "docs: add rf2" "$F/b7"
+t "ship: the record keeps them apart" 0 "rows=AB01 part=AB02 none=no" cat "$STUB_DIR/pr/3/comments"
+nb feat/rf3 "docs: add rf3"
+printf 'Closes #5\n' >"$F/b8"
+printf '| `products.app.row_required_from` | 2026-12-01 |\n' >>"$KIT_ORG"
+t "ship: from the date, a text without a Row: line is refused, even with an issue" 1 "required since 2026-12-01" sh "$tools/ship.sh" "docs: add rf3" "$F/b8"
+printf 'No row.\n' >"$F/b9"
+t "ship: from the date, the refusal tells how to say no row" 1 "Row: none, <reason>" sh "$tools/ship.sh" "docs: add rf3" "$F/b9"
+printf '| `products.app.row_required_from` | 2027-01-01 |\n' >>"$KIT_ORG"
+t "ship: before the date, a text without a Row: line only warns" 0 "no 'Row: <ID>' line" sh "$tools/ship.sh" "docs: add rf3" "$F/b9"
+t "ship: before the date the pull request is opened" 0 "SHIPPED demo/app#4" sh "$tools/ship.sh" "docs: add rf3" "$F/b9"
+printf '| `products.app.row_required_from` | soon |\n' >>"$KIT_ORG"
+t "ship: a date that is not YYYY-MM-DD is refused" 1 "row_required_from" sh "$tools/ship.sh" "docs: add rf3" "$F/b9"
+git checkout -q main
+# land follows the forms of the record
+fx rf2
+mkpr feat/rp "docs: add rp" "Row: AB01 part"; P=$PR; PH=$H; mark
+t "land: a part row is marked part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+t "land: a part row is not Done in the list" 0 "Part done (2026-12-07): https://github.com/demo/app/pull/$P" grep '^| AB01' "$F/notes/gaps.md"
+mkpr feat/rq "docs: add rq" "Row: AB01 part
+Row: AB02"; P=$PR; PH=$H; mark
+t "land: done and part rows of one record" 0 "row AB02: done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+present "land: the other row is part done" "row AB01: part done"
+t "land: the done row says Done" 0 "Done (2026-12-07)" grep '^| AB02' "$F/notes/gaps.md"
+mkpr feat/rn "docs: add rn" "Row: none, a chore"; P=$PR; PH=$H; mark
+t "land: 'none' marks nothing and says so" 0 "row none: nothing to mark" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+fx rf3
+t "land: an issue linked to the row" 0 - sh "$tools/issue-for-row.sh" AB01
+mkpr feat/ri "docs: add ri" "Row: AB01 part
+Closes #1"; P=$PR; PH=$H; mark
+t "land: a part row that its closed issue links stays part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: the linked issue does not mark the part row done" "row AB01: done"
+# the squash text
+fx sq
+mkpr feat/s1 "docs: add s1" "Row: AB01
+Some text from the pull request."; S1=$PR; S1H=$H; mark
+t "merge-when-green: by default the pull request merges as today" 0 "MERGED" sh "$tools/merge-when-green.sh" "$S1" "$S1H"
+t "merge-when-green: by default the merge call has no --subject" 1 - grep -q -e '--subject' "$STUB_DIR/calls"
+fx sq2
+printf '| `products.app.neutral_squash` | yes |\n' >>"$KIT_ORG"
+mkpr feat/s2 "docs: add s2" "Row: AB01
+Some text from the pull request."; S2=$PR; S2H=$H; mark
+t "merge-when-green: neutral_squash merges" 0 "MERGED" sh "$tools/merge-when-green.sh" "$S2" "$S2H"
+t "merge-when-green: neutral_squash sends the title and an empty body" 0 "--subject docs: add s2 (#$S2) --body" grep -F -e "--subject docs: add s2 (#$S2) --body" "$STUB_DIR/calls"
+t "merge-when-green: neutral_squash, the commit holds the title only" 0 "docs: add s2 (#$S2)" git --git-dir="$STUB_BARE" log -1 --format=%B main
+t "merge-when-green: neutral_squash, no word of the pull request text in the commit" 1 - sh -c "git --git-dir=$STUB_BARE log -1 --format=%B main | grep -q 'Some text'"
+fx sq3
+printf '| `products.app.neutral_squash` | yes |\n' >>"$KIT_ORG"
+mkpr feat/s3 "docs: add s3" "Row: AB01"; S3=$PR; S3H=$H; mark
+t "land: neutral_squash lands" 0 "LANDED $S3" sh "$tools/land.sh" "$S3" "$S3H" --no-main-run
+t "land: the merge call held the title and an empty body" 0 "--subject docs: add s3 (#$S3) --body" grep -F -e "--subject docs: add s3 (#$S3) --body" "$STUB_DIR/calls"
+fx sq4
+printf '| `products.app.neutral_squash` | maybe |\n' >>"$KIT_ORG"
+mkpr feat/s4 "docs: add s4" "Row: AB01"; S4=$PR; S4H=$H; mark
+t "merge-when-green: neutral_squash must be yes or no" 1 "neutral_squash" sh "$tools/merge-when-green.sh" "$S4" "$S4H"
+
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

@@ -43,6 +43,8 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes) |
 | `products.app.review_lines` | 40 | land.sh: more changed lines than this need a posted review (default 40) |
 | `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh: a change to a path that matches needs a posted review (default `^\.github/`) |
+| `products.app.row_required_from` | 2027-01-01 | ship.sh: from this day (YYYY-MM-DD) a pull request text without a `Row:` line is refused (`Row: AB12`, `Row: AB12 part` or `Row: none, <reason>`); before it, a warning. An issue alone does not do. Default: not set, a row or an issue is enough |
+| `products.app.neutral_squash` | no | merge-when-green.sh and land.sh: yes means the squash commit holds the pull request title and number only, with an empty body, for a public repository whose pull request text should not enter the history (default no: GitHub's own text) |
 | `products.app.min_checks` | 1 | merge-when-green.sh: the least passing checks that count as a real CI run (default 1) |
 | `products.app.required_checks` | lint,test | merge-when-green.sh: names of checks that must all pass, separated by commas (default none: set it) |
 | `products.app.require_review` | no | land.sh: yes means every change needs a posted review, not only a large one (default no) |

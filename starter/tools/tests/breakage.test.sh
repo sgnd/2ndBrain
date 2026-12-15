@@ -133,6 +133,22 @@ mutate check-kit.sh 'case $real/ in "$root"/*) ;;' 'case $real/ in *) ;;' "a lin
 mutate check-kit.sh 'if [ "$notes_mode" = 0 ]; then' 'if true; then' "notes mode applies the hardcoded rule to a person's notes"
 mutate check-kit.sh 'fence = !fence' 'fence = 0' "links in fenced code are checked"
 
+# row forms, the date from which a row is required, the squash text
+mutate ship.sh '[ -n "$none" ] || die' ':' "'Row: none' without a reason passes"
+mutate ship.sh '(part ? "part" : "done")' '"done"' "a part row is recorded as done"
+mutate ship.sh '[ -z "$(form "done")$(form part)" ]' ':' "a row and 'none' together pass"
+mutate ship.sh '[ -z "$(form bad)" ]' ':' "a Row: line that names nothing passes"
+mutate ship.sh 'sort | head -1)" = "$from"' 'sort | head -1)" = "x"' "the date from which a row is required never comes"
+mutate ship.sh '[ -n "$named" ] || die "the text names no row' ':' "a text with no row and no issue passes"
+mutate ship.sh 'none=$hasnone' 'none=no' "the record never says none"
+mutate ship.sh '*) die "products.$(product).row_required_from is' '*) : "' "a date that is not a date passes"
+mutate land.sh 'mark-row.sh" "$id" part' 'mark-row.sh" "$id" done' "a part row is marked done"
+mutate land.sh 'grep -vxF "$(printf' 'grep -vxF "x$(printf' "a part row that a closed issue links is marked done"
+mutate land.sh 'echo "row none: nothing to mark"' ':' "land does not say that none marks nothing"
+mutate merge-when-green.sh '[ "$neutral" = yes ]' '[ "$neutral" = nothing ]' "the squash text is never neutral"
+mutate merge-when-green.sh '--subject "$ttl (#$pr)" --body ""' '' "the neutral squash sends no subject and no empty body"
+mutate merge-when-green.sh 'case $neutral in yes|no) ;;' 'case $neutral in *) ;;' "a bad neutral_squash value passes"
+
 wait
 i=1; while [ "$i" -le "$n" ]; do
   cat "$T/res.$i"
