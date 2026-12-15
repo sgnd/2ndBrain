@@ -26,6 +26,8 @@ The folder is [starter/notes](../starter/notes/index.md). Every folder has an `i
 | `handover/` | the summary a replacement agent starts from | `YYYY-MM-DD-<name>-handover.md` |
 | `minutes/` | what was said and decided in a session | `YYYY-MM-DD-<name>.md` |
 
+For one person with several owners and products, read [the layout for several owners and products](layout-owners-products.md).
+
 Use it where it is, in a clone you keep private, or copy the folder anywhere and point `org.notes_dir` in your
 `ORGANIZATION.md` at it. The tools read only the list of planned work, at `products.<name>.list`.
 
