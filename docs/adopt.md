@@ -109,6 +109,8 @@ You run the tools by path, from inside your product repository. The kit is never
    (the ID cell is 1; `0,7` for seven cells with no issue cell and the status last). Do not convert the list.
    A list that uses several ID prefixes: write them in `products.<name>.prefix` with commas (`A,C,PQ`) and give
    `--prefix` to `next-id.sh` and `add-row.sh`.
+   A product in several repositories gets one `products.<name>.repo` row per repository; the siblings set
+   `products.<name>.shares_list_with` to the key that holds the list, prefix and columns.
 
 ## What is yours and what is the kit's
 

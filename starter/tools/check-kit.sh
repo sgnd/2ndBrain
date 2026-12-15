@@ -18,6 +18,7 @@
 # are checked, and a link must stay inside the folder given.
 #   Usage: sh check-kit.sh --notes <folder> [<folder> ...]
 #
+# A shell character class such as [[:alpha:]] outside a code span is not a wikilink.
 # Links: standard relative markdown links, inline ([text](path)) and reference style ([name]: path). Fenced code
 # and inline code are skipped; web links, mailto links and links to an anchor of the same page are not followed.
 # A link must point to a file or folder that exists and lies inside the repository (kit mode) or the folder
@@ -99,7 +100,8 @@ check_links() {
       /^[ \t]*(```|~~~)/ { fence = !fence; next }
       fence { next }
       { line = $0; gsub(/`[^`]*`/, "", line)
-        if (line ~ /\[\[[^]]+\]\]/) print "W\t" NR "\t"
+        w = line; gsub(/\[\[(:[A-Za-z]+:|\.[A-Za-z]+\.|=[A-Za-z]+=)\]\]/, "", w)
+        if (w ~ /\[\[[^]]+\]\]/) print "W\t" NR "\t"
         t = line
         while (match(t, /\]\([^)]*\)/)) { print "L\t" NR "\t" substr(t, RSTART + 2, RLENGTH - 3); t = substr(t, RSTART + RLENGTH) }
         if (match(line, /^ ? ? ?\[[^]]+\]:[ \t]*[^ \t]+/)) { r = substr(line, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*/, "", r); print "L\t" NR "\t" r } }' "$p" >"$T/links"

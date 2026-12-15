@@ -771,6 +771,22 @@ t "prefixes: add-row writes the row with the prefix given" 0 "C04" sh "$tools/ad
 t "prefixes: the row is in the list" 0 "| C04 | A new C row |" grep '^| C04' "$F/notes/gaps.md"
 export KIT_ORG="$F/ORGANIZATION.md"
 t "prefixes: one configured prefix still needs no flag" 0 "AB01" sh "$tools/next-id.sh"
+# ---------------------------------------------------------------- one product in several repositories
+fx sibling
+printf '| `products.app-cloud.repo` | demo/app-cloud |\n| `products.app-cloud.shares_list_with` | app |\n' >>"$KIT_ORG"
+git remote set-url origin https://github.com/demo/app-cloud.git
+t "sibling: the product is found from the address of the sibling repository" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "sibling: the repository is its own" 0 "demo/app-cloud" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; repo' "$tools/probe"
+t "sibling: the list and prefix are the shared ones" 0 "row AB01: Done" env -u KIT_PRODUCT sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app-cloud/pull/3"
+t "sibling: the row was written in the shared list" 0 "Done (2026-12-07): https://github.com/demo/app-cloud/pull/3" grep '^| AB01' "$F/notes/gaps.md"
+t "sibling: another field is not shared" 0 "none" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; pkey review_lines none' "$tools/probe"
+printf '| `products.app-cloud.prefix` | CL |\n' >>"$KIT_ORG"
+t "sibling: its own prefix wins over the shared one" 0 "CL01" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
+printf '| AB05 | Seven cells | P2 | S | x | none | Open |\n' >>"$F/notes/gaps.md"
+t "sibling: the columns are the shared ones too" 0 "AB05	open" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; rows | grep ^AB05' "$tools/probe"
+printf '| `products.app-cloud.shares_list_with` | nothere |\n' >>"$KIT_ORG"
+t "sibling: a key that is not a product is refused" 1 "names nothere, but no products.nothere.repo" env -u KIT_PRODUCT sh "$tools/next-id.sh"
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
