@@ -30,7 +30,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | Tool | Job |
 |---|---|
 | `add-row.sh` | Adds a row to the list with the next free ID. |
-| `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. |
+| `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. One product in several repositories: one product key per repository, the siblings set `shares_list_with` (see `ORGANIZATION.example.md`). |
 | `mark-row.sh` | Writes a new state at the start of a row's status. |
 | `issue-for-row.sh` | Opens the issue for a row and writes it into the row. |
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |

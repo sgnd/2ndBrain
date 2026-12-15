@@ -52,7 +52,26 @@ product() {
 }
 
 # pkey <field> [default]: products.<product>.<field>.
-pkey() { _p=$(product) || exit 1; if [ $# -ge 2 ]; then org "products.$_p.$1" "$2"; else org "products.$_p.$1"; fi; }
+# One product may live in several repositories (an app and its cloud half): give each repository its own product key
+# with its own repo row, and let the sibling say products.<name>.shares_list_with = <the key that holds the list>.
+# A sibling then takes list, prefix and columns from that key unless it sets its own; every other field stays its own.
+pkey() {
+  _p=$(product) || exit 1
+  _v=$(org "products.$_p.$1" "")
+  if [ -z "$_v" ]; then
+    case $1 in
+      list|prefix|columns)
+        _s=$(org "products.$_p.shares_list_with" "")
+        if [ -n "$_s" ]; then
+          [ -n "$(org "products.$_s.repo" "")" ] || die "products.$_p.shares_list_with names $_s, but no products.$_s.repo row is in $(org_file)"
+          _v=$(org "products.$_s.$1" "")
+        fi ;;
+    esac
+  fi
+  if [ -n "$_v" ]; then printf '%s\n' "$_v"; return 0; fi
+  if [ $# -ge 2 ]; then printf '%s\n' "$2"; return 0; fi
+  org "products.$_p.$1"
+}
 
 repo() { pkey repo; }
 branch() { pkey branch main; }
