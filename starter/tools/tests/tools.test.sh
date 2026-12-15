@@ -729,7 +729,7 @@ t "columns: without the setting no row of a 7-cell list is found, so the next ID
 printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
 t "columns: with the setting the next ID follows the highest" 0 "AB08" sh "$tools/next-id.sh"
 t "columns: rows reads the status cell and an empty issue" 0 "AB07	done		Done (2026-12-02): finished" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
-t "columns: mark-row writes the status cell" 0 "row AB01: Done" sh "$tools/mark-row.sh" AB01 done "https://github.com/demo/app/pull/7"
+t "columns: mark-row writes the status cell" 0 "row AB01: Done" sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app/pull/7"
 t "columns: the row keeps 7 cells and the old status" 0 "| AB01 | First gap. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | Done (2026-12-07): https://github.com/demo/app/pull/7 Earlier: Open (2026-12-01) |" grep '^| AB01' "$F/notes/gaps.md"
 t "columns: add-row writes the next ID" 0 "AB08" sh "$tools/add-row.sh" "New one"
 t "columns: the new row has 7 cells and no issue cell" 0 "| AB08 | New one | P2 | S | not assigned | none | Open (2026-12-07) |" grep '^| AB08' "$F/notes/gaps.md"
