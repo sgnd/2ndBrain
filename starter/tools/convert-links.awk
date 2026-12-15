@@ -1,12 +1,12 @@
 # convert-links.awk: turns wiki-style links and embeds into relative Markdown links. Run by convert-links.sh.
 # Input: two lists of paths from the notes folder (run from inside it), one path per line: every file, then the
 # Markdown files to read. With -v dry=1 nothing is written. A changed
-# file is written to <file>.convert-links.tmp and named on a line "C<TAB><file>"; a link with no note on a
+# file is written to <tmpdir>/<n> (-v tmpdir=<folder>) and named on a line "C<TAB><n><TAB><file>"; a link with no note on a
 # line "U<TAB><file>:<line><TAB><text>"; the totals on "N<TAB><links><TAB><plain><TAB><files>".
 # Rules: fenced code and inline code are skipped; a character class such as [[:alpha:]] is not a link; spaces in a
 # path become %20; an alias after "|" (or "\|" inside a table) is the link text; "#heading" becomes an anchor of
 # lower case words joined by hyphens; a link whose note does not exist, whose name is ambiguous, or whose name
-# holds a parenthesis becomes plain text and is listed.
+# holds ( ) # or % becomes plain text and is listed.
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function dirof(p) { if (index(p, "/") == 0) return ""; sub(/\/[^\/]*$/, "", p); return p }
 function basename(p) { sub(/^.*\//, "", p); return p }
@@ -92,9 +92,9 @@ function convert(embed, inner, file, ln,   parts, i, target, alias, anchor, r, s
   r = find(target, dir)
   name = basename(target); sub(/\.md$/, "", name)
   shown = alias != "" ? alias : name (anchor != "" ? " > " anchor : "")
-  if (r == "" || r == "?" || r ~ /[()]/) {
+  if (r == "" || r == "?" || r ~ /[()#%]/) {
     nplain++; changed = 1
-    printf "U\t%s:%d\t%s\n", file, ln, "[[" inner "]] " (r == "?" ? "names more than one note" : r == "" ? "has no note" : "the name holds a parenthesis")
+    printf "U\t%s:%d\t%s\n", file, ln, "[[" inner "]] " (r == "?" ? "names more than one note" : r == "" ? "has no note" : "the name holds a character that cannot be written in a link")
     return shown
   }
   link = relpath(dir, r); gsub(/ /, "%20", link)
@@ -119,15 +119,30 @@ function flush(   i) {
   if (!changed) return
   nfiles++
   if (!dry) {
-    tmp = cur ".convert-links.tmp"
+    tmp = tmpdir "/" nfiles
     printf "" > tmp
     for (i = 1; i <= nl; i++) print buf[i] > tmp
     close(tmp)
   }
-  printf "C\t%s\n", cur
+  printf "C\t%d\t%s\n", nfiles, cur
+}
+# span_end: for a code span that opens with a run of backticks at position p, the position after the closing run
+# of the same length; 0 when it never closes (then the backtick is plain text).
+function span_end(line, p,   n, i, m, rest, base) {
+  n = 0
+  while (substr(line, p + n, 1) == "`") n++
+  i = p + n
+  while (i <= length(line)) {
+    if (substr(line, i, 1) != "`") { i++; continue }
+    m = 0
+    while (substr(line, i + m, 1) == "`") m++
+    if (m == n) return i + m
+    i += m
+  }
+  return 0
 }
 # one file: read line by line with getline, so a name with a space needs no care
-function process(path,   rs, rl, line, s, mark, out, fence, ln) {
+function process(path,   p, q, r, line, s, mark, out, fence, ln) {
   cur = path; nl = 0; changed = 0; fence = ""; ln = 0
   while ((getline line < path) > 0) {
     ln++
@@ -136,10 +151,14 @@ function process(path,   rs, rl, line, s, mark, out, fence, ln) {
     if (fence != "") { if (mark == fence) fence = ""; buf[++nl] = line; continue }
     if (mark != "") { fence = mark; buf[++nl] = line; continue }
     out = ""
-    while (match(line, /`[^`]*`/)) {
-      rs = RSTART; rl = RLENGTH
-      out = out segment(substr(line, 1, rs - 1), path, ln) substr(line, rs, rl)
-      line = substr(line, rs + rl)
+    while ((p = index(line, "`")) > 0) {
+      q = span_end(line, p)
+      if (q == 0) {
+        r = 0; while (substr(line, p + r, 1) == "`") r++
+        out = out segment(substr(line, 1, p - 1), path, ln) substr(line, p, r); line = substr(line, p + r); continue
+      }
+      out = out segment(substr(line, 1, p - 1), path, ln) substr(line, p, q - p)
+      line = substr(line, q)
     }
     buf[++nl] = out segment(line, path, ln)
   }
