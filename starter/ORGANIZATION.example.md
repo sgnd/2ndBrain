@@ -37,6 +37,7 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.repo` | acme/app | every tool: the GitHub repository, owner/name |
 | `products.app.list` | planned-work/index.md | the list of planned work, a path (relative to `org.notes_dir`) |
 | `products.app.prefix` | AP | next-id.sh: the letters before a row number |
+| `products.app.columns` | 7,8 | every tool that reads the list: the number of the issue cell and of the status cell, counting the ID cell as 1 (default 7,8). A list with no issue cell and the status in the 7th cell: `0,7` |
 | `products.app.branch` | main | the default branch (default main) |
 | `products.app.visibility` | public | public or private (default: asked from GitHub) |
 | `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes) |

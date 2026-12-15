@@ -34,6 +34,12 @@ mutate() {
   ) &
 }
 
+mutate rows.awk 'st = trim(f[scol + 1])' 'st = trim(f[n - 1])' "the status cell is the last cell, not the one the setting names"
+mutate rows.awk 'iss = (icol > 0) ? trim(f[icol + 1]) : ""' 'iss = trim(f[8])' "the issue cell is always the 7th"
+mutate set-cell.awk 'last = scol + 1' 'last = 8' "the status is always written in the 8th cell"
+mutate lib.sh 'pkey columns "7,8"' 'pkey columns "0,7"' "the default layout is another one"
+mutate add-row.sh 'c[scol] = ENVIRON["KIT_ST"]' 'c[8] = ENVIRON["KIT_ST"]' "a new row always has the status in the 8th cell"
+mutate next-id.sh 'columns >/dev/null' ':' "a bad columns value is not refused"
 mutate add-row.sh 'Open ($(today))' 'Open' "the status of a new row has no date"
 mutate add-row.sh "sed 's/|/\\\\|/g'" "cat" "a pipe in the text is not escaped"
 mutate mark-row.sh 'done) label=Done ;;' 'done) label=Finished ;;' "done writes another word"

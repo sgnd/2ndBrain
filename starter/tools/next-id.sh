@@ -17,6 +17,7 @@ done
 [ -n "$list" ] || list=$(list_file)
 [ -n "$prefix" ] || prefix=$(pkey prefix)
 [ -f "$list" ] || die "no list at $list"
+columns >/dev/null  # stops with a sentence when products.<name>.columns is not valid
 ids=$(rows "$list" | cut -f1)
 dup=$(printf '%s\n' "$ids" | sed '/^$/d' | sort | uniq -d | tr '\n' ' ')
 [ -z "$dup" ] || echo "$kit_name: one ID is on two rows: $dup" >&2
