@@ -35,6 +35,10 @@ mutate() {
   ) &
 }
 
+mutate lib.sh 'list|prefix|columns)' 'list|prefix)' "a sibling repository does not share the columns"
+mutate lib.sh '_v=$(org "products.$_s.$1" "")' '_v=$(org "products.$_p.$1" "")' "a sibling repository does not read the shared key"
+mutate lib.sh '[ -n "$(org "products.$_s.repo" "")" ] ||' 'true ||' "a shared key that is not a product passes"
+mutate lib.sh 'if [ -z "$_v" ]; then' 'if true; then' "a sibling's own value is replaced by the shared one"
 mutate rows.awk 'st = trim(f[scol + 1])' 'st = trim(f[n - 1])' "the status cell is the last cell, not the one the setting names"
 mutate rows.awk 'iss = (icol > 0) ? trim(f[icol + 1]) : ""' 'iss = trim(f[8])' "the issue cell is always the 7th"
 mutate set-cell.awk 'last = scol + 1' 'last = 8' "the status is always written in the 8th cell"
