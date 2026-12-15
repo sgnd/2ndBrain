@@ -38,3 +38,5 @@ the repository, in the notes and in the docs. It checks inline links and referen
 workflow of this repository. Your own notes name your own repositories and words on purpose, so check them in
 notes mode, which checks links only and keeps them inside the folder: `sh starter/tools/check-kit.sh --notes <folder>`.
 It skips fenced code and inline code, and it does not follow web links.
+
+If you come from an app that uses wiki-style links, `sh starter/tools/convert-links.sh --dry-run <folder>` shows what would become a relative link, and without `--dry-run` it converts them. Keep the folder in git and read the diff.
