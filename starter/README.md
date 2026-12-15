@@ -43,6 +43,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
 | `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree. |
 | `fill-template.sh` | Fills a template from your organization file. |
+| `convert-links.sh` | Turns wiki-style links and embeds in a notes folder into relative Markdown links; `--dry-run` writes nothing; a link whose note does not exist becomes plain text and is listed. |
 | `check-kit.sh` | Fails when `ORGANIZATION.md` is tracked, a tool holds a value that belongs in it, or a note holds a `[[wikilink]]` or a link to no file. |
 
 ## Five-minute start
