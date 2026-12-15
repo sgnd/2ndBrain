@@ -743,6 +743,34 @@ t "columns: a cell after the status cell is not the status" 0 "AB03	done	none	Do
 printf '| `products.app.columns` | 7,9 |\n' >>"$KIT_ORG"
 t "columns: an issue and a status cell are read where the setting says" 0 "AB03	open	none	extra" sh -c '. "$(dirname "$0")/lib.sh"; rows | grep "^AB03"' "$tools/probe"
 
+# ---------------------------------------------------------------- several prefixes in one list
+fx prefixes
+cat >"$F/notes/gaps.md" <<'ROWS'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| A01 | One | P1 | S | x | none | none | Open (2026-12-01) |
+| C03 | Three | P1 | S | x | none | none | Open (2026-12-01) |
+| P09 | Nine | P1 | S | x | none | none | Open (2026-12-01) |
+| PQ12 | Twelve | P1 | S | x | none | none | Open (2026-12-01) |
+ROWS
+sed 's#`products.app.prefix` | AB |#`products.app.prefix` | A,C,P,PQ |#' "$KIT_ORG" >"$F/org-many.md"
+KIT_ORG="$F/org-many.md"; export KIT_ORG
+t "prefixes: several prefixes and none given is refused and names them" 1 "several prefixes (A,C,P,PQ)" sh "$tools/next-id.sh"
+t "prefixes: the prefix A" 0 "A02" sh "$tools/next-id.sh" --prefix A
+t "prefixes: the prefix C" 0 "C04" sh "$tools/next-id.sh" --prefix C
+t "prefixes: P is not taken from PQ" 0 "P10" sh "$tools/next-id.sh" --prefix P
+t "prefixes: PQ counts its own numbers" 0 "PQ13" sh "$tools/next-id.sh" --prefix PQ
+t "prefixes: a prefix that is not in the list of the product is refused" 1 "not one of products.app.prefix (A,C,P,PQ)" sh "$tools/next-id.sh" --prefix ZZ
+grep -v 'products.app.prefix' "$F/ORGANIZATION.md" >"$F/org-nopre.md"
+t "prefixes: a part of a prefix is not a prefix" 1 "not one of products.app.prefix" sh "$tools/next-id.sh" --prefix Q
+t "prefixes: a prefix with other characters is refused" 1 "not one to three capital letters" env KIT_ORG="$F/org-nopre.md" sh "$tools/next-id.sh" --list "$F/notes/gaps.md" --prefix 'A.*'
+t "prefixes: add-row with several prefixes needs --prefix" 1 "several prefixes" sh "$tools/add-row.sh" "No prefix"
+t "prefixes: add-row writes the row with the prefix given" 0 "C04" sh "$tools/add-row.sh" "A new C row" --prefix C
+t "prefixes: the row is in the list" 0 "| C04 | A new C row |" grep '^| C04' "$F/notes/gaps.md"
+export KIT_ORG="$F/ORGANIZATION.md"
+t "prefixes: one configured prefix still needs no flag" 0 "AB01" sh "$tools/next-id.sh"
 # ---------------------------------------------------------------- one product in several repositories
 fx sibling
 printf '| `products.app-cloud.repo` | demo/app-cloud |\n| `products.app-cloud.shares_list_with` | app |\n' >>"$KIT_ORG"

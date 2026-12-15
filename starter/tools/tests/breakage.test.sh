@@ -35,6 +35,10 @@ mutate() {
   ) &
 }
 
+mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
+mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
+mutate next-id.sh '[A-Z]|[A-Z][A-Z]|[A-Z][A-Z][A-Z]) ;;' '*) ;;' "a prefix of any characters passes"
+mutate add-row.sh '--prefix) prefix=${2:?}; shift 2 ;;' '--prefix) shift 2 ;;' "add-row ignores --prefix"
 mutate lib.sh 'list|prefix|columns)' 'list|prefix)' "a sibling repository does not share the columns"
 mutate lib.sh '_v=$(org "products.$_s.$1" "")' '_v=$(org "products.$_p.$1" "")' "a sibling repository does not read the shared key"
 mutate lib.sh '[ -n "$(org "products.$_s.repo" "")" ] ||' 'true ||' "a shared key that is not a product passes"

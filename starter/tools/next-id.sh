@@ -1,6 +1,7 @@
 #!/bin/sh
 # next-id.sh: prints the next free row ID of the list of planned work. Take it right before you write the row.
 # Usage: sh next-id.sh [--list <file>] [--prefix <letters>]
+#   A product with several prefixes (products.<name>.prefix = A,C,PQ) needs --prefix.
 #   Defaults: products.<product>.list and products.<product>.prefix in ORGANIZATION.md.
 # Reads only. Warns on stderr when one ID is on two rows.
 # Needs: a POSIX shell, awk, sed, sort. Exit: 0 printed an ID, 1 failed, 2 usage error.
@@ -15,7 +16,22 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$list" ] || list=$(list_file)
-[ -n "$prefix" ] || prefix=$(pkey prefix)
+# products.<name>.prefix is one prefix ("AB") or several, separated by commas ("A,C,PQ"). With several, the one for
+# a new row is named with --prefix; --prefix must then be one of them.
+configured=$(pkey prefix "")
+if [ -z "$prefix" ]; then
+  [ -n "$configured" ] || configured=$(pkey prefix)
+  case $configured in
+    *,*) die "this list has several prefixes ($configured): say which one with --prefix" ;;
+  esac
+  prefix=$configured
+elif [ -n "$configured" ]; then
+  case ",$configured," in *",$prefix,"*) ;; *) die "the prefix $prefix is not one of products.$(product).prefix ($configured)" ;; esac
+fi
+case $prefix in
+  [A-Z]|[A-Z][A-Z]|[A-Z][A-Z][A-Z]) ;;
+  *) die "the prefix $prefix is not one to three capital letters" ;;
+esac
 [ -f "$list" ] || die "no list at $list"
 columns >/dev/null  # stops with a sentence when products.<name>.columns is not valid
 ids=$(rows "$list" | cut -f1)
