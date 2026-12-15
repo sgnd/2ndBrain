@@ -165,6 +165,8 @@ mutate ship.sh '[ -z "$(form "done")$(form part)" ]' ':' "a row and 'none' toget
 mutate ship.sh '[ -z "$(form bad)" ]' ':' "a Row: line that names nothing passes"
 mutate ship.sh 'sort | head -1)" = "$from"' 'sort | head -1)" = "x"' "the date from which a row is required never comes"
 mutate ship.sh '[ -n "$named" ] || die "the text names no row' ':' "a text with no row and no issue passes"
+mutate ship.sh "tr -d '\\r' <" "cat <" "a text with CRLF line ends is read as bad Row: lines"
+mutate ship.sh 'tolower(w[i + 1]) == "part"' 'tolower(s) ~ / part/' "part on a line marks every ID on it as part"
 mutate ship.sh 'none=$hasnone' 'none=no' "the record never says none"
 mutate ship.sh '*) die "products.$(product).row_required_from is' '*) : "' "a date that is not a date passes"
 mutate land.sh 'mark-row.sh" "$id" part' 'mark-row.sh" "$id" done' "a part row is marked done"

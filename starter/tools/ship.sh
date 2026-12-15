@@ -39,15 +39,14 @@ sh "$kit_dir/check-commits.sh" "origin/$b..HEAD" >/dev/null || die "a commit fai
 pattern=$(org org.subject_pattern '^[a-z][a-z0-9/-]*: [^ ]')
 printf '%s\n' "$title" | grep -qE "$pattern" || die "the title does not match $pattern: $title"
 known=$(rows | cut -f1)
-# row_forms <file>: one line per fact of the "Row:" lines, tab separated: "done <ID>", "part <ID>" (the line says
-# "part"), "none <reason>" ("Row: none, <reason>") or "bad <text>" (a Row: line that names nothing).
+# row_forms <file>: one line per fact of the "Row:" lines, tab separated: "done <ID>", "part <ID>" (the ID is
+# followed by "part"), "none <reason>" ("Row: none, <reason>") or "bad <text>" (a Row: line that names nothing).
 row_forms() {
-  grep -iE '^Row:' "$1" | awk '{
+  tr -d '\r' <"$1" | grep -iE '^Row:' | awk '{
     l = $0; sub(/^[Rr][Oo][Ww]: */, "", l); k = 0
     if (tolower(l) ~ /^none([,;. ]|$)/) { r = l; sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", r); print "none\t" r; next }
-    s = l; gsub(/[,;. ]+/, " ", s); n = split(s, w, " "); part = 0
-    for (i = 1; i <= n; i++) if (tolower(w[i]) == "part") part = 1
-    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?[0-9]+$/) { print (part ? "part" : "done") "\t" w[i]; k++ }
+    s = l; gsub(/[,;. ]+/, " ", s); n = split(s, w, " ")
+    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?[0-9]+$/) { part = (tolower(w[i + 1]) == "part"); print (part ? "part" : "done") "\t" w[i]; k++ }
     if (!k) print "bad\t" $0 }' || true
 }
 forms=$(row_forms "$body")
@@ -80,15 +79,13 @@ case $from in
   ''|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
   *) die "products.$(product).row_required_from is \"$from\": write a date as YYYY-MM-DD" ;;
 esac
-if ! grep -qiE '^Row:' "$body"; then
-  if [ -z "$from" ]; then
-    [ -n "$named" ] || die "the text names no row and no issue: add a line 'Row: <ID>' or 'Closes #<n>'"
-  elif [ "$(printf '%s\n%s\n' "$from" "$(today)" | sort | head -1)" = "$from" ]; then
+if [ -n "$from" ] && ! grep -qiE '^Row:' "$body"; then
+  if [ "$(printf '%s\n%s\n' "$from" "$(today)" | sort | head -1)" = "$from" ]; then
     die "the text has no 'Row: <ID>' line, required since $from (write 'Row: none, <reason>' for work without a row): no push"
-  else
-    say "the text has no 'Row: <ID>' line: land will not mark a row (required from $from)" >&2
   fi
+  say "the text has no 'Row: <ID>' line: land will not mark a row (required from $from)" >&2
 fi
+[ -n "$named" ] || die "the text names no row and no issue: add a line 'Row: <ID>' or 'Closes #<n>'"
 if [ "$(visibility)" = public ]; then private_check "$body"; private_names "$title" "$cur"; fi
 sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request in $R for:$named"; exit 0; fi

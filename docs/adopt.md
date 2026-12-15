@@ -95,7 +95,7 @@ You run the tools by path, from inside your product repository. The kit is never
      `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
    - Set `products.<name>.required_checks` to the names of the checks that must pass. Without it, one passing check
      is enough on a repository without branch protection, and the tool says so.
-   - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` marks it "Part done" and leaves it
+   - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
      open, `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
      `Row:` line; before it, it only warns.
