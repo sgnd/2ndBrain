@@ -32,7 +32,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `add-row.sh` | Adds a row to the list with the next free ID. |
 | `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. One product in several repositories: one product key per repository, the siblings set `shares_list_with` (see `ORGANIZATION.example.md`). |
 | `mark-row.sh` | Writes a new state at the start of a row's status. |
-| `issue-for-row.sh` | Opens the issue for a row and writes it into the row. |
+| `issue-for-row.sh` | Opens the issue for a row and writes it into the row. An address "Issue: https://github.com/..." in the gap text counts as the link when the issue cell is empty. |
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |
 | `check-commits.sh` | Checks author, subject and private text of the commits of a branch. |
 | `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles and branch names. Fails closed without a word list. |
