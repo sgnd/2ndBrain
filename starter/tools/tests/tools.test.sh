@@ -453,6 +453,12 @@ sh "$tools/mark-row.sh" AB02 "done" "finished" >/dev/null
 t "sync-check: a done row that names no pull request" 1 "done-row-without-pr AB02" sh "$tools/sync-check.sh"
 sh "$tools/mark-row.sh" AB02 "done" "no pull request: a note" >/dev/null
 t "sync-check: 'no pull request' is a stated reason" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-doneprno
+sh "$tools/mark-row.sh" AB02 "done" "finished" >/dev/null
+printf '| `products.app.done_row_needs_pr` | no |\n' >>"$KIT_ORG"
+t "sync-check: done_row_needs_pr no: a done row is not asked for a pull request" 0 "in sync" sh "$tools/sync-check.sh"
+sed 's/done_row_needs_pr` | no |/done_row_needs_pr` | maybe |/' "$KIT_ORG" >"$KIT_ORG.bad"
+t "sync-check: a done_row_needs_pr value that is not yes or no is refused" 2 "done_row_needs_pr" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
 fx sync-release
 git tag -a v0.1.0 -m v0.1.0; git push -q origin v0.1.0
 t "sync-check: a tag without a release entry" 1 "tag-without-release v0.1.0" sh "$tools/sync-check.sh"

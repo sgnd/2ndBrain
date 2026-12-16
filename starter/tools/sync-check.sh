@@ -12,6 +12,7 @@
 #   merged-pr-without-row   a merged pull request names no row and no issue of a row (only pull requests above
 #                           products.<name>.since_pr, the last one before you adopted the kit)
 #   done-row-without-pr     a done row that names no pull request ("/pull/<n>") and does not say "no pull request"
+#                           (not checked when products.<name>.done_row_needs_pr is no)
 #   tag-without-release     a vX.Y.Z tag on origin with no release entry
 #   release-without-rollback  a release entry whose notes have no "Rollback:" line
 # Reads only: the list, git ls-remote, and gh calls that list or view.
@@ -22,6 +23,8 @@ summary=0
 for a in "$@"; do case $a in --summary) summary=1 ;; *) echo "usage: sh sync-check.sh [--summary]" >&2; exit 2 ;; esac; done
 R=$(repo) || exit 2
 since=$(pkey since_pr 0) || exit 2
+needpr=$(pkey done_row_needs_pr yes) || exit 2
+case $needpr in yes|no) ;; *) echo "$kit_name: products.<name>.done_row_needs_pr is \"$needpr\": write yes or no" >&2; exit 2 ;; esac
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sync.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 cant() { echo "SUMMARY $R: NOT CHECKED ($*)"; exit 2; }
 rows >"$T/rows" || cant "cannot read the list"
@@ -41,7 +44,7 @@ done
 # shellcheck disable=SC2013
 for v in $(cat "$T/tags"); do grep -qx "$v" "$T/releases" || printf 'tag-without-release\t%s\tno release entry\n' "$v" >>"$T/out"; done
 
-awk -F'\t' -v R="$R" -v since="$since" -v OUT="$T/out" '
+awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" '
   FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; iss[$1] = $3; stat[$1] = $4; if ($3 ~ /#[0-9]+$/) byissue[$3] = $1; next }
   FILENAME == ARGV[2] { ist[R "#" $1] = $2; ttl[R "#" $1] = $3; next }
   {
@@ -65,7 +68,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v OUT="$T/out" '
       i = iss[id]; s = (i in ist) ? ist[i] : ""
       if ((st[id] == "done" || st[id] == "dropped") && s == "OPEN") print "done-row-open-issue\t" id "\t" i " is open" >> OUT
       if (st[id] != "done" && st[id] != "dropped" && s == "CLOSED") print "open-row-closed-issue\t" id "\t" i " is closed" >> OUT
-      if (st[id] == "done" && stat[id] !~ /\/pull\/[0-9]/ && tolower(stat[id]) !~ /no pull request/) print "done-row-without-pr\t" id "\tthe row names no pull request" >> OUT
+      if (needpr == "yes" && st[id] == "done" && stat[id] !~ /\/pull\/[0-9]/ && tolower(stat[id]) !~ /no pull request/) print "done-row-without-pr\t" id "\tthe row names no pull request" >> OUT
     }
     for (k in ist) {
       if (ist[k] != "OPEN" || (k in byissue)) continue

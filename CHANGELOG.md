@@ -6,6 +6,7 @@ What changed in this repository, newest first. No release has been tagged yet, s
 
 ### Added
 
+- `products.<name>.done_row_needs_pr`: with `no`, `sync-check.sh` does not ask a done row to name a pull request, for a list that also holds work that needs none. The default stays `yes`; any other value is refused.
 - `starter/tools/convert-links.sh` (with `convert-links.awk`): turns wiki-style links and embeds in a notes folder into relative Markdown links, skips fenced and inline code, encodes spaces as `%20`, turns a link whose note does not exist into plain text and lists it, and has a dry run. `check-kit.sh --notes` no longer reports a shell character class such as `[[:alpha:]]` as a wiki-style link. `tests/links.test.sh`, with mutation cases in `breakage.test.sh`, and a step in the checks workflow.
 - `run-servers`, `references/fleet-incident.md`, round two: quarantine folders as well as files; read every member of a replicated service before you judge who uses a credential; swap a credential that is baked into Git or an image by adding a second identity first.
 - `run-servers`: `references/fleet-incident.md`, rules from a real break-in that spanned many hosts, a code platform and stored credentials. It covers the skip list, checking indicators against your own hosts, read-only scripts that print no values, where persistence hides, quarantine and lock instead of delete, one rotation batch, and cleaning your own temporary files.
