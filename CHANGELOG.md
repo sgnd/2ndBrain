@@ -6,6 +6,7 @@ What changed in this repository, newest first. No release has been tagged yet, s
 
 ### Added
 
+- `products.<name>.also_lists`: other lists that may hold the row of an issue of this repository, for work that is planned in one product and done in another. `sync-check.sh` does not report such an issue as having no row. A name that is no file is refused.
 - A row ID may hold a hyphen and one to three more letters before its number, such as `A-MV1`: `rows.awk`, `ship.sh`, `sync-check.sh` and the `Row:` line read it. `next-id.sh` still gives IDs without a hyphen.
 - `products.<name>.since_release`: `sync-check.sh` does not ask a release up to this version for a `Rollback:` line, for releases made before the kit was adopted. Not set: every release is asked. A value that is not `vX.Y.Z` is refused.
 - `products.<name>.done_row_needs_pr`: with `no`, `sync-check.sh` does not ask a done row to name a pull request, for a list that also holds work that needs none. The default stays `yes`; any other value is refused.

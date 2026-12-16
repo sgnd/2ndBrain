@@ -436,6 +436,15 @@ t "sync-check: a done row whose issue is open" 1 "done-row-open-issue AB01" sh "
 fx sync-openclosed
 sed -i.bak 's#| none | none | Open (2026-12-01) |$#| none | demo/app\#4 | Open (2026-12-01) |#;t' "$F/notes/gaps.md"; sed -i.bak 's#^| AB01 \(.*\)| none | none | Open#| AB01 \1| none | demo/app\#4 | Open#' "$F/notes/gaps.md"; mis 4 CLOSED "AB01: First gap"
 t "sync-check: an open row whose issue is closed" 1 "open-row-closed-issue AB01" sh "$tools/sync-check.sh"
+fx sync-alsolist
+mis 5 OPEN "ZZ07: a row kept in another list"
+printf '| ZZ07 | g | P1 | S | o | - | none | Open |\n' >"$F/notes/other.md"
+printf '| `products.app.also_lists` | %s |\n' "$F/notes/other.md" >>"$KIT_ORG"
+t "sync-check: an issue whose row is in a list named by also_lists is not reported" 0 "in sync" sh "$tools/sync-check.sh"
+mis 6 OPEN "QQ09: a row in no list"
+t "sync-check: also_lists does not hide an issue that has no row there" 1 "issue-without-row demo/app#6" sh "$tools/sync-check.sh"
+sed 's#notes/other.md |#notes/missing.md |#' "$KIT_ORG" >"$KIT_ORG.also"
+t "sync-check: also_lists that names no file is refused" 2 "also_lists" env KIT_ORG="$KIT_ORG.also" sh "$tools/sync-check.sh"
 fx sync-noissuerow
 mis 5 OPEN "Something nobody listed"
 t "sync-check: an open issue no row links" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
