@@ -51,6 +51,7 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.require_review` | no | land.sh: yes means every change needs a posted review, not only a large one (default no) |
 | `products.app.require_other_reviewer` | no | land.sh: yes means a review by the pull request's author does not count (default no) |
 | `products.app.since_pr` | 0 | sync-check.sh: pull requests up to this number are not checked for a row |
+| `products.app.since_release` | v0.0.0 | sync-check.sh: releases up to this version are not asked for a `Rollback:` line (default: every release is asked) |
 | `products.app.done_row_needs_pr` | yes | sync-check.sh: no means a done row is not asked to name a pull request, for a list that also holds work that needs none (default yes) |
 
 ## Private words

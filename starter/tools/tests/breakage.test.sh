@@ -100,6 +100,8 @@ mutate release.sh 'sh "$kit_dir/mark-row.sh" "$id" released "$v."' 'true' "relea
 mutate sync-check.sh 'echo "$line: NOT IN SYNC ($total)"; exit 1' 'echo "$line: NOT IN SYNC ($total)"; exit 0' "a mismatch exits 0"
 mutate sync-check.sh 'tag-without-release\t%s\tno release entry' 'tag-without-release-x\t%s\tno release entry' "a tag without a release entry is not reported"
 mutate sync-check.sh 'cant "cannot read the list"' 'true' "an unreadable list is called in sync"
+mutate sync-check.sh 'if [ -n "$sincerel" ] && upto "$v" "$sincerel"; then continue; fi' 'if [ -n "$sincerel" ]; then continue; fi' "since_release skips every release, also a newer one"
+mutate sync-check.sh "case \$sincerel in ''|v[0-9]*.[0-9]*.[0-9]*) ;;" 'case $sincerel in *) ;;' "a since_release value that is no version passes"
 mutate sync-check.sh 'if (needpr == "yes" && st[id] == "done"' 'if (st[id] == "done"' "done_row_needs_pr no is ignored"
 mutate sync-check.sh 'case $needpr in yes|no) ;;' 'case $needpr in *) ;;' "a done_row_needs_pr value that is not yes or no passes"
 mutate lib.sh 'die "private text in what would be public' 'echo "private text in what would be public' "the privacy gate does not stop a tool"
