@@ -194,8 +194,8 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
     # The lines of the text are joined with the unit separator (character 31). "Row: none, <reason>" on a line of its
     # own, with a reason on that line, is the statement that the work has no row (the same reading as ship.sh).
     nl = split(body, ln, sprintf("%c", 31)); gsub(sprintf("%c", 31), " ", body)
-    for (q = 1; q <= nl; q++) if (ln[q] ~ /^[Rr][Oo][Ww]:/) {
-      l = ln[q]; sub(/^[Rr][Oo][Ww]: */, "", l)
+    for (q = 1; q <= nl; q++) if (match(ln[q], /^[Rr][Oo][Ww]: */)) {
+      l = substr(ln[q], RSTART + RLENGTH)
       if (tolower(l) ~ /^none([,;. ]|$)/) { sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", l); if (l != "") noneok = 1 }
     }
     t = body

@@ -601,7 +601,11 @@ fx sync-stale-limit
 i=1; while [ $i -le 3 ]; do opr $((50 + i)) 2026-12-06T10:00:00Z - "feat: new $i"; i=$((i + 1)); done
 t "sync-check: three open pull requests under a limit of five are all read" 0 "in sync" env KIT_OPEN_PR_LIMIT=5 sh "$tools/sync-check.sh"
 absent "sync-check: a list under its limit is not called cut" "only the newest"
-t "sync-check: a list that reaches its limit says so in the line of what it cannot see" 0 "only the newest 3 open pull requests were read" env KIT_OPEN_PR_LIMIT=3 sh "$tools/sync-check.sh"
+t "sync-check: a list that reaches its limit says so in the line of what it cannot see" 0 "does not keep a pull request fresh; only the newest 3 open pull requests were read" env KIT_OPEN_PR_LIMIT=3 sh -c 'sh "$1" 2>/dev/null' x "$tools/sync-check.sh"
+t "sync-check: a list that reaches its limit says so on stderr too" 0 "only the newest 3 open pull requests were read" env KIT_OPEN_PR_LIMIT=3 sh -c 'sh "$1" >/dev/null' x "$tools/sync-check.sh"
+for val in abc 0 -2 1.5; do
+  t "sync-check: a KIT_OPEN_PR_LIMIT of $val is refused" 2 "KIT_OPEN_PR_LIMIT is \"$val\"" env KIT_OPEN_PR_LIMIT=$val sh "$tools/sync-check.sh"
+done
 fx sync-stale-limit-stale
 opr 50 2026-11-01T10:00:00Z - "feat: old"
 opr 51 2026-12-06T10:00:00Z - "feat: new"
