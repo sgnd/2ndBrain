@@ -276,6 +276,10 @@ rm -f dirty.txt
 printf 'Row: AB01\nSecret Project Q\n' >"$F/textp"
 t "ship: private text in a public pull request text" 1 "private text" sh "$tools/ship.sh" "scripts: add s" "$F/textp"
 t "ship: a dry run says what it would do and pushes nothing" 0 "would push" sh "$tools/ship.sh" "scripts: add s" "$F/text" --dry-run
+printf '| A-MV1 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"; printf 'Row: A-MV1\n' >"$F/texth"
+t "ship: a row ID with a hyphen is read from the Row: line" 0 "for: row A-MV1" sh "$tools/ship.sh" "scripts: add s" "$F/texth" --dry-run
+printf 'Row: A-MV1 part\n' >"$F/texthp"
+t "ship: a row ID with a hyphen may be part of a row" 0 "row A-MV1 (part)" sh "$tools/ship.sh" "scripts: add s" "$F/texthp" --dry-run
 t "ship: the dry run pushed nothing" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/heads/feat/s
 git checkout -q main
 t "ship: refuses the default branch" 1 "work on a branch" sh "$tools/ship.sh" "scripts: add s" "$F/text"
@@ -447,11 +451,35 @@ mis 6 OPEN "QQ09: a row in no list"
 t "sync-check: also_lists does not hide an issue that has no row there" 1 "issue-without-row demo/app#6" sh "$tools/sync-check.sh"
 sed 's#notes/other.md |#notes/missing.md |#' "$KIT_ORG" >"$KIT_ORG.also"
 t "sync-check: also_lists that names no file is refused" 2 "also_lists" env KIT_ORG="$KIT_ORG.also" sh "$tools/sync-check.sh"
+fx sync-alsospace
+mis 5 OPEN "ZZ07: a row kept in a list whose path has spaces"
+mkdir -p "$F/notes/my lists"
+printf '| ZZ07 | g | P1 | S | o | - | none | Open |\n' >"$F/notes/my lists/other one.md"
+printf '| ZZ08 | g | P1 | S | o | - | none | Open |\n' >"$F/notes/second.md"
+printf '| `products.app.also_lists` | %s |\n' "$F/notes/my lists/other one.md" >>"$KIT_ORG"
+t "sync-check: an also_lists path with spaces is one list, not several" 0 "in sync" sh "$tools/sync-check.sh"
+mis 6 OPEN "ZZ08: a row kept in a second list"
+sed "s#other one.md |#other one.md , $F/notes/second.md |#" "$KIT_ORG" >"$KIT_ORG.two"
+t "sync-check: also_lists splits on commas only and trims around each name" 0 "in sync" env KIT_ORG="$KIT_ORG.two" sh "$tools/sync-check.sh"
+fx sync-alsounreadable
+printf '| ZZ07 | g | P1 | S | o | - | none | Open |\n' >"$F/notes/locked.md"
+printf '| `products.app.also_lists` | %s |\n' "$F/notes/locked.md" >>"$KIT_ORG"
+chmod 000 "$F/notes/locked.md"
+if [ -r "$F/notes/locked.md" ]; then echo "skipped: the list stays readable for this user (root), so an unreadable also_lists list is not tested"
+else t "sync-check: an also_lists list that cannot be read is NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the list $F/notes/locked.md)" sh "$tools/sync-check.sh"; fi
+chmod 600 "$F/notes/locked.md"
 fx sync-noissuerow
 mis 5 OPEN "Something nobody listed"
 t "sync-check: an open issue no row links" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
 mis 5 OPEN "AB02: Second gap"
 t "sync-check: an issue whose title names a row of the list is fine" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-hyphen
+printf '| A-MV1 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "A-MV1: an issue titled with a row ID that holds a hyphen"
+t "sync-check: an issue whose title names a row ID with a hyphen is fine" 0 "in sync" sh "$tools/sync-check.sh"
+mis 5 CLOSED "A-MV1: an issue titled with a row ID that holds a hyphen"
+mpr 8 feat/x "Row: A-MV1"
+t "sync-check: a merged pull request names a row ID with a hyphen that is still open" 1 "open-row-merged-pr A-MV1" sh "$tools/sync-check.sh"
 fx sync-pr
 mpr 8 feat/x "Row: AB01"
 t "sync-check: a merged pull request names a row that is still open" 1 "open-row-merged-pr AB01" sh "$tools/sync-check.sh"
@@ -483,6 +511,14 @@ sed 's/since_release` | v0.0.9 |/since_release` | v0.1.0 |/' "$KIT_ORG" >"$KIT_O
 t "sync-check: releases up to since_release are not asked for a Rollback line" 0 "in sync" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
 sed 's/since_release` | v0.0.9 |/since_release` | newest |/' "$KIT_ORG" >"$KIT_ORG.rel"
 t "sync-check: a since_release value that is not vX.Y.Z is refused" 2 "since_release" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
+for val in v0.1.0-rc1 v0.1.0.4 v0.1.0x 0.1.0 v0.1 v0.1.x "v0.1.0 beta"; do
+  sed "s/since_release\` | v0.0.9 |/since_release\` | $val |/" "$KIT_ORG" >"$KIT_ORG.rel"
+  t "sync-check: a since_release value of $val is refused, naming the setting" 2 "products.<name>.since_release is \"$val\"" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
+done
+mkdir -p "$STUB_DIR/release/v0.1.0-rc1"; printf 'Notes only.\n' >"$STUB_DIR/release/v0.1.0-rc1/notes"
+sed 's/since_release` | v0.0.9 |/since_release` | v0.1.0 |/' "$KIT_ORG" >"$KIT_ORG.rel"
+t "sync-check: a release whose tag is not vX.Y.Z is asked for a Rollback line, never skipped by since_release" 1 "release-without-rollback v0.1.0-rc1" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
+rm -r "$STUB_DIR/release/v0.1.0-rc1"
 printf 'Notes.\n\nRollback: do it again.\n' >"$STUB_DIR/release/v0.1.0/notes"
 t "sync-check: tag, release and rollback agree" 0 "in sync" sh "$tools/sync-check.sh"
 t "sync-check: an unreadable list is NOT CHECKED, never in sync" 2 "NOT CHECKED" sh -c "rm $F/notes/gaps.md; sh $tools/sync-check.sh"
@@ -530,6 +566,37 @@ for val in soon 0 -3 2.5; do
   sed "s/stale_pr_days\` | 3 |/stale_pr_days\` | $val |/" "$KIT_ORG" >"$KIT_ORG.bad"
   t "sync-check: a stale_pr_days value of $val is refused" 2 "stale_pr_days" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
 done
+for val in 03 003; do
+  sed "s/stale_pr_days\` | 3 |/stale_pr_days\` | $val |/" "$KIT_ORG" >"$KIT_ORG.zero"
+  t "sync-check: a stale_pr_days value of $val is read as 3" 1 "stale-pr #21" env KIT_ORG="$KIT_ORG.zero" sh "$tools/sync-check.sh"
+done
+sed "s/stale_pr_days\` | 3 |/stale_pr_days\` | 00 |/" "$KIT_ORG" >"$KIT_ORG.bad"
+t "sync-check: a stale_pr_days value of 00 is refused" 2 "stale_pr_days" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
+sed "s/stale_pr_days\` | 3 |/stale_pr_days\` | 07 |/" "$KIT_ORG" >"$KIT_ORG.zero"
+t "sync-check: stale_pr_days 07 is seven days, not refused" 0 "in sync" env KIT_ORG="$KIT_ORG.zero" sh "$tools/sync-check.sh"
+fx sync-stale-draft
+opr 22 2026-11-01T10:00:00Z 2026-11-02T10:00:00Z "feat: a draft, quiet"
+echo true >"$STUB_DIR/pr/22/draft"
+t "sync-check: a draft pull request counts like any other" 1 "stale-pr #22" sh "$tools/sync-check.sh"
+fx sync-stale-utc
+opr 23 2026-11-30T23:00:00Z - "feat: opened on the cutoff day in UTC"
+mkdir -p "$F/bin"; printf '#!/bin/sh\ncase $1 in -u) echo 2026-12-07 ;; *) echo 2026-12-08 ;; esac\n' >"$F/bin/date"; chmod +x "$F/bin/date"
+t "sync-check: today is the UTC date, as the dates of the host are" 0 "in sync" env -u KIT_DATE PATH="$F/bin:$PATH" sh "$tools/sync-check.sh"
+fx sync-stale-many
+opr 41 2026-11-01T10:00:00Z - "feat: a long branch"
+{ i=0; while [ $i -lt 100 ]; do echo 2026-11-02T10:00:00Z; i=$((i + 1)); done; i=0; while [ $i -lt 5 ]; do echo 2026-12-05T10:00:00Z; i=$((i + 1)); done; } >"$STUB_DIR/pr/41/commits"
+t "sync-check: the newest commit of a pull request with more than 100 commits is the last one, not the 100th" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-stale-limit
+i=1; while [ $i -le 3 ]; do opr $((50 + i)) 2026-12-06T10:00:00Z - "feat: new $i"; i=$((i + 1)); done
+t "sync-check: three open pull requests under a limit of five are all read" 0 "in sync" env KIT_OPEN_PR_LIMIT=5 sh "$tools/sync-check.sh"
+absent "sync-check: a list under its limit is not called cut" "only the newest"
+t "sync-check: a list that reaches its limit says so in the line of what it cannot see" 0 "only the newest 3 open pull requests were read" env KIT_OPEN_PR_LIMIT=3 sh "$tools/sync-check.sh"
+fx sync-stale-limit-stale
+opr 50 2026-11-01T10:00:00Z - "feat: old"
+opr 51 2026-12-06T10:00:00Z - "feat: new"
+t "sync-check: a list under its limit with a stale pull request is reported without a cut note" 1 "stale-pr #50" env KIT_OPEN_PR_LIMIT=5 sh "$tools/sync-check.sh"
+absent "sync-check: no cut note under the limit" "only the newest"
+t "sync-check: a list that reaches its limit says so also when something is reported" 1 "only the newest 2 open pull requests were read" env KIT_OPEN_PR_LIMIT=2 sh "$tools/sync-check.sh"
 fx sync-stale-read
 opr 31 2026-11-01T10:00:00Z 2026-11-02T10:00:00Z "feat: old"
 : >"$STUB_DIR/open-pr-list-fails"
@@ -596,6 +663,21 @@ sed 's#demo/other\\|VERSION\\|^v#demo/other\\|VERSION\\|^v\\|x#' "$KIT_ORG" >"$K
 t "sync-check: a pin with a pipe in its pattern is refused" 2 "release_pin.2" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
 sed 's#demo/other\\|VERSION\\|^v#other\\|VERSION\\|^v#' "$KIT_ORG" >"$KIT_ORG.bad"
 t "sync-check: a pin whose repository is not owner/name is refused" 2 "release_pin.2" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
+
+fx sync-pin-baseline
+rel v0.2.0
+printf '| `products.app.since_release` | v0.2.0 |\n| `products.app.release_pin.1` | demo/site\\|package.json\\|"app" |\n' >>"$KIT_ORG"
+mkdir -p "$F/notes/plans"; printf '| `products.app.release_notice_dir` | %s |\n' "$F/notes/plans" >>"$KIT_ORG"
+pin '"app": "0.1.9",'
+t "sync-check: a consumer that pins an older version is reported even when the newest tag is the since_release baseline" 1 "release-not-known v0.2.0: demo/site package.json pins 0.1.9" sh "$tools/sync-check.sh"
+absent "sync-check: the notice is still not asked for at the baseline" "no notice note"
+pin '"app": "0.2.0",'
+t "sync-check: a consumer at the baseline version and no notice note is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-pin-below
+rel v0.1.0 v0.2.0
+printf '| `products.app.since_release` | v0.3.0 |\n| `products.app.release_pin.1` | demo/site\\|package.json\\|"app" |\n' >>"$KIT_ORG"
+pin '"app": "0.1.9",'
+t "sync-check: the pins are read against the newest tag also when since_release is above it" 1 "release-not-known v0.2.0: demo/site package.json pins 0.1.9" sh "$tools/sync-check.sh"
 
 # ---------------------------------------------------------------- fill-template, check-kit
 fx fill
@@ -1027,6 +1109,10 @@ absent "issue text: an open issue linked in the text is not reported as unlinked
 fx issuecell
 sed -i.bak 's#| AB02 | Second gap | P2 | S | not assigned | none | none |#| AB02 | Second gap. Issue: https://github.com/demo/app/issues/9 | P2 | S | not assigned | none | demo/app\#3 |#' "$F/notes/gaps.md"
 t "issue text: the issue cell wins over the text" 0 "AB02	open	demo/app#3" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
+
+fx bodyrows
+printf 'Row: A-MV1, AB02\nRow: ABCD-X1\n' >"$F/rowtext"
+t "body_rows: a row ID with a hyphen is read, one with four letters is not" 0 "got=A-MV1,AB02," sh -c '. "$(dirname "$0")/lib.sh"; printf "got="; body_rows "$1" | tr "\n" ","' "$tools/probe" "$F/rowtext"
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

@@ -33,5 +33,11 @@ What changed in this repository, newest first. No release has been tagged yet, s
 
 ### Fixed
 
+- `sync-check.sh`, after an independent read of earlier pull requests (each fix has a test that was red first):
+  - `also_lists` is split on commas only, with blanks around a name trimmed, so a list path that holds a space is one list; the rows of each list are written to a file before the status is tested, so a list that cannot be read is reported as NOT CHECKED instead of being called in sync.
+  - `since_release` must be exactly `vX.Y.Z` (digits only); `v1.2.3-rc1` and `v1.2.3.4` are refused with a message that names the setting, as the docs already said. A release whose own tag is not `vX.Y.Z` is never skipped because of `since_release`: it is asked for a `Rollback:` line.
+  - `release-not-known` reads the pins (`release_pin.<n>`) against the newest `vX.Y.Z` tag whatever `since_release` says: a consumer that pins an older version is a fact of today, also when the newest tag is the baseline. The notice note keeps the baseline: a tag up to `since_release` is not asked for one.
+  - `stale-pr`: the last commit of a pull request is read with a GraphQL query for its last commit, because `gh pr view --json commits` stops at the first 100 commits and gave a date that was too old for a longer pull request; the cutoff day is the UTC date, as the dates of the host are; the list of open pull requests is read up to `KIT_OPEN_PR_LIMIT` (default 1000), and the "cannot see" text says so when the limit is reached; `stale_pr_days` accepts leading zeros (`07`); a draft pull request counts like any other, and the docs say so.
+  - A row ID with a hyphen now has tests in `lib.sh` (`body_rows`), `ship.sh` and `sync-check.sh` (pull request text and issue title), and mutations in `breakage.test.sh`.
 - The findings of the first test of the library, where a fresh agent used each skill on a small task: run-time lookups removed or turned into an ask, places that disagreed made to agree, missing guidance added. (#3)
 - Leftovers of that test: grow-product asks before it opens a page or searches the web; the licence table and the source count in `skills/README.md`. (#4)

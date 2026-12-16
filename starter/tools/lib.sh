@@ -3,7 +3,8 @@
 # read by org.awk. No tool holds a name, an address or a repository of its own.
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
-# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120).
+# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120),
+# KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
 
 kit_name=${0##*/}

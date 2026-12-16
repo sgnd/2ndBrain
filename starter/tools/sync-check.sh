@@ -14,16 +14,21 @@
 #   done-row-without-pr     a done row that names no pull request ("/pull/<n>") and does not say "no pull request"
 #                           (not checked when products.<name>.done_row_needs_pr is no)
 #   tag-without-release     a vX.Y.Z tag on origin with no release entry
-#   (an issue whose row is in a list named by products.<name>.also_lists is not an issue-without-row)
+#   (an issue whose row is in a list named by products.<name>.also_lists is not an issue-without-row; the names are
+#   separated by commas only, so a path may hold a space; a list that cannot be read is NOT CHECKED)
 #   release-without-rollback  a release entry whose notes have no "Rollback:" line (only releases newer than
-#                           products.<name>.since_release, the last one before you adopted the kit)
+#                           products.<name>.since_release, the last one before you adopted the kit, written exactly
+#                           vX.Y.Z; a release whose own tag is not vX.Y.Z is always asked)
 #   stale-pr                an open pull request opened more than products.<name>.stale_pr_days days ago (default 7)
-#                           with no commit in those days; off with stale_pr_days off. Only commits count as an
-#                           update: a comment or a review does not
-#   release-not-known       the newest vX.Y.Z tag (above since_release) has no notice note in
-#                           products.<name>.release_notice_dir (a note whose file name holds the version and the word
-#                           "notice"), or a file named by a products.<name>.release_pin.<n> row still says another
-#                           version. Not set: not checked
+#                           with no commit in those days; off with stale_pr_days off (a whole number, leading zeros
+#                           allowed). Only commits count as an update: a comment or a review does not. A draft
+#                           counts like any other pull request. Days are UTC dates. The last commit is the newest one
+#                           of the pull request, however many it has. At most KIT_OPEN_PR_LIMIT (default 1000)
+#                           open pull requests are read; the "cannot see" text says so when that is reached
+#   release-not-known       the newest vX.Y.Z tag has no notice note in products.<name>.release_notice_dir (a note
+#                           whose file name holds the version and the word "notice"; not asked for a tag up to
+#                           since_release), or a file named by a products.<name>.release_pin.<n> row still says another
+#                           version (asked whatever since_release says). Not set: not checked
 # Reads only: the list, git ls-remote, the notice folder, and gh calls that list or view.
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
 # The "in sync" line says what the check cannot see.
@@ -35,12 +40,25 @@ R=$(repo) || exit 2
 since=$(pkey since_pr 0) || exit 2
 needpr=$(pkey done_row_needs_pr yes) || exit 2
 sincerel=$(pkey since_release "") || exit 2
-case $sincerel in ''|v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "$kit_name: products.<name>.since_release is \"$sincerel\": write a version such as v1.2.3" >&2; exit 2 ;; esac
+# is_version <text>: exactly vX.Y.Z, digits only (v1.2.3-rc1 and v1.2.3.4 are not).
+is_version() { printf '%s\n' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; }
+if [ -n "$sincerel" ] && ! is_version "$sincerel"; then
+  echo "$kit_name: products.<name>.since_release is \"$sincerel\": write a version such as v1.2.3 (digits only, nothing after the third number)" >&2; exit 2
+fi
 # upto <version> <version>: true when the first is not newer than the second (numbers compared part by part).
 upto() { awk -v a="$1" -v b="$2" 'BEGIN { sub(/^v/, "", a); sub(/^v/, "", b); split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) exit 0; if (x[i] + 0 > y[i] + 0) exit 1 } exit 0 }'; }
 case $needpr in yes|no) ;; *) echo "$kit_name: products.<name>.done_row_needs_pr is \"$needpr\": write yes or no" >&2; exit 2 ;; esac
 staledays=$(pkey stale_pr_days 7) || exit 2
-case $staledays in off) ;; ''|*[!0-9]*|0*) echo "$kit_name: products.<name>.stale_pr_days is \"$staledays\": write a whole number of days above 0, or off" >&2; exit 2 ;; esac
+# A whole number of days above 0, or off; leading zeros are allowed (07 is 7, 00 is not above 0).
+case $staledays in
+  off) ;;
+  ''|*[!0-9]*) badstale=1 ;;
+  *[1-9]*) ;;
+  *) badstale=1 ;;
+esac
+[ -z "${badstale:-}" ] || { echo "$kit_name: products.<name>.stale_pr_days is \"$staledays\": write a whole number of days above 0, or off" >&2; exit 2; }
+openlimit=${KIT_OPEN_PR_LIMIT:-1000}
+case $openlimit in ''|*[!0-9]*|0*) echo "$kit_name: KIT_OPEN_PR_LIMIT is \"$openlimit\": write a whole number above 0" >&2; exit 2 ;; esac
 # days_back <YYYY-MM-DD> <days>: the date that many days earlier (civil calendar, no date(1) options that differ by system).
 days_back() {
   awk -v d="$1" -v n="$2" 'BEGIN {
@@ -81,11 +99,16 @@ rows >"$T/rows" || cant "cannot read the list"
 # whose row is there is not reported as having no row. Nothing else is read from those lists.
 : >"$T/others"
 also=$(pkey also_lists "") || exit 2
-for l in $(printf '%s' "$also" | tr ',' ' '); do
+# The names are separated by commas only (a path may hold a space); blanks around a name are trimmed.
+printf '%s\n' "$also" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' >"$T/alsolists"
+while IFS= read -r l; do
+  [ -n "$l" ] || continue
   case $l in /*) ;; *) l="$(org org.notes_dir "")/$l" ;; esac
   [ -f "$l" ] || { echo "$kit_name: products.<name>.also_lists names $l, which is not a file" >&2; exit 2; }
-  rows "$l" | cut -f1,3 | tr '\t' '\n' >>"$T/others" || cant "cannot read the list $l"
-done
+  # The rows go to a file first: the status of a pipeline is that of its last command, and would hide a failed read.
+  ( rows "$l" ) >"$T/alsorows" || cant "cannot read the list $l"
+  cut -f1,3 "$T/alsorows" | tr '\t' '\n' >>"$T/others"
+done <"$T/alsolists"
 kit_gh issue list -R "$R" --state all --limit 1000 --json number,state,title \
   -q '.[] | "\(.number)\t\(.state)\t\(.title)"' >"$T/issues" || cant "cannot read the issues"
 kit_gh pr list -R "$R" --state merged --limit 200 --json number,body \
@@ -96,7 +119,7 @@ sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' "$T/refs" | sort -u >"$
 : >"$T/out"
 # shellcheck disable=SC2013  # tag names hold no spaces
 for v in $(cat "$T/releases"); do
-  if [ -n "$sincerel" ] && upto "$v" "$sincerel"; then continue; fi
+  if [ -n "$sincerel" ] && is_version "$v" && upto "$v" "$sincerel"; then continue; fi
   kit_gh release view "$v" -R "$R" --json body -q .body >"$T/rel" || cant "cannot read the release $v"
   grep -qE '^Rollback: *[^ ]' "$T/rel" || printf 'release-without-rollback\t%s\tthe notes have no Rollback: line\n' "$v" >>"$T/out"
 done
@@ -105,14 +128,24 @@ for v in $(cat "$T/tags"); do grep -qx "$v" "$T/releases" || printf 'tag-without
 
 # stale-pr: an open pull request opened before the cutoff day with no commit since then. Commits are asked for one pull
 # request at a time, and only for the old ones (asking for the commits of all of them at once exceeds GitHub's node limit).
+cutnote=
 if [ "$staledays" != off ]; then
-  cutoff=$(days_back "$(today)" "$staledays")
-  kit_gh pr list -R "$R" --state open --limit 200 --json number,createdAt,title \
+  # The dates of the host are UTC, so today is the UTC date.
+  cutoff=$(days_back "${KIT_DATE:-$(date -u +%Y-%m-%d)}" "$staledays")
+  kit_gh pr list -R "$R" --state open --limit "$openlimit" --json number,createdAt,title \
     -q '.[] | "\(.number)\t\(.createdAt)\t\(.title)"' >"$T/open" || cant "cannot read the open pull requests"
+  if [ "$(wc -l <"$T/open" | tr -d ' ')" -ge "$openlimit" ]; then
+    cutnote="only the newest $openlimit open pull requests were read (KIT_OPEN_PR_LIMIT), so an older one is not checked"
+    echo "$kit_name: $cutnote" >&2
+  fi
   while IFS=$(printf '\t') read -r n created title; do
     [ -n "$n" ] || continue
     awk -v a="${created%%T*}" -v b="$cutoff" 'BEGIN { exit !(a < b) }' || continue
-    last=$(kit_gh pr view "$n" -R "$R" --json commits -q '[.commits[].committedDate] | max // ""' </dev/null) || cant "cannot read the commits of pull request #$n"
+    case $n in *[!0-9]*) cant "the open pull request list gave \"$n\" for a number" ;; esac
+    # The last commit of the pull request, whatever its length: `gh pr view --json commits` stops at the first 100.
+    last=$(kit_gh api graphql -f owner="${R%/*}" -f name="${R#*/}" \
+      -f query="query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { pullRequest(number: $n) { commits(last: 1) { nodes { commit { committedDate } } } } } }" \
+      -q '.data.repository.pullRequest.commits.nodes[0].commit.committedDate // ""' </dev/null) || cant "cannot read the commits of pull request #$n"
     last=${last%%T*}
     if [ -z "$last" ]; then d="no commit"; elif awk -v a="$last" -v b="$cutoff" 'BEGIN { exit !(a < b) }'; then d="last commit $last"; else continue; fi
     printf 'stale-pr\t#%s\topened %s, %s: %s\n' "$n" "${created%%T*}" "$d" "$title" >>"$T/out"
@@ -120,10 +153,12 @@ if [ "$staledays" != off ]; then
 fi
 
 # release-not-known: the newest vX.Y.Z tag against its notice note and the pinned versions of the consumers.
+# The notice note is asked for only above since_release (a release from before the kit needs none). The pins are read
+# against the newest tag whatever since_release says: a consumer that pins an older version is a fact of today.
 tag=$(sort -t. -k1.2,1n -k2,2n -k3,3n "$T/tags" | tail -1)
-if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ] && ! { [ -n "$sincerel" ] && upto "$tag" "$sincerel"; }; then
+if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ]; then
   ver=${tag#v}; hy=$(printf '%s' "$ver" | tr . -)
-  if [ -n "$noticedir" ]; then
+  if [ -n "$noticedir" ] && ! { [ -n "$sincerel" ] && upto "$tag" "$sincerel"; }; then
     found=0
     for f in "$noticedir"/*-"$hy"-*notice*.md "$noticedir"/*-v"$hy"-*notice*.md; do [ -f "$f" ] && found=1; done
     [ $found = 1 ] || printf 'release-not-known\t%s\tno notice note for %s in %s\n' "$tag" "$tag" "$noticedir" >>"$T/out"
@@ -182,10 +217,13 @@ for g in duplicate-id done-row-open-issue open-row-closed-issue issue-without-ro
 done
 # What an "in sync" cannot see, said every time.
 if [ "$staledays" = off ]; then blind="stale-pr is off (stale_pr_days)"
-else blind="stale-pr counts commits only, so a comment or a review does not keep a pull request fresh"; fi
+else
+  blind="stale-pr counts commits only, so a comment or a review does not keep a pull request fresh"
+  [ -z "$cutnote" ] || blind="$blind; $cutnote"
+fi
 if [ -z "$noticedir" ] && [ ! -s "$T/pins" ]; then blind="$blind; release-not-known is off (no release_notice_dir, no release_pin row)"
 else
-  reads=; [ -z "$noticedir" ] || reads="$reads, the notice notes in release_notice_dir"
+  reads=; [ -z "$noticedir" ] || reads="$reads, the notice notes in release_notice_dir (only above since_release)"
   [ ! -s "$T/pins" ] || reads="$reads, the release_pin files"
   blind="$blind; release-not-known reads only the newest tag$reads"
 fi
