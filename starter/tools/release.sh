@@ -1,7 +1,7 @@
 #!/bin/sh
 # release.sh: tags the default branch and writes its release entry, then marks the released rows.
 # Usage: sh release.sh <vX.Y.Z> <notes file> [<asset file> ...] [--dry-run]
-#   Run it in a checkout of the repository.
+#   Run it in a checkout of the repository; it refuses when origin is another GitHub repository than the product's.
 # It refuses:
 #   - a version that is not vX.Y.Z, that exists already, or that is not above the newest vX.Y.Z tag;
 #     a major version (v1.0.0 and up, or a new major) unless KIT_MAJOR_YES names that version
@@ -28,6 +28,7 @@ printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "the version is v
 [ -s "$notes" ] || die "the notes file $notes is empty"
 grep -qE '^Rollback: *[^ ]' "$notes" || die "the notes have no line 'Rollback: <how to undo this release>'"
 R=$(repo); b=$(branch)
+need_origin
 [ "$(visibility)" != public ] || private_check "$notes"
 git fetch -q --tags origin
 tags=$(git ls-remote --tags origin | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -t. -k1.2,1n -k2,2n -k3,3n)

@@ -4,7 +4,8 @@
 #   kind: feat, fix, docs, chore, refactor or release; slug: lowercase words joined by hyphens
 # Branch <kind>/<ID>-<slug> in a worktree wt-<ID>-<slug> beside the checkout. On a public repository whose row
 # IDs are private, the ID is left out of both names, because branch names are public.
-# The main checkout stays on the default branch. Exit: 0 made, 1 failed, 2 usage error.
+# The main checkout stays on the default branch. It refuses when origin is another GitHub repository than the product's.
+# Exit: 0 made, 1 failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
 id=; kind=; slug=
@@ -21,6 +22,7 @@ printf '%s' "$slug" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' || die "the slug is lo
 rows | awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }' || die "row $id is not in $(list_file)"
 if ids_public; then name="$id-$slug"; else name=$slug; fi
 b=$(branch)
+need_origin
 [ "$(visibility)" != public ] || private_names "$kind/$name"
 top=$(git rev-parse --show-toplevel)
 git show-ref -q --verify "refs/heads/$kind/$name" && die "the branch $kind/$name exists already"

@@ -7,20 +7,23 @@
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
 # exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file),
 # pr/<n>/created (the creation time `pr list --state open` prints, default: when the stub made the pull request),
-# pr/<n>/commits (one commit date per line, printed as the newest by `pr view --json commits`), open-pr-list-fails and
-# pr-commits-fail (any file: that read exits 1), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
+# pr/<n>/commits (one commit date per line, oldest first: the `api graphql` query `commits(last: 1)` prints the last one,
+# `commits(first: 1)` the first), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
+# pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; draft=false; notes=; pos=
+limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
     --json) json=$2; shift 2 ;;
     -q) q=$2; shift 2 ;;
-    --limit|--branch) shift 2 ;;
+    --limit) limit=$2; shift 2 ;;
+    --branch) shift 2 ;;
+    -f) case $2 in query=*) gq=${2#query=} ;; esac; shift 2 ;;
     -t|--title) title=$2; shift 2 ;;
     -F|--body-file) bodyf=$2; shift 2 ;;
     -b|-c) text=$2; shift 2 ;;
@@ -60,19 +63,21 @@ case $cmd in
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    shown=0
     for d in "$D"/pr/*; do
       [ -d "$d" ] || continue; n=${d##*/}
       if [ "$state" = open ] && [ -z "$head" ]; then
-        [ "$(cat "$d/state")" != OPEN ] || printf '%s\t%s\t%s\n' "$n" "$(cat "$d/created" 2>/dev/null)" "$(cat "$d/title")"
+        [ "$(cat "$d/state")" = OPEN ] || continue
+        [ -z "$limit" ] || [ "$shown" -lt "$limit" ] || continue
+        shown=$((shown + 1)); printf '%s\t%s\t%s\n' "$n" "$(cat "$d/created" 2>/dev/null)" "$(cat "$d/title")"
         continue
       fi
       if [ "$state" = open ] && [ "$(cat "$d/state")" = OPEN ] && [ "$(cat "$d/head")" = "$head" ]; then echo "$n"; break; fi
-      if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr '\r\n\t' '   ' <"$d/body")"; fi
+      if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr -d '\r' <"$d/body" | tr '\t' ' ' | tr '\n' '\037')"; fi
     done ;;
   "pr view")
     p="$D/pr/$1"; h=$(headsha "$1" 2>/dev/null || true)
     case $json in
-      commits) [ ! -e "$D/pr-commits-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }; sort "$p/commits" 2>/dev/null | tail -1 || true ;;
       headRefOid) echo "$h" ;; baseRefName) cat "$p/base" ;; isDraft) cat "$p/draft" ;; state) cat "$p/state" ;;
       mergeCommit) cat "$p/merge" ;; title) cat "$p/title" ;; body) cat "$p/body" ;; url) echo "https://github.com/$R/pull/$1" ;;
       additions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $1 } END { print s + 0 }' ;;
@@ -96,6 +101,16 @@ case $cmd in
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
     cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
   "api user") login ;;
+  "api graphql")
+    [ ! -e "$D/pr-commits-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    n=$(printf '%s\n' "$gq" | sed -n 's/.*pullRequest(number: *\([0-9]*\)).*/\1/p'); case $gq in
+      *"commits(last: 1)"*) tail -1 "$D/pr/$n/commits" 2>/dev/null || true ;;
+      *"commits(first: 1)"*) head -1 "$D/pr/$n/commits" 2>/dev/null || true ;;
+      *) echo "gh-stub: no stand-in for this query" >&2; exit 1 ;;
+    esac ;;
+  "api repos/"*/git/matching-refs/tags/*)
+    [ ! -e "$D/tags-read-fails" ] || { cat "$D/tags-read-fails" >&2; [ -s "$D/tags-read-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
+    git --git-dir="$G" for-each-ref --format='%(refname)' refs/tags/ ;;
   "api repos/"*/collaborators/*/permission) l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p')

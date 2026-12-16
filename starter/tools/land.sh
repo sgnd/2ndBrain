@@ -1,7 +1,8 @@
 #!/bin/sh
 # land.sh: lands one pull request and keeps the plan in step with it.
 # Usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run]
-#   Run it in any checkout of the repository. The pull request is given by its number, never by an address.
+#   Run it in any checkout of the repository (it refuses when origin is another GitHub repository than the product's).
+#   The pull request is given by its number, never by an address.
 # What it trusts, and what it does not:
 #   - The text of a pull request can be edited by anyone who can edit the pull request, so land.sh does not
 #     read rows or issues from it. It reads the ship record that ship.sh posted as a comment, by the logged-in
@@ -47,6 +48,7 @@ done
 need_number "$pr"
 no() { echo "NOT LANDED $pr: $*"; exit 1; }
 R=$(repo); b=$(branch)
+need_origin
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 
 # 1. The ship record: posted by the logged-in user, for this head.

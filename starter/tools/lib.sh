@@ -3,7 +3,8 @@
 # read by org.awk. No tool holds a name, an address or a repository of its own.
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
-# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120).
+# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120),
+# KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
 
 kit_name=${0##*/}
@@ -41,11 +42,25 @@ org() {
   die "the key $1 is missing in $_f: add a row for it (ORGANIZATION.example.md shows each key)"
 }
 
+# origin_repo: owner/name of the GitHub repository that origin points to here, or the address itself when it is not
+# a github.com address (a local path, another host).
+origin_repo() { git remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##'; }
+
+# need_origin: a tool that acts on this checkout (push, tag, branch) refuses when origin is a GitHub repository other
+# than the product's (KIT_PRODUCT may name a product that is not the one in this folder). An origin that is no github.com
+# address cannot be compared and passes.
+need_origin() {
+  git remote get-url origin >/dev/null 2>&1 || die "no origin remote here: run it in a checkout of $(repo)"
+  case $(git remote get-url origin) in *github.com[:/]*) ;; *) return 0 ;; esac
+  _g=$(origin_repo | tr '[:upper:]' '[:lower:]'); _w=$(repo | tr '[:upper:]' '[:lower:]')
+  [ "$_g" = "$_w" ] || die "origin here is $_g, not $_w (the repository of the product): run it in a checkout of $_w"
+}
+
 # product: the product key of the current repository, found by its origin address in products.<name>.repo.
 product() {
   if [ -n "${KIT_PRODUCT:-}" ]; then printf '%s\n' "$KIT_PRODUCT"; return 0; fi
-  _url=$(git remote get-url origin 2>/dev/null) || die "no origin remote here: set KIT_PRODUCT"
-  _r=$(printf '%s\n' "$_url" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+  git remote get-url origin >/dev/null 2>&1 || die "no origin remote here: set KIT_PRODUCT"
+  _r=$(origin_repo)
   _p=$(org_all | awk -F'\t' -v want="$_r" '$1 ~ /^products\.[^.]+\.repo$/ && $2 == want { split($1, a, "."); print a[2]; exit }')
   [ -n "$_p" ] || die "no products.<name>.repo row says $_r in $(org_file): add it, or set KIT_PRODUCT"
   printf '%s\n' "$_p"
