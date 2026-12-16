@@ -117,8 +117,13 @@ kit_gh issue list -R "$R" --state all --limit 1000 --json number,state,title \
 kit_gh pr list -R "$R" --state merged --limit 200 --json number,body \
   -q '.[] | "\(.number)\t\(.body | gsub("\r"; "") | gsub("\t"; " ") | gsub("\n"; "\u001f"))"' >"$T/merged" || cant "cannot read the pull requests"
 kit_gh release list -R "$R" --limit 200 --json tagName -q '.[].tagName' >"$T/releases" || cant "cannot read the releases"
-# The tags of the repository itself, not of the folder: a repository with no tag gives an empty list.
-kit_gh api "repos/$R/git/matching-refs/tags/v" --paginate -q '.[].ref' >"$T/refs" || cant "cannot read the tags of $R"
+# The tags of the repository itself, not of the folder: a repository with no tag gives an empty list. A repository
+# with no commit at all answers "Git Repository is empty. (HTTP 409)": it has no tags, so that answer alone is an empty
+# list. Every other failure is NOT CHECKED.
+if ! kit_gh api "repos/$R/git/matching-refs/tags/v" --paginate -q '.[].ref' >"$T/refs" 2>"$T/referr"; then
+  if grep -q 'Git Repository is empty\. (HTTP 409)' "$T/referr"; then : >"$T/refs"
+  else cat "$T/referr" >&2; cant "cannot read the tags of $R"; fi
+fi
 sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' "$T/refs" | sort -u >"$T/tags"
 : >"$T/out"
 # shellcheck disable=SC2013  # tag names hold no spaces

@@ -141,6 +141,8 @@ mutate land.sh 'need_origin' ':' "land.sh runs in a checkout of another reposito
 mutate start-branch.sh 'need_origin' ':' "start-branch.sh branches a checkout of another repository"
 mutate sync-check.sh 'kit_gh api "repos/$R/git/matching-refs/tags/v" --paginate -q '"'"'.[].ref'"'"' >"$T/refs"' 'git ls-remote --tags origin >"$T/refs"' "the tags are read from the folder, not from the repository of the product"
 mutate sync-check.sh 'cant "cannot read the tags of $R"' 'true' "tags that cannot be read are called in sync"
+mutate sync-check.sh "if grep -q 'Git Repository is empty" "if true || grep -q 'Git Repository is empty" "any failure to read the tags is taken for an empty repository"
+mutate sync-check.sh "Git Repository is empty\\. (HTTP 409)' \"\$T/referr\"" "Git Repository is empty\\. (HTTP 409)' /dev/null" "an empty repository is not told from other failures"
 mutate sync-check.sh '  if [ -n "$sincerel" ] && upto "$v" "$sincerel"; then continue; fi' '  :' "a tag from before the kit is asked for a release entry"
 mutate sync-check.sh 'if (l != "") noneok = 1' 'noneok = 1' "Row: none with no reason is a statement"
 mutate sync-check.sh 'if (ln[q] ~ /^[Rr][Oo][Ww]:/)' 'if (ln[q] ~ /[Rr][Oo][Ww]:/)' "Row: none inside a line is a statement"

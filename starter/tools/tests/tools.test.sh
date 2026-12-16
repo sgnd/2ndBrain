@@ -644,6 +644,12 @@ fx sync-notags
 t "sync-check: a repository with no tags is in sync, not an error" 0 "in sync" sh "$tools/sync-check.sh"
 : >"$STUB_DIR/tags-read-fails"
 t "sync-check: tags that cannot be read are NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the tags of demo/app)" sh "$tools/sync-check.sh"
+printf 'gh: Git Repository is empty. (HTTP 409)\n' >"$STUB_DIR/tags-read-fails"
+t "sync-check: a repository with no commit has no tags: the check goes on" 0 "in sync" sh "$tools/sync-check.sh"
+printf 'gh: Must have admin rights to Repository. (HTTP 403)\n' >"$STUB_DIR/tags-read-fails"
+t "sync-check: another HTTP error on the tags is still NOT CHECKED" 2 "NOT CHECKED (cannot read the tags of demo/app)" sh "$tools/sync-check.sh"
+printf 'gh: Conflict (HTTP 409)\n' >"$STUB_DIR/tags-read-fails"
+t "sync-check: a 409 that is not the empty repository is still NOT CHECKED" 2 "NOT CHECKED (cannot read the tags of demo/app)" sh "$tools/sync-check.sh"
 
 # A tool that acts on the checkout (push, tag, branch) refuses when origin is another GitHub repository than the product's.
 fx origin-guard
