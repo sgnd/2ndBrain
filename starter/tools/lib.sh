@@ -149,7 +149,7 @@ rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_col
 # "Closes #12", "Fixes <repository>#12", or "Refs" and the address of an issue.
 body_rows() {
   grep -iE '^Row:' "$1" | sed -E 's/^[Rr][Oo][Ww]: *//' | awk '{ gsub(/[,;. ]+/, "\n"); print }' |
-    grep -E '^[A-Z][A-Z]?[A-Z]?[0-9]+$' || true
+    grep -E '^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$' || true
 }
 body_issues() {
   grep -iE '^(closes|fixes|resolves|refs) +' "$1" | awk -v R="$2" '{

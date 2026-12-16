@@ -6,6 +6,7 @@ What changed in this repository, newest first. No release has been tagged yet, s
 
 ### Added
 
+- A row ID may hold a hyphen and one to three more letters before its number, such as `A-MV1`: `rows.awk`, `ship.sh`, `sync-check.sh` and the `Row:` line read it. `next-id.sh` still gives IDs without a hyphen.
 - `products.<name>.since_release`: `sync-check.sh` does not ask a release up to this version for a `Rollback:` line, for releases made before the kit was adopted. Not set: every release is asked. A value that is not `vX.Y.Z` is refused.
 - `products.<name>.done_row_needs_pr`: with `no`, `sync-check.sh` does not ask a done row to name a pull request, for a list that also holds work that needs none. The default stays `yes`; any other value is refused.
 - `starter/tools/convert-links.sh` (with `convert-links.awk`): turns wiki-style links and embeds in a notes folder into relative Markdown links, skips fenced and inline code, encodes spaces as `%20`, turns a link whose note does not exist into plain text and lists it, and has a dry run. `check-kit.sh --notes` no longer reports a shell character class such as `[[:alpha:]]` as a wiki-style link. `tests/links.test.sh`, with mutation cases in `breakage.test.sh`, and a step in the checks workflow.

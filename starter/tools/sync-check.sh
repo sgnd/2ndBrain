@@ -56,7 +56,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" '
   {
     pr = $1; body = $2; named = ""
     t = body
-    while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
+    while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
     while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves|[Rr]efs) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if ((R r) in byissue) named = named " " byissue[R r]; t = substr(t, RSTART + RLENGTH) }
     m = split(named, ids, " "); hit = 0
@@ -78,7 +78,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" '
     }
     for (k in ist) {
       if (ist[k] != "OPEN" || (k in byissue)) continue
-      t = ttl[k]; if (match(t, /^[A-Z][A-Z]?[A-Z]?[0-9]+:/) && (substr(t, 1, RLENGTH - 1) in st)) continue
+      t = ttl[k]; if (match(t, /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+:/) && (substr(t, 1, RLENGTH - 1) in st)) continue
       print "issue-without-row\t" k "\tno row links it" >> OUT
     }
   }' "$T/rows" "$T/issues" "$T/merged"
