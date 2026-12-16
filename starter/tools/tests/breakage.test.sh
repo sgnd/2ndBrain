@@ -37,6 +37,7 @@ mutate() {
 
 mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
 mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
+mutate rows.awk 'iss = gapissue(st)' 'iss = iss' "an issue named in the status cell is not read"
 mutate rows.awk '(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$/) next' '[0-9]+$/) next' "an ID with a hyphen is not read as a row"
 mutate next-id.sh '[A-Z]|[A-Z][A-Z]|[A-Z][A-Z][A-Z]) ;;' '*) ;;' "a prefix of any characters passes"
 mutate add-row.sh '--prefix) prefix=${2:?}; shift 2 ;;' '--prefix) shift 2 ;;' "add-row ignores --prefix"

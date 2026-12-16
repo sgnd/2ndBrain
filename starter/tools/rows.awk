@@ -5,7 +5,7 @@
 # (products.<name>.columns, "7,8" by default). icol 0 means the list has no issue cell. The default is read by
 # lib.sh, not here. When the issue cell is missing, empty, "none" or "-", the issue is read from the gap text, from
 # the first "Issue: https://github.com/<owner>/<repo>/issues/<n>" in it, and printed as <owner>/<repo>#<n>.
-# A real issue cell always wins over the text.
+# When the gap text names none, the status cell is read the same way. A real issue cell always wins over the text.
 # The state comes from the first word of the status cell, because mark-row.sh writes the newest state first:
 #   done: Done Released Merged Shipped Fixed; dropped: Dropped Closed Superseded; deferred: Deferred;
 #   anything else (Open, Part done, Started) is open.
@@ -35,5 +35,6 @@ BEGIN { SOH = sprintf("%c", 1) }
   st = trim(f[scol + 1]); gsub(SOH, "|", st); gap = trim(f[3]); gsub(SOH, "|", gap)
   iss = (icol > 0) ? trim(f[icol + 1]) : ""
   if (iss == "" || iss == "none" || iss == "-") iss = gapissue(gap)
+  if (iss == "" || iss == "none" || iss == "-") iss = gapissue(st)
   printf "%s\t%s\t%s\t%s\t%d\t%s\n", id, state(st), iss, st, NR, gap
 }
