@@ -5,7 +5,10 @@
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
-# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file).
+# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file),
+# pr/<n>/created (the creation time `pr list --state open` prints, default: when the stub made the pull request),
+# pr/<n>/commits (one commit date per line, printed as the newest by `pr view --json commits`), open-pr-list-fails and
+# pr-commits-fail (any file: that read exits 1), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -53,17 +56,23 @@ case $cmd in
   "pr create")
     n=$(num); p="$D/pr/$n"; mkdir -p "$p"
     echo "$head" >"$p/head"; echo "$base" >"$p/base"; printf '%s\n' "$title" >"$p/title"; cp "$bodyf" "$p/body"
-    echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"
+    echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"; date -u +%Y-%m-%dT%H:%M:%SZ >"$p/created"
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
+    [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     for d in "$D"/pr/*; do
       [ -d "$d" ] || continue; n=${d##*/}
+      if [ "$state" = open ] && [ -z "$head" ]; then
+        [ "$(cat "$d/state")" != OPEN ] || printf '%s\t%s\t%s\n' "$n" "$(cat "$d/created" 2>/dev/null)" "$(cat "$d/title")"
+        continue
+      fi
       if [ "$state" = open ] && [ "$(cat "$d/state")" = OPEN ] && [ "$(cat "$d/head")" = "$head" ]; then echo "$n"; break; fi
       if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr '\r\n\t' '   ' <"$d/body")"; fi
     done ;;
   "pr view")
-    p="$D/pr/$1"; h=$(headsha "$1")
+    p="$D/pr/$1"; h=$(headsha "$1" 2>/dev/null || true)
     case $json in
+      commits) [ ! -e "$D/pr-commits-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }; sort "$p/commits" 2>/dev/null | tail -1 || true ;;
       headRefOid) echo "$h" ;; baseRefName) cat "$p/base" ;; isDraft) cat "$p/draft" ;; state) cat "$p/state" ;;
       mergeCommit) cat "$p/merge" ;; title) cat "$p/title" ;; body) cat "$p/body" ;; url) echo "https://github.com/$R/pull/$1" ;;
       additions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $1 } END { print s + 0 }' ;;
@@ -88,6 +97,7 @@ case $cmd in
     cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
   "api user") login ;;
   "api repos/"*/collaborators/*/permission) l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
+  "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p')
     case $q in *user.login*) cat "$D/pr/$n/reviews" ;; *) awk '{ print $1 }' "$D/pr/$n/reviews" ;; esac ;;
   "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;

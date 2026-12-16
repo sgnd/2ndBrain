@@ -41,7 +41,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. Optionally with a neutral squash text (title only, empty body). |
 | `land.sh` | Review gate, merge, then closes the issues and marks the rows done or part done as the ship record says, then reads main's CI. |
 | `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
-| `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree. |
+| `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree, names open pull requests that stand still (`stale-pr`), and the newest release that a notice note or a pinned version does not know (`release-not-known`). Both are set per product in the organization file. |
 | `fill-template.sh` | Fills a template from your organization file. |
 | `convert-links.sh` | Turns wiki-style links and embeds in a notes folder into relative Markdown links; `--dry-run` writes nothing; a link whose note does not exist becomes plain text and is listed. |
 | `check-kit.sh` | Fails when `ORGANIZATION.md` is tracked, a tool holds a value that belongs in it, or a note holds a `[[wikilink]]` or a link to no file. |

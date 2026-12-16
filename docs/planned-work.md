@@ -42,6 +42,6 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 | Pull request to row | The pull request text has a line `Row: AB12` (finishes the row), `Row: AB12 part` (part of it) or `Row: none, <reason>` (no row), or `Closes #12`. `ship.sh` refuses a text that has none of them. With `products.<name>.row_required_from` set, it refuses from that day a text without a `Row:` line. |
 | Merge to row | `land.sh` marks the named rows, and the rows that link a closed issue, as done, with the pull request address. A row named `part` is marked "Part done" and stays open. |
 | Release to row | `release.sh` marks the done rows of the merged pull requests as released. |
-| Check | `sync-check.sh` lists every place where the list, the issues, the pull requests and the releases disagree. |
+| Check | `sync-check.sh` lists every place where the list, the issues, the pull requests and the releases disagree. It also lists open pull requests with no commit for a number of days (`stale-pr`) and a release that its notice note or a consumer's pinned version does not know (`release-not-known`). |
 
 The tools change the list file only. They never commit it: commit your notes with your own tool. The notes around the list are plain Markdown files: [notes are plain files](notes-are-plain-files.md).
