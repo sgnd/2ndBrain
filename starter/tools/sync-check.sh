@@ -17,8 +17,16 @@
 #   (an issue whose row is in a list named by products.<name>.also_lists is not an issue-without-row)
 #   release-without-rollback  a release entry whose notes have no "Rollback:" line (only releases newer than
 #                           products.<name>.since_release, the last one before you adopted the kit)
-# Reads only: the list, git ls-remote, and gh calls that list or view.
+#   stale-pr                an open pull request opened more than products.<name>.stale_pr_days days ago (default 7)
+#                           with no commit in those days; off with stale_pr_days off. Only commits count as an
+#                           update: a comment or a review does not
+#   release-not-known       the newest vX.Y.Z tag (above since_release) has no notice note in
+#                           products.<name>.release_notice_dir (a note whose file name holds the version and the word
+#                           "notice"), or a file named by a products.<name>.release_pin.<n> row still says another
+#                           version. Not set: not checked
+# Reads only: the list, git ls-remote, the notice folder, and gh calls that list or view.
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
+# The "in sync" line says what the check cannot see.
 set -u
 . "$(dirname "$0")/lib.sh"
 summary=0
@@ -31,7 +39,42 @@ case $sincerel in ''|v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "$kit_name: products.<nam
 # upto <version> <version>: true when the first is not newer than the second (numbers compared part by part).
 upto() { awk -v a="$1" -v b="$2" 'BEGIN { sub(/^v/, "", a); sub(/^v/, "", b); split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) exit 0; if (x[i] + 0 > y[i] + 0) exit 1 } exit 0 }'; }
 case $needpr in yes|no) ;; *) echo "$kit_name: products.<name>.done_row_needs_pr is \"$needpr\": write yes or no" >&2; exit 2 ;; esac
+staledays=$(pkey stale_pr_days 7) || exit 2
+case $staledays in off) ;; ''|*[!0-9]*|0*) echo "$kit_name: products.<name>.stale_pr_days is \"$staledays\": write a whole number of days above 0, or off" >&2; exit 2 ;; esac
+# days_back <YYYY-MM-DD> <days>: the date that many days earlier (civil calendar, no date(1) options that differ by system).
+days_back() {
+  awk -v d="$1" -v n="$2" 'BEGIN {
+    split(d, a, "-"); y = a[1] + 0; m = a[2] + 0; dd = a[3] + 0
+    if (m <= 2) y--
+    era = int(y / 400); yoe = y - era * 400; mp = (m + 9) % 12; doy = int((153 * mp + 2) / 5) + dd - 1
+    z = era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy - n
+    era = int(z / 146097); doe = z - era * 146097
+    yoe = int((doe - int(doe / 1460) + int(doe / 36524) - int(doe / 146096)) / 365)
+    y = yoe + era * 400; doy = doe - (365 * yoe + int(yoe / 4) - int(yoe / 100)); mp = int((5 * doy + 2) / 153)
+    dd = doy - int((153 * mp + 2) / 5) + 1; m = (mp < 10) ? mp + 3 : mp - 9; if (m <= 2) y++
+    printf "%04d-%02d-%02d\n", y, m, dd }'
+}
+# notes_path <path>: "~/" is the home folder; a path that is not absolute starts at org.notes_dir.
+notes_path() {
+  # shellcheck disable=SC2088  # "~/" is matched as text on purpose: a value read from the file is not expanded
+  case $1 in "~/"*) printf '%s\n' "$HOME/${1#"~/"}"; return 0 ;; /*) printf '%s\n' "$1"; return 0 ;; esac
+  _n=$(org org.notes_dir "")
+  # shellcheck disable=SC2088
+  case $_n in "~/"*) _n="$HOME/${_n#"~/"}" ;; esac
+  if [ -n "$_n" ]; then printf '%s\n' "$_n/$1"; else printf '%s\n' "$1"; fi
+}
+noticedir=$(pkey release_notice_dir "") || exit 2
+if [ -n "$noticedir" ]; then
+  noticedir=$(notes_path "$noticedir")
+  [ -d "$noticedir" ] || { echo "$kit_name: products.<name>.release_notice_dir names $noticedir, which is not a folder" >&2; exit 2; }
+fi
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sync.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+# products.<name>.release_pin.<n>: owner/repo|path|pattern. The first line of that file that matches the pattern
+# (grep -E) holds the version the consumer pins. In the organization file a pipe is written \|.
+P=$(product) || exit 2
+org_all | awk -F'\t' -v pre="products.$P.release_pin." 'index($1, pre) == 1 && substr($1, length(pre) + 1) ~ /^[0-9]+$/ { print $1 "\t" $2 }' >"$T/pins"
+badpin=$(awk -F'\t' '{ n = split($2, a, "|"); if (n != 3 || a[1] !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ || a[2] == "" || a[3] == "") { print $1; exit } }' "$T/pins")
+[ -z "$badpin" ] || { echo "$kit_name: $badpin must read owner/repo|path|pattern (a pipe is written \\| in the organization file; the pattern holds no pipe)" >&2; exit 2; }
 cant() { echo "SUMMARY $R: NOT CHECKED ($*)"; exit 2; }
 rows >"$T/rows" || cant "cannot read the list"
 # Rows kept in another list (products.<name>.also_lists): their IDs and issues, so an issue of this repository
@@ -59,6 +102,42 @@ for v in $(cat "$T/releases"); do
 done
 # shellcheck disable=SC2013
 for v in $(cat "$T/tags"); do grep -qx "$v" "$T/releases" || printf 'tag-without-release\t%s\tno release entry\n' "$v" >>"$T/out"; done
+
+# stale-pr: an open pull request opened before the cutoff day with no commit since then. Commits are asked for one pull
+# request at a time, and only for the old ones (asking for the commits of all of them at once exceeds GitHub's node limit).
+if [ "$staledays" != off ]; then
+  cutoff=$(days_back "$(today)" "$staledays")
+  kit_gh pr list -R "$R" --state open --limit 200 --json number,createdAt,title \
+    -q '.[] | "\(.number)\t\(.createdAt)\t\(.title)"' >"$T/open" || cant "cannot read the open pull requests"
+  while IFS=$(printf '\t') read -r n created title; do
+    [ -n "$n" ] || continue
+    awk -v a="${created%%T*}" -v b="$cutoff" 'BEGIN { exit !(a < b) }' || continue
+    last=$(kit_gh pr view "$n" -R "$R" --json commits -q '[.commits[].committedDate] | max // ""' </dev/null) || cant "cannot read the commits of pull request #$n"
+    last=${last%%T*}
+    if [ -z "$last" ]; then d="no commit"; elif awk -v a="$last" -v b="$cutoff" 'BEGIN { exit !(a < b) }'; then d="last commit $last"; else continue; fi
+    printf 'stale-pr\t#%s\topened %s, %s: %s\n' "$n" "${created%%T*}" "$d" "$title" >>"$T/out"
+  done <"$T/open"
+fi
+
+# release-not-known: the newest vX.Y.Z tag against its notice note and the pinned versions of the consumers.
+tag=$(sort -t. -k1.2,1n -k2,2n -k3,3n "$T/tags" | tail -1)
+if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ] && ! { [ -n "$sincerel" ] && upto "$tag" "$sincerel"; }; then
+  ver=${tag#v}; hy=$(printf '%s' "$ver" | tr . -)
+  if [ -n "$noticedir" ]; then
+    found=0
+    for f in "$noticedir"/*-"$hy"-*notice*.md "$noticedir"/*-v"$hy"-*notice*.md; do [ -f "$f" ] && found=1; done
+    [ $found = 1 ] || printf 'release-not-known\t%s\tno notice note for %s in %s\n' "$tag" "$tag" "$noticedir" >>"$T/out"
+  fi
+  while IFS=$(printf '\t') read -r _ spec; do
+    r=${spec%%|*}; rest=${spec#*|}; path=${rest%%|*}; pat=${rest#*|}
+    if kit_gh api "repos/$r/contents/$path" -H 'Accept: application/vnd.github.raw+json' >"$T/pin" </dev/null 2>/dev/null; then
+      have=$(grep -E -- "$pat" "$T/pin" | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+      [ "$have" = "$ver" ] || printf 'release-not-known\t%s\t%s %s pins %s\n' "$tag" "$r" "$path" "${have:-no version}" >>"$T/out"
+    else
+      printf 'release-not-known\t%s\t%s %s could not be read\n' "$tag" "$r" "$path" >>"$T/out"
+    fi
+  done <"$T/pins"
+fi
 
 awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
   BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[oo[q]] = 1 }
@@ -96,10 +175,19 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   }' "$T/rows" "$T/issues" "$T/merged"
 
 total=0; line="SUMMARY $R:"
-for g in duplicate-id done-row-open-issue open-row-closed-issue issue-without-row open-row-merged-pr merged-pr-without-row done-row-without-pr tag-without-release release-without-rollback; do
+for g in duplicate-id done-row-open-issue open-row-closed-issue issue-without-row open-row-merged-pr merged-pr-without-row done-row-without-pr tag-without-release release-without-rollback stale-pr release-not-known; do
   c=$(awk -F'\t' -v g="$g" '$1 == g' "$T/out" | wc -l | tr -d ' ')
   total=$((total + c)); [ "$c" = 0 ] || line="$line $g=$c"
   [ "$summary" = 1 ] || awk -F'\t' -v g="$g" '$1 == g { print g " " $2 ": " $3 }' "$T/out" | sort
 done
-if [ "$total" = 0 ]; then echo "$line in sync"; exit 0; fi
+# What an "in sync" cannot see, said every time.
+if [ "$staledays" = off ]; then blind="stale-pr is off (stale_pr_days)"
+else blind="stale-pr counts commits only, so a comment or a review does not keep a pull request fresh"; fi
+if [ -z "$noticedir" ] && [ ! -s "$T/pins" ]; then blind="$blind; release-not-known is off (no release_notice_dir, no release_pin row)"
+else
+  reads=; [ -z "$noticedir" ] || reads="$reads, the notice notes in release_notice_dir"
+  [ ! -s "$T/pins" ] || reads="$reads, the release_pin files"
+  blind="$blind; release-not-known reads only the newest tag$reads"
+fi
+if [ "$total" = 0 ]; then echo "$line in sync (cannot see: $blind)"; exit 0; fi
 echo "$line: NOT IN SYNC ($total)"; exit 1

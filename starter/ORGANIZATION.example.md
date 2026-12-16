@@ -54,6 +54,9 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.also_lists` | other/planned-work.md | sync-check.sh: other lists, separated by commas, that may hold the row of an issue of this repository (default: none) |
 | `products.app.since_release` | v0.0.0 | sync-check.sh: releases up to this version are not asked for a `Rollback:` line (default: every release is asked) |
 | `products.app.done_row_needs_pr` | yes | sync-check.sh: no means a done row is not asked to name a pull request, for a list that also holds work that needs none (default yes) |
+| `products.app.stale_pr_days` | 7 | sync-check.sh: an open pull request opened more than this many days ago, with no commit in those days, is reported as `stale-pr`. A whole number above 0, or `off` (default 7) |
+| `products.app.release_notice_dir` | plans | sync-check.sh: a folder of notes (relative to `org.notes_dir`) that holds one notice note per release. The newest `vX.Y.Z` tag needs a note there whose file name holds the version with hyphens (`v1-2-3` or `1-2-3`) and the word `notice`, such as `2026-01-15-v1-2-3-consumer-notice.md`. Not set: not checked |
+| `products.app.release_pin.1` | `acme/site\|package.json\|"app"` | sync-check.sh: `owner/repo\|path\|pattern`. The first line of that file (read on GitHub) that matches the pattern (`grep -E`, no pipe in it) must name the newest tag's version. One row per file, numbered `.1`, `.2`, and so on. Not set: no pin is checked |
 
 ## Private words
 

@@ -487,6 +487,116 @@ printf 'Notes.\n\nRollback: do it again.\n' >"$STUB_DIR/release/v0.1.0/notes"
 t "sync-check: tag, release and rollback agree" 0 "in sync" sh "$tools/sync-check.sh"
 t "sync-check: an unreadable list is NOT CHECKED, never in sync" 2 "NOT CHECKED" sh -c "rm $F/notes/gaps.md; sh $tools/sync-check.sh"
 
+# stale-pr: opr <n> <created> <newest commit date or -> <title>: an open pull request with those dates. KIT_DATE is 2026-12-07,
+# so with the default of 7 days the cutoff is 2026-11-30: a pull request is stale when it was opened before that day and has
+# no commit on or after it.
+opr() { d="$STUB_DIR/pr/$1"; mkdir -p "$d"; echo "feat/p$1" >"$d/head"; echo main >"$d/base"; printf '%s\n' "$4" >"$d/title"; : >"$d/body"; echo OPEN >"$d/state"; echo "$2" >"$d/created"; [ "$3" = - ] || echo "$3" >"$d/commits"; }
+fx sync-stale
+t "sync-check: no open pull request, in sync, and it says what it cannot see" 0 "in sync (cannot see:" sh "$tools/sync-check.sh"
+present "sync-check: the in-sync line names the commits-only blind spot of stale-pr" "stale-pr counts commits only"
+opr 11 2026-11-01T10:00:00Z 2026-11-02T10:00:00Z "feat: old work"
+t "sync-check: an old pull request with an old last commit is stale" 1 "stale-pr #11: opened 2026-11-01, last commit 2026-11-02: feat: old work" sh "$tools/sync-check.sh"
+t "sync-check: the SUMMARY counts stale-pr" 1 "stale-pr=1" sh "$tools/sync-check.sh" --summary
+absent "sync-check: a mismatch line does not claim to be in sync" "in sync"
+opr 12 2026-11-01T10:00:00Z 2026-12-05T10:00:00Z "feat: old but active"
+t "sync-check: an old pull request with a recent commit is not stale" 1 "stale-pr #11" sh "$tools/sync-check.sh"
+absent "sync-check: a recent commit keeps an old pull request fresh" "stale-pr #12"
+opr 13 2026-12-05T10:00:00Z - "feat: new, no commit read"
+t "sync-check: a new pull request is not stale, whatever its commits" 1 "stale-pr #11" sh "$tools/sync-check.sh"
+absent "sync-check: a pull request opened inside the window is not asked for its commits" "stale-pr #13"
+opr 14 2026-11-01T10:00:00Z - "feat: old, no commit"
+t "sync-check: an old pull request with no commit is stale" 1 "stale-pr #14: opened 2026-11-01, no commit: feat: old, no commit" sh "$tools/sync-check.sh"
+opr 15 2026-11-30T23:00:00Z - "feat: opened on the cutoff day"
+t "sync-check: opened on the cutoff day is not older than seven days" 1 "stale-pr #14" sh "$tools/sync-check.sh"
+absent "sync-check: the cutoff day itself is inside the window" "stale-pr #15"
+opr 16 2026-11-29T23:00:00Z - "feat: opened the day before"
+t "sync-check: opened the day before the cutoff is stale" 1 "stale-pr #16" sh "$tools/sync-check.sh"
+opr 17 2026-11-01T10:00:00Z 2026-11-30T00:00:00Z "feat: commit on the cutoff day"
+t "sync-check: a commit on the cutoff day counts as an update" 1 "stale-pr #14" sh "$tools/sync-check.sh"
+absent "sync-check: a commit on the cutoff day keeps it fresh" "stale-pr #17"
+fx sync-stale-days
+opr 21 2026-12-01T10:00:00Z 2026-12-02T10:00:00Z "feat: six days quiet"
+t "sync-check: five quiet days is not stale by default" 0 "in sync" sh "$tools/sync-check.sh"
+printf '| `products.app.stale_pr_days` | 3 |\n' >>"$KIT_ORG"
+t "sync-check: stale_pr_days 3 makes it stale" 1 "stale-pr #21" sh "$tools/sync-check.sh"
+sed 's/stale_pr_days` | 3 |/stale_pr_days` | 7 |/' "$KIT_ORG" >"$KIT_ORG.seven"
+t "sync-check: stale_pr_days 7 is the default" 0 "in sync" env KIT_ORG="$KIT_ORG.seven" sh "$tools/sync-check.sh"
+sed 's/stale_pr_days` | 3 |/stale_pr_days` | off |/' "$KIT_ORG" >"$KIT_ORG.off"
+: >"$STUB_DIR/calls"
+t "sync-check: stale_pr_days off reports nothing" 0 "in sync" env KIT_ORG="$KIT_ORG.off" sh "$tools/sync-check.sh"
+present "sync-check: with stale_pr_days off the in-sync line says stale-pr is off" "stale-pr is off"
+t "sync-check: with stale_pr_days off the open pull requests are not even read" 1 - grep -q "state open" "$STUB_DIR/calls"
+for val in soon 0 -3 2.5; do
+  sed "s/stale_pr_days\` | 3 |/stale_pr_days\` | $val |/" "$KIT_ORG" >"$KIT_ORG.bad"
+  t "sync-check: a stale_pr_days value of $val is refused" 2 "stale_pr_days" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
+done
+fx sync-stale-read
+opr 31 2026-11-01T10:00:00Z 2026-11-02T10:00:00Z "feat: old"
+: >"$STUB_DIR/open-pr-list-fails"
+t "sync-check: unreadable open pull requests are NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the open pull requests)" sh "$tools/sync-check.sh"
+rm "$STUB_DIR/open-pr-list-fails"; : >"$STUB_DIR/pr-commits-fail"
+t "sync-check: unreadable commits of an old pull request are NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the commits of pull request #31)" sh "$tools/sync-check.sh"
+
+# release-not-known: the newest vX.Y.Z tag against a notice note in release_notice_dir and the files named by release_pin rows.
+rel() { for v in "$@"; do git tag -a "$v" -m "$v"; git push -q origin "$v"; mkdir -p "$STUB_DIR/release/$v"; printf 'Notes.\n\nRollback: do it again.\n' >"$STUB_DIR/release/$v/notes"; done; }
+pin() { mkdir -p "$STUB_DIR/contents/demo/site"; printf '%s\n' "$1" >"$STUB_DIR/contents/demo/site/package.json"; }
+fx sync-notice
+rel v0.1.0 v0.2.0
+t "sync-check: with no notice or pin settings the newest tag is not asked for anything" 0 "in sync" sh "$tools/sync-check.sh"
+present "sync-check: the in-sync line says release-not-known is off" "release-not-known is off"
+mkdir -p "$F/notes/plans"
+printf '| `products.app.release_notice_dir` | %s |\n' "$F/notes/plans" >>"$KIT_ORG"
+t "sync-check: the newest tag has no notice note" 1 "release-not-known v0.2.0: no notice note for v0.2.0 in $F/notes/plans" sh "$tools/sync-check.sh"
+t "sync-check: the SUMMARY counts release-not-known" 1 "release-not-known=1" sh "$tools/sync-check.sh" --summary
+absent "sync-check: only the newest tag is asked for a notice" "release-not-known v0.1.0"
+: >"$F/notes/plans/2026-12-07-v0-2-0-release.md"
+t "sync-check: a note without notice in its name is no notice" 1 "release-not-known v0.2.0" sh "$tools/sync-check.sh"
+: >"$F/notes/plans/2026-12-07-v0-20-0-consumer-notice.md"
+t "sync-check: the notice of v0.20.0 is not the notice of v0.2.0" 1 "release-not-known v0.2.0" sh "$tools/sync-check.sh"
+: >"$F/notes/plans/2026-12-07-v0-2-1-consumer-notice.md"
+t "sync-check: the notice of v0.2.1 is not the notice of v0.2.0" 1 "release-not-known v0.2.0" sh "$tools/sync-check.sh"
+: >"$F/notes/plans/2026-12-07-v0-2-0-consumer-notice.md"
+t "sync-check: a notice note for the newest tag is known" 0 "in sync" sh "$tools/sync-check.sh"
+present "sync-check: the in-sync line names what release-not-known reads" "release-not-known reads only the newest tag"
+rm "$F/notes/plans/2026-12-07-v0-2-0-consumer-notice.md"; : >"$F/notes/plans/2026-12-07-0-2-0-consumer-notice.md"
+t "sync-check: a notice note may name the version without the v" 0 "in sync" sh "$tools/sync-check.sh"
+sed 's#release_notice_dir` | [^ ]*plans |#release_notice_dir` | plans |#' "$KIT_ORG" >"$KIT_ORG.rel"
+printf '| `org.notes_dir` | %s |\n' "$F/notes" >>"$KIT_ORG.rel"
+t "sync-check: a relative release_notice_dir starts at org.notes_dir" 0 "in sync" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
+sed 's#release_notice_dir` | [^ ]*plans |#release_notice_dir` | nowhere |#' "$KIT_ORG" >"$KIT_ORG.rel"
+t "sync-check: a release_notice_dir that is no folder is refused" 2 "release_notice_dir" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
+rm "$F/notes/plans/2026-12-07-0-2-0-consumer-notice.md"
+printf '| `products.app.since_release` | v0.2.0 |\n' >>"$KIT_ORG"
+t "sync-check: a tag up to since_release is not asked for a notice" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-order
+rel v0.9.0 v0.10.0
+mkdir -p "$F/notes/plans"; : >"$F/notes/plans/2026-12-07-v0-10-0-consumer-notice.md"
+printf '| `products.app.release_notice_dir` | %s |\n' "$F/notes/plans" >>"$KIT_ORG"
+t "sync-check: the newest tag is the highest number, v0.10.0 above v0.9.0" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-pin
+rel v0.2.0
+printf '| `products.app.release_pin.1` | demo/site\\|package.json\\|"app" |\n' >>"$KIT_ORG"
+pin '"app": "0.1.9",'
+t "sync-check: a pin that names an older version" 1 "release-not-known v0.2.0: demo/site package.json pins 0.1.9" sh "$tools/sync-check.sh"
+pin '"app": "0.2.0",'
+t "sync-check: a pin that names the newest version is known" 0 "in sync" sh "$tools/sync-check.sh"
+present "sync-check: the in-sync line names the pins it read" "the release_pin files"
+pin '"other": "0.2.0",'
+t "sync-check: a pin whose line is not in the file" 1 "demo/site package.json pins no version" sh "$tools/sync-check.sh"
+rm "$STUB_DIR/contents/demo/site/package.json"
+t "sync-check: a pin file that cannot be read is reported, not skipped" 1 "demo/site package.json could not be read" sh "$tools/sync-check.sh"
+pin '"app": "0.2.0",'
+printf '| `products.app.release_pin.2` | demo/other\\|VERSION\\|^v |\n' >>"$KIT_ORG"
+mkdir -p "$STUB_DIR/contents/demo/other"; printf 'v0.2.1\n' >"$STUB_DIR/contents/demo/other/VERSION"
+t "sync-check: every pin is read, the second too" 1 "demo/other VERSION pins 0.2.1" sh "$tools/sync-check.sh"
+absent "sync-check: a pin at the newest version is not listed" "demo/site package.json pins"
+sed 's#demo/other\\|VERSION\\|^v#demo/other\\|VERSION#' "$KIT_ORG" >"$KIT_ORG.bad"
+t "sync-check: a pin with two fields is refused" 2 "release_pin.2" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
+sed 's#demo/other\\|VERSION\\|^v#demo/other\\|VERSION\\|^v\\|x#' "$KIT_ORG" >"$KIT_ORG.bad"
+t "sync-check: a pin with a pipe in its pattern is refused" 2 "release_pin.2" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
+sed 's#demo/other\\|VERSION\\|^v#other\\|VERSION\\|^v#' "$KIT_ORG" >"$KIT_ORG.bad"
+t "sync-check: a pin whose repository is not owner/name is refused" 2 "release_pin.2" env KIT_ORG="$KIT_ORG.bad" sh "$tools/sync-check.sh"
+
 # ---------------------------------------------------------------- fill-template, check-kit
 fx fill
 printf '| `org.name` | Acme Example Ltd |\n| `org.short_name` | Acme |\n' >>"$KIT_ORG"

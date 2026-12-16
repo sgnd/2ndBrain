@@ -120,6 +120,13 @@ You run the tools by path, from inside your product repository. The kit is never
    `--prefix` to `next-id.sh` and `add-row.sh`.
    A product in several repositories gets one `products.<name>.repo` row per repository; the siblings set
    `products.<name>.shares_list_with` to the key that holds the list, prefix and columns.
+   Two more checks are tuned in the same file. `stale-pr` reports an open pull request opened more than
+   `products.<name>.stale_pr_days` days ago (default 7) with no commit in those days; only commits count, a comment
+   or a review does not; `off` switches it off. `release-not-known` is off until you set what it reads: a folder of
+   notice notes in `products.<name>.release_notice_dir` (the newest `vX.Y.Z` tag needs a note there whose file name
+   holds the version with hyphens and the word `notice`), and one `products.<name>.release_pin.<n>` row for each file of
+   another repository that pins this product's version (`owner/repo\|path\|pattern`). It looks only at the newest tag. When
+   everything agrees, the "in sync" line still says what the check cannot see.
 
 ## What is yours and what is the kit's
 
