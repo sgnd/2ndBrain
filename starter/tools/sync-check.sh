@@ -1,7 +1,8 @@
 #!/bin/sh
 # sync-check.sh: walks every link of the chain and prints what does not agree, one line each, then a SUMMARY.
 # Usage: sh sync-check.sh [--summary]
-#   Run it in a checkout of the repository; the list and the repository come from ORGANIZATION.md.
+#   Run it anywhere: the repository is the product's (KIT_PRODUCT, or the origin of the folder you are in when it is
+#   not set), and every read of GitHub names that repository, so the folder does not change what is read.
 # Mismatches, in this order:
 #   duplicate-id            one ID on two rows
 #   done-row-open-issue     the row is done or dropped, its issue is still open
@@ -9,11 +10,13 @@
 #   issue-without-row       an open issue that no row links and whose title names no row
 #   open-row-merged-pr      a merged pull request names the row (or its issue), the row is still open and does
 #                           not record that pull request
-#   merged-pr-without-row   a merged pull request names no row and no issue of a row (only pull requests above
-#                           products.<name>.since_pr, the last one before you adopted the kit)
+#   merged-pr-without-row   a merged pull request names no row, no issue of a row and no "Row: none, <reason>" line, as
+#                           ship.sh reads it (only pull requests above products.<name>.since_pr, the last one before you
+#                           adopted the kit)
 #   done-row-without-pr     a done row that names no pull request ("/pull/<n>") and does not say "no pull request"
 #                           (not checked when products.<name>.done_row_needs_pr is no)
-#   tag-without-release     a vX.Y.Z tag on origin with no release entry
+#   tag-without-release     a vX.Y.Z tag of the repository with no release entry (only tags above
+#                           products.<name>.since_release)
 #   (an issue whose row is in a list named by products.<name>.also_lists is not an issue-without-row; the names are
 #   separated by commas only, so a path may hold a space; a list that cannot be read is NOT CHECKED)
 #   release-without-rollback  a release entry whose notes have no "Rollback:" line (only releases newer than
@@ -29,7 +32,7 @@
 #                           whose file name holds the version and the word "notice"; not asked for a tag up to
 #                           since_release), or a file named by a products.<name>.release_pin.<n> row still says another
 #                           version (asked whatever since_release says). Not set: not checked
-# Reads only: the list, git ls-remote, the notice folder, and gh calls that list or view.
+# Reads only: the list, the notice folder, and gh calls that list, view or read (gh api GET).
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
 # The "in sync" line says what the check cannot see.
 set -u
@@ -112,9 +115,10 @@ done <"$T/alsolists"
 kit_gh issue list -R "$R" --state all --limit 1000 --json number,state,title \
   -q '.[] | "\(.number)\t\(.state)\t\(.title)"' >"$T/issues" || cant "cannot read the issues"
 kit_gh pr list -R "$R" --state merged --limit 200 --json number,body \
-  -q '.[] | "\(.number)\t\(.body | gsub("[\r\n\t]+"; " "))"' >"$T/merged" || cant "cannot read the pull requests"
+  -q '.[] | "\(.number)\t\(.body | gsub("\r"; "") | gsub("\t"; " ") | gsub("\n"; "\u001f"))"' >"$T/merged" || cant "cannot read the pull requests"
 kit_gh release list -R "$R" --limit 200 --json tagName -q '.[].tagName' >"$T/releases" || cant "cannot read the releases"
-git ls-remote --tags origin >"$T/refs" 2>/dev/null || cant "cannot read the tags of origin"
+# The tags of the repository itself, not of the folder: a repository with no tag gives an empty list.
+kit_gh api "repos/$R/git/matching-refs/tags/v" --paginate -q '.[].ref' >"$T/refs" || cant "cannot read the tags of $R"
 sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' "$T/refs" | sort -u >"$T/tags"
 : >"$T/out"
 # shellcheck disable=SC2013  # tag names hold no spaces
@@ -124,7 +128,9 @@ for v in $(cat "$T/releases"); do
   grep -qE '^Rollback: *[^ ]' "$T/rel" || printf 'release-without-rollback\t%s\tthe notes have no Rollback: line\n' "$v" >>"$T/out"
 done
 # shellcheck disable=SC2013
-for v in $(cat "$T/tags"); do grep -qx "$v" "$T/releases" || printf 'tag-without-release\t%s\tno release entry\n' "$v" >>"$T/out"; done
+for v in $(cat "$T/tags"); do
+  if [ -n "$sincerel" ] && upto "$v" "$sincerel"; then continue; fi
+  grep -qx "$v" "$T/releases" || printf 'tag-without-release\t%s\tno release entry\n' "$v" >>"$T/out"; done
 
 # stale-pr: an open pull request opened before the cutoff day with no commit since then. Commits are asked for one pull
 # request at a time, and only for the old ones (asking for the commits of all of them at once exceeds GitHub's node limit).
@@ -179,7 +185,14 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; iss[$1] = $3; stat[$1] = $4; if ($3 ~ /#[0-9]+$/) byissue[$3] = $1; next }
   FILENAME == ARGV[2] { ist[R "#" $1] = $2; ttl[R "#" $1] = $3; next }
   {
-    pr = $1; body = $2; named = ""
+    pr = $1; body = $2; named = ""; noneok = 0
+    # The lines of the text are joined with the unit separator (character 31). "Row: none, <reason>" on a line of its
+    # own, with a reason on that line, is the statement that the work has no row (the same reading as ship.sh).
+    nl = split(body, ln, sprintf("%c", 31)); gsub(sprintf("%c", 31), " ", body)
+    for (q = 1; q <= nl; q++) if (ln[q] ~ /^[Rr][Oo][Ww]:/) {
+      l = ln[q]; sub(/^[Rr][Oo][Ww]: */, "", l)
+      if (tolower(l) ~ /^none([,;. ]|$)/) { sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", l); if (l != "") noneok = 1 }
+    }
     t = body
     while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
@@ -191,7 +204,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
       if (st[id] != "done" && st[id] != "dropped" && stat[id] !~ ("/pull/" pr "([^0-9]|$)"))
         print "open-row-merged-pr\t" id "\tpull request #" pr " merged; the row is still open" >> OUT
     }
-    if (!hit && pr + 0 > since + 0) print "merged-pr-without-row\t#" pr "\tnames no row and no issue of a row" >> OUT
+    if (!hit && !noneok && pr + 0 > since + 0) print "merged-pr-without-row\t#" pr "\tnames no row and no issue of a row" >> OUT
   }
   END {
     for (id in n) {

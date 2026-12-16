@@ -112,7 +112,7 @@ You run the tools by path, from inside your product repository. The kit is never
 9. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
    number from before, so old pull requests are not asked for a row. Releases you made before: set
-   `products.<name>.since_release` to the last of them (exactly `vX.Y.Z`, digits only), and they are not asked for a `Rollback:` line. A list that also holds work without a
+   `products.<name>.since_release` to the last of them (exactly `vX.Y.Z`, digits only), and they are not asked for a `Rollback:` line or a release entry for their tag. A list that also holds work without a
    pull request: set `products.<name>.done_row_needs_pr` to `no`, and a done row is not asked for one. A list you already keep with other
    cells than the kit's eight is read as it is: set `products.<name>.columns` to `<issue cell>,<status cell>`
    (the ID cell is 1; `0,7` for seven cells with no issue cell and the status last). Do not convert the list.
@@ -120,6 +120,10 @@ You run the tools by path, from inside your product repository. The kit is never
    `--prefix` to `next-id.sh` and `add-row.sh`.
    A product in several repositories gets one `products.<name>.repo` row per repository; the siblings set
    `products.<name>.shares_list_with` to the key that holds the list, prefix and columns.
+   `sync-check.sh` reads the repository of the product (`KIT_PRODUCT`, or the origin of the folder when it is not set), so it
+   gives the same answer from any folder. A pull request text with `Row: none, <reason>` counts as naming a row, as in `ship.sh`.
+   `ship.sh`, `land.sh`, `release.sh` and `start-branch.sh` act on the checkout, so they refuse when origin is another
+   GitHub repository than the product's.
    Two more checks are tuned in the same file. `stale-pr` reports an open pull request opened more than
    `products.<name>.stale_pr_days` days ago (default 7) with no commit in those days; only commits count, a comment
    or a review does not; a draft pull request counts like any other; days are counted in UTC; `off` switches it off.

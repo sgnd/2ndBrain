@@ -67,7 +67,9 @@ sh ~/2ndbrain/starter/tools/sync-check.sh
 ```
 
 The tools find your product from the `origin` address of the repository you are in, through the row
-`products.<name>.repo` of your organization file. [docs/adopt.md](../docs/adopt.md) has the full steps and how to take updates.
+`products.<name>.repo` of your organization file (`KIT_PRODUCT=<name>` names the product instead). `sync-check.sh` reads that
+repository whatever folder you run it in; the tools that push, tag or branch (`ship.sh`, `land.sh`, `release.sh`,
+`start-branch.sh`) refuse when `origin` is another GitHub repository. [docs/adopt.md](../docs/adopt.md) has the full steps and how to take updates.
 
 ## What the tools never do
 

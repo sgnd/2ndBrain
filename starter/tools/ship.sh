@@ -3,6 +3,7 @@
 # Usage: sh ship.sh "<title>" <text file> [--draft] [--dry-run]
 #   Run it inside the branch's worktree.
 # It refuses:
+#   - an origin that is another GitHub repository than the product's;
 #   - uncommitted changes, the default branch itself, a branch that does not hold origin/<default branch>;
 #   - a commit that fails check-commits.sh (author, subject pattern, private text in a public repository);
 #   - a title that does not match org.subject_pattern;
@@ -30,6 +31,7 @@ done
 [ -n "$body" ] || { echo "usage: sh ship.sh \"<title>\" <text file> [--draft] [--dry-run]" >&2; exit 2; }
 [ -s "$body" ] || die "the text file $body is empty"
 R=$(repo); b=$(branch)
+need_origin
 [ -z "$(git status --porcelain)" ] || die "uncommitted changes: commit or move them first"
 cur=$(git rev-parse --abbrev-ref HEAD)
 [ "$cur" != "$b" ] && [ "$cur" != HEAD ] || die "on $cur: work on a branch (start-branch.sh)"

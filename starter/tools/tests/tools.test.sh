@@ -489,6 +489,17 @@ mpr 9 feat/y "Nothing named here."
 t "sync-check: a merged pull request that names no row" 1 "merged-pr-without-row #9" sh "$tools/sync-check.sh"
 printf '| `products.app.since_pr` | 9 |\n' >>"$KIT_ORG"
 t "sync-check: pull requests up to since_pr are not asked for a row" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-rownone
+mpr 8 feat/n "$(printf 'Intro.\nRow: none, tooling only\n')"
+t "sync-check: a merged pull request with Row: none and a reason names a row, as ship.sh reads it" 0 "in sync" sh "$tools/sync-check.sh"
+mpr 8 feat/n "$(printf 'row: None. A reason after a full stop\n')"
+t "sync-check: Row: none is read without regard to case and with a full stop" 0 "in sync" sh "$tools/sync-check.sh"
+mpr 8 feat/n "$(printf 'Row: none\nMore text on the next line.\n')"
+t "sync-check: Row: none with no reason on its line is still reported" 1 "merged-pr-without-row #8" sh "$tools/sync-check.sh"
+mpr 8 feat/n "See Row: none, a reason that is not at the start of a line"
+t "sync-check: Row: none inside a line is not the statement" 1 "merged-pr-without-row #8" sh "$tools/sync-check.sh"
+mpr 8 feat/n "$(printf 'Row: nonexistent, reason\n')"
+t "sync-check: a word that only starts with none is not none" 1 "merged-pr-without-row #8" sh "$tools/sync-check.sh"
 fx sync-donepr
 sh "$tools/mark-row.sh" AB02 "done" "finished" >/dev/null
 t "sync-check: a done row that names no pull request" 1 "done-row-without-pr AB02" sh "$tools/sync-check.sh"
@@ -597,6 +608,10 @@ opr 51 2026-12-06T10:00:00Z - "feat: new"
 t "sync-check: a list under its limit with a stale pull request is reported without a cut note" 1 "stale-pr #50" env KIT_OPEN_PR_LIMIT=5 sh "$tools/sync-check.sh"
 absent "sync-check: no cut note under the limit" "only the newest"
 t "sync-check: a list that reaches its limit says so also when something is reported" 1 "only the newest 2 open pull requests were read" env KIT_OPEN_PR_LIMIT=2 sh "$tools/sync-check.sh"
+fx sync-stale-beyond
+opr 50 2026-12-06T10:00:00Z - "feat: new"
+opr 51 2026-11-01T10:00:00Z - "feat: old, beyond the limit"
+t "sync-check: a pull request beyond the limit is not read, and that is said" 0 "only the newest 1 open pull requests were read" env KIT_OPEN_PR_LIMIT=1 sh "$tools/sync-check.sh"
 fx sync-stale-read
 opr 31 2026-11-01T10:00:00Z 2026-11-02T10:00:00Z "feat: old"
 : >"$STUB_DIR/open-pr-list-fails"
@@ -607,6 +622,49 @@ t "sync-check: unreadable commits of an old pull request are NOT CHECKED, never 
 # release-not-known: the newest vX.Y.Z tag against a notice note in release_notice_dir and the files named by release_pin rows.
 rel() { for v in "$@"; do git tag -a "$v" -m "$v"; git push -q origin "$v"; mkdir -p "$STUB_DIR/release/$v"; printf 'Notes.\n\nRollback: do it again.\n' >"$STUB_DIR/release/$v/notes"; done; }
 pin() { mkdir -p "$STUB_DIR/contents/demo/site"; printf '%s\n' "$1" >"$STUB_DIR/contents/demo/site/package.json"; }
+# The folder does not matter: every read is of the repository of the product (KIT_PRODUCT), not of origin here.
+fx sync-tag-baseline
+rel v0.1.0 v0.2.0
+git tag -a v0.2.5 -m v0.2.5; git push -q origin v0.2.5
+rm -r "$STUB_DIR/release/v0.2.0"
+printf '| `products.app.since_release` | v0.2.5 |\n' >>"$KIT_ORG"
+t "sync-check: a tag up to since_release without a release entry is not reported" 0 "in sync" sh "$tools/sync-check.sh"
+git tag -a v0.2.6 -m v0.2.6; git push -q origin v0.2.6
+t "sync-check: a tag above since_release without a release entry is reported" 1 "tag-without-release v0.2.6" sh "$tools/sync-check.sh"
+absent "sync-check: a tag at or below since_release is still not reported next to a newer one" "tag-without-release v0.2.5"
+fx sync-elsewhere
+rel v0.2.0
+git tag -a v0.3.0 -m v0.3.0; git push -q origin v0.3.0
+printf '| `products.app.release_pin.1` | demo/site\\|package.json\\|"app" |\n' >>"$KIT_ORG"
+pin '"app": "0.2.0",'
+git init -q --bare "$F/other.git"; git remote set-url origin "$F/other.git"
+t "sync-check: a tag without a release is found from a checkout of another repository" 1 "tag-without-release v0.3.0" sh "$tools/sync-check.sh"
+present "sync-check: a pin behind the newest tag is found from a checkout of another repository" "release-not-known v0.3.0: demo/site package.json pins 0.2.0"
+fx sync-notags
+t "sync-check: a repository with no tags is in sync, not an error" 0 "in sync" sh "$tools/sync-check.sh"
+: >"$STUB_DIR/tags-read-fails"
+t "sync-check: tags that cannot be read are NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the tags of demo/app)" sh "$tools/sync-check.sh"
+
+# A tool that acts on the checkout (push, tag, branch) refuses when origin is another GitHub repository than the product's.
+fx origin-guard
+printf 'Row: AB01\n' >"$F/text"; printf 'Notes.\n\nRollback: undo it.\n' >"$F/notes-ok"
+git commit -q --allow-empty -m "docs: one more"
+git remote set-url origin https://github.com/other/thing.git
+t "ship: refuses when origin is another repository" 1 "origin here is other/thing, not demo/app" sh "$tools/ship.sh" "scripts: add s" "$F/text" --dry-run
+t "release: refuses when origin is another repository" 1 "origin here is other/thing, not demo/app" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "land: refuses when origin is another repository" 1 "origin here is other/thing, not demo/app" sh "$tools/land.sh" 1 0123456789abcdef0123456789abcdef01234567 --dry-run
+t "start-branch: refuses when origin is another repository" 1 "origin here is other/thing, not demo/app" sh "$tools/start-branch.sh" AB01 feat x --dry-run
+t "check-commits: the default range refuses when origin is another repository" 1 "origin here is other/thing, not demo/app" sh "$tools/check-commits.sh"
+t "check-commits: a range that is named is read whatever origin is" 0 "commits pass" sh "$tools/check-commits.sh" HEAD~1..HEAD
+for u in https://github.com/demo/app.git git@github.com:demo/app.git https://github.com/Demo/App "$F/remote.git"; do
+  git remote set-url origin "$u"
+  t "need_origin: origin $u is the product's repository or cannot be compared" 0 - sh -c '. "$(dirname "$0")/lib.sh"; need_origin' "$tools/probe"
+done
+git remote set-url origin https://github.com/demo/app-cloud.git
+t "need_origin: a repository whose name only starts like the product's is another repository" 1 "not demo/app" sh -c '. "$(dirname "$0")/lib.sh"; need_origin' "$tools/probe"
+git remote remove origin
+t "need_origin: no origin at all is refused" 1 "no origin" sh -c '. "$(dirname "$0")/lib.sh"; need_origin' "$tools/probe"
+
 fx sync-notice
 rel v0.1.0 v0.2.0
 t "sync-check: with no notice or pin settings the newest tag is not asked for anything" 0 "in sync" sh "$tools/sync-check.sh"

@@ -9,7 +9,7 @@
 # pr/<n>/created (the creation time `pr list --state open` prints, default: when the stub made the pull request),
 # pr/<n>/commits (one commit date per line, oldest first: the `api graphql` query `commits(last: 1)` prints the last one,
 # `commits(first: 1)` the first), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
-# pr-commits-fail (any file: that read exits 1), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
+# pr-commits-fail and tags-read-fails (any file: that read exits 1; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -73,7 +73,7 @@ case $cmd in
         continue
       fi
       if [ "$state" = open ] && [ "$(cat "$d/state")" = OPEN ] && [ "$(cat "$d/head")" = "$head" ]; then echo "$n"; break; fi
-      if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr '\r\n\t' '   ' <"$d/body")"; fi
+      if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr -d '\r' <"$d/body" | tr '\t' ' ' | tr '\n' '\037')"; fi
     done ;;
   "pr view")
     p="$D/pr/$1"; h=$(headsha "$1" 2>/dev/null || true)
@@ -108,6 +108,9 @@ case $cmd in
       *"commits(first: 1)"*) head -1 "$D/pr/$n/commits" 2>/dev/null || true ;;
       *) echo "gh-stub: no stand-in for this query" >&2; exit 1 ;;
     esac ;;
+  "api repos/"*/git/matching-refs/tags/*)
+    [ ! -e "$D/tags-read-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    git --git-dir="$G" for-each-ref --format='%(refname)' refs/tags/ ;;
   "api repos/"*/collaborators/*/permission) l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p')

@@ -1,6 +1,7 @@
 #!/bin/sh
 # check-commits.sh: checks the commits of a branch before they leave the machine.
 # Usage: sh check-commits.sh [<range>]      (default: origin/<default branch>..HEAD)
+#   The default range refuses when origin is another GitHub repository than the product's; a range you name is read as it is.
 # For each commit:
 #   - author and committer are org.author ("Name <email>"); a committer "GitHub <noreply@github.com>" is fine;
 #   - the subject matches org.subject_pattern (default "<area>: <what>", for example "docs: add the install
@@ -10,6 +11,7 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 [ $# -le 1 ] || { echo "usage: sh check-commits.sh [<range>]" >&2; exit 2; }
+[ $# -gt 0 ] || need_origin
 range=${1:-origin/$(branch)..HEAD}
 author=$(org org.author)
 pattern=$(org org.subject_pattern '^[a-z][a-z0-9/-]*: [^ ]')
