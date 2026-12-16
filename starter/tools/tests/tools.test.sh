@@ -152,6 +152,8 @@ t "mark-row: a dry run shows the row and writes nothing" 0 "would read" sh "$too
 t "mark-row: the dry run kept the done state first" 0 "Done (2026-12-07)" grep '^| AB01' "$F/notes/gaps.md"
 printf '| A-MV1 | g | P1 | S | o | - | none | Done. |\n| AB-12 | g | P1 | S | o | - | none | Open |\n| ABCD-X1 | g | P1 | S | o | - | none | Open |\n' >"$F/hyphen-rows.md"
 t "rows.awk: an ID with a hyphen and letters before the number is a row" 0 "ids=A-MV1:done," sh -c "printf 'ids='; awk -f $tools/rows.awk $F/hyphen-rows.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$2 }'"
+printf '| AB77 | g | P1 | S | o | - | none | Open. Issue: https://github.com/demo/app/issues/9 |\n| AB78 | g. Issue: https://github.com/demo/app/issues/7 | P1 | S | o | - | none | Open. Issue: https://github.com/demo/app/issues/8 |\n' >"$F/status-issue.md"
+t "rows.awk: an issue named in the status cell is read; one in the gap text wins" 0 "got=AB77:demo/app#9,AB78:demo/app#7," sh -c "printf 'got='; awk -f $tools/rows.awk $F/status-issue.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$3 }'"
 t "mark-row: deferred is its own state for rows.awk" 0 "deferred" sh -c "sh $tools/mark-row.sh AB01 deferred 'waits on X' >/dev/null && awk -f $tools/rows.awk $F/notes/gaps.md | awk -F'\\t' '\$1 == \"AB01\" { print \$2 }'"
 
 # ---------------------------------------------------------------- check-private
