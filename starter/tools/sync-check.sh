@@ -14,7 +14,8 @@
 #   done-row-without-pr     a done row that names no pull request ("/pull/<n>") and does not say "no pull request"
 #                           (not checked when products.<name>.done_row_needs_pr is no)
 #   tag-without-release     a vX.Y.Z tag on origin with no release entry
-#   release-without-rollback  a release entry whose notes have no "Rollback:" line
+#   release-without-rollback  a release entry whose notes have no "Rollback:" line (only releases newer than
+#                           products.<name>.since_release, the last one before you adopted the kit)
 # Reads only: the list, git ls-remote, and gh calls that list or view.
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
 set -u
@@ -24,6 +25,10 @@ for a in "$@"; do case $a in --summary) summary=1 ;; *) echo "usage: sh sync-che
 R=$(repo) || exit 2
 since=$(pkey since_pr 0) || exit 2
 needpr=$(pkey done_row_needs_pr yes) || exit 2
+sincerel=$(pkey since_release "") || exit 2
+case $sincerel in ''|v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "$kit_name: products.<name>.since_release is \"$sincerel\": write a version such as v1.2.3" >&2; exit 2 ;; esac
+# upto <version> <version>: true when the first is not newer than the second (numbers compared part by part).
+upto() { awk -v a="$1" -v b="$2" 'BEGIN { sub(/^v/, "", a); sub(/^v/, "", b); split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) exit 0; if (x[i] + 0 > y[i] + 0) exit 1 } exit 0 }'; }
 case $needpr in yes|no) ;; *) echo "$kit_name: products.<name>.done_row_needs_pr is \"$needpr\": write yes or no" >&2; exit 2 ;; esac
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sync.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 cant() { echo "SUMMARY $R: NOT CHECKED ($*)"; exit 2; }
@@ -38,6 +43,7 @@ sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' "$T/refs" | sort -u >"$
 : >"$T/out"
 # shellcheck disable=SC2013  # tag names hold no spaces
 for v in $(cat "$T/releases"); do
+  if [ -n "$sincerel" ] && upto "$v" "$sincerel"; then continue; fi
   kit_gh release view "$v" -R "$R" --json body -q .body >"$T/rel" || cant "cannot read the release $v"
   grep -qE '^Rollback: *[^ ]' "$T/rel" || printf 'release-without-rollback\t%s\tthe notes have no Rollback: line\n' "$v" >>"$T/out"
 done

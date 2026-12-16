@@ -111,7 +111,8 @@ You run the tools by path, from inside your product repository. The kit is never
    written after the tag was pushed, the tool says how to write it by hand or take the tag back.
 9. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
-   number from before, so old pull requests are not asked for a row. A list that also holds work without a
+   number from before, so old pull requests are not asked for a row. Releases you made before: set
+   `products.<name>.since_release` to the last of them, and they are not asked for a `Rollback:` line. A list that also holds work without a
    pull request: set `products.<name>.done_row_needs_pr` to `no`, and a done row is not asked for one. A list you already keep with other
    cells than the kit's eight is read as it is: set `products.<name>.columns` to `<issue cell>,<status cell>`
    (the ID cell is 1; `0,7` for seven cells with no issue cell and the status last). Do not convert the list.
