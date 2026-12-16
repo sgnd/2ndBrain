@@ -28,7 +28,7 @@ BEGIN { SOH = sprintf("%c", 1) }
   line = $0; gsub(/\\\|/, SOH, line)
   n = split(line, f, "|")
   id = trim(f[2]); gsub(/[*`]/, "", id)
-  if (id !~ /^[A-Z][A-Z]?[A-Z]?[0-9]+$/) next
+  if (id !~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$/) next
   if (scol == "") scol = 8
   if (icol == "") icol = 7
   if (n < scol + 1 || (n == scol + 1 && trim(f[n]) == "")) next

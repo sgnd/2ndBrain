@@ -46,7 +46,7 @@ row_forms() {
     l = $0; sub(/^[Rr][Oo][Ww]: */, "", l); k = 0
     if (tolower(l) ~ /^none([,;. ]|$)/) { r = l; sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", r); print "none\t" r; next }
     s = l; gsub(/[,;. ]+/, " ", s); n = split(s, w, " ")
-    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?[0-9]+$/) { part = (tolower(w[i + 1]) == "part"); print (part ? "part" : "done") "\t" w[i]; k++ }
+    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$/) { part = (tolower(w[i + 1]) == "part"); print (part ? "part" : "done") "\t" w[i]; k++ }
     if (!k) print "bad\t" $0 }' || true
 }
 forms=$(row_forms "$body")

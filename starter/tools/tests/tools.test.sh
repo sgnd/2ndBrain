@@ -150,6 +150,8 @@ t "mark-row: an unknown state word" 2 "done, part, released, deferred or dropped
 t "mark-row: text is required" 2 "usage:" sh "$tools/mark-row.sh" AB01 "done"
 t "mark-row: a dry run shows the row and writes nothing" 0 "would read" sh "$tools/mark-row.sh" AB01 part "half" --dry-run
 t "mark-row: the dry run kept the done state first" 0 "Done (2026-12-07)" grep '^| AB01' "$F/notes/gaps.md"
+printf '| A-MV1 | g | P1 | S | o | - | none | Done. |\n| AB-12 | g | P1 | S | o | - | none | Open |\n| ABCD-X1 | g | P1 | S | o | - | none | Open |\n' >"$F/hyphen-rows.md"
+t "rows.awk: an ID with a hyphen and letters before the number is a row" 0 "ids=A-MV1:done," sh -c "printf 'ids='; awk -f $tools/rows.awk $F/hyphen-rows.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$2 }'"
 t "mark-row: deferred is its own state for rows.awk" 0 "deferred" sh -c "sh $tools/mark-row.sh AB01 deferred 'waits on X' >/dev/null && awk -f $tools/rows.awk $F/notes/gaps.md | awk -F'\\t' '\$1 == \"AB01\" { print \$2 }'"
 
 # ---------------------------------------------------------------- check-private
