@@ -34,6 +34,12 @@ You run the tools by path, from inside your product repository. The kit is never
    each with an `index.md`. Keep using it in a private clone, or copy it anywhere and point `org.notes_dir` at the
    copy. Point `products.<name>.list` at `planned-work/index.md`, and delete the example row when you add your first
    real one.
+   For several owners and products, copy `$KIT/workspace` instead (`cp -R $KIT/workspace/. <your workspace>`; the dot
+   makes the copy keep `.gitignore`). It is the skeleton of
+   [the layout for several owners and products](layout-owners-products.md): an example owner and product, the rule
+   files, the memory folder. Set `org.notes_dir` to its `notes/` folder and `products.<name>.list` to
+   `<group>/<owner>/<product>/planned-work/index.md` (for `personal`, `personal/<product>/planned-work/index.md`),
+   so the handovers and minutes land where the layout puts them.
 4. **Check the kit on your machine.**
    ```sh
    sh $KIT/tools/tests/walk.test.sh
@@ -42,9 +48,10 @@ You run the tools by path, from inside your product repository. The kit is never
    ```
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
    To check your own notes for wikilinks and broken links: `sh $KIT/tools/check-kit.sh --notes <your notes folder>`.
+   To check that a workspace has the shape of the skeleton: `sh $KIT/tools/check-kit.sh --layout <your workspace>`.
 5. **Write your agent rules.**
    ```sh
-   sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /path/to/your/repo/AGENTS.md
+   sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /path/to/your/repo-or-workspace/AGENTS.md
    sh $KIT/tools/fill-template.sh $KIT/CLAUDE.example.md ~/.claude/CLAUDE.md
    ```
    The tool stops and names the key if your organization file lacks a value. It never overwrites a file. Then fill

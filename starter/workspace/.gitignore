@@ -1,0 +1,18 @@
+# The real organization file holds names, addresses and private words. It never enters this repository.
+ORGANIZATION.md
+**/ORGANIZATION.md
+.DS_Store
+.env
+.env.*
+# Raw tool output stays on the disk.
+/raw-archive/
+
+# Checkouts of your code: every folder inside a product folder of work/ is a checkout. The files of the product
+# (PROJECT.md, task files) stay, and so does a folder named tools. Worktrees are never kept.
+work/personal/*/*/
+work/business/*/*/*/
+work/clients/*/*/*/
+!work/personal/*/tools/
+!work/business/*/*/tools/
+!work/clients/*/*/tools/
+work/**/wt-*/

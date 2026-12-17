@@ -49,3 +49,5 @@ jobs:
         run: sh starter/tools/tests/tools.test.sh
       - name: Link tests, the converter and the wiki-style link check
         run: sh starter/tools/tests/links.test.sh
+      - name: Layout tests, shipped skeleton included
+        run: sh starter/tools/tests/layout.test.sh

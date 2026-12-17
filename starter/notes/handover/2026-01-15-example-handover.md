@@ -1,6 +1,7 @@
 # Handover: example
 
-Back to the [list of handovers](index.md).
+Back to the [list of handovers](index.md). This file holds only the present state; what it said before is in
+[the history](2026-01-15-example-handover-history.md).
 
 ## Handover summary
 

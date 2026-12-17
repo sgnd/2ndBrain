@@ -4,20 +4,52 @@ Working rules for coding agents at {{org.name}}. Fill in `ORGANIZATION.md` first
 then run `sh {{org.kit_dir}}/tools/fill-template.sh AGENTS.example.md AGENTS.md` to turn the {{...}} words into your values.
 Every agent that works in this repository reads this file before it starts.
 
+## Any assistant starts here
+
+This repository is the whole context: whichever assistant opens it, a new one or the one you used yesterday, it starts
+from these files and nobody needs to explain. Read in this order before the first task:
+
+| # | File | What it is |
+|---|---|---|
+| 1 | `AGENTS.md` (this file) | the rules of the workspace |
+| 2 | `work/machine/global-rules.md` | the rules for every session: who is asked what, the hard limits |
+| 3 | `work/machine/memory/MEMORY.md` | one line per lesson of earlier sessions; read the lesson behind a line when it fits the task |
+| 4 | the newest file in `notes/minutes/` | what was asked, decided and done last |
+| 5 | the newest handover in the owner's `handover/` (`notes/personal/handover/` for `personal`) | the present state of the work |
+
+A skill is a folder `work/machine/skills/<name>/` with a plain text `SKILL.md`; an assistant without a skill tool reads
+that file. A lesson worth keeping is one file in `work/machine/memory/` and one line in `MEMORY.md`.
+These paths are those of the workspace skeleton (`workspace/` in the kit). With one product and no `work/machine/`, keep rows 1, 4 and 5.
+
+## Rules in other files
+
+Each rule is written once. The rules not written here are in `work/machine/rules/`. Read a file in full when its row
+fits the task, before the first step. Add a row when you add a file.
+
+| File | Read it when |
+|---|---|
+| `work/machine/rules/notes.md` | you write, move or tidy a note |
+| `work/machine/rules/tests.md` | you write, change or review a test, or fix a bug |
+| `work/machine/rules/tools.md` | you run or change a script in `work/tools/` |
+| `work/machine/rules/token-use.md` | you read command output, write a report, or your context has grown large |
+
+Where a rule file and this file disagree, this file wins.
+
 ## Who and where
 
 | Thing | Value |
 |---|---|
 | Organization | {{org.name}}, called {{org.short_name}} in everyday text |
 | Commit author | {{org.author}}: the only author and committer of a commit |
-| Notes (plans, lists, handovers, minutes) | {{org.notes_dir}} |
+| Notes (plans, lists, handovers, minutes) | {{org.notes_dir}}: the folder `notes/` of a workspace, or the notes folder of one product |
 | Security reports | {{org.security_contact}} |
 
 ## Plan in files
 
 - The notes are plain Markdown files with relative links: no app, no `[[wikilinks]]`. `{{org.kit_dir}}/tools/check-kit.sh` checks the links.
-- A task of three or more steps starts with a written plan in the notes folder, in `plans/`, named
-  `YYYY-MM-DD-<name>.md`. The plan holds the goal, the steps, what is ruled out and the next step.
+- A task of three or more steps starts with a written plan in the product's `plans/` folder, named
+  `YYYY-MM-DD-<name>.md`: `<group>/<owner>/<product>/plans/YYYY-MM-DD-<name>.md` in a workspace (`personal/<product>/plans/...` in
+  `personal`, which has no owner folder), `plans/...` in the notes folder of a single product. The plan holds the goal, the steps, what is ruled out and the next step.
 - Update the plan after every batch of work. Your context can end at any time; the file must be enough for
   the next agent to carry on.
 - Keep what you learn in the plan's notes, not in your head. Log each failed attempt once and never repeat it
@@ -25,7 +57,8 @@ Every agent that works in this repository reads this file before it starts.
 
 ## One list of planned work
 
-- Each product has one list of planned work (`planned-work/index.md` in the notes folder, format in `docs/planned-work.md`
+- Each product has one list of planned work (`<group>/<owner>/<product>/planned-work/index.md` in a workspace, `personal/<product>/planned-work/index.md` in `personal`,
+  `planned-work/index.md` in the notes folder of a single product; format in `docs/planned-work.md`
   of the 2ndbrain repository). Nothing planned is kept anywhere else.
 - A row stays until it is done or dropped. When you defer a row, write "Deferred", the reason and what it waits
   on. Never delete a row.
@@ -114,8 +147,10 @@ the work turns out to need security judgement. Fill in the right-hand columns fo
 
 - When about 80 percent of your context or session limit is used, write a handover first, then keep to small
   tasks. Start no large task and no new branch.
-- The handover is one file in `handover/`, named `YYYY-MM-DD-<name>-handover.md` (a template is in the notes
-  skeleton). It must make sense to an agent that has seen nothing.
+- The handover is one file named `<group>/<owner>/handover/YYYY-MM-DD-<name>-handover.md` in a workspace (`personal/handover/...` in
+  `personal`, which has no owner folder; `handover/...` in the notes folder of a single product) (a template is in the notes
+  skeleton). It holds only the present state; when you update it, move what it no longer
+  says to `YYYY-MM-DD-<name>-handover-history.md`. It must make sense to an agent that has seen nothing.
 - It holds: the rules in force; every open pull request and what it waits on; every other session, what it is
   doing and what it owes; what finished since the last handover; open questions; the next three things in
   order; known traps.

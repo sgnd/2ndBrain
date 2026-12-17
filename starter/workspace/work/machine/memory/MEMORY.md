@@ -1,0 +1,1 @@
+- [Example lesson](example-lesson.md) — the form of a lesson: the rule, why, how to apply; replace this line
