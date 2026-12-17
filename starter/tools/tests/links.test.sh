@@ -6,9 +6,9 @@
 # Needs: awk, sed. Ends with "links: N cases as expected, M not". Exit 0 when every case went as expected.
 # shellcheck disable=SC2016  # backticks in the sample notes are text, not command substitution
 set -u
-here=$(cd "$(dirname "$0")" && pwd)
-tools=$(cd "${1:-$(dirname "$here")}" && pwd)
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-links-test.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-links-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 ok=0; bad=0; OUT=
 fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
 # t <name> <want exit> <want text or -> <command ...>
@@ -38,7 +38,7 @@ printf '%s\n' '# Index' '' \
   'A class [[:alpha:]] and `[[inline]]` stay.' '' '```' '[[fenced]]' '```' \
   '| col | [[Deep Note\|cell]] |' >"$N/index.md"
 printf 'See [[twin]] and [[b/twin]] and [[Index]].\n' >"$N/a/page.md"
-cp -R "$N" "$T/orig"
+cp -R "${N:?}" "${T:?}/orig"
 
 t "convert: a folder is required" 2 "usage:" sh "$cv"
 t "convert: a missing folder is a usage error" 2 "usage:" sh "$cv" "$T/none"
@@ -84,9 +84,9 @@ printf 'x\n' >"$E/100% done.md"
 printf 'no newline [[target]]' >"$E/nonl.md"
 printf 'crlf [[target]]\r\nsecond line\r\n' >"$E/crlf.md"
 printf '%s\n' 'a ``code [[target]] with ` inside`` then [[target]] and ``[[target]]`` end' >"$E/ticks.md"
-mkdir -p "$T/names"; cp "$E/100% done.md" "$E/odd#name.md" "$T/names/"
+mkdir -p "$T/names"; cp "$E/100% done.md" "$E/odd#name.md" "${T:?}/names/"
 printf 'hash [[odd#name]] pct [[100%% done]]\n' >"$T/names/names.md"
-rm "$E/100% done.md" "$E/odd#name.md"
+rm "${E:?}/100% done.md" "${E:?}/odd#name.md"
 t "convert: edge cases run" 0 "turned" sh "$cv" "$E"
 t "convert: a file with no trailing newline keeps none" 0 "no newline [target](target.md)" cat "$E/nonl.md"
 t "convert: and its last byte is not a line break" 0 - sh -c 'test -n "$(tail -c1 "$1")"' x "$E/nonl.md"
@@ -102,10 +102,10 @@ t "convert: both are left as plain text" 0 "hash odd > name pct 100% done" sh -c
 # an awk that fails halfway: nothing is written and the exit is not 0
 B=$T/broken
 mkdir -p "$B/tools" "$B/notes"
-cp -R "$tools"/. "$B/tools/" && rm -rf "$B/tools/tests"
+cp -R "${tools:?}"/. "${B:?}/tools/" && rm -rf "${B:?}/tools/tests"
 sed 's/^END {.*$/END { exit 3 }/' "$tools/convert-links.awk" >"$B/tools/convert-links.awk"
 printf 'x\n' >"$B/notes/a.md"; printf 'see [[a]]\n' >"$B/notes/b.md"
-cp -R "$B/notes" "$B/orig"
+cp -R "${B:?}/notes" "${B:?}/orig"
 t "convert: an awk that fails stops the tool with an exit that is not 0" 1 "convert-links.sh:" sh "$B/tools/convert-links.sh" "$B/notes"
 t "convert: and no note was written" 0 - diff -r "$B/orig" "$B/notes"
 t "convert: no temporary file is left in the notes folder" 0 - sh -c 'test -z "$(find "$1" -name "*.tmp")"' x "$B/notes"

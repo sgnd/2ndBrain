@@ -9,9 +9,9 @@
 # Needs: git, awk, sed. Ends with "update: N cases as expected, M not". Exit 0 when every case went as expected.
 # shellcheck disable=SC2016  # backticks in the sample organization rows are text, not command substitution
 set -u
-here=$(cd "$(dirname "$0")" && pwd)
-tools=$(cd "${1:-$(dirname "$here")}" && pwd)
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-update-test.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-update-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
 export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
@@ -151,7 +151,7 @@ present "update reports the skill that left" "gamma: gone from the kit, kept in 
 isnt "update never writes a template" test -e "$W/AGENTS.example.md"
 t "check: only the skill that left and the template remain" 1 "gamma: gone from the kit" sh "$up" --check
 absent "alpha is level now" "alpha:"
-rm -rf "$W/gamma"
+rm -rf "${W:?}/gamma"
 t "templates-read after the comparison" 0 "recorded the templates" sh "$up" --templates-read
 t "check: the record still holds the deleted folder" 1 "record:" sh "$up" --check
 t "update drops it from the record" 0 "recorded commit" sh "$up"
@@ -174,28 +174,28 @@ t "update takes the untouched file and keeps the edited one" 0 "kept beta/SKILL.
 same "the untouched file followed the kit" "two v2" "$(cat "$W/beta/references/two words.md")"
 same "the file changed in both was not overwritten" "beta v1
 my own line" "$(cat "$W/beta/SKILL.md")"
-cp "$K/skills/beta/SKILL.md" "$W/beta/SKILL.md"
+cp "$K/skills/beta/SKILL.md" "${W:?}/beta/SKILL.md"
 t "a copy made equal to the kit is level again, the record catches up" 1 "record:" sh "$up" --check
 t "update refreshes the record" 0 "recorded commit" sh "$up"
 t "check: level" 0 "level" sh "$up" --check
-rm "$W/beta/references/two words.md"
+rm "${W:?}/beta/references/two words.md"
 t "a file deleted here counts as edited" 1 "beta: edited (edited here: references/two words.md)" sh "$up" --check
 t "update does not bring it back" 0 "kept beta/references/two words.md: you deleted it here" sh "$up"
 isnt "the deleted file stays deleted" test -e "$W/beta/references/two words.md"
-cp "$K/skills/beta/references/two words.md" "$W/beta/references/two words.md"
+cp "$K/skills/beta/references/two words.md" "${W:?}/beta/references/two words.md"
 sh "$up" >/dev/null 2>&1
 printf 'x\n' >"$W/alpha/mine.md"
 t "check: a file added here inside a kit skill" 1 "alpha: extra (file added here: mine.md)" sh "$up" --check
 t "update leaves the added file" 0 "left alpha/mine.md" sh "$up"
 is "the added file is still there" test -f "$W/alpha/mine.md"
-rm "$W/alpha/mine.md"
+rm "${W:?}/alpha/mine.md"
 mkdir -p "$W/own-skill"; put "$W/own-skill/SKILL.md" "mine"
 t "a skill of the person's own is not reported" 0 "level" sh "$up" --check
 absent "own skill not named" "own-skill"
 t "update leaves the own skill alone" 0 "done" sh "$up"
 absent "own skill not named by update" "own-skill"
 same "own skill untouched" "mine" "$(cat "$W/own-skill/SKILL.md")"
-rm -rf "$W/own-skill"
+rm -rf "${W:?}/own-skill"
 
 # a file dropped by the kit that the person edited is kept
 put "$W/alpha/references/added.md" "my change"
@@ -203,13 +203,13 @@ git -C "$K" rm -q skills/alpha/references/added.md
 kc "fourth: the kit drops a file"
 t "dropped upstream but edited here: kept" 0 "kept alpha/references/added.md: edited here" sh "$up"
 same "the edited file of a dropped path is still there" "my change" "$(cat "$W/alpha/references/added.md")"
-rm "$W/alpha/references/added.md"
+rm "${W:?}/alpha/references/added.md"
 
 # ---- a first run without a record, on a copy made at an earlier version
 OLD="$T/old copy"; mkdir -p "$OLD"
 git -C "$K" archive "$C1" skills | tar -x -C "$OLD"
-rm -rf "$OLD/skills/check-headers.sh" "$OLD/skills/README.md" "$OLD/skills/SPEC.md" "$OLD/skills/SOURCES.md" "$OLD/skills/upstream.json" "$OLD/skills/LICENSES"
-W2="$T/second skills"; mkdir -p "$W2"; cp -R "$OLD/skills/." "$W2/"
+rm -rf "${OLD:?}/skills/check-headers.sh" "${OLD:?}/skills/README.md" "${OLD:?}/skills/SPEC.md" "${OLD:?}/skills/SOURCES.md" "${OLD:?}/skills/upstream.json" "${OLD:?}/skills/LICENSES"
+W2="$T/second skills"; mkdir -p "$W2"; cp -R "${OLD:?}/skills/." "${W2:?}/"
 printf 'edited long ago\n' >"$W2/beta/SKILL.md"
 mkdir -p "$W2/own"; put "$W2/own/SKILL.md" "mine"
 org "$W2"
@@ -225,8 +225,8 @@ is "first run wrote the record" test -f "$W2/.kit-version"
 t "first run: the skill the kit dropped is still named after the update" 1 "gamma: gone from the kit" sh "$up" --check
 
 # ---- a download without git history: a difference is edited
-DL="$T/download copy"; mkdir -p "$DL"; cp -R "$K/skills" "$K/starter" "$DL/"
-W3="$T/third skills"; mkdir -p "$W3"; cp -R "$OLD/skills/." "$W3/"
+DL="$T/download copy"; mkdir -p "$DL"; cp -R "${K:?}/skills" "${K:?}/starter" "${DL:?}/"
+W3="$T/third skills"; mkdir -p "$W3"; cp -R "${OLD:?}/skills/." "${W3:?}/"
 org "$W3" "$DL/starter"
 t "a download: an older copy counts as edited, and it is said" 1 "no git history" sh "$up" --check
 present "download: the difference is edited" "alpha: edited"
@@ -239,20 +239,20 @@ org
 W4="$T/fourth skills"; mkdir -p "$W4"; org "$W4"
 sh "$up" >/dev/null 2>&1
 echo "other" >"$T/elsewhere.md"
-rm "$W4/alpha/SKILL.md"; ln -s "$T/elsewhere.md" "$W4/alpha/SKILL.md"
+rm "${W4:?}/alpha/SKILL.md"; ln -s "$T/elsewhere.md" "$W4/alpha/SKILL.md"
 before=$(snap "$W4")
 t "a symlink inside a skill: update refuses" 1 "a symlink" sh "$up"
 same "the refused update wrote nothing" "$before" "$(snap "$W4")"
 same "nothing was written through the symlink" "other" "$(cat "$T/elsewhere.md")"
 t "a symlink: --check cannot read it, exit 2" 2 "a symlink" sh "$up" --check
-rm "$W4/alpha/SKILL.md"; cp "$K/skills/alpha/SKILL.md" "$W4/alpha/SKILL.md"
-rm -rf "$W4/beta"; mkdir "$T/elsewhere dir"; ln -s "$T/elsewhere dir" "$W4/beta"
+rm "${W4:?}/alpha/SKILL.md"; cp "$K/skills/alpha/SKILL.md" "${W4:?}/alpha/SKILL.md"
+rm -rf "${W4:?}/beta"; mkdir "$T/elsewhere dir"; ln -s "$T/elsewhere dir" "$W4/beta"
 t "a skill folder that is a symlink: refused" 1 "beta (a symlink)" sh "$up"
 isnt "nothing was written into the folder behind the symlink" test -e "$T/elsewhere dir/SKILL.md"
-rm "$W4/beta"
-rm -f "$W4/.kit-version"; ln -s "$T/elsewhere.md" "$W4/.kit-version"
+rm "${W4:?}/beta"
+rm -f "${W4:?}/.kit-version"; ln -s "$T/elsewhere.md" "$W4/.kit-version"
 t "a record that is a symlink: refused" 1 "symlink" sh "$up"
-rm "$W4/.kit-version"
+rm "${W4:?}/.kit-version"
 ln -s "$W4" "$T/link to skills"
 org "$T/link to skills"
 t "a skills folder reached through a link is allowed: it is the folder you named" 0 "done" sh "$up"
@@ -264,7 +264,7 @@ printf 'file %064d ../outside.md\n' 0 >>"$W5/.kit-version"
 t "a record with a path that leaves the folder is refused" 2 "damaged" sh "$up" --check
 printf 'what is this\n' >"$W5/.kit-version"
 t "a record that makes no sense is refused" 1 "damaged" sh "$up"
-rm "$W5/.kit-version"
+rm "${W5:?}/.kit-version"
 t "without a record a level folder only needs the record" 1 "record:" sh "$up" --check
 org
 mkdir "$T/ninth skills"; org "$T/ninth skills"
@@ -277,7 +277,7 @@ t "uncommitted change: --check refuses with exit 2" 2 "uncommitted changes" sh "
 git -C "$K" checkout -q -- skills/alpha/SKILL.md
 put "$K/skills/untracked.md" "x"
 t "an untracked file in the kit's skills: refused" 1 "uncommitted changes" sh "$up"
-rm "$K/skills/untracked.md"
+rm "${K:?}/skills/untracked.md"
 git -C "$K" checkout -q -b topic
 t "not on the default branch: refused" 1 "not on its default branch main" sh "$up"
 t "--any-branch allows it" 0 "done" sh "$up" --any-branch
@@ -352,7 +352,7 @@ t "a case-only rename of an untouched file: kept, exit 1" 1 "differs only in cas
 same "the untouched file did not vanish" "guide v1" "$(cat "$WB/alpha/references/Guide.md")"
 t "the check says it as well" 1 "clash" sh "$up" --check
 present "the advice does not overwrite another file" "or move your file"
-mv "$WB/alpha/references/Guide.md" "$WB/alpha/references/tmp.md"; mv "$WB/alpha/references/tmp.md" "$WB/alpha/references/guide.md"
+mv "${WB:?}/alpha/references/Guide.md" "${WB:?}/alpha/references/tmp.md"; mv "${WB:?}/alpha/references/tmp.md" "${WB:?}/alpha/references/guide.md"
 t "after the person renames it, the update finishes" 0 "recorded commit" sh "$up"
 t "and the copy is level" 0 "level" sh "$up" --check
 
@@ -360,7 +360,7 @@ t "and the copy is level" 0 "level" sh "$up" --check
 put "$K/skills/alpha/SKILL.md" "alpha v3"; kc "v3"
 WC="$T/unreadable"; fw "$WC"
 if [ "$(id -u)" != 0 ]; then
-  printf 'edit\n' >>"$WC/alpha/SKILL.md"; rm "$WC/.kit-version"; chmod 000 "$WC/alpha/SKILL.md"; org "$WC"
+  printf 'edit\n' >>"$WC/alpha/SKILL.md"; rm "${WC:?}/.kit-version"; chmod 000 "$WC/alpha/SKILL.md"; org "$WC"
   before=$(snap "$WC" 2>/dev/null)
   t "an unreadable file: refused, exit 1" 1 "cannot be read" sh "$up"
   t "check refuses with exit 2" 2 "cannot be read" sh "$up" --check
@@ -371,7 +371,7 @@ fi
 
 # a tool that cannot run must never say "level" nor write an empty record
 WD="$T/broken tool"; fw "$WD"
-cp -R "$tools" "$T/tools copy"; rm "$T/tools copy/update.awk"
+cp -R "${tools:?}" "${T:?}/tools copy"; rm "${T:?}/tools copy/update.awk"
 before=$(snap "$WD")
 t "update.awk missing: check is exit 2, never level" 2 "update.awk is missing beside" sh "$T/tools copy/update.sh" --check
 absent "no level line" "level:"
@@ -456,7 +456,7 @@ present "and the first" "diff -u '$(rp "$WL")/alpha/SKILL.md' '$(rp "$K")/skills
 printf 'mine\n' >>"$WL/alpha/references/guide.md"
 t "a kept edit is not in the plan, so not in the diff" 0 "+alpha v6" sh "$up" --diff
 absent "the kept file is not shown" "+guide v2"
-cp "$K/skills/alpha/references/guide.md" "$WL/alpha/references/guide.md"
+cp "$K/skills/alpha/references/guide.md" "${WL:?}/alpha/references/guide.md"
 
 # a skill that left the kit and comes back never takes the person's text
 put "$K/skills/old/SKILL.md" "old v1"; kc "old"
@@ -486,7 +486,7 @@ mkdir "$WJ/.kit-update.lock"
 t "a lock held by another run" 1 "another" sh "$up"
 rmdir "$WJ/.kit-update.lock"
 sh "$up" >/dev/null 2>&1
-awk '{ printf "%s\r\n", $0 }' "$WJ/.kit-version" >"$T/crlf" && cp "$T/crlf" "$WJ/.kit-version"
+awk '{ printf "%s\r\n", $0 }' "$WJ/.kit-version" >"$T/crlf" && cp "$T/crlf" "${WJ:?}/.kit-version"
 t "a record with CRLF line ends is refused" 2 "CR line ends" sh "$up" --check
 org
 

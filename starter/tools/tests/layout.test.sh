@@ -6,10 +6,10 @@
 #   The folder defaults to the one beside tests/; the skeleton is the folder workspace/ beside it.
 # Needs: awk, find, sed. Ends with "layout: N cases as expected, M not". Exit 0 when every case went as expected.
 set -u
-here=$(cd "$(dirname "$0")" && pwd)
-tools=$(cd "${1:-$(dirname "$here")}" && pwd)
-skel=$(cd "$tools/../workspace" && pwd)
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-layout-test.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+skel=$(cd "$tools/../workspace" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-layout-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 ok=0; bad=0; OUT=
 fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
 # t <name> <want exit> <want text or -> <command ...>
@@ -24,7 +24,7 @@ absent() { case $OUT in *"$2"*) fail "$1 (the output holds \"$2\")" ;; *) ok=$((
 ck="$tools/check-kit.sh"; W=$T/ws; O=notes/business/example-company; P=notes/personal/example-product; K=work/personal/example-product
 # fresh: a new copy of the skeleton in $W.
 # The skeleton has no AGENTS.md (fill-template.sh makes it), so a plain one stands in.
-fresh() { rm -rf "$W"; mkdir -p "$W"; cp -R "$skel/." "$W"; printf '# AGENTS\n' >"$W/AGENTS.md"; }
+fresh() { rm -rf "${W:?}"; mkdir -p "$W"; cp -R "${skel:?}/." "${W:?}"; printf '# AGENTS\n' >"$W/AGENTS.md"; }
 # layout: runs the check on $W.
 layout() { sh "$ck" --layout "$W"; }
 
@@ -32,7 +32,7 @@ t "layout: a folder is required" 2 "usage:" sh "$ck" --layout
 t "layout: a missing folder is a hit" 1 "no such folder" sh "$ck" --layout "$T/none"
 t "layout: the shipped skeleton lacks only the AGENTS.md that fill-template.sh makes" 1 "AGENTS.md: required file missing" sh "$ck" --layout "$skel"
 t "layout: and nothing else is missing" 1 "exempt: 1 hits" sh "$ck" --layout "$skel"
-fresh; rm "$W/AGENTS.md"
+fresh; rm "${W:?}/AGENTS.md"
 KIT_ORG="$tools/../ORGANIZATION.example.md" sh "$tools/fill-template.sh" "$tools/../AGENTS.example.md" "$W/AGENTS.md" >/dev/null 2>&1
 t "layout: the skeleton with the filled template has 0 hits" 0 "0 hits" layout
 
@@ -40,13 +40,13 @@ fresh
 t "layout: a copy of the skeleton has 0 hits" 0 "0 hits" layout
 
 # The check must not fail open.
-fresh; mkdir "$W/extras"; cp -R "$tools" "$T/tools2"; rm "$T/tools2/layout.awk"
+fresh; mkdir "$W/extras"; cp -R "${tools:?}" "${T:?}/tools2"; rm "${T:?}/tools2/layout.awk"
 t "layout: without layout.awk the check fails" 1 "layout.awk" sh "$T/tools2/check-kit.sh" --layout "$W"
 absent "layout: and does not say 0 hits" "0 hits"
 
 # Required files and folders.
 for p in AGENTS.md README.md notes/index.md notes/trash/index.md work/machine/global-rules.md work/machine/memory/MEMORY.md; do
-  fresh; rm "$W/$p"
+  fresh; rm "${W:?}/$p"
   t "layout: missing file $p" 1 "$p: required file missing" layout
 done
 for p in notes/minutes notes/inbox notes/ideas notes/trash work/inbox work/tools work/machine/rules work/machine/memory work/machine/skills; do
@@ -55,7 +55,7 @@ for p in notes/minutes notes/inbox notes/ideas notes/trash work/inbox work/tools
 done
 
 # index.md.
-fresh; rm "$W/$P/index.md"
+fresh; rm "${W:?}/$P/index.md"
 t "layout: a product without index.md" 1 "$P: no index.md in this folder" layout
 fresh; mkdir -p "$W/$P/plans"; printf '# a plan\n' >"$W/$P/plans/2026-01-15-a-plan.md"
 t "layout: a folder that holds notes needs index.md" 1 "$P/plans: no index.md in this folder" layout
@@ -124,9 +124,9 @@ fresh; mkdir "$W/extras"; printf 'extras:\r\n' >"$W/.layout-extra"
 t "layout: a line with Windows line ends and no reason is a hit" 1 ".layout-extra:1: no reason" layout
 
 # Symbolic links are never followed, and never 0 hits.
-fresh; mv "$W/notes" "$W/notes-real"; ln -s notes-real "$W/notes"
+fresh; mv "${W:?}/notes" "${W:?}/notes-real"; ln -s notes-real "$W/notes"
 t "layout: a link in place of notes is a hit" 1 "notes: a symbolic link is not checked" layout
-fresh; rm "$W/$P/index.md"; ln -s ../index.md "$W/$P/index.md"
+fresh; rm "${W:?}/$P/index.md"; ln -s ../index.md "$W/$P/index.md"
 t "layout: a link inside notes is a hit" 1 "$P/index.md: a symbolic link is not checked" layout
 
 # Names.
