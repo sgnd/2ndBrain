@@ -1343,11 +1343,11 @@ norv; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z; rv maintain
 t "land: of two words in the same second the later review id counts (not ready)" 1 "(maintainer: not ready)" landdry
 norv; rv maintainer COMMENTED "Verdict: not ready" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z
 t "land: of two words in the same second the later review id counts (ready)" 0 "would squash-merge" landdry
-sed -n 2p "$STUB_DIR/pr/$V/reviews" >"$F/swap"; sed -n 1p "$STUB_DIR/pr/$V/reviews" >>"$F/swap"; cp "$F/swap" "$STUB_DIR/pr/$V/reviews"
+sed -n 2p "$STUB_DIR/pr/$V/reviews" >"$F/swap"; sed -n 1p "$STUB_DIR/pr/$V/reviews" >>"$F/swap"; cp "$F/swap" "${STUB_DIR:?}/pr/$V/reviews"
 t "land: the review id decides, not the order of the answer" 0 "would squash-merge" landdry
 for o in "ready|not ready" "not ready|ready"; do
   norv; rv maintainer COMMENTED "Verdict: ${o%|*}" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Verdict: ${o#*|}" 2026-12-07T12:00:00Z
-  jq -c 'del(.id)' "$STUB_DIR/pr/$V/reviews" >"$F/noid"; cp "$F/noid" "$STUB_DIR/pr/$V/reviews"
+  jq -c 'del(.id)' "$STUB_DIR/pr/$V/reviews" >"$F/noid"; cp "$F/noid" "${STUB_DIR:?}/pr/$V/reviews"
   t "land: two words in the same second without ids have no order and hold the change ($o)" 1 "(maintainer: not ready)" landdry
 done
 norv; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Thanks." 2026-12-07T12:00:00Z
