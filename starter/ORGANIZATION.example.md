@@ -26,6 +26,8 @@ is ignored. The sample values below are made up; none of them is a real name, ad
 | `org.security_contact` | security@example.com | templates: where a security report goes |
 | `org.notes_dir` | ~/2ndbrain/starter/notes | list_file in lib.sh: a relative `products.<name>.list` starts here; right after a clone, the notes folder of the clone |
 | `org.kit_dir` | ~/2ndbrain/starter | templates: where the kit lives, so that `{{org.kit_dir}}/tools/ship.sh` is a path that works in any repository |
+| `org.skills_dir` | ~/.claude/skills | update.sh: the folder that holds your copies of the skills (in a workspace made from `starter/workspace/`, its `work/machine/skills/`); it also holds the record `.kit-version`. Required by update.sh, which never creates the folder |
+| `org.skills_skip` | `write-swift, write-go` | update.sh: kit skills to leave out of your folder, separated by commas (default: none). Sample values: delete the row to take every skill |
 | `org.subject_pattern` | `^[a-z][a-z0-9/-]*: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title |
 
 ## One block per product

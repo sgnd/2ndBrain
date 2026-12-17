@@ -35,6 +35,8 @@ Read skills/fix-bugs/SKILL.md and follow it.
 
 `SKILL.md` is the entry point. Its header tells the agent when to read it. The files in `references/` are read only when `SKILL.md` points to them.
 
+Copies drift. To keep them level with the kit, set `org.skills_dir` and `org.kit_dir` in your organization file and run `sh 2ndbrain/starter/tools/update.sh` after each `git pull`: it installs what is missing, updates what you did not touch, and never overwrites a file you edited. `update.sh --check` says what is not level. See [Take updates](docs/adopt.md#take-updates).
+
 ## Starter kit
 
 The kit in [starter/](starter/README.md) turns the rules of the skills into tools you run. It holds no name, address or product of its own: your data is in one git-ignored file, `ORGANIZATION.md`, copied from [starter/ORGANIZATION.example.md](starter/ORGANIZATION.example.md).
