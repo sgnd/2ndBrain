@@ -8,7 +8,7 @@ own plan-to-release chain for a product repository. About 30 minutes for the fir
 
 | You need | Why |
 |---|---|
-| `git`, `awk`, `sed`, `od`, a POSIX shell | the tools use nothing else (`iconv` too, to read UTF-16 files) |
+| `git`, `awk`, `sed`, `od`, a POSIX shell | the tools use nothing else (`iconv` too, to read UTF-16 files); the tests also need `jq` |
 | `gh`, logged in, for the repository you manage | issues, pull requests, reviews, merges and releases go through it |
 | One repository on GitHub per product | the tools find the product from the repository's `origin` address |
 | CI on the product repository, with at least one check on pull requests | `land.sh` and `merge-when-green.sh` refuse a pull request with no check |
@@ -54,6 +54,9 @@ You run the tools by path, from inside your product repository. The kit is never
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
    To check your own notes for wikilinks and broken links: `sh $KIT/tools/check-kit.sh --notes <your notes folder>`.
    To check that a workspace has the shape of the skeleton: `sh $KIT/tools/check-kit.sh --layout <your workspace>`.
+   It reports one hit, `AGENTS.md: required file missing`, until you have written your agent rules in step 5; run it
+   again after that step and it ends with "0 hits". The same check on the untouched `$KIT/workspace` always reports that
+   one hit, because the skeleton has no `AGENTS.md` (the tool in step 5 writes it).
 5. **Write your agent rules.**
    ```sh
    sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /path/to/your/repo-or-workspace/AGENTS.md
@@ -63,8 +66,9 @@ You run the tools by path, from inside your product repository. The kit is never
    in the model table in `AGENTS.md` for the tools you use. The commands in the filled file use your `org.kit_dir`,
    so they work from inside any repository.
 6. **Fill in "Now" for each project.** Every project has a section `## Now` at the top of its front page (`index.md` in
-   its notes folder; the example product in the skeleton shows the seven lines). Write what is true today, then build
-   the page every new session reads second:
+   its notes folder; the example product in the skeleton shows the seven lines). Write what is true today, and replace
+   the sample date in the line `Updated` with today's date (`YYYY-MM-DD`): until you do, the tool says the section is
+   stale and exits 1. Commit the change, then build the page every new session reads second:
    ```sh
    sh $KIT/tools/now-page.sh <your workspace>           # writes work/now.md
    sh $KIT/tools/now-page.sh --check <your workspace>   # exit 0 only when every section is current
@@ -213,10 +217,17 @@ filled in. The kit changes all the time, so a copy that nobody refreshes drifts.
 `~/.config/2ndbrain/`, or the one `KIT_ORG` names. It refuses to run in a repository with an `ORGANIZATION.md` at its
 top, tracked or not; if that file is yours, name it: `KIT_ORG=<path> sh $KIT/tools/update.sh`. Each run prints the file it used.
 
-1. **Pull the kit.** `git -C ~/2ndbrain pull`, then read [CHANGELOG.md](../CHANGELOG.md). The tool never pulls and makes
-   no network call; when your checkout is behind its upstream as last fetched, it says so.
-   If you stay on releases instead of main, your checkout is on a tag and has no branch to pull: run
-   `git -C ~/2ndbrain fetch --tags`, check out the newest tag, and give `--any-branch` to `update.sh`.
+1. **Take a release.** Each release is a tag `vX.Y.Z` with a part in [CHANGELOG.md](../CHANGELOG.md) and release notes
+   on GitHub that end with a `Rollback:` line. The tool never pulls and makes no network call of its own, so you move the checkout:
+   ```sh
+   git -C ~/2ndbrain rev-parse HEAD          # write this down: it is your way back
+   git -C ~/2ndbrain fetch --tags
+   git -C ~/2ndbrain checkout v0.1.0         # the tag you chose
+   ```
+   Then read the changelog from the version you ran up to this one, and what each part means for you
+   ([Versions](#versions)). A tag is not a branch, so give `--any-branch` to every `update.sh` call below. To follow
+   `main` instead, `git -C ~/2ndbrain pull` and leave the flag out; when your checkout is behind its upstream as last
+   fetched, the tool says so.
 2. **See what is not level.** `sh $KIT/tools/update.sh --check` changes nothing and ends with 0 (level), 1 (not level)
    or 2 (could not read, or a refusal). It prints one line per skill that is not level:
 
@@ -263,6 +274,12 @@ top, tracked or not; if that file is yours, name it: `KIT_ORG=<path> sh $KIT/too
    the tool stops and names it. Run the three checks of step 4 again; a red run after an update is a report for the
    maintainers. In your CI, move the `ref` of the kit checkout to the new commit you reviewed. If you forked and
    changed a tool, merge the update on a branch and run the tests before you use it.
+7. **Go back.** If the new version breaks something, check out the version you wrote down in step 1 (a tag, or the commit
+   from `rev-parse`) and run `update.sh --any-branch` again. Files you did not touch return to that version; a file you
+   edited stays as it is. A skill that only the newer version has stays too, named as gone from the kit: delete its
+   folder, or your agent keeps obeying it. A version from before `update.sh` existed (before pull request 36) has no
+   such tool: delete the skill folders you did not edit and copy them again. Your organization file and your notes are yours and the update did not change them; a key you
+   added for the new version is then simply unused. The `ref` of the kit checkout in your CI goes back too.
 
 The rule behind all of this: when the tool cannot prove that a file is untouched, it keeps the file, says so and exits 1.
 A file is replaced or deleted only when it equals what the tool installed (or an earlier kit version), is hashed again
@@ -274,6 +291,20 @@ The tool refuses, and writes nothing, when the kit checkout has uncommitted chan
 name a real commit) or is not on its default branch (`--any-branch` allows it), and when a skill folder holds a
 symlink. Every file is written beside its target and renamed, so an interrupted run leaves whole files and a rerun
 finishes the job.
+
+## Versions
+
+Releases are tagged `vX.Y.Z`. What the number tells you when you take a release:
+
+| Change | What it means for you | What to do |
+|---|---|---|
+| Patch (`0.1.1`) | A fix or a text correction. No setting or tool is renamed, no file form changes, and nothing new can turn your checks red. | Take it after a glance at the changelog. |
+| Minor (`0.2.0`) | A new tool, setting, skill or check. A new check may turn red on a workspace that was green: it says what it found and the changelog names it. | Read the changelog, run `update.sh --check`, then the checks of your setup. |
+| Major (`1.0.0`) | A renamed or removed setting or tool, or a changed file form (the list of planned work, `.kit-version`, the ship record). There are no aliases for old names: you change your files. | Read the changelog before you update, and change your organization file, lists and CI to match. |
+
+While the first number is 0, the kit is young: a change of the kind in the major row goes into the middle number, so
+read the changelog of every minor version before you take it. A major release, and `1.0.0` itself, is made only when
+the maintainer has said yes to that version, and the kit's own `release.sh` refuses it without that (`KIT_MAJOR_YES`).
 
 ## When something refuses
 

@@ -56,14 +56,14 @@ If the catalog check fails, run `sh scripts/update-catalog.sh` and commit the ch
 If you change the starter kit in `starter/`, run these too (shell tools, `git` and `awk`, and `jq` for the tests; `shellcheck` is optional locally and runs in CI):
 
 ```sh
-sh starter/tools/check-private.sh
+sh starter/tools/check-private.sh --fail-on-binary
 sh starter/tools/check-kit.sh
-sh starter/tools/tests/walk.test.sh
-sh starter/tools/tests/tools.test.sh
-sh starter/tools/tests/layout.test.sh
+for t in walk tools links layout update guards now-page; do sh starter/tools/tests/$t.test.sh; done
 ```
 
-A tool you add or change needs a test that fails when the tool is broken. `sh starter/tools/tests/breakage.test.sh <file name>` breaks the tool in a private copy and says whether a test noticed; add a line to it for a new rule. It takes half a minute or more per mutation, so it is not part of CI. Notes and docs under `starter/` and `docs/` use standard relative Markdown links, never `[[wikilinks]]`, and `check-kit.sh` fails on a link to no file. Never put a name, address, repository or private word in a tool or template: it belongs in `ORGANIZATION.md`, and `check-kit.sh` fails when it finds one.
+Each test ends with a line such as `walk: 27 steps as expected, 0 not`; any other result is a failure. CI runs the same, with `shellcheck -x -s sh` over `starter/tools/*.sh` and `starter/tools/tests/*.sh`. `check-private.sh` needs your organization file or `--example-words` (it fails closed without a word list).
+
+A tool you add or change needs a test that fails when the tool is broken. `sh starter/tools/tests/breakage.test.sh <file name>` breaks the tool in a private copy and says whether a test noticed; add a line to it for a new rule. A full run takes about 2.5 hours, so it is not part of CI: run it before a release. Notes and docs under `starter/` and `docs/` use standard relative Markdown links, never `[[wikilinks]]`, and `check-kit.sh` fails on a link to no file. Never put a name, address, repository or private word in a tool or template: it belongs in `ORGANIZATION.md`, and `check-kit.sh` fails when it finds one.
 
 A second person or agent reads every new or changed skill against `skills/SPEC.md`, section 1, before it is merged.
 
@@ -71,6 +71,10 @@ A second person or agent reads every new or changed skill against `skills/SPEC.m
 
 - Start the commit subject with the area: `skills: ...`, `docs: ...`, `scripts: ...`.
 - Say in the pull request what changed, why, and how you checked it. Add a line to the "Unreleased" part of [CHANGELOG.md](CHANGELOG.md).
+
+## Releases
+
+A release is a tag `vX.Y.Z` made by the maintainer with `starter/tools/release.sh`, after a green run on the default branch and the full `breakage.test.sh`. The "Unreleased" part of the changelog becomes the new version, and the release notes end with a `Rollback:` line. [Versions](docs/adopt.md#versions) says what the numbers promise.
 
 ## Licence of contributions
 
