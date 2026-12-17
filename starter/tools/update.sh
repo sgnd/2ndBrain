@@ -19,7 +19,10 @@
 #   --dry-run          prints what would happen and writes nothing.
 #   --any-branch       allows a kit checkout that is not on its default branch.
 # Settings in ORGANIZATION.md: org.skills_dir (the folder that holds your skills; required), org.kit_dir (the starter
-# folder of the kit checkout; required), org.skills_skip (kit skills to leave out, separated by commas; optional).
+# folder of the kit checkout; required), org.skills_skip (kit skills to leave out, separated by commas; optional; it also
+# silences a skill that left the kit). The file is the one KIT_ORG names, or the one in your configuration folder
+# (~/.config/2ndbrain/). One at the top of the repository the tool is run in is refused, because it may be somebody
+# else's. Every run prints which file it used, on the error stream.
 # The record (the same folder) also installs the library files (README, SPEC, SOURCES, upstream.json, LICENSES) into
 # _library/, so the licences travel with the text. A hand-written _library/COMMIT is left alone: the record replaces it.
 # The rule behind every choice: when the tool cannot PROVE that a file is untouched, it keeps the file, says so and
@@ -27,8 +30,8 @@
 # hashed again right before the change, and its name matches nothing else apart from case. So no backup is needed:
 # whatever the tool overwrites is text that Git already keeps in the kit.
 # Safe by construction: it never pulls and makes no network call (it says when the checkout is behind its upstream as
-# last fetched); it refuses a kit checkout with uncommitted changes in skills/ (the record names a real commit) or off
-# its default branch; it refuses a symlink anywhere inside a skill folder and never writes outside the skills folder;
+# last fetched, and on a tag it names the newest tag, not git pull); it refuses a kit checkout with uncommitted changes
+# in skills/ (the record names a real commit) or off its default branch; it refuses a symlink anywhere inside a skill folder and never writes outside the skills folder;
 # every file is written beside the target and renamed, so an interrupted run leaves whole files and a rerun finishes.
 # Without git history (a download) a difference counts as edited, and the tool says so.
 # Needs: git (for a checkout), awk, sed, find, one of sha256sum, shasum or openssl. Exit: 0 done, 1 refused or failed
@@ -87,6 +90,14 @@ fh() {
 }
 
 # ---- the settings
+# Only your own organization file decides where skills come from and go to. One at the top of the repository the tool is
+# run in is refused, tracked or not: an unpacked archive, a link or an ignored file can bring one as well as a commit. This
+# refusal only tells you; what protects is that KIT_ORG is set here, so lib.sh never looks at the repository.
+if [ -z "${KIT_ORG:-}" ]; then
+  here=$(org_here); KIT_ORG=$(org_home)
+  [ -z "$here" ] || fail "refused: $here is in the repository you are in, and that file would choose what is installed as your skills. Run this from another folder to use $KIT_ORG, or, if you wrote that file yourself, name it: KIT_ORG=$(sq "$here")"
+fi
+echo "$kit_name: organization file: $KIT_ORG" >&2
 sd_raw=$(org org.skills_dir) || exit "$sc"
 kd_raw=$(org org.kit_dir) || exit "$sc"
 skip_raw=$(org org.skills_skip "") || exit "$sc"
@@ -134,6 +145,10 @@ if [ "$have_git" = 1 ]; then
   fi
   nb=$(git -C "$root" rev-list --count "HEAD..origin/$def_branch" 2>/dev/null || echo 0)
   [ "${nb:-0}" -eq 0 ] || behind_note="the kit checkout is $nb commits behind origin/$def_branch as last fetched: run git -C $(sq "$root") pull, then this again"
+  # On a tag or a commit there is no branch to pull.
+  if [ -n "$behind_note" ] && [ -z "$cur_branch" ]; then
+    behind_note="the kit checkout is at ${tag:-a commit}, not on a branch, and $nb commits behind origin/$def_branch as last fetched: run git -C $(sq "$root") fetch --tags, check out the newest tag (the first line of git -C $(sq "$root") tag -l 'v*' --sort=-v:refname), then this again with --any-branch"
+  fi
 fi
 
 # ---- the kit's files: <path in the skills folder> TAB <path in the kit>
@@ -158,9 +173,6 @@ awk -F'\t' 'FNR == NR { h[$1] = $2; next } { if ($2 in h) print $1 "\t" h[$2]; e
 if [ -s "$T/kit.missing" ]; then fail "the kit holds a symlink or a file that cannot be read at $(head -1 "$T/kit.missing"): not installed"; fi
 cut -d/ -f1 "$T/kit.tsv" | LC_ALL=C sort -u >"$T/kitskills.txt" || fail "sort failed"
 sed -n 's#^skills/\([^/]*\)/SKILL\.md$#\1#p' "$T/kit.list" >"$T/kitall.txt"
-while IFS= read -r s; do
-  grep -qx "$s" "$T/kitall.txt" || [ "$s" = _library ] || echo "$kit_name: note: org.skills_skip names $s, which is not a skill of the kit" >&2
-done <"$T/skip.txt"
 srcof() {
   case $1 in
     _library/LICENSES/*) printf 'skills/LICENSES/%s\n' "${1#_library/LICENSES/}" ;;
@@ -190,7 +202,7 @@ if [ -e "$rec" ]; then
   awk 'function bad(m) { printf "line %d: %s\n", NR, m > "/dev/stderr"; exit 1 }
     /^#/ || /^[ \t]*$/ { next }
     /^commit / { next }
-    /^gone [^ \/]+$/ { print "G\t" $2; next }
+    /^gone [^\/]+$/ { p = substr($0, 6); if (p == "." || p == "..") bad("gone " p); print "G\t" p; next }
     /^tag [^ ]+$/ { next }
     /^template [^ ]+ [0-9a-f]+ [^ ]+$/ { if (length($3) != 64) bad("template hash"); print "T\t" $2 "\t" $3 "\t" $4; next }
     /^file / {
@@ -205,6 +217,9 @@ if [ -e "$rec" ]; then
   awk -F'\t' '$1 == "T" { print $2 "\t" $3 "\t" $4 }' "$T/rec.parsed" >"$T/tmpl.tsv"
 fi
 # Skipped skills keep their record lines untouched; the rest is compared.
+grep -xFf "$T/skip.txt" "$T/rec.gone" >"$T/gone.skipped" || true
+grep -vxFf "$T/skip.txt" "$T/rec.gone" >"$T/rec.gone.left" || true
+mv -f "$T/rec.gone.left" "$T/rec.gone"
 awk -F'\t' -v skip="$T/skip.txt" 'BEGIN { while ((getline l < skip) > 0) sk[l] = 1 }
   { n = $1; sub(/\/.*/, "", n); if (n in sk) print > "'"$T/rec.skipped"'"; else print > "'"$T/rec.tsv"'" }' "$T/rec.all"
 [ -f "$T/rec.tsv" ] || : >"$T/rec.tsv"; [ -f "$T/rec.skipped" ] || : >"$T/rec.skipped"
@@ -246,16 +261,27 @@ fi
 
 # ---- the local copies: kit skills, skills the record knows, and skills the kit once had
 : >"$T/gonehist.txt"
+# once_kit <skill>: the kit's history holds a skill of this name.
+once_kit() {
+  [ "$have_git" = 1 ] || return 1
+  git -C "$root" log -1 --format=%H -- "skills/$1/SKILL.md" >"$T/log" || fail "git log failed in $root"
+  [ -s "$T/log" ]
+}
 if [ "$have_git" = 1 ] && [ "$have_rec" = 0 ]; then
   for p in "$sd"/*; do
     [ -d "$p" ] || continue
     n=${p##*/}
     [ "$n" != _library ] || continue
-    if grep -qx "$n" "$T/kitskills.txt" || grep -qx "$n" "$T/skip.txt"; then continue; fi
-    git -C "$root" log -1 --format=%H -- "skills/$n/SKILL.md" >"$T/log" || fail "git log failed in $root"
-    [ ! -s "$T/log" ] || printf '%s\n' "$n" >>"$T/gonehist.txt"
+    if grep -qxF -e "$n" "$T/kitall.txt"; then continue; fi
+    once_kit "$n" || continue
+    if grep -qxF -e "$n" "$T/skip.txt"; then printf '%s\n' "$n" >>"$T/gone.skipped"; else printf '%s\n' "$n" >>"$T/gonehist.txt"; fi
   done
 fi
+cut -d/ -f1 "$T/rec.skipped" | cat - "$T/gone.skipped" "$T/kitall.txt" >"$T/known.txt"
+while IFS= read -r s; do
+  if [ "$s" = _library ] || grep -qxF -e "$s" "$T/known.txt" || once_kit "$s"; then continue; fi
+  echo "$kit_name: note: org.skills_skip names $s, which is not a skill of the kit" >&2
+done <"$T/skip.txt"
 { cat "$T/kitskills.txt"; cut -d/ -f1 "$T/rec.tsv"; cat "$T/rec.gone" "$T/gonehist.txt"; } | LC_ALL=C sort -u >"$T/names.txt" || fail "sort failed"
 : >"$T/loc.tsv"; : >"$T/problems"; : >"$T/stale"; comm_note=0
 while IFS= read -r nm; do
@@ -305,6 +331,7 @@ LC_ALL=C sort "$T/out.raw" >"$T/out.tsv" || fail "sort failed"
   echo "commit $commit"; [ -z "$tag" ] || echo "tag $tag"
   awk -F'\t' '$1 == "R" { print "file " $3 " " $2 } $1 == "G" { print "gone " $2 }' "$T/out.tsv"
   awk -F'\t' '{ print "file " $2 " " $1 }' "$T/rec.skipped"
+  sed 's/^/gone /' "$T/gone.skipped"
   awk -F'\t' '{ print "template " $1 " " $2 " " $3 }' "$T/tmpl.tsv"; } >"$T/new.unsorted" || fail "cannot build the record"
 LC_ALL=C sort "$T/new.unsorted" >"$T/new.rec" || fail "sort failed"
 grep -E '^(file|gone) ' "$T/new.rec" >"$T/new.files" || true

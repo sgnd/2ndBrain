@@ -21,20 +21,50 @@ kit_gh() { "${KIT_GH:-gh}" "$@"; }
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.
 run() { if [ "$dry" = 1 ]; then echo "dry-run: $*"; else "$@"; fi; }
 
+# Whose organization file: the one KIT_ORG names, else your own one at the top of the repository you are in, else the one
+# in your configuration folder. A file at the top that Git tracks came with the repository: whoever wrote the repository
+# would choose the settings (an allowed word, the visibility, the list that is written), so it is refused, never skipped.
+# update.sh is stricter: it takes no file from the repository at all.
+
+# git_here <command ...>: git on the repository this folder is in, whatever GIT_DIR, GIT_INDEX_FILE and the like say.
+# A folder of ordinary tracked files can have the shape of a git folder of its own, with an index that tracks nothing:
+# safe.bareRepository refuses it (Git 2.38 and later; an older Git ignores the setting).
+# shellcheck disable=SC2046  # a list of variable names, one word each
+git_here() { (unset $(git rev-parse --local-env-vars); git -c safe.bareRepository=explicit "$@"); }
+
+# org_home: the organization file in your configuration folder. A relative XDG_CONFIG_HOME is ignored, as its standard says.
+org_home() {
+  case ${XDG_CONFIG_HOME:-} in /*) _c=$XDG_CONFIG_HOME ;; *) _c=$HOME/.config ;; esac
+  printf '%s\n' "$_c/2ndbrain/ORGANIZATION.md"
+}
+
+# org_here: the organization file at the top of the current repository, or nothing. Your configuration folder may be a
+# repository: its file is org_home, not one that came with a repository.
+org_here() {
+  _top=$(git_here rev-parse --show-toplevel 2>/dev/null || true)
+  [ -n "$_top" ] && [ -f "$_top/ORGANIZATION.md" ] || return 0
+  _own=$(org_home)
+  [ "$(cd "$_top" && pwd -P)" != "$(cd "${_own%/*}" 2>/dev/null && pwd -P)" ] || return 0
+  printf '%s\n' "$_top/ORGANIZATION.md"
+}
+
 org_file() {
   if [ -n "${KIT_ORG:-}" ]; then printf '%s\n' "$KIT_ORG"; return 0; fi
-  _top=$(git rev-parse --show-toplevel 2>/dev/null || true)
-  if [ -n "$_top" ] && [ -f "$_top/ORGANIZATION.md" ]; then printf '%s\n' "$_top/ORGANIZATION.md"; return 0; fi
-  printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/2ndbrain/ORGANIZATION.md"
+  _here=$(org_here)
+  if [ -z "$_here" ]; then org_home; return 0; fi
+  # Without regard to case: a file system that ignores case opens a tracked organization.md under this name.
+  _tracked=$(cd "${_here%/*}/" && git_here --icase-pathspecs ls-files -- ORGANIZATION.md) || die "cannot ask Git whether $_here is tracked: not used"
+  [ -z "$_tracked" ] || die "Git tracks $_here, so it came with the repository and its settings are not used. Keep your own at $(org_home). If you wrote this file, take it out of Git (git rm --cached) or name it with KIT_ORG"
+  printf '%s\n' "$_here"
 }
 
 # org_all: every key and value of the organization file, tab separated.
-org_all() { _f=$(org_file); [ -f "$_f" ] && awk -f "$kit_dir/org.awk" "$_f"; return 0; }
+org_all() { _f=$(org_file) || exit 1; [ -f "$_f" ] && awk -f "$kit_dir/org.awk" "$_f"; return 0; }
 
 # org <key> [default]: the value of one key. Without a default, a missing key stops the tool with a sentence
 # that names the key and the file.
 org() {
-  _f=$(org_file); _v=
+  _f=$(org_file) || exit 1; _v=
   [ -f "$_f" ] && _v=$(awk -v want="$1" -f "$kit_dir/org.awk" "$_f")
   if [ -n "$_v" ]; then printf '%s\n' "$_v"; return 0; fi
   if [ $# -ge 2 ]; then printf '%s\n' "$2"; return 0; fi
@@ -60,6 +90,7 @@ need_origin() {
 product() {
   if [ -n "${KIT_PRODUCT:-}" ]; then printf '%s\n' "$KIT_PRODUCT"; return 0; fi
   git remote get-url origin >/dev/null 2>&1 || die "no origin remote here: set KIT_PRODUCT"
+  org_file >/dev/null || exit 1
   _r=$(origin_repo)
   _p=$(org_all | awk -F'\t' -v want="$_r" '$1 ~ /^products\.[^.]+\.repo$/ && $2 == want { split($1, a, "."); print a[2]; exit }')
   [ -n "$_p" ] || die "no products.<name>.repo row says $_r in $(org_file): add it, or set KIT_PRODUCT"
@@ -109,7 +140,8 @@ list_file() {
 # Anything else, or a failed call to GitHub, is unknown.
 visibility_raw() {
   _v=${KIT_VISIBILITY:-}
-  [ -n "$_v" ] || _v=$(pkey visibility "")
+  # A setting that cannot be read is unknown, never empty: a caller that asks "is it public" would skip the gate.
+  [ -n "$_v" ] || _v=$(pkey visibility "") || _v=unknown
   [ -n "$_v" ] || _v=$(kit_gh repo view "$(repo)" --json visibility -q .visibility 2>/dev/null || true)
   _v=$(printf '%s' "$_v" | tr '[:upper:]' '[:lower:]')
   case $_v in public|private|internal) printf '%s\n' "$_v" ;; *) echo unknown ;; esac
@@ -159,15 +191,17 @@ columns() {
 # rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
 rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
 
-# body_rows <file> and body_issues <file> <owner/repo>: what a pull request text names.
+# body_rows <file> and body_issues <file> <owner/repo> [closing]: what a pull request text names.
 # A row is named on a line "Row: AB12" (several IDs may follow); an issue on a line
 # "Closes #12", "Fixes <repository>#12", or "Refs" and the address of an issue.
+# "Refs" names an issue without closing it: with "closing" only the issues the text closes are printed, without it all.
 body_rows() {
   grep -iE '^Row:' "$1" | sed -E 's/^[Rr][Oo][Ww]: *//' | awk '{ gsub(/[,;. ]+/, "\n"); print }' |
     grep -E '^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$' || true
 }
 body_issues() {
-  grep -iE '^(closes|fixes|resolves|refs) +' "$1" | awk -v R="$2" '{
+  _words='closes|fixes|resolves'; [ -n "${3:-}" ] || _words="$_words|refs"
+  grep -iE "^($_words) +" "$1" | awk -v R="$2" '{
     t = $2
     if (t ~ /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/issues\/[0-9]/) { split(t, a, "/"); t = a[4] "/" a[5] "#" a[7] }
     else if (t ~ /^#[0-9]/) t = R t

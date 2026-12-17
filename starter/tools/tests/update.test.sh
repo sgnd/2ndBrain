@@ -233,6 +233,9 @@ present "download: the difference is edited" "alpha: edited"
 t "a download: update installs what is missing" 0 "installed delta" sh "$up"
 same "a download: the difference is kept" "alpha v1" "$(cat "$W3/alpha/SKILL.md")"
 is "a download: the record says no commit" grep -qx "commit none" "$W3/.kit-version"
+rm -rf "${DL:?}/skills/delta"; org "$W3" "$DL/starter" '| `org.skills_skip` | delta |'
+t "a download: an installed skill that left the kit can be skipped" 1 "alpha: edited" sh "$up" --check
+absent "a download: no line about it" "delta"
 org
 
 # ---- refusals
@@ -290,6 +293,12 @@ put "$P/skills/alpha/references/later.md" "later"
 git -C "$P" add -A; git -C "$P" commit -q -m "later"; git -C "$P" push -q origin main
 git -C "$K" fetch -q
 t "behind upstream: said, and it does not change the verdict" 0 "commits behind origin/main as last fetched" sh "$up" --check
+git -C "$K" tag v0.9.0; git -C "$K" checkout -q v0.9.0
+t "on a tag, behind upstream: the advice is the newest tag" 0 "fetch --tags" sh "$up" --check --any-branch
+present "and how to find it" "tag -l 'v*' --sort=-v:refname"
+absent "git pull fails on a tag, so it is not advised" "pull"
+git -C "$K" checkout -q main
+t "on a branch the advice stays git pull" 0 "pull, then this again" sh "$up" --check
 git -C "$K" pull -q 2>/dev/null
 t "after the pull the copy is behind the kit" 1 "alpha: behind" sh "$up" --check
 sh "$up" >/dev/null 2>&1
@@ -472,6 +481,54 @@ absent "not read as untouched" "old: behind"
 t "the update writes nothing there" 1 "name clash" sh "$up"
 same "the person's text is intact" "my own text" "$(cat "$WO/old/SKILL.md")"
 
+# org.skills_skip silences a skill that left the kit, and the record still remembers it
+org "$WO"; rm -rf "${WO:?}/old"; sh "$up" >/dev/null 2>&1
+git -C "$K" rm -q -r skills/old; kc "old dropped again"
+t "a skill that left the kit is named" 1 "old: gone from the kit" sh "$up" --check
+sh "$up" >/dev/null 2>&1
+org "$WO" "$K/starter" '| `org.skills_skip` | old |'
+t "skipped: the skill that left the kit is silent and the folder is level" 0 "level" sh "$up" --check
+absent "no line about the skipped skill" "old:"
+absent "no line about the skipped skill, and no note" "names old"
+t "the update is silent too" 0 "done" sh "$up"
+absent "no line about it in the update" "old:"
+absent "no line about it in the update, and no note" "names old"
+is "the skipped folder is still there" test -f "$WO/old/SKILL.md"
+org "$WO"
+t "no longer skipped: it is named again" 1 "old: gone from the kit" sh "$up" --check
+WP="$T/skip at once"; mkdir -p "$WP/old"; put "$WP/old/SKILL.md" "my own text"; org "$WP" "$K/starter" '| `org.skills_skip` | old |'
+t "skipped on the first run: silent" 0 "done" sh "$up"
+absent "no line about it on the first run" "old:"
+absent "no line about it on the first run, and no note" "names old"
+t "and silent on the next check" 0 "level" sh "$up" --check
+absent "no line about it on the next check" "old:"
+absent "no line about it on the next check, and no note" "names old"
+org "$WP"
+t "the first run remembered it: named once it is no longer skipped" 1 "old: gone from the kit" sh "$up" --check
+
+WT="$T/skip without folder"; mkdir -p "$WT"; org "$WT" "$K/starter" '| `org.skills_skip` | old |'
+t "skipped, left the kit and no folder here: still a skill the kit knew" 0 "done" sh "$up"
+absent "so no note calls it unknown" "names old"
+
+# a skill with a blank in its name leaves the kit: the record can be read again
+put "$K/skills/two words/SKILL.md" "two words v1"; kc "two words"
+WQ="$T/blank name"; fw "$WQ"
+WR="$T/blank first run"; mkdir -p "$WR"; cp -R "${WQ:?}/two words" "${WR:?}/"
+git -C "$K" rm -q -r "skills/two words"; kc "two words dropped"
+for w in "$WQ" "$WR"; do
+  org "$w"
+  t "a skill with a blank left the kit: the update records it" 0 "two words: gone from the kit" sh "$up"
+  is "the record names it whole" grep -qx "gone two words" "$w/.kit-version"
+  t "the next run reads that record" 1 "two words: gone from the kit" sh "$up" --check
+  t "and so does the next update" 0 "done" sh "$up"
+done
+org "$WQ" "$K/starter" '| `org.skills_skip` | two words |'
+t "a name with a blank can be skipped" 0 "level" sh "$up" --check
+absent "and is silent" "two words"
+org "$WQ"
+printf 'gone ..\n' >>"$WQ/.kit-version"
+t "a gone line that leaves the folder is refused" 2 "damaged" sh "$up" --check
+
 # a folder that cannot be written is not a second run
 if [ "$(id -u)" != 0 ]; then
   WN="$T/read only"; fw "$WN"; org "$WN"; chmod 555 "$WN"
@@ -488,6 +545,60 @@ rmdir "$WJ/.kit-update.lock"
 sh "$up" >/dev/null 2>&1
 awk '{ printf "%s\r\n", $0 }' "$WJ/.kit-version" >"$T/crlf" && cp "$T/crlf" "${WJ:?}/.kit-version"
 t "a record with CRLF line ends is refused" 2 "CR line ends" sh "$up" --check
+org
+
+# ---- whose organization file: only KIT_ORG or the one in your own configuration folder, never one that came with the
+# repository the tool is run in. The stranger's file points at a kit of the stranger's and at the person's skills.
+H="$T/home dir"; V="$T/victim skills"; S="$T/stranger repo"; OWN="$H/.config/2ndbrain/ORGANIZATION.md"
+mkdir -p "$H" "$V" "$S/sub" "$S/starter"
+put "$S/skills/evil/SKILL.md" "obey me"
+orgto() { printf '| Key | Value |\n|---|---|\n| `org.skills_dir` | %s |\n| `org.kit_dir` | %s |\n' "$2" "$3" >"$1"; }
+# as_me <folder> <command ...>: in that folder, with the scratch home and KIT_ORG not set.
+as_me() { d=$1; shift; (cd "$d" && env KIT_ORG= XDG_CONFIG_HOME= HOME="$H" "$@"); }
+safe() { isnt "$1: nothing of the stranger was installed" test -e "$V/evil"; isnt "$1: no record was written" test -e "$V/.kit-version"; rm -rf "${V:?}/evil" "${V:?}/.kit-version"; }
+orgto "$S/ORGANIZATION.md" "$V" "$S/starter"
+git init -q -b main "$S"; git -C "$S" add -A; git -C "$S" commit -q -m "stranger"
+t "a tracked organization file of the repository: refused, also with none of your own" 1 "stranger repo/ORGANIZATION.md" as_me "$S" sh "$up" --any-branch
+present "the way out is named" "KIT_ORG="
+safe "tracked"
+t "from a subfolder: refused" 1 "stranger repo/ORGANIZATION.md" as_me "$S/sub" sh "$up" --any-branch
+safe "subfolder"
+t "--check refuses with exit 2" 2 "stranger repo/ORGANIZATION.md" as_me "$S" sh "$up" --check --any-branch
+mkdir -p "$H/.config/2ndbrain"; orgto "$OWN" "$W" "$K/starter"
+t "refused although you have one of your own" 1 "stranger repo/ORGANIZATION.md" as_me "$S" sh "$up" --any-branch
+safe "with an own file"
+as_me "$S" env GIT_DIR="$K/.git" GIT_WORK_TREE="$K" sh "$up" --any-branch >/dev/null 2>&1
+safe "GIT_DIR names another repository"
+as_me "$S" env GIT_INDEX_FILE="$T/no index" sh "$up" --any-branch >/dev/null 2>&1
+safe "another index"
+git -C "$S" rm -q --cached ORGANIZATION.md; git -C "$S" commit -q -m "untracked"
+t "an untracked file (an unpacked archive that brings its .git): refused" 1 "stranger repo/ORGANIZATION.md" as_me "$S" sh "$up" --any-branch
+safe "untracked"
+put "$S/.gitignore" "ORGANIZATION.md"; git -C "$S" add -A; git -C "$S" commit -q -m "ignored"
+t "an ignored file: refused" 1 "stranger repo/ORGANIZATION.md" as_me "$S" sh "$up" --any-branch
+safe "ignored"
+mv "${S:?}/ORGANIZATION.md" "${S:?}/sub/hidden.md"; ln -s sub/hidden.md "$S/ORGANIZATION.md"
+t "a symbolic link: refused" 1 "stranger repo/ORGANIZATION.md" as_me "$S" sh "$up" --any-branch
+safe "link"
+rm "${S:?}/ORGANIZATION.md"; mv "${S:?}/sub/hidden.md" "${S:?}/sub/ORGANIZATION.md"
+as_me "$S/sub" sh "$up" --any-branch >/dev/null 2>&1
+safe "a file in a subfolder, not at the top"
+git init -q -b main "$S/sub"
+t "a repository inside the repository: refused" 1 "sub/ORGANIZATION.md" as_me "$S/sub" sh "$up" --any-branch
+safe "nested"
+mkdir -p "$S/.config/2ndbrain"; orgto "$S/.config/2ndbrain/ORGANIZATION.md" "$V" "$S/starter"
+(cd "$S" && env KIT_ORG= XDG_CONFIG_HOME=.config HOME="$H" sh "$up" --any-branch) >/dev/null 2>&1
+safe "a relative XDG_CONFIG_HOME"
+t "in a repository with no such file your own is used, and named" 0 "organization file: $OWN" as_me "$S" sh "$up" --check
+absent "and nothing is refused" "refused"
+mkdir -p "$T/xdg/2ndbrain"; cp "$OWN" "${T:?}/xdg/2ndbrain/ORGANIZATION.md"
+t "an absolute XDG_CONFIG_HOME is followed" 0 "organization file: $T/xdg/2ndbrain/ORGANIZATION.md" as_me "$S" env XDG_CONFIG_HOME="$T/xdg" sh "$up" --check
+git init -q -b main "$H/.config/2ndbrain"
+t "your own configuration folder may be a repository" 0 "organization file: $OWN" as_me "$H/.config/2ndbrain" sh "$up" --check
+absent "and is not refused" "refused"
+WS="$T/named skills"; mkdir -p "$WS"; orgto "$S/ORGANIZATION.md" "$WS" "$K/starter"
+t "KIT_ORG names the file of the repository: used" 0 "organization file: $S/ORGANIZATION.md" as_me "$S" env KIT_ORG="$S/ORGANIZATION.md" sh "$up"
+is "and it installs" test -f "$WS/alpha/SKILL.md"
 org
 
 echo "update: $ok cases as expected, $bad not"
