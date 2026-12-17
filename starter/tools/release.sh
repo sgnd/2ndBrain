@@ -14,7 +14,8 @@
 # your disk: nothing ties them to the tagged commit, so build them from that commit first.
 # If the entry cannot be written after the tag was pushed, the tool says so and how to recover (a tag without an
 # entry is also what sync-check.sh reports as tag-without-release). The release title is the tag alone.
-# Then each row marked done with a pull request that this release brings is marked "Released".
+# Then each row marked done with a pull request of this repository that this release brings is marked "Released" (the
+# address is compared with its owner and repository, in any letter case: a shared list holds rows of other repositories).
 # Needs: git, gh, sha256sum or shasum. Exit: 0 released, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -70,7 +71,8 @@ echo "tag $v at $target, release entry written$( [ -z "$assets" ] || echo ", wit
 # The rows this release brings: pull requests merged since the previous tag, "(#n)" in the squash subjects.
 range=$target; [ -z "$prev" ] || range="$prev..$target"
 for n in $(git log --format=%s "$range" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p'); do
-  for id in $(rows | awk -F'\t' -v n="$n" '$2 == "done" && $4 ~ ("/pull/" n "[^0-9]") { print $1 }'); do
+  for id in $(rows | awk -F'\t' -v n="$n" -v R="$R" 'BEGIN { r = tolower(R); gsub(/[.]/, "[.]", r) }
+    $2 == "done" && tolower($4) ~ ("github[.]com/" r "/pull/" n "([^0-9]|$)") { print $1 }'); do
     sh "$kit_dir/mark-row.sh" "$id" released "$v." >/dev/null && echo "row $id: released in $v"
   done
 done

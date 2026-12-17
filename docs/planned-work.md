@@ -39,9 +39,9 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 |---|---|
 | Row to issue | `issue-for-row.sh` writes the issue into the Issue cell. |
 | Row to branch | `start-branch.sh` makes `<kind>/<ID>-<slug>`. |
-| Pull request to row | The pull request text has a line `Row: AB12` (finishes the row), `Row: AB12 part` (part of it) or `Row: none, <reason>` (no row), or `Closes #12`. `ship.sh` refuses a text that has none of them. With `products.<name>.row_required_from` set, it refuses from that day a text without a `Row:` line. |
+| Pull request to row | The pull request text has a line `Row: AB12` (finishes the row), `Row: AB12 part` (part of it) or `Row: none, <reason>` (no row), or `Closes #12`. `Refs #12` names an issue without closing it. `ship.sh` refuses a text that has none of them. With `products.<name>.row_required_from` set, it refuses from that day a text without a `Row:` line. In a public repository with `products.<name>.public_ids` set to `no`, the line is `Row: none, the public issue names the work`, next to `Closes #12`. |
 | Merge to row | `land.sh` marks the named rows, and the rows that link a closed issue, as done, with the pull request address. A row named `part` is marked "Part done" and stays open. |
-| Release to row | `release.sh` marks the done rows of the merged pull requests as released. |
+| Release to row | `release.sh` marks the done rows of the merged pull requests as released. A pull request is known by its address, repository and number. |
 | Check | `sync-check.sh` lists every place where the list, the issues, the pull requests and the releases disagree. It also lists open pull requests with no commit for a number of days (`stale-pr`) and a release that its notice note or a consumer's pinned version does not know (`release-not-known`). |
 
 The tools change the list file only. They never commit it: commit your notes with your own tool. The notes around the list are plain Markdown files: [notes are plain files](notes-are-plain-files.md).

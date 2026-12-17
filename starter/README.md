@@ -36,11 +36,11 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `issue-for-row.sh` | Opens the issue for a row and writes it into the row. An address "Issue: https://github.com/..." in the gap text counts as the link when the issue cell is empty. |
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |
 | `check-commits.sh` | Checks author, subject and private text of the commits of a branch. |
-| `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles and branch names. Fails closed without a word list. |
+| `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles, branch names and the targets of symbolic links. Fails closed without a word list. |
 | `ship.sh` | Pushes the branch, opens the pull request and posts the ship record (rows done, rows part done, or no row). Never forces, never merges. |
-| `post-review.sh` | Posts a review verdict on the pull request. |
-| `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. Optionally with a neutral squash text (title only, empty body). |
-| `land.sh` | Review gate, merge, then closes the issues and marks the rows done or part done as the ship record says, then reads main's CI. |
+| `post-review.sh` | Posts a review verdict on the pull request: ready, ready after fixes or not ready. |
+| `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. Optionally with a neutral squash text (title only, empty body). It reads no review: `land.sh` does. |
+| `land.sh` | Review gate (a verdict of not ready or ready after fixes holds the change), merge, then closes the issues and marks the rows done or part done as the ship record says, then reads main's CI. |
 | `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
 | `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree, names open pull requests that stand still (`stale-pr`), and the newest release that a notice note or a pinned version does not know (`release-not-known`). Both are set per product in the organization file. |
 | `now-page.sh` | Builds `work/now.md` from the section "Now" of each project's front page, the first thing a new session reads. `--check` names a project with no section or a section older than its notes, and a page that is behind; `--recent` names the projects worked on last. [The front door](../docs/layout-owners-products.md#the-front-door). |
@@ -61,7 +61,7 @@ $EDITOR ~/.config/2ndbrain/ORGANIZATION.md       # your product, list, author, p
 sh 2ndbrain/starter/tools/tests/walk.test.sh      # watch the whole chain run on a local fixture
 ```
 
-The last command touches nothing of yours and never calls the real GitHub. It ends with `walk: N steps as
+The last command also needs `jq`. It touches nothing of yours and never calls the real GitHub. It ends with `walk: N steps as
 expected, 0 not`. Then, inside your own repository:
 
 ```sh

@@ -53,7 +53,7 @@ sh scripts/update-catalog.sh --check
 
 If the catalog check fails, run `sh scripts/update-catalog.sh` and commit the changed `README.md`. The same two checks run on every pull request.
 
-If you change the starter kit in `starter/`, run these too (shell tools, `git` and `awk` only; `shellcheck` is optional locally and runs in CI):
+If you change the starter kit in `starter/`, run these too (shell tools, `git` and `awk`, and `jq` for the tests; `shellcheck` is optional locally and runs in CI):
 
 ```sh
 sh starter/tools/check-private.sh

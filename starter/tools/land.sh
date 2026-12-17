@@ -12,18 +12,31 @@
 #   - Whether a review is needed is decided by the size of the change and the paths it touches, never by a line
 #     in the text. A person who can write a comment as the logged-in user, or push to the repository, is still
 #     trusted: the kit does not protect against its own maintainer.
-# Steps, each one a refusal when it fails:
+# Steps, each one a refusal when it fails (an answer of GitHub that cannot be read is a refusal too):
 #   1. The ship record for this head, or a review on this head (a pull request opened by hand has no record: it
 #      lands only with a review, and then the plan is not updated).
 #   2. Review: a change of more than products.<name>.review_lines changed lines (default 40), one that touches a
 #      path matching products.<name>.review_paths (default "^\.github/"), one of 100 or more files (the list GitHub
 #      returns may be cut short), or any change when products.<name>.require_review is yes, needs a review posted
 #      on this head (post-review.sh) by the logged-in user or by a login with write access to the repository
-#      (on a public repository any account can post a review, so others do not count). A review by the pull
-#      request's author is accepted with a note: the kit
-#      records the read but cannot prove it was independent. products.<name>.require_other_reviewer = yes
+#      (on a public repository any account can post a review, so others do not count). What a review says decides:
+#      of each such login the newest word on this head counts (by time, then by review id, which rises with
+#      time; when neither gives an order, a hold).
+#        "Verdict: ready", or an approval that says no more         opens the gate
+#        "Verdict: not ready" or "Verdict: ready after fixes",      holds the change, whatever its size and whatever
+#        changes requested, a dismissed or pending review, a state  another reader said
+#        land.sh does not know, and a text that speaks of a
+#        verdict or "not ready" and has no verdict line it can read
+#        any other comment                                          is no word: it opens nothing, and the verdict
+#                                                                   the same login gave before it stays
+#      The verdict line is the first line of the review that is not empty; a quoted one ("> Verdict: ready") is not
+#      read as the reader's own. A reader takes a word back with a new review on the same head that starts with a
+#      verdict line. The reviews are read after the checks are green, right before the merge. A review_paths that is no valid pattern stops the tool. A review by the pull request's
+#      author is accepted with a note: the kit records the read but cannot prove it was independent.
+#      products.<name>.require_other_reviewer = yes
 #      accepts only a review by another login.
-#   3. merge-when-green.sh: every check on the head passed. With products.<name>.neutral_squash = yes the squash
+#   3. merge-when-green.sh: every check on the head passed. The wait for them comes before the reviews are read; a check
+#      that runs again after that is a refusal, not a second wait. With products.<name>.neutral_squash = yes the squash
 #      commit holds the title and the number only, with an empty body (for a public repository whose pull request
 #      text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
@@ -53,7 +66,8 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 
 
 # 1. The ship record: posted by the logged-in user, for this head.
 me=$(kit_login)
-kit_gh pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv' >"$T/comments"
+kit_gh pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv' >"$T/comments" ||
+  no "cannot read the comments of the pull request"
 rec=$(awk -F'\t' -v me="$me" -v h="$sha" '$1 == me && index($2, "kit-ship: head=" h " ") == 1 { l = $2 } END { print l }' "$T/comments")
 rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
 if [ -n "$rec" ]; then
@@ -69,22 +83,73 @@ if [ -n "$rec" ]; then
 fi
 
 # 2. The review gate, decided by size and paths.
-lines=$(( $(kit_gh pr view "$pr" -R "$R" --json additions -q .additions) + $(kit_gh pr view "$pr" -R "$R" --json deletions -q .deletions) ))
-limit=$(pkey review_lines 40); paths=$(pkey review_paths '^\.github/')
-kit_gh pr view "$pr" -R "$R" --json files -q '.files[].path' >"$T/files"
-nfiles=$(wc -l <"$T/files" | tr -d ' ')
-touched=$(grep -E "$paths" "$T/files" | head -1 || true)
-author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
-kit_gh api "repos/$R/pulls/$pr/reviews" -q '.[] | "\(.commit_id) \(.user.login)"' >"$T/reviews"
-# Only a review by the logged-in user, or by a login with write access to the repository, counts. On a public
-# repository any GitHub account can post a review.
-: >"$T/eligible"; outside=0
-# shellcheck disable=SC2013  # logins hold no spaces
-for l in $(awk -v h="$sha" '$1 == h { print $2 }' "$T/reviews" | sort -u); do
-  if [ "$l" = "$me" ]; then echo "$l" >>"$T/eligible"; continue; fi
-  perm=$(kit_gh api "repos/$R/collaborators/$l/permission" -q .permission 2>/dev/null || true)
-  case $perm in admin|maintain|write) echo "$l" >>"$T/eligible" ;; *) outside=$((outside + 1)) ;; esac
+lines=0
+for k in additions deletions; do
+  c=$(kit_gh pr view "$pr" -R "$R" --json "$k" -q ".$k") || c=
+  case $c in ''|*[!0-9]*) no "cannot read the $k of the pull request" ;; esac
+  lines=$((lines + c))
 done
+limit=$(pkey review_lines 40); paths=$(pkey review_paths '^\.github/')
+kit_gh pr view "$pr" -R "$R" --json files -q '.files[].path' >"$T/files" || no "cannot read the files of the pull request"
+nfiles=$(wc -l <"$T/files" | tr -d ' ')
+# grep exits 1 for "no match" and 2 or more for a pattern it cannot read: only the first means that no path matches.
+g=0; grep -E -e "$paths" "$T/files" >"$T/touched" || g=$?
+[ "$g" -lt 2 ] || no "products.$(product).review_paths is not a valid pattern (grep -E): $paths"
+touched=$(head -1 "$T/touched")
+author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login) || author=
+[ -n "$author" ] || no "cannot read the author of the pull request"
+# The wait for green comes first, so that a verdict posted during it is read.
+green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
+# One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
+# when the text has the word verdict or "not ready" anywhere, and the review id.
+# shellcheck disable=SC2016  # a jq filter, not a shell text
+kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
+  ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
+  (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
+  (.id // "-" | tostring)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+awk -F'\t' 'NF != 7 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
+# The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
+# the comments that are no word.
+LC_ALL=C awk -F'\t' -v h="$sha" '
+  function verdict(l, speaks,   quoted) {
+    l = tolower(l); quoted = (l ~ /^[^a-z]*>/); sub(/^[^a-z]+/, "", l); gsub(/[*_`#]/, "", l); gsub(/ +/, " ", l); sub(/^ /, "", l); sub(/ $/, "", l)
+    if (quoted || l !~ /^verdict ?:/) return speaks == "speaks" ? "hold\ta text that speaks of a verdict or \"not ready\" without a verdict line land.sh can read" : ""
+    sub(/^verdict ?: ?/, "", l)
+    if (l == "ready") return "ready\tready"
+    if (l == "ready after fixes") return "hold\tready after fixes"
+    if (l == "not ready") return "hold\tnot ready"
+    return "hold\ta verdict that is not ready, ready after fixes or not ready"
+  }
+  $1 == h {
+    v = verdict($5, $6)
+    if ($2 == "COMMENTED" || $2 == "APPROVED") w = (v == "" && $2 == "APPROVED") ? "ready\tapproved" : v
+    else if ($2 == "CHANGES_REQUESTED") w = "hold\tchanges requested"
+    else if ($2 == "DISMISSED") w = "hold\ta dismissed review"
+    else if ($2 == "PENDING") w = "hold\ta pending review"
+    else w = "hold\ta review in the state " $2
+    if (w == "") { none++; next }
+    # Newest by time, then by review id (GitHub ids rise with time). With no id there is no sure order: the hold wins.
+    tie = ($4 in word) && $3 == at[$4] && ($7 == "-" || id[$4] == "-")
+    if (!($4 in word) || $3 > at[$4] || ($3 == at[$4] && !tie && $7 + 0 > id[$4] + 0) || (tie && w ~ /^hold/)) { word[$4] = w; at[$4] = $3; id[$4] = $7 }
+  }
+  END { for (l in word) print l "\t" word[l]; if (none) print "-\tnone\t" none }' "$T/reviews" >"$T/words.raw"
+sort "$T/words.raw" >"$T/words"
+# Only a word of the logged-in user, or of a login with write access to the repository, counts. On a public
+# repository any GitHub account can post a review.
+: >"$T/eligible"; outside=0; held=
+while IFS=$(printf '\t') read -r l word why; do
+  if [ "$word" = none ]; then echo "NOTE: $why review(s) on this head have no verdict line (\"Verdict: ready\") and do not count"; continue; fi
+  if [ "$l" != "$me" ]; then
+    perm=$(kit_gh api "repos/$R/collaborators/$l/permission" -q .permission </dev/null) || perm=
+    case $perm in admin|maintain|write) ;; read|triage|none) outside=$((outside + 1)); continue ;;
+      *) no "cannot read the permission of $l, who reviewed $sha" ;; esac
+  fi
+  case $word in
+    ready) echo "$l" >>"$T/eligible" ;;
+    *) held="$held${held:+; }$l: $why" ;;
+  esac
+done <"$T/words"
+[ -z "$held" ] || no "a reader holds $sha ($held): fix it and have the new head read, or have the same reader post a new review on this head that starts with the line \"Verdict: ready\" (post-review.sh)"
 [ "$outside" = 0 ] || echo "NOTE: $outside review(s) on this head are by logins without write permission on $R and do not count"
 any=$(wc -l <"$T/eligible" | tr -d ' ')
 other=$(grep -cvxF "$author" "$T/eligible" || true)
@@ -106,9 +171,9 @@ if [ "$counted" = 0 ]; then
   [ -n "$rec" ] || no "no ship record and no review on $sha: ship the pull request with ship.sh, or post a review (a review by a login without write permission does not count)"
 fi
 
-# 3. Merge only on green.
-if [ "$dry" = 1 ]; then sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run || no "not green"; exit 0; fi
-out=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || no "$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')"
+# 3. Merge at this exact head. One read of the checks: they were green above, and a new wait would miss a new verdict.
+if [ "$dry" = 1 ]; then printf '%s\n' "$green"; exit 0; fi
+out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || no "$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')"
 m=$(printf '%s\n' "$out" | tail -1 | sed -n 's/^MERGED //p')
 
 # 4. On the default branch.
@@ -133,14 +198,17 @@ for i in $rec_issues; do
   ids="$ids $(rows | awk -F'\t' -v i="$i" '$3 == i { print $1 }')"
 done
 # a row the record names as part stays part, even when a closed issue links it
+marked=0
 for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u | grep -vxF "$(printf '%s\n' "$rec_part" | tr ' ' '\n' | sed '/^$/d')" || true); do
+  marked=1
   if sh "$kit_dir/mark-row.sh" "$id" "done" "$url ($short)." >/dev/null; then echo "row $id: done"; else echo "row $id: NOT marked"; rc=3; fi
 done
 
 for id in $rec_part; do
   if sh "$kit_dir/mark-row.sh" "$id" part "$url ($short)." >/dev/null; then echo "row $id: part done"; else echo "row $id: NOT marked"; rc=3; fi
 done
-[ -z "$rec" ] || [ "$rec_none" != yes ] || echo "row none: nothing to mark"
+# a row that a closed issue links is marked also when the text says "none" (row IDs that stay out of public text)
+[ -z "$rec" ] || [ "$rec_none" != yes ] || [ "$marked" = 1 ] || echo "row none: nothing to mark"
 
 # 6. The default branch's own runs.
 if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read"; exit $rc; fi

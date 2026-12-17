@@ -120,6 +120,12 @@ if [ "$notes_mode" = 0 ]; then
   # Values worth hunting: names, author, contact, repositories, private words. Not paths, numbers or patterns.
   awk -F'\t' '$1 ~ /^(org\.(name|short_name|author|security_contact)|products\.[^.]+\.repo|private\.word\..*)$/ && length($2) >= 4 { print $1 "\t" $2 }' "$T/vals" >"$T/hunt"
 
+  # A private word that grep cannot read as a pattern would match nothing, so it is a hit.
+  while IFS="$(printf '\t')" read -r k v; do
+    case $k in private.word.*) g=0; grep -qE -e "$v" /dev/null 2>/dev/null || g=$?
+      [ "$g" -lt 2 ] || hit "ORGANIZATION.md" "$k is not a valid regular expression" ;; esac
+  done <"$T/hunt"
+
   : >"$T/files"
   while IFS= read -r d; do
     [ -e "$d" ] || continue
