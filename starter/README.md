@@ -20,7 +20,7 @@ you comes from one file, `ORGANIZATION.md`, which you fill in and Git never trac
 | Templates | `AGENTS.example.md`, `CLAUDE.example.md` | Working rules for agents, with {{placeholders}} that `tools/fill-template.sh` fills from your organization file. |
 | Notes | `notes/` | Plain Markdown files, ready after a clone: the list of planned work, plans, handovers and minutes, each folder with an `index.md` and one example. No app is needed: [notes are plain files](../docs/notes-are-plain-files.md). |
 | Workspace | `workspace/` | The skeleton of a repository for several owners and products: notes and work trees, the folders for the rules of your assistants, rule files, a memory folder, a `.gitignore` for checkouts. Copy it; `check-kit.sh --layout` tells whether a workspace still has its shape. See [the layout](../docs/layout-owners-products.md). |
-| Tests | `tools/tests/` | A walk through the whole chain, a test of every tool's refusals, and a breakage run that proves the tests can fail. |
+| Tests | `tools/tests/` | A walk through the whole chain, a test of every tool's refusals, a test of `update.sh` on a fixture kit, and a breakage run that proves the tests can fail. |
 
 ## The tools
 
@@ -44,6 +44,7 @@ says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
 | `release.sh` | Tags, writes the release entry with a rollback line and checksums, marks rows released. |
 | `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree, names open pull requests that stand still (`stale-pr`), and the newest release that a notice note or a pinned version does not know (`release-not-known`). Both are set per product in the organization file. |
 | `fill-template.sh` | Fills a template from your organization file. |
+| `update.sh` | Keeps your copies of the skills level with the kit: `--check` says which are behind, edited, missing or gone (and when a template changed), a plain run installs what is missing and updates what you did not touch. It never overwrites a file you edited. [Take updates](../docs/adopt.md#take-updates). |
 | `convert-links.sh` | Turns wiki-style links and embeds in a notes folder into relative Markdown links; `--dry-run` writes nothing; a link whose note does not exist becomes plain text and is listed. |
 | `check-kit.sh` | Fails when `ORGANIZATION.md` is tracked, a tool holds a value that belongs in it, or a note holds a `[[wikilink]]` or a link to no file. |
 
@@ -77,7 +78,7 @@ repository whatever folder you run it in; the tools that push, tag or branch (`s
 - They make no network call of their own. The only outside program they run is `gh`, and only for the step you
   asked for. `KIT_GH` can point it at something else.
 - They send no telemetry, install nothing and change nothing outside the list file, the repository you run
-  them in and GitHub through `gh`.
+  them in and GitHub through `gh`; `update.sh` also writes your skills folder, and only there.
 - They never use `--admin`, never force push, never turn a check off and never commit your notes.
 - They never print private text they find: the privacy gate prints where, not what.
 - They do not prove who read a change: a review by the pull request's own author is recorded and labelled as such. What the kit trusts, and what it does not, is in [docs/adopt.md](../docs/adopt.md#what-the-kit-trusts-and-what-it-does-not).

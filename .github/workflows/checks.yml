@@ -51,3 +51,5 @@ jobs:
         run: sh starter/tools/tests/links.test.sh
       - name: Layout tests, shipped skeleton included
         run: sh starter/tools/tests/layout.test.sh
+      - name: Update tests, the copies of the skills against the kit
+        run: sh starter/tools/tests/update.test.sh

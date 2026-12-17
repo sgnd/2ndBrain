@@ -27,8 +27,11 @@ mutate() {
       { if (!done && (i = index($0, o)) > 0) { $0 = substr($0, 1, i - 1) n substr($0, i + length(o)); done = 1 }
         print }' "$d/$f" >"$d/$f.new" && mv "$d/$f.new" "$d/$f"
     if cmp -s "$tools/$f" "$d/$f"; then echo "BAD MUTATION: \"$2\" is not in $f" >"$T/res.$n"
-    elif KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
-         && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1; then
+    elif case $f in
+           update.*) KIT_FAIL_FAST=1 sh "$d/tests/update.test.sh" >/dev/null 2>&1 ;;
+           *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
+              && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 ;;
+         esac; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
     rm -rf "$d"
@@ -241,6 +244,38 @@ mutate land.sh 'echo "row none: nothing to mark"' ':' "land does not say that no
 mutate merge-when-green.sh '[ "$neutral" = yes ]' '[ "$neutral" = nothing ]' "the squash text is never neutral"
 mutate merge-when-green.sh '--subject "$ttl (#$pr)" --body ""' '' "the neutral squash sends no subject and no empty body"
 mutate merge-when-green.sh 'case $neutral in yes|no) ;;' 'case $neutral in *) ;;' "a bad neutral_squash value passes"
+mutate update.awk 'if (L[d] == R[d]) { P[d] = "replace"; nrec[d] = K[d] }' 'if (1) { P[d] = "replace"; nrec[d] = K[d] }' "an edited file is overwritten when the kit changed it too"
+mutate update.awk '} else if (d in H) { P[d] = "replace"; nrec[d] = K[d] }' '} else if (1) { P[d] = "replace"; nrec[d] = K[d] }' "a first run overwrites a file that matches no earlier version"
+mutate update.awk 'else E[d] = "added"' 'else P[d] = "remove"' "a file the person added inside a kit skill is deleted"
+mutate update.awk 'if (L[d] == R[d]) P[d] = "remove"; else' 'P[d] = "remove"; if (0)' "an edited file that the kit dropped is deleted"
+mutate update.awk 'if (l) { gone[sk] = 1; if (r) nrec[d] = R[d] }' 'if (l) { P[d] = "remove" }' "a skill that left the kit is deleted"
+mutate update.awk 'if (nloc[sk] == 0) {' 'if (nloc[sk] == -1) {' "a missing skill is not installed as a whole"
+mutate update.sh '[ ! -s "$T/dirty" ] ||' 'true ||' "a kit checkout with uncommitted changes is used"
+mutate update.sh 'if [ "$any_branch" = 0 ] &&' 'if false &&' "a kit checkout off its default branch is used"
+mutate update.sh 'find "$p" -type l |' 'find "$p" -type n |' "a symlink inside a skill folder is followed"
+mutate update.sh 'a[i] == ".."' 'a[i] == "..."' "a record path that leaves the folder is read"
+mutate update.sh '--dry-run) dry=1 ;;' '--dry-run) dry=0 ;;' "a dry run writes"
+mutate update.sh '$1 != "_library/COMMIT"' '1' "the old commit file is read as the person's file"
+mutate update.sh '    rm -f "$to"' '    : "$to"' "a file the kit dropped is not removed"
+mutate update.sh '--any-branch) any_branch=1 ;;' '--any-branch) ;;' "--any-branch does nothing"
+mutate update.sh '[ "${old%%"$tab"*}" != "$h" ]' 'false' "a changed template is not said"
+mutate update.sh '"$any_branch" = 0' '"$any_branch" = 1' "the branch check is inverted"
+
+mutate update.awk 'if (lc in clashlc) {' 'if (0) {' "a name that differs only in case from the kit's is overwritten"
+mutate update.awk 'if (hist == 1) for' 'if (0) for' "a skill of the person's own with a kit skill's name gets kit files mixed in"
+mutate update.sh 'if { [ -e "$p" ] || [ -L "$p" ]; } &&' 'if false &&' "a file in the way of a folder is overwritten"
+mutate update.sh 'if [ "$(hf "$to" 2>/dev/null || echo unreadable)" != "$(lochash "$dst")" ] || [ -L "$to" ]; then' 'if false; then' "a file saved while the tool runs is replaced"
+mutate update.sh 'else echo "$_f (cannot be read)" >>"$T/problems"; fi' 'else :; fi' "a file that cannot be hashed is read as absent"
+mutate update.sh 'grep -q "^C$tab" "$T/out.raw" ||' 'true ||' "a decision that did not run reads as level"
+mutate update.sh '[ -f "$kit_dir/update.awk" ] ||' 'true ||' "a missing update.awk is not noticed"
+mutate update.sh 'if [ -e "$root/.git" ]; then' 'if [ -e "$root/.git-none" ]; then' "a checkout git cannot read is treated as a download"
+mutate update.sh 'if ! mkdir "$lock" 2>/dev/null; then' 'if false; then' "two runs at once are allowed"
+mutate update.sh 'if grep -q "$(printf '"'\\r'"')" "$rec"; then' 'if false; then' "a record with CR line ends is read"
+mutate update.sh '  show_cmds' '  :' "--check does not print where to read the change"
+
+mutate update.awk 'if (r) nrec[d] = R[d] }   # a hash only where' 'nrec[d] = r ? R[d] : L[d] }   # a hash only where' "a skill that left the kit is recorded with a hash of the person's text"
+mutate update.sh 'diff -u "$loc" "$kitf"' 'diff -u "$kitf" "$loc"' "--diff shows the change the wrong way round"
+mutate update.sh 'if [ -d "$_lk" ]; then fail "another' 'if true; then fail "another' "an unwritable folder is called a second run"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

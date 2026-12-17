@@ -26,7 +26,7 @@ You run the tools by path, from inside your product repository. The kit is never
    ```
 2. **Fill in your organization file.** Copy `$KIT/ORGANIZATION.example.md` to
    `~/.config/2ndbrain/ORGANIZATION.md` (or to the top of a repository you work in). Replace every sample value:
-   the author, the repository of each product, `org.notes_dir`, `org.kit_dir`, and at least one `private.word` row.
+   the author, the repository of each product, `org.notes_dir`, `org.kit_dir`, `org.skills_dir`, and at least one `private.word` row.
    This is the only file with data about you. It is git-ignored in this repository; add the name `ORGANIZATION.md`
    to the `.gitignore` of every other repository too. Without it, and without `PRIVATE_WORDS_TEXT`, the privacy
    gate refuses to run: a missing file must not turn the word check off.
@@ -171,16 +171,70 @@ images, name them with `--allow-binary '<regex of the paths>'`. Its header says 
 
 ## Take updates
 
-1. `git -C ~/2ndbrain pull`, then read [CHANGELOG.md](../CHANGELOG.md) for what changed in the starter kit.
-2. Compare your organization file with the new example, so you see keys you have not set:
+Your workspace holds copies: the skills in your skills folder (for example `~/.claude/skills`) and the templates you
+filled in. The kit changes all the time, so a copy that nobody refreshes drifts. One tool keeps the copies level:
+`update.sh`. Set two keys in your organization file first: `org.skills_dir` (the folder your agent reads skills from, such as
+`work/machine/skills/` in a workspace made from the skeleton; the tool never creates it) and `org.kit_dir`. `org.skills_skip` (kit skills separated by commas) leaves some out.
+
+1. **Pull the kit.** `git -C ~/2ndbrain pull`, then read [CHANGELOG.md](../CHANGELOG.md). The tool never pulls and makes
+   no network call; when your checkout is behind its upstream as last fetched, it says so.
+2. **See what is not level.** `sh $KIT/tools/update.sh --check` changes nothing and ends with 0 (level), 1 (not level)
+   or 2 (could not read, or a refusal). It prints one line per skill that is not level:
+
+   | State | Meaning | What `update.sh` does |
+   |---|---|---|
+   | `behind` | the kit changed, your copy did not | updates it |
+   | `missing` | not installed | installs it |
+   | `edited` | you changed your copy | keeps it and names it |
+   | `both` | the kit changed and so did you | updates the files you did not touch, keeps the others |
+   | `gone from the kit` | the kit dropped the skill | keeps it and says so; you delete or rename the folder |
+   | `extra` | a file of yours inside a kit skill | leaves it |
+   | `clash` | a file whose name differs from the kit's only in case | keeps it, exit 1: rename it to the kit's spelling (a file system that ignores case would mix the two) |
+   | `name clash` | a skill of your own has the name of a kit skill | writes nothing there, exit 1: rename yours, or put the name in `org.skills_skip` |
+
+   For every skill that is behind it prints one `diff -u` command per file the update would write (your copy first, the
+   kit's second), and for a new skill the folder to read. `update.sh --diff` prints those differences in full. Both come
+   from the same plan the update executes, so what you read is what is written. **Read them before you update.** A skill is text that your agent will obey: a
+   changed line is a changed instruction, so a change you did not read is an instruction you did not give.
+   It also says when `AGENTS.example.md` or `CLAUDE.example.md` changed since you last read them, with the command
+   that shows the difference, and when the record is missing or out of date.
+3. **Bring the copies level.** `sh $KIT/tools/update.sh` (`--dry-run` shows what it would do). A file you edited is
+   never overwritten or deleted. A skill of your own, one that is not in the kit, is never touched or reported. The tool
+   keeps a record, `.kit-version`, in your skills folder: the kit commit and one hash per file as installed. It is
+   plain text and sorted, so you can keep it in Git. It also installs the library files (readme, specification,
+   sources, licences) into `_library/`, so the licences travel with the text; a hand-written `_library/COMMIT` is
+   left alone, because the record replaces it.
+   The first run has no record: a file equal to the kit, or to any earlier version of that file in the kit's Git
+   history, counts as untouched; anything else counts as edited. A download of the kit has no history, so a difference
+   counts as edited, and the tool says so. The name-clash rule needs that history too: in a download, kit files can be added to a
+   skill of your own that has a kit skill's name, so use `org.skills_skip` for such a name. A change of the executable
+   bit alone is not compared. Note what "untouched" means on a first run: a file that equals an old
+   version of the kit is replaced, also when you went back to that version on purpose.
+4. **Improve a shared skill in the kit, never in the copy.** If you have an improvement that helps everyone, change the
+   skill in your clone of the kit, merge it there, then run `update.sh`: your copy takes it and stays level. An edit
+   made in the copy is only ever named; the next kit change to that file is not taken either. If the change is only
+   yours, keep a skill of your own under another name.
+5. **Templates are copies too.** `update.sh` never writes a template. When `--check` says one changed, run the
+   `git diff` command it prints, take what you want into your `AGENTS.md` or `CLAUDE.md` (to see the new template filled in:
+   `sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md <a scratch file>`, then `diff AGENTS.md <that file>`), and then
+   run `sh $KIT/tools/update.sh --templates-read` to record that you read this version. Do that once right after you
+   fill in a template, so later changes are reported.
+6. **The rest.** Compare your organization file with the new example, so you see keys you have not set:
    `diff ~/.config/2ndbrain/ORGANIZATION.md $KIT/ORGANIZATION.example.md`. A new key has a default in its tool, or
-   the tool stops and names it.
-3. Run the three checks of step 4 again. A red run after an update is a report for the maintainers.
-4. Templates are copies. To take a change in `AGENTS.example.md`, fill the new template into a scratch file and
-   compare it with your `AGENTS.md`: `sh $KIT/tools/fill-template.sh $KIT/AGENTS.example.md /tmp/new-agents.md`, then
-   `diff AGENTS.md /tmp/new-agents.md`. Keep your own edits.
-5. In your CI, move the `ref` of the kit checkout to the new commit you reviewed.
-6. If you forked and changed a tool, merge the update on a branch and run the tests before you use it.
+   the tool stops and names it. Run the three checks of step 4 again; a red run after an update is a report for the
+   maintainers. In your CI, move the `ref` of the kit checkout to the new commit you reviewed. If you forked and
+   changed a tool, merge the update on a branch and run the tests before you use it.
+
+The rule behind all of this: when the tool cannot prove that a file is untouched, it keeps the file, says so and exits 1.
+A file is replaced or deleted only when it equals what the tool installed (or an earlier kit version), is hashed again
+right before the change, and no other name differs from it only in case. A file it cannot read stops the run before
+anything is written. So no backup folder is needed: what the tool overwrites is text that Git keeps in the kit. If a
+run fails midway, run it again.
+
+The tool refuses, and writes nothing, when the kit checkout has uncommitted changes in `skills/` (the record must
+name a real commit) or is not on its default branch (`--any-branch` allows it), and when a skill folder holds a
+symlink. Every file is written beside its target and renamed, so an interrupted run leaves whole files and a rerun
+finishes the job.
 
 ## When something refuses
 
