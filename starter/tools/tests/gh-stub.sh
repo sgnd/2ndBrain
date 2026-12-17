@@ -58,7 +58,7 @@ case $cmd in
     for d in "$D"/issue/*; do [ -d "$d" ] || continue; printf '%s\t%s\t%s\n' "${d##*/}" "$(cat "$d/state")" "$(cat "$d/title")"; done ;;
   "pr create")
     n=$(num); p="$D/pr/$n"; mkdir -p "$p"
-    echo "$head" >"$p/head"; echo "$base" >"$p/base"; printf '%s\n' "$title" >"$p/title"; cp "$bodyf" "$p/body"
+    echo "$head" >"$p/head"; echo "$base" >"$p/base"; printf '%s\n' "$title" >"$p/title"; cp "$bodyf" "${p:?}/body"
     echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"; date -u +%Y-%m-%dT%H:%M:%SZ >"$p/created"
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
@@ -92,12 +92,12 @@ case $cmd in
   "pr merge")
     p="$D/pr/$1"; h=$(headsha "$1")
     [ "$sha" = "$h" ] || { echo "head moved" >&2; exit 1; }
-    w=$(mktemp -d "${TMPDIR:-/tmp}/stub-merge.XXXXXX")
+    w=$(mktemp -d "${TMPDIR:-/tmp}/stub-merge.XXXXXX") || exit 1; [ -n "$w" ] && [ -d "$w" ] || exit 1
     git clone -q "$G" "$w/c"
     ( cd "$w/c" && git merge -q --squash "origin/$(cat "$p/head")" >/dev/null &&
       GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com git commit -q -m "${subject:-$(cat "$p/title") (#$1)}" ${text:+-m "$text"} &&
       git push -q origin HEAD:main )
-    m=$(git --git-dir="$G" rev-parse refs/heads/main); rm -rf "$w"
+    m=$(git --git-dir="$G" rev-parse refs/heads/main); rm -rf "${w:?}"
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
     cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
   "api user") login ;;
@@ -120,8 +120,8 @@ case $cmd in
     v=$1; shift
     [ ! -e "$D/release-create-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     git --git-dir="$G" rev-parse -q --verify "refs/tags/$v" >/dev/null || { echo "tag $v not found" >&2; exit 1; }
-    mkdir -p "$D/release/$v"; cp "$notes" "$D/release/$v/notes"
-    for f in "$@"; do cp "$f" "$D/release/$v/"; done ;;
+    mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"
+    for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done ;;
   "release view")
     [ -d "$D/release/$1" ] || exit 1
     case $json in tagName) echo "$1" ;; body) cat "$D/release/$1/notes" ;; esac ;;

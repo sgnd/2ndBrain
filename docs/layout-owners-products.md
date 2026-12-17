@@ -42,6 +42,7 @@ file names in [notes are plain files](notes-are-plain-files.md). The repository 
 | Rules | `work/machine/global-rules.md`, `work/machine/rules/` | the rules for every session, and one file per kind of task, each read when its row fits |
 | Memory | `work/machine/memory/` | one lesson per file and `MEMORY.md`, one line per lesson |
 | Skills, dot files | `work/machine/skills/`, `work/machine/home/` | skills as plain text, and copies of the dot files of your home folder |
+| Front door | `work/now.md`, the section "Now" of each front page | where every project stands ([the front door](#the-front-door)) |
 | Notes | `notes/` | the folders of the table below |
 | Ignore list | `.gitignore` | the checkouts under `work/`, raw tool output and the organization file |
 
@@ -51,7 +52,7 @@ Every product folder has the same kinds, so you always know where a note goes.
 
 | Folder or file | What it holds | File name |
 |---|---|---|
-| `index.md` | what the product is and links to everything below | `index.md` |
+| `index.md` | the section "Now", what the product is and links to everything below | `index.md` |
 | `planned-work/index.md` | the one list of planned work of the product ([format](planned-work.md)) | `index.md` |
 | `planned-work/tests.md` | what is tested and what is not, row by row | `tests.md` |
 | `plans/` | one plan per task of three or more steps | `YYYY-MM-DD-<name>.md` |
@@ -78,6 +79,29 @@ inside keeps its own names.
 | `<owner>/audits/` | the results of regular checks across the owner's products | `YYYY-MM-DD-<name>.md` |
 
 A folder inside a product stays inside it; a folder of the owner holds only what two or more products share.
+
+## The front door
+
+A new session must know within one screen where every project stands, without anybody explaining it. Two parts do
+that, and `AGENTS.md` (from [the template](../starter/AGENTS.example.md)) tells every assistant to read them second and third:
+
+| Part | Where | What it is |
+|---|---|---|
+| The section "Now" | top of the front page of each project (`index.md` of its notes folder) | seven lines in this order: Updated (`YYYY-MM-DD`), State, Next, Waits for the owner, Not on main, Where, Know first. Only what is true now; rewrite it, never add to it |
+| The page | `work/now.md` | one row per project (its Next line and the day) and what waits for the owner; built from the sections, never edited by hand |
+
+`sh starter/tools/now-page.sh <workspace>` writes the page. `--check` writes nothing and exits 1 on a project with no
+section, two sections, a field twice, merge conflict markers in the section, a missing State, Next or "Waits for the owner" line,
+a date that is not a real `YYYY-MM-DD` or is more than a day ahead, notes that changed on a later
+day than the section says, a project folder with no committed file (or only its front page committed), a project folder or front page that is a symbolic link (reported, never followed), no project
+at all, and a page that is not what would be written; it exits 2 when it cannot read (no `notes/` or `work/`, not a git
+repository, an unreadable file or folder, git failing). A write with no project
+writes nothing, and it exits 2 rather than replace a page that has no "Built by" line (`--check` calls such a page behind). `--recent` prints the five projects whose notes changed last, newest first: what a bare "go on" means.
+
+A project is a folder of `notes/personal/` or `notes/business/<owner>/` that holds a `planned-work/` folder, and every folder
+of `notes/clients/`. Staleness comes from the git history of the project's folder with its front page left out, so edit a
+section and commit it in the same change as the notes it describes; a change not committed yet is not seen, days are those of each commit's own time zone, and a shallow clone lacks the history. It reads
+only the front pages and the log, so thousands of notes cost nothing.
 
 ## Pointing the tools at it
 

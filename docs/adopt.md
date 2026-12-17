@@ -40,6 +40,8 @@ You run the tools by path, from inside your product repository. The kit is never
    files, the memory folder. Set `org.notes_dir` to its `notes/` folder and `products.<name>.list` to
    `<group>/<owner>/<product>/planned-work/index.md` (for `personal`, `personal/<product>/planned-work/index.md`),
    so the handovers and minutes land where the layout puts them.
+   Make the workspace a Git repository and commit it (`git init`, `git add -A`, `git commit`): `now-page.sh` reads the
+   history, and refuses a folder that is not in a repository.
 4. **Check the kit on your machine.**
    ```sh
    sh $KIT/tools/tests/walk.test.sh
@@ -57,7 +59,18 @@ You run the tools by path, from inside your product repository. The kit is never
    The tool stops and names the key if your organization file lacks a value. It never overwrites a file. Then fill
    in the model table in `AGENTS.md` for the tools you use. The commands in the filled file use your `org.kit_dir`,
    so they work from inside any repository.
-6. **Put the privacy gate in your CI.** The product repository does not hold the kit, so the job checks it out,
+6. **Fill in "Now" for each project.** Every project has a section `## Now` at the top of its front page (`index.md` in
+   its notes folder; the example product in the skeleton shows the seven lines). Write what is true today, then build
+   the page every new session reads second:
+   ```sh
+   sh $KIT/tools/now-page.sh <your workspace>           # writes work/now.md
+   sh $KIT/tools/now-page.sh --check <your workspace>   # exit 0 only when every section is current
+   ```
+   Run both from the top of the workspace, or give the folder. `AGENTS.md` (from the template) tells each assistant to start from `work/now.md` and the front page of the project,
+   and to rewrite the section before it ends a turn that changed the state. Commit the front pages and `work/now.md`
+   together. The check reads commits, so run it after the commit; `--recent` names the projects worked on last, for a
+   bare "go on".
+7. **Put the privacy gate in your CI.** The product repository does not hold the kit, so the job checks it out,
    pinned by the full commit SHA of the release you reviewed. Keep your private words in the repository secret
    `PRIVATE_WORDS_TEXT` (one pattern per line), so the words are never in a file:
    ```yaml
@@ -84,7 +97,7 @@ You run the tools by path, from inside your product repository. The kit is never
    A pull request from a fork gets no secret, so for it the gate checks only the sample words and says so in the
    log. Your own words are checked on the branches of people who can read the secret, and again on the default
    branch. Fork pull requests are therefore not covered by your word list until a maintainer looks at them.
-7. **Walk your first change.** In your product repository:
+8. **Walk your first change.** In your product repository:
    ```sh
    sh $KIT/tools/add-row.sh "What is missing"          # prints the new ID
    sh $KIT/tools/issue-for-row.sh AP01                 # optional
@@ -111,12 +124,12 @@ You run the tools by path, from inside your product repository. The kit is never
      empty body (`merge-when-green.sh`, and so `land.sh`). Not set: GitHub's own text.
    - `ship.sh` posts a record on the pull request. `land.sh` takes the rows and issues from that record, not from the
      text of the pull request, and decides whether a review is needed by the size of the change and its paths.
-8. **Release.** Write notes with a line `Rollback: <how to undo this release>`, then
+9. **Release.** Write notes with a line `Rollback: <how to undo this release>`, then
    `sh $KIT/tools/release.sh v0.1.0 notes.md`. The tool refuses a red or unfinished CI run on the default branch, a
    version below the newest tag and, for v1.0.0 and up, a missing yes: `KIT_MAJOR_YES=v1.0.0` names the version for
    one run. Assets come from your disk: build them from the tagged commit first. If the release entry cannot be
    written after the tag was pushed, the tool says how to write it by hand or take the tag back.
-9. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
+10. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
    number from before, so old pull requests are not asked for a row. Releases you made before: set
    `products.<name>.since_release` to the last of them (exactly `vX.Y.Z`, digits only), and they are not asked for a `Rollback:` line or a release entry for their tag. A list that also holds work without a

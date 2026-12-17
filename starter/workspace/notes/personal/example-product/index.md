@@ -2,6 +2,18 @@
 
 What the product is, in two lines, and the links to everything below. Back to [personal](../index.md).
 
+## Now
+
+- Updated: 2026-01-15
+- State: what is true now: what is on main, what is released, what works. Rewrite it; never add to it.
+- Next: the one step to start with, with its row ID when it has one. Written so that a "go on" can start from it.
+- Waits for the owner: Nothing. (Write here what only the owner can decide or do.)
+- Not on main: branches and pull requests with their state, or "none".
+- Where: the checkout (`work/personal/example-product/`) and the list: [planned work](planned-work/index.md).
+- Know first: the one or two facts that cost an hour when missed.
+
+## About
+
 | Folder | What it holds |
 |---|---|
 | [planned-work](planned-work/index.md) | the one list of planned work |

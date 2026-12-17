@@ -53,3 +53,7 @@ jobs:
         run: sh starter/tools/tests/layout.test.sh
       - name: Update tests, the copies of the skills against the kit
         run: sh starter/tools/tests/update.test.sh
+      - name: Guard tests, the test files stop on an empty folder
+        run: sh starter/tools/tests/guards.test.sh
+      - name: Now-page tests, the front door of a workspace
+        run: sh starter/tools/tests/now-page.test.sh

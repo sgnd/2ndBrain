@@ -7,19 +7,31 @@ Every agent that works in this repository reads this file before it starts.
 ## Any assistant starts here
 
 This repository is the whole context: whichever assistant opens it, a new one or the one you used yesterday, it starts
-from these files and nobody needs to explain. Read in this order before the first task:
+from these files and nobody needs to explain. Start like this, in every new session. The three files of the table are
+about 10 KB; the rest is read only when the task needs it.
 
-| # | File | What it is |
+| # | Read | What it gives |
 |---|---|---|
-| 1 | `AGENTS.md` (this file) | the rules of the workspace |
-| 2 | `work/machine/global-rules.md` | the rules for every session: who is asked what, the hard limits |
-| 3 | `work/machine/memory/MEMORY.md` | one line per lesson of earlier sessions; read the lesson behind a line when it fits the task |
-| 4 | the newest file in `notes/minutes/` | what was asked, decided and done last |
-| 5 | the newest handover in the owner's `handover/` (`notes/personal/handover/` for `personal`) | the present state of the work |
+| 1 | `AGENTS.md` (this file) and `work/machine/global-rules.md` | the rules. Skip what your assistant has already loaded by itself |
+| 2 | `work/now.md` | the next step of every project, and what waits for the owner |
+| 3 | the front page of the project the message is about: `notes/<group>/<owner>/<project>/index.md` (`notes/personal/<project>/index.md` in `personal`) | its section "Now": state, next step, work that is not on main, where the code is, what to know first |
+
+- Then start the work. "Go on with <project>" means the line "Next" of that front page. A bare "go on" means the
+  project whose notes changed last: `sh {{org.kit_dir}}/tools/now-page.sh --recent` (it only reads) names them; take the
+  first that no live session is working on, say in one line which one and why, and carry on.
+- Do not read at the start: the minutes (search them for the project's name), `work/machine/memory/MEMORY.md` (search it
+  for a word of the task, then open the lesson its line points to), old handovers, the whole list of planned work (search for the row).
+- The front page says what is true now; the minutes and the handovers are history. Where they disagree, git decides.
+  Check a claim about code against git before you build on it. When the front page is wrong, correct it in the same turn.
+- Before you end a turn that changed the state of a project, rewrite the section "Now" of its front page (replace
+  lines, no diary, at most 1.5 KB), run `sh {{org.kit_dir}}/tools/now-page.sh <workspace folder>` from anywhere (or without the folder from its top), and commit both. This is part of the
+  work, as the minutes are. `sh {{org.kit_dir}}/tools/now-page.sh --check` names a project with no section, a section older than its notes and a
+  `work/now.md` that is behind.
 
 A skill is a folder `work/machine/skills/<name>/` with a plain text `SKILL.md`; an assistant without a skill tool reads
 that file. A lesson worth keeping is one file in `work/machine/memory/` and one line in `MEMORY.md`.
-These paths are those of the workspace skeleton (`workspace/` in the kit). With one product and no `work/machine/`, keep rows 1, 4 and 5.
+These paths are those of the workspace skeleton (`workspace/` in the kit). With one product and no `work/machine/`, keep
+`AGENTS.md`, the front page of the product and the newest handover.
 
 ## Rules in other files
 

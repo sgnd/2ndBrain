@@ -7,7 +7,7 @@ where they differ.
 
 ## Before you start
 
-- Read the project's `AGENTS.md` and the open rows of its list of planned work.
+- Read the project's `AGENTS.md` and follow its start order (section "Any assistant starts here"): the rules, `work/now.md`, the front page of the project. Search the list of planned work for the row you need; do not read it whole.
 - Load the skills that fit the work before you write code: fixing a bug, reviewing a change, building
   something new, writing docs, touching secrets. A skill is a text; follow it.
 

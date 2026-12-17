@@ -9,9 +9,9 @@
 # Needs: git, awk, sed. Ends with "tools: N cases as expected, M not". Exit 0 when every case went as expected.
 # shellcheck disable=SC2016  # backticks in the sample rows are text, not command substitution
 set -u
-here=$(cd "$(dirname "$0")" && pwd)
-tools=$(cd "${1:-$(dirname "$here")}" && pwd)
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-tools.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-tools.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
@@ -139,11 +139,11 @@ sed "s#products.app.list\` | .*#products.app.list\` | $F/empty.md |#" "$KIT_ORG"
 t "add-row: a list without a table is refused" 1 "no table" env KIT_ORG="$F/org-empty.md" sh "$tools/add-row.sh" "x"
 t "mark-row: done goes first and the old status stays after Earlier" 0 "row AB01: Done (2026-12-07)" sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app/pull/7"
 t "mark-row: the cell reads as written" 0 "Done (2026-12-07): https://github.com/demo/app/pull/7 Earlier: Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
-cp "$F/notes/gaps.md" "$F/before.md"
+cp "$F/notes/gaps.md" "${F:?}/before.md"
 t "mark-row: a row that is not there writes nothing" 1 "is not in" sh "$tools/mark-row.sh" AB99 "done" "x"
 t "mark-row: the list is unchanged after the refusal" 0 - cmp "$F/before.md" "$F/notes/gaps.md"
 printf '| AB02 | Twin | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
-cp "$F/notes/gaps.md" "$F/before.md"
+cp "$F/notes/gaps.md" "${F:?}/before.md"
 t "mark-row: a row on two lines writes nothing" 1 "exactly once" sh "$tools/mark-row.sh" AB02 "done" "x"
 t "mark-row: the list is unchanged after the refusal on two lines" 0 - cmp "$F/before.md" "$F/notes/gaps.md"
 t "mark-row: an unknown state word" 2 "done, part, released, deferred or dropped" sh "$tools/mark-row.sh" AB01 finished "x"
@@ -305,7 +305,7 @@ t "post-review: a dry run posts nothing" 0 "would post" sh "$tools/post-review.s
 t "post-review: nothing was posted by the dry run" 0 - test ! -s "$STUB_DIR/pr/1/reviews"
 echo "0000000000000000000000000000000000000000" >"$STUB_DIR/review-commit"
 t "post-review: a review recorded on another head is not accepted" 1 "not on the head" sh "$tools/post-review.sh" 1 "$F/rv"
-rm -f "$STUB_DIR/review-commit"
+rm -f "${STUB_DIR:?}/review-commit"
 t "post-review: posts and reads the review back on the head" 0 "REVIEWED demo/app#1 on head" sh "$tools/post-review.sh" 1 "$F/rv"
 t "post-review: it is a comment review" 0 - grep -q -e "pr review 1 -R demo/app --comment" "$STUB_DIR/calls"
 t "post-review: never an approval" 1 - grep -q -e "--approve" "$STUB_DIR/calls"
@@ -406,7 +406,7 @@ t "release: an asset that is not there" 1 "no asset" sh "$tools/release.sh" v0.1
 t "release: a major version needs the person's yes" 1 "major release" sh "$tools/release.sh" v1.0.0 "$F/notes-ok"
 t "release: a standing KIT_MAJOR_YES=yes is not enough, it must name the version" 1 "KIT_MAJOR_YES=v1.0.0" env KIT_MAJOR_YES=yes sh "$tools/release.sh" v1.0.0 "$F/notes-ok"
 t "release: the yes names the version, and the dry run shows it" 0 "would tag v1.0.0" env KIT_MAJOR_YES=v1.0.0 sh "$tools/release.sh" v1.0.0 "$F/notes-ok" --dry-run
-rm -f "$STUB_DIR/runs/"*
+rm -f "${STUB_DIR:?}/runs/"*
 t "release: no CI run on main means no tag" 1 "no CI run on main" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 echo "CI:in_progress:" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
 t "release: a CI run still going means no tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
@@ -529,10 +529,10 @@ done
 mkdir -p "$STUB_DIR/release/v0.1.0-rc1"; printf 'Notes only.\n' >"$STUB_DIR/release/v0.1.0-rc1/notes"
 sed 's/since_release` | v0.0.9 |/since_release` | v0.1.0 |/' "$KIT_ORG" >"$KIT_ORG.rel"
 t "sync-check: a release whose tag is not vX.Y.Z is asked for a Rollback line, never skipped by since_release" 1 "release-without-rollback v0.1.0-rc1" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
-rm -r "$STUB_DIR/release/v0.1.0-rc1"
+rm -r "${STUB_DIR:?}/release/v0.1.0-rc1"
 printf 'Notes.\n\nRollback: do it again.\n' >"$STUB_DIR/release/v0.1.0/notes"
 t "sync-check: tag, release and rollback agree" 0 "in sync" sh "$tools/sync-check.sh"
-t "sync-check: an unreadable list is NOT CHECKED, never in sync" 2 "NOT CHECKED" sh -c "rm $F/notes/gaps.md; sh $tools/sync-check.sh"
+t "sync-check: an unreadable list is NOT CHECKED, never in sync" 2 "NOT CHECKED" sh -c "rm \"${F:?}/notes/gaps.md\"; sh $tools/sync-check.sh"
 
 # stale-pr: opr <n> <created> <newest commit date or -> <title>: an open pull request with those dates. KIT_DATE is 2026-12-07,
 # so with the default of 7 days the cutoff is 2026-11-30: a pull request is stale when it was opened before that day and has
@@ -620,7 +620,7 @@ fx sync-stale-read
 opr 31 2026-11-01T10:00:00Z 2026-11-02T10:00:00Z "feat: old"
 : >"$STUB_DIR/open-pr-list-fails"
 t "sync-check: unreadable open pull requests are NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the open pull requests)" sh "$tools/sync-check.sh"
-rm "$STUB_DIR/open-pr-list-fails"; : >"$STUB_DIR/pr-commits-fail"
+rm "${STUB_DIR:?}/open-pr-list-fails"; : >"$STUB_DIR/pr-commits-fail"
 t "sync-check: unreadable commits of an old pull request are NOT CHECKED, never in sync" 2 "NOT CHECKED (cannot read the commits of pull request #31)" sh "$tools/sync-check.sh"
 
 # release-not-known: the newest vX.Y.Z tag against a notice note in release_notice_dir and the files named by release_pin rows.
@@ -630,7 +630,7 @@ pin() { mkdir -p "$STUB_DIR/contents/demo/site"; printf '%s\n' "$1" >"$STUB_DIR/
 fx sync-tag-baseline
 rel v0.1.0 v0.2.0
 git tag -a v0.2.5 -m v0.2.5; git push -q origin v0.2.5
-rm -r "$STUB_DIR/release/v0.2.0"
+rm -r "${STUB_DIR:?}/release/v0.2.0"
 printf '| `products.app.since_release` | v0.2.5 |\n' >>"$KIT_ORG"
 t "sync-check: a tag up to since_release without a release entry is not reported" 0 "in sync" sh "$tools/sync-check.sh"
 git tag -a v0.2.6 -m v0.2.6; git push -q origin v0.2.6
@@ -693,14 +693,14 @@ t "sync-check: the notice of v0.2.1 is not the notice of v0.2.0" 1 "release-not-
 : >"$F/notes/plans/2026-12-07-v0-2-0-consumer-notice.md"
 t "sync-check: a notice note for the newest tag is known" 0 "in sync" sh "$tools/sync-check.sh"
 present "sync-check: the in-sync line names what release-not-known reads" "release-not-known reads only the newest tag"
-rm "$F/notes/plans/2026-12-07-v0-2-0-consumer-notice.md"; : >"$F/notes/plans/2026-12-07-0-2-0-consumer-notice.md"
+rm "${F:?}/notes/plans/2026-12-07-v0-2-0-consumer-notice.md"; : >"$F/notes/plans/2026-12-07-0-2-0-consumer-notice.md"
 t "sync-check: a notice note may name the version without the v" 0 "in sync" sh "$tools/sync-check.sh"
 sed 's#release_notice_dir` | [^ ]*plans |#release_notice_dir` | plans |#' "$KIT_ORG" >"$KIT_ORG.rel"
 printf '| `org.notes_dir` | %s |\n' "$F/notes" >>"$KIT_ORG.rel"
 t "sync-check: a relative release_notice_dir starts at org.notes_dir" 0 "in sync" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
 sed 's#release_notice_dir` | [^ ]*plans |#release_notice_dir` | nowhere |#' "$KIT_ORG" >"$KIT_ORG.rel"
 t "sync-check: a release_notice_dir that is no folder is refused" 2 "release_notice_dir" env KIT_ORG="$KIT_ORG.rel" sh "$tools/sync-check.sh"
-rm "$F/notes/plans/2026-12-07-0-2-0-consumer-notice.md"
+rm "${F:?}/notes/plans/2026-12-07-0-2-0-consumer-notice.md"
 printf '| `products.app.since_release` | v0.2.0 |\n' >>"$KIT_ORG"
 t "sync-check: a tag up to since_release is not asked for a notice" 0 "in sync" sh "$tools/sync-check.sh"
 fx sync-order
@@ -718,7 +718,7 @@ t "sync-check: a pin that names the newest version is known" 0 "in sync" sh "$to
 present "sync-check: the in-sync line names the pins it read" "the release_pin files"
 pin '"other": "0.2.0",'
 t "sync-check: a pin whose line is not in the file" 1 "demo/site package.json pins no version" sh "$tools/sync-check.sh"
-rm "$STUB_DIR/contents/demo/site/package.json"
+rm "${STUB_DIR:?}/contents/demo/site/package.json"
 t "sync-check: a pin file that cannot be read is reported, not skipped" 1 "demo/site package.json could not be read" sh "$tools/sync-check.sh"
 pin '"app": "0.2.0",'
 printf '| `products.app.release_pin.2` | demo/other\\|VERSION\\|^v |\n' >>"$KIT_ORG"
@@ -761,14 +761,14 @@ t "fill-template: one word is a usage error" 2 "usage:" sh "$tools/fill-template
 
 # check-kit runs in a fresh git repository that holds a copy of the tools and a .gitignore.
 fx kit
-K=$F/kit; mkdir -p "$K/starter" && cp -R "$tools" "$K/starter/tools" && rm -rf "$K/starter/tools/tests"
+K=$F/kit; mkdir -p "$K/starter" && cp -R "${tools:?}" "${K:?}/starter/tools" && rm -rf "${K:?}/starter/tools/tests"
 cp "$tools/../ORGANIZATION.example.md" "$K/starter/" 2>/dev/null || true
 (cd "$K" && git init -q -b main && printf 'ORGANIZATION.md\n**/ORGANIZATION.md\n' >.gitignore && git add -A && git commit -q -m "docs: kit copy")
 ck="$K/starter/tools/check-kit.sh"
 t "check-kit: a clean copy passes" 0 "0 hits" sh "$ck"
 printf 'x\n' >"$K/ORGANIZATION.md"; (cd "$K" && git add -f ORGANIZATION.md)
 t "check-kit: a tracked ORGANIZATION.md fails" 1 "ORGANIZATION.md: the real organization file is tracked" sh "$ck"
-(cd "$K" && git rm -q -f --cached ORGANIZATION.md); rm -f "$K/ORGANIZATION.md"
+(cd "$K" && git rm -q -f --cached ORGANIZATION.md); rm -f "${K:?}/ORGANIZATION.md"
 printf '# a tool\nmail=%s\n' "ann@real""corp.io" >"$K/starter/tools/x.sh"
 t "check-kit: an email address in a tool" 1 "x.sh:2: a email" sh "$ck"
 absent "check-kit: the address is not printed" "corp.io"
@@ -781,10 +781,10 @@ t "check-kit: a private word of ORGANIZATION.md in a tool" 1 "x.sh:2: the value 
 printf '| `org.short_name` | Zorbalux |\n' >>"$KIT_ORG"
 printf '# a tool\nname="Zorbalux"\n' >"$K/starter/tools/x.sh"
 t "check-kit: a value of ORGANIZATION.md (a name) in a tool" 1 "x.sh:2: the value of org.short_name is hardcoded" sh "$ck"
-rm -f "$K/starter/tools/x.sh"
+rm -f "${K:?}/starter/tools/x.sh"
 printf 'Zorbalux\n' >"$K/starter/AGENTS.example.md"
 t "check-kit: a value of ORGANIZATION.md in a template" 1 "AGENTS.example.md:1: the value of org.short_name is hardcoded" sh "$ck"
-rm -f "$K/starter/AGENTS.example.md"
+rm -f "${K:?}/starter/AGENTS.example.md"
 mkdir -p "$K/starter/notes/sub"; printf '# p\n' >"$K/starter/notes/plan.md"
 printf '# i\n\nSee [[other]].\n' >"$K/starter/notes/index.md"
 t "check-kit: a wikilink fails" 1 "index.md:3: a [[wikilink]]" sh "$ck"
@@ -802,7 +802,7 @@ t "check-kit: a link that leaves the repository fails even when the target exist
 mkdir -p "$K/starter/notes/odd dir"; printf '# p\n' >"$K/starter/notes/odd dir/a name.md"; printf '# i\n\n[ok](odd%%20dir/a%%20name.md)\n' >"$K/starter/notes/index.md"
 t "check-kit: a file name with a space is read, not a crash" 0 "0 hits" sh "$ck"
 t "check-kit: a folder name with a space can be named on the command line" 0 "0 hits" sh "$ck" "$K/starter/notes/odd dir"
-rm -rf "$K/starter/notes"
+rm -rf "${K:?}/starter/notes"
 printf '' >"$K/.gitignore"
 t "check-kit: the name ORGANIZATION.md must be ignored" 1 "not in .gitignore" sh "$ck"
 mkdir -p "$F/mynotes/sub dir"
@@ -824,7 +824,7 @@ for n in "$(printf 'plan-\303\251.md')" "a name with spaces.md" "$(printf 'tab\t
   printf 'about Secret Project Q\n' >"$n"
   t "gate: a file with an awkward name is still read" 1 "private word #1" sc
   absent "gate: the hit does not print the word" "Secret Project"
-  rm -f "$n"
+  rm -f "${n:?}"
 done
 printf 'x\n' >nightjar-roadmap.md
 t "gate: a file name that holds a private word" 1 "file name" sc
@@ -896,7 +896,7 @@ t "visibility: unreadable hides row IDs from branch names" 0 "branch feat/greet 
 t "visibility: unreadable hides row IDs from issue titles" 0 "issue demo/app#1" sh "$tools/issue-for-row.sh" AB02
 t "visibility: the issue title has no row ID" 0 "Second gap" cat "$STUB_DIR/issue/1/title"
 absent "visibility: no ID in the title" "AB02"
-rm -f "$STUB_DIR/repo-view-fails"; echo WEIRD >"$STUB_DIR/visibility"
+rm -f "${STUB_DIR:?}/repo-view-fails"; echo WEIRD >"$STUB_DIR/visibility"
 t "visibility: an answer that is not public, private or internal counts as unreadable" 1 "private text" sh "$tools/post-review.sh" 1 "$F/rvpriv"
 echo PRIVATE >"$STUB_DIR/visibility"
 t "visibility: a readable private repository skips the gate (then fails on the missing pull request)" 1 "Could not" sh -c "sh $tools/post-review.sh 1 $F/rvpriv 2>&1; echo Could not; exit 1"

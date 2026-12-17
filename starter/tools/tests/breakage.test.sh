@@ -8,8 +8,8 @@
 # Needs: git, awk, sed. Ends with "breakage: N mutations caught, M survived". Exit 0 when none survived.
 # shellcheck disable=SC2016  # the texts to break are shell code held in single quotes on purpose
 set -u
-here=$(cd "$(dirname "$0")" && pwd); tools=$(dirname "$here")
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 only=${1:-}
 caught=0; survived=0
 
@@ -22,19 +22,20 @@ mutate() {
   n=$((n + 1))
   if [ $((n % jobs)) = 0 ]; then wait; fi
   (
-    d="$T/copy.$n"; cp -R "$tools" "$d"
+    d="$T/copy.$n"; cp -R "${tools:?}" "${d:?}"
     OLD=$2 NEW=$3 awk 'BEGIN { o = ENVIRON["OLD"]; n = ENVIRON["NEW"] }
       { if (!done && (i = index($0, o)) > 0) { $0 = substr($0, 1, i - 1) n substr($0, i + length(o)); done = 1 }
-        print }' "$d/$f" >"$d/$f.new" && mv "$d/$f.new" "$d/$f"
+        print }' "$d/$f" >"$d/$f.new" && mv "${d:?}/$f.new" "${d:?}/$f"
     if cmp -s "$tools/$f" "$d/$f"; then echo "BAD MUTATION: \"$2\" is not in $f" >"$T/res.$n"
     elif case $f in
            update.*) KIT_FAIL_FAST=1 sh "$d/tests/update.test.sh" >/dev/null 2>&1 ;;
+           now*) KIT_FAIL_FAST=1 sh "$d/tests/now-page.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
               && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 ;;
          esac; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
-    rm -rf "$d"
+    rm -rf "${d:?}"
   ) &
 }
 
@@ -276,6 +277,48 @@ mutate update.sh '  show_cmds' '  :' "--check does not print where to read the c
 mutate update.awk 'if (r) nrec[d] = R[d] }   # a hash only where' 'nrec[d] = r ? R[d] : L[d] }   # a hash only where' "a skill that left the kit is recorded with a hash of the person's text"
 mutate update.sh 'diff -u "$loc" "$kitf"' 'diff -u "$kitf" "$loc"' "--diff shows the change the wrong way round"
 mutate update.sh 'if [ -d "$_lk" ]; then fail "another' 'if true; then fail "another' "an unwritable folder is called a second run"
+
+mutate now.awk 'else if (changed != "" && (changed "") > (day "")) print' 'else if (0) print' "a section older than its notes passes"
+mutate now.awk '|| dd < 1) return 0' ') return 0' "the day 00 is a date"
+mutate now.awk 'return dd <= dim' 'return 1' "the 30th of February is a date"
+mutate now.awk 'if (m == 2 && (y % 4 == 0' 'if (0 && (y % 4 == 0' "a leap day is no date"
+mutate now.awk 'gsub(/\|/, "/", s); s = trim(s)' 's = trim(s)' "a pipe in a field breaks the table"
+mutate now.awk 'while (match(s, /\[[^]]*\]\([^)]+\)/)) {' 'while (0) {' "a link keeps its target in a cell"
+mutate now.awk 'tolower(w) !~ /^nothing([.]|$| *[(])/' '1' "a project that waits for nobody is listed as waiting"
+mutate now.awk 'if (f[need[i]] == "") print' 'if (0) print' "a missing State, Next or Waits line passes"
+mutate now.awk 'gsub(/[|\[\]]/, "/", shown)' 'shown = shown' "a pipe in a project name breaks the table"
+mutate now.awk 'if (gsub(/`/, "`", out) % 2)' 'if (0)' "a cut inside a code span leaves it open"
+mutate now.awk 'gsub(/[\200-\277]/, "", s); return length(s)' 'return length(s)' "a cell is cut by bytes, not by letters"
+mutate now-page.sh 'if [ -L "$d" ]; then printf' 'if false; then printf' "a project folder that is a link is followed"
+mutate now-page.sh 'if [ -L "$ws/$folder/index.md" ]; then' 'if false; then' "a front page that is a link is read"
+mutate now-page.sh '":(exclude,literal)$1/index.md"' '":(literal)$1"' "a change of the front page itself counts as a change of the notes"
+mutate now-page.sh 'git -C "$ws" rev-parse --git-dir >/dev/null 2>&1 ||' 'true ||' "a folder that is no git repository is checked"
+mutate now-page.sh '[ -r "$ws/$folder/index.md" ] ||' 'true ||' "a front page that cannot be read is called empty"
+mutate now-page.sh '    cmp -s "$T/page" "$out" ||' '    true ||' "a page that is behind passes"
+mutate now-page.sh 'if [ ! -e "$out" ]; then echo' 'if false; then echo' "a missing page passes the check"
+mutate now-page.sh '[ -s "$T/rows" ] ||' 'true ||' "no project at all passes"
+mutate now-page.sh 'sort -r "$T/recent" | head -5' 'sort -r "$T/recent" | head -50' "--recent prints more than five projects"
+mutate now-page.sh 'sort -r "$T/recent" | head -5' 'sort "$T/recent" | head -5' "--recent prints the oldest first"
+mutate now-page.sh 'cat "$T/page" >"$tmp" && chmod 644 "$tmp" && mv "$tmp" "$out"' 'cat "$T/page" >"$out"' "the page is written in place, not beside and renamed"
+mutate now-page.sh 's/ /%20/g;' 's/ / /g;' "a blank in a folder name breaks the link"
+mutate now-page.sh '[ ! -L "$out" ] ||' 'true ||' "a page that is a link is written through"
+mutate now.awk 'if (twice) print' 'if (0) print' "two Now sections pass"
+mutate now.awk 'if (conflict) print' 'if (0) print' "merge conflict markers pass"
+mutate now.awk 'for (k in twicekey) print' 'for (k in nokey) print' "a field twice passes"
+mutate now.awk '(day "") > (nextday(today) "")' '(day "") > "9999-99-99"' "a day in the future passes"
+mutate now.awk 'return sprintf("%04d-%02d-%02d", y, m, dd)' 'return sprintf("%04d-%02d-%02d", y, m, dd + 1)' "tomorrow is two days ahead"
+mutate now.awk 'tolower(w) !~ /^nothing([.]|$| *[(])/' 'tolower(substr(w, 1, 7)) != "nothing"' "a wait that starts with Nothing is dropped"
+mutate now-page.sh 'if [ ! -s "$T/tracked" ]; then' 'if false; then' "a project that git does not track passes"
+mutate now-page.sh "grep -q '^NO PROJECTS' \"\$T/problems\"" 'false' "a good page is replaced when no project is found"
+mutate now-page.sh '&& ! grep -q' '&& grep -q' "a page that the tool did not make is replaced"
+mutate now-page.sh '{ [ -r "$d" ] && [ -x "$d" ]; } ||' 'true ||' "a project folder that cannot be opened is skipped"
+mutate now-page.sh 'if oddname "$1" "$n"; then continue; fi' ':' "a name with a tab or a line break stops the tool"
+mutate now-page.sh 's/#/%23/g;' '' "a hash in a folder name breaks the link"
+mutate now-page.sh '>"$T/tracked" || exit 2' '>"$T/tracked" || true' "a failing git is called an empty answer"
+mutate now.awk 'if (++nowheads > 1) twice = 1' 'if (done && ++nowheads > 1) twice = 1' "two sections right after each other pass"
+mutate now-page.sh '{ [ -r "$ws/notes/$g" ] && [ -x "$ws/notes/$g" ]; } ||' 'true ||' "a group folder that cannot be opened is dropped"
+mutate now-page.sh 'ls-tree -r --name-only HEAD' 'ls-files' "a project that is only staged passes"
+mutate now-page.sh '[ -z "$other" ] || printf' 'true || printf' "notes that are not committed pass when the front page is"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do
