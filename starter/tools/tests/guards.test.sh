@@ -20,9 +20,10 @@ pass() { ok=$((ok + 1)); }
 # The patterns of bad rm, cp and mv arguments: a bare $name at the start of a quoted argument of rm or mv, of the
 # last argument of cp (the one that is written), and of any argument of cp -R (an empty source there copies the root
 # of the disk); and a variable with no quotes. The source of a plain cp of one file may start with a bare variable.
-copyall='(^|[^A-Za-z_./-])cp +-[A-Za-z]*[Rr][A-Za-z]*( +("[^"]*"|[^ ;&|)"]+))* +"\$[A-Za-z0-9_]'
-bare='(^|[^A-Za-z_./-])(rm|mv)( +-[A-Za-z]+)*( +"[^"]*")* +"\$[A-Za-z0-9_]|(^|[^A-Za-z_./-])cp( +-[A-Za-z]+)*( +("[^"]*"|[^ ;&|)"]+))* +"\$[A-Za-z0-9_][^"]*" *([;&|)]|$)'
-unquoted='(^|[^A-Za-z_./-])(rm|cp|mv)( +-[A-Za-z]+)*( +[^ ;&|)]*)* +\$[A-Za-z0-9_{]'
+# Every line read starts with "file:line: ", so no pattern needs ^ in a group: BSD grep reads (^|x) unlike GNU grep.
+copyall='[^A-Za-z_./-]cp +-[A-Za-z]*[Rr][A-Za-z]*( +("[^"]*"|[^ ;&|)"]+))* +"\$[A-Za-z0-9_]'
+bare='[^A-Za-z_./-](rm|mv)( +-[A-Za-z]+)*( +"[^"]*")* +"\$[A-Za-z0-9_]|[^A-Za-z_./-]cp( +-[A-Za-z]+)*( +("[^"]*"|[^ ;&|)"]+))* +"\$[A-Za-z0-9_][^"]*" *([;&|)]|$)'
+unquoted='[^A-Za-z_./-](rm|cp|mv)( +-[A-Za-z]+)*( +[^ ;&|)]*)* +\$[A-Za-z0-9_{]'
 # code: the lines of the test files that are code (no comment, no mutation text), as "file:line: text".
 for f in "$tools"/tests/*.sh; do
   [ "${f##*/}" = guards.test.sh ] || awk '!/^[ \t]*(#|mutate )/ { print FILENAME ":" FNR ": " $0 }' "$f"
@@ -41,6 +42,8 @@ if [ -z "$hits" ]; then pass; else fail "an rm, cp or mv argument that is a vari
 # The patterns find what they should: these lines are the forms they must refuse.
 cat >"$T/bad" <<'EOF'
 x: rm -rf "$W"
+x: a >"$F/swap"; cp "$F/swap" "$STUB_DIR/pr/$V/reviews"
+x: jq -c 'del(.id)' "$S/r" >"$F/noid"; cp "$F/noid" "$STUB_DIR/pr/$V/reviews"
 x: cp -R "$a" "${b:?}"
 x: cp -R "${a:?}" "$b/c"
 x: mv "${a:?}" $b
@@ -51,7 +54,7 @@ x: cp -r "${a:?}" "${b:?}" "$c"
 x: W=$(mktemp -d "$X")
 EOF
 n=$(grep -cE "$bare|$copyall|$unquoted" "$T/bad")
-if [ "$n" = 8 ]; then pass; else fail "the patterns refuse the eight bad rm, cp and mv forms (found $n)"; fi
+if [ "$n" = 10 ]; then pass; else fail "the patterns refuse the ten bad rm, cp and mv forms (found $n)"; fi
 n=$(grep -E '=\$\(mktemp ' "$T/bad" | grep -vc '|| exit')
 if [ "$n" = 1 ]; then pass; else fail "the pattern refuses a mktemp with no guard"; fi
 

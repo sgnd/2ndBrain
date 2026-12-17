@@ -4,7 +4,8 @@
 # Usage: sh post-review.sh <pr number> <review file> [--dry-run]
 # The file starts with a line "Verdict: <ready|ready after fixes|not ready>" and then says who read (a session
 # or person that did not write the change), each finding with its severity and state, what was checked and
-# what was not. In a public repository it holds the verdict and a summary only, never the detail of an open
+# what was not. land.sh reads that first line: "ready" opens its review gate, "ready after fixes" and "not
+# ready" hold the change until the same reader posts "ready" or the head changes. In a public repository it holds the verdict and a summary only, never the detail of an open
 # security finding, and it must pass the privacy gate.
 # Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
 set -eu
@@ -28,6 +29,6 @@ if [ "$(kit_login)" = "$author" ]; then
 fi
 if [ "$dry" = 1 ]; then echo "dry-run: would post $(wc -c <"$f" | tr -d ' ') characters on $R#$pr (head $sha)"; exit 0; fi
 kit_gh pr review "$pr" -R "$R" --comment --body-file "$f" >/dev/null
-got=$(kit_gh api "repos/$R/pulls/$pr/reviews" -q '.[] | "\(.commit_id) \(.user.login)"' | tail -1 | cut -d' ' -f1)
+got=$(kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | "\(.commit_id) \(.user.login)"' | tail -1 | cut -d' ' -f1)
 [ "$got" = "$sha" ] || die "GitHub shows the last review on $got, not on the head $sha"
 echo "REVIEWED $R#$pr on head $sha"

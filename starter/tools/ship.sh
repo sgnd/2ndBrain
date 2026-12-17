@@ -9,6 +9,9 @@
 #   - a title that does not match org.subject_pattern;
 #   - a text that names no row and no issue. A row is named on a line "Row: AB12" (finishes the row), "Row: AB12 part"
 #     (part of the row; the row stays open) or "Row: none, <reason>" (the work has no row); a row must be in the list.
+#     With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read), a "Row:" line
+#     that holds a row ID is refused, so the ID reaches neither the text nor the ship record: write
+#     "Row: none, the public issue names the work" and "Closes #<n>". land.sh marks the rows that link that issue;
 #     Optional: products.<name>.row_required_from = YYYY-MM-DD refuses from that day any text without a "Row:" line,
 #     an issue alone does not do (before the day: a warning). Not set: a row or an issue is enough;
 #   - a text that closes an issue of another repository;
@@ -60,6 +63,17 @@ if printf '%s\n' "$forms" | grep -q '^none'; then
   [ -n "$none" ] || die "'Row: none' needs a reason: write 'Row: none, <reason>'"
   [ -z "$(form "done")$(form part)" ] || die "the text names a row and 'none': pick one"
 fi
+# Row IDs that stay private: no ID in a Row: line, wherever it stands, also not in the reason after "none".
+rowhint="'Row: <ID>'"
+if ! ids_public; then
+  rowhint="'Row: none, the public issue names the work'"
+  leak="$(form "done")$(form part)"
+  # in any letter case, and with something behind it ("AB12-x", "ab12b"); an ID holds letters, digits and hyphens only
+  for id in $known; do
+    if grep -i 'row:' "$body" | grep -qiE "(^|[^A-Za-z0-9])$id([^0-9]|\$)"; then leak=$id; fi
+  done
+  [ -z "$leak" ] || die "a Row: line names a row ID, and row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): write $rowhint and 'Closes #<n>'"
+fi
 named=
 for id in $(form "done") $(form part); do
   printf '%s\n' "$known" | grep -qx "$id" || die "the text names row $id, which is not in $(list_file)"
@@ -68,9 +82,10 @@ for id in $(form "done"); do named="$named row $id"; done
 for id in $(form part); do named="$named row $id (part)"; done
 [ "$hasnone" = no ] || named="$named no row ($none)"
 issues=
-for i in $(body_issues "$body" "$R"); do
+for i in $(body_issues "$body" "$R"); do named="$named issue $i"; done
+for i in $(body_issues "$body" "$R" closing); do
   [ "${i%#*}" = "$R" ] || die "the text closes an issue of another repository ($i): the kit closes only issues of $R"
-  named="$named issue $i"; issues="$issues $i"
+  issues="$issues $i"
 done
 rowlist=$(form "done" | sort -u | tr '\n' ',' | sed 's/,$//')
 partlist=$(form part | sort -u | tr '\n' ',' | sed 's/,$//')
@@ -87,7 +102,7 @@ if [ -n "$from" ] && ! grep -qiE '^Row:' "$body"; then
   fi
   say "the text has no 'Row: <ID>' line: land will not mark a row (required from $from)" >&2
 fi
-[ -n "$named" ] || die "the text names no row and no issue: add a line 'Row: <ID>' or 'Closes #<n>'"
+[ -n "$named" ] || die "the text names no row and no issue: add a line $rowhint or 'Closes #<n>'"
 if [ "$(visibility)" = public ]; then private_check "$body"; private_names "$title" "$cur"; fi
 sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request in $R for:$named"; exit 0; fi

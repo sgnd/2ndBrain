@@ -6,7 +6,7 @@
 # its own that the privacy gate would flag.
 # Usage: sh starter/tools/tests/tools.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
 #   The folder defaults to the one beside tests/; breakage.test.sh points it at a broken copy.
-# Needs: git, awk, sed. Ends with "tools: N cases as expected, M not". Exit 0 when every case went as expected.
+# Needs: git, awk, sed, jq (the stand-in runs the filters of the tools on reviews with it). Ends with "tools: N cases as expected, M not". Exit 0 when every case went as expected.
 # shellcheck disable=SC2016  # backticks in the sample rows are text, not command substitution
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
@@ -423,7 +423,7 @@ fx land3
 git checkout -q -b feat/big origin/main; i=1; while [ $i -le 50 ]; do echo "line $i" >>big.txt; i=$((i + 1)); done
 git add big.txt; git commit -q -m "docs: a big text"
 printf 'Row: AB01\n\nNo independent read: just text.\n' >"$F/bigbody"
-L=$(sh "$tools/ship.sh" "docs: a big text" "$F/bigbody" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); LH=$(sha .); git checkout -q main; mark
+L=$(sh "$tools/ship.sh" "docs: a big text" "$F/bigbody" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); LH=$(sha .); H=$LH; git checkout -q main; mark
 t "land: more changed lines than review_lines need a review, and the text line \"No independent read\" does not change that" 1 "more than 40" sh "$tools/land.sh" "$L" "$LH"
 fx land4
 mkpr feat/l4 "docs: add l4" "Row: AB01"; L=$PR; LH=$H; mark
@@ -438,6 +438,12 @@ mkpr feat/l5 "docs: add l5" "Closes #1"; L=$PR; LH=$H; mark
 t "land: lands a change that closes an issue" 0 "issue demo/app#1: closed by land" sh "$tools/land.sh" "$L" "$LH"
 t "land: the row that links the issue is done" 0 "Done (2026-12-07)" grep '^| AB02' "$F/notes/gaps.md"
 t "land: the issue is closed" 0 "CLOSED" cat "$STUB_DIR/issue/1/state"
+fx land5r
+t "land: a row with an issue, named with Refs" 0 - sh "$tools/issue-for-row.sh" AB02
+mkpr feat/l5r "docs: add l5r" "Refs #1"; L=$PR; LH=$H; mark
+t "land: lands a change whose text only refers to an issue" 0 "LANDED $L" sh "$tools/land.sh" "$L" "$LH"
+t "land: an issue named with Refs stays open" 0 "OPEN" cat "$STUB_DIR/issue/1/state"
+t "land: the row of an issue named with Refs stays open" 0 "Open (2026-12-01)" grep '^| AB02' "$F/notes/gaps.md"
 fx land6
 mkpr feat/l6 "docs: add l6" "Row: AB01"; L=$PR; LH=$H; mark
 t "land: a red check blocks the merge" 1 "NOT LANDED" sh -c "echo 'FAILURE test' >$STUB_DIR/checks/$LH; sh $tools/land.sh $L $LH"
@@ -551,6 +557,12 @@ mpr 9 feat/y "Nothing named here."
 t "sync-check: a merged pull request that names no row" 1 "merged-pr-without-row #9" sh "$tools/sync-check.sh"
 printf '| `products.app.since_pr` | 9 |\n' >>"$KIT_ORG"
 t "sync-check: pull requests up to since_pr are not asked for a row" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-refs
+t "sync-check: a row with an issue" 0 - sh "$tools/issue-for-row.sh" AB02
+mpr 8 feat/r "Refs #1"
+t "sync-check: a merged pull request that refers to the issue of an open row names it and is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+mpr 8 feat/r "Closes #1"
+t "sync-check: a merged pull request that closes the issue of an open row is reported" 1 "open-row-merged-pr AB02" sh "$tools/sync-check.sh"
 fx sync-rownone
 mpr 8 feat/n "$(printf 'Intro.\nRow: none, tooling only\n')"
 t "sync-check: a merged pull request with Row: none and a reason names a row, as ship.sh reads it" 0 "in sync" sh "$tools/sync-check.sh"
@@ -1243,6 +1255,237 @@ t "issue text: the issue cell wins over the text" 0 "AB02	open	demo/app#3" sh -c
 fx bodyrows
 printf 'Row: A-MV1, AB02\nRow: ABCD-X1\n' >"$F/rowtext"
 t "body_rows: a row ID with a hyphen is read, one with four letters is not" 0 "got=A-MV1,AB02," sh -c '. "$(dirname "$0")/lib.sh"; printf "got="; body_rows "$1" | tr "\n" ","' "$tools/probe" "$F/rowtext"
+
+# ---------------------------------------------------------------- what a posted review says decides
+# rv <login> <state> <text> [<time>]: one more review of pull request $V on commit $RVC, in the form GitHub answers it.
+rvn=0
+rv() { rvn=$((rvn + 1)); jq -nc --arg l "$1" --arg s "$2" --arg b "$3" --arg t "${4-$(printf '2026-12-07T10:%02d:%02dZ' $((rvn / 60)) $((rvn % 60)))}" --arg c "$RVC" --argjson i "$rvn" \
+  '{id: $i, user: {login: $l}, body: $b, state: $s, submitted_at: (if $t == "" then null else $t end), commit_id: $c}' >>"$STUB_DIR/pr/$V/reviews"; }
+# norv: the pull request has no review again.
+norv() { : >"$STUB_DIR/pr/$V/reviews"; }
+landdry() { sh "$tools/land.sh" "$V" "$VH" --dry-run; }
+mustread='| `products.app.require_review` | yes |'
+fx verdict
+mkdir -p "$STUB_DIR/perm"; echo write >"$STUB_DIR/perm/reviewer"; echo admin >"$STUB_DIR/perm/second"
+mkpr feat/v1 "docs: add v1" "Row: AB01"; V=$PR; VH=$H; RVC=$H; mark
+printf 'Verdict: not ready\n\nOne finding is open.\n' >"$F/rvno"; printf 'Verdict: ready\n\nRead.\n' >"$F/rvyes"
+t "land: a small change with no review lands as before" 0 "would squash-merge" landdry
+t "post-review: posts a verdict of not ready" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvno"
+t "land: a verdict of not ready holds the change, also a small one that needs no review" 1 "a reader holds $VH (maintainer: not ready)" sh "$tools/land.sh" "$V" "$VH"
+t "land: the held pull request is still open" 0 "OPEN" cat "$STUB_DIR/pr/$V/state"
+t "land: the row of the held change is still open" 0 "Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
+printf '%s\n' "$mustread" >>"$KIT_ORG"
+t "land: a verdict of not ready does not open the gate" 1 "(maintainer: not ready)" landdry
+t "post-review: posts ready after not ready" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvyes"
+t "land: ready after not ready by the same reader on the same head opens the gate" 0 "would squash-merge" landdry
+norv; rv maintainer COMMENTED "Verdict: ready"; rv maintainer COMMENTED "Verdict: not ready"
+t "land: not ready after ready by the same reader holds the change" 1 "(maintainer: not ready)" landdry
+norv; rv reviewer COMMENTED "Verdict: not ready"; rv maintainer COMMENTED "Verdict: ready"; rv second APPROVED ""
+t "land: one reader's not ready holds the change when two others said ready" 1 "(reviewer: not ready)" landdry
+norv; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Verdict: not ready" 2026-12-07T11:00:00Z
+t "land: the newest review is the one with the latest time, not the last in the answer" 0 "would squash-merge" landdry
+norv; rv maintainer COMMENTED "Verdict: ready after fixes"
+t "land: ready after fixes holds the change" 1 "a reader holds $VH (maintainer: ready after fixes)" landdry
+absent "land: a held dry run does not say that it would merge" "would squash-merge"
+present "land: it says how the reader clears it" 'starts with the line "Verdict: ready"'
+rv maintainer COMMENTED "Verdict: ready"
+t "land: ready after ready after fixes by the same reader opens the gate" 0 "would squash-merge" landdry
+norv; rv reviewer COMMENTED "Verdict: ready after fixes"; rv maintainer COMMENTED "Verdict: ready"
+t "land: ready after fixes holds the change when another reader said ready" 1 "(reviewer: ready after fixes)" landdry
+norv; rv maintainer COMMENTED "Verdict: ready"; rv maintainer COMMENTED "Verdict: ready after fixes"
+t "land: ready after fixes takes back an earlier ready of the same reader" 1 "(maintainer: ready after fixes)" landdry
+for s in CHANGES_REQUESTED DISMISSED PENDING; do
+  norv; rv maintainer COMMENTED "Verdict: ready"; time=$([ "$s" = PENDING ] || echo 2026-12-07T12:00:00Z); rv reviewer "$s" "Verdict: ready" "$time"
+  t "land: a newest review in the state $s holds the change" 1 "a reader holds $VH (reviewer: " landdry
+done
+norv; rv maintainer SOMETHING_NEW "Verdict: ready"
+t "land: a review in a state land.sh does not know holds the change" 1 "a review in the state SOMETHING_NEW" landdry
+norv; rv reviewer APPROVED ""
+t "land: an approval without a verdict line opens the gate" 0 "would squash-merge" landdry
+norv; rv reviewer APPROVED "Verdict: not ready"
+t "land: an approval whose text says not ready holds the change" 1 "(reviewer: not ready)" landdry
+norv; rv maintainer COMMENTED "Looks fine to me."
+t "land: a comment without a verdict line does not open the gate" 1 "post an independent review on $VH" landdry
+present "land: it says that a comment without a verdict line does not count" "1 review(s) on this head have no verdict line"
+norv; rv maintainer COMMENTED "Verdict: not ready"; rv maintainer COMMENTED ""
+t "land: an answer in a thread (an empty comment) does not take back a not ready" 1 "(maintainer: not ready)" landdry
+norv; rv maintainer COMMENTED "Verdict: ready"; rv maintainer COMMENTED ""
+t "land: an empty comment does not take back a ready" 0 "would squash-merge" landdry
+for v in "**Verdict: not ready**" "## Verdict: NOT READY" "
+Verdict: not ready" "verdict:  not  ready" "Verdict: not ready yet" "Verdict: ready, once the test is fixed" "$(printf 'Verdict: not ready\r\n\r\nMore.')"; do
+  norv; rv maintainer COMMENTED "Verdict: ready"; rv maintainer COMMENTED "$v"
+  t "land: a verdict written another way still holds the change: $v" 1 "a reader holds $VH (maintainer: " landdry
+done
+nb=$(printf '\302\240')
+for v in '"Verdict: not ready"' "- Verdict: not ready" "1. Verdict: not ready" "## Review
+Verdict: not ready" "${nb}Verdict: not ready" "Verdict:${nb}not${nb}ready" "I think this is not ready." "Sorry, NOT READY" "My verdict has changed, see below." "> Verdict: ready
+
+No, the test is red." '"Verdict: ready"'; do
+  norv; rv maintainer COMMENTED "Verdict: ready"; rv maintainer COMMENTED "$v"
+  t "land: a text that speaks of a verdict and cannot be read holds the change: $v" 1 "a reader holds $VH (maintainer: " landdry
+done
+present "land: it says how the reader clears a text it cannot read" 'have the same reader post a new review on this head that starts with the line "Verdict: ready"'
+rv maintainer COMMENTED "Verdict: ready"
+t "land: the same reader clears it with a verdict" 0 "would squash-merge" landdry
+for v in "I have not read this yet" "I have not read you" "Thanks, done." "Is it ready?"; do
+  norv; rv maintainer COMMENTED "Verdict: ready"; rv maintainer COMMENTED "$v"
+  t "land: a normal sentence is no word: $v" 0 "would squash-merge" landdry
+done
+norv; rv reviewer APPROVED "This is not ready, but go on."
+t "land: an approval whose text speaks against it holds the change" 1 "(reviewer: a text that speaks" landdry
+norv; rv maintainer COMMENTED "- **Verdict: ready**"
+t "land: a verdict of ready in a list and in bold opens the gate" 0 "would squash-merge" landdry
+# The reviews are read after the wait for the checks.
+norv; rv maintainer COMMENTED "Verdict: ready"; cp "$STUB_DIR/pr/$V/reviews" "${F:?}/kept"; rv maintainer COMMENTED "Verdict: not ready"; tail -1 "$STUB_DIR/pr/$V/reviews" >"$STUB_DIR/checks-then-review"; cp "$F/kept" "${STUB_DIR:?}/pr/$V/reviews"
+t "land: a not ready posted while it waits for the checks holds the change" 1 "(maintainer: not ready)" sh "$tools/land.sh" "$V" "$VH"
+t "land: and nothing was merged" 0 "OPEN" cat "$STUB_DIR/pr/$V/state"
+norv; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Verdict: not ready" 2026-12-07T12:00:00Z
+t "land: of two words in the same second the later review id counts (not ready)" 1 "(maintainer: not ready)" landdry
+norv; rv maintainer COMMENTED "Verdict: not ready" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z
+t "land: of two words in the same second the later review id counts (ready)" 0 "would squash-merge" landdry
+sed -n 2p "$STUB_DIR/pr/$V/reviews" >"$F/swap"; sed -n 1p "$STUB_DIR/pr/$V/reviews" >>"$F/swap"; cp "$F/swap" "${STUB_DIR:?}/pr/$V/reviews"
+t "land: the review id decides, not the order of the answer" 0 "would squash-merge" landdry
+for o in "ready|not ready" "not ready|ready"; do
+  norv; rv maintainer COMMENTED "Verdict: ${o%|*}" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Verdict: ${o#*|}" 2026-12-07T12:00:00Z
+  jq -c 'del(.id)' "$STUB_DIR/pr/$V/reviews" >"$F/noid"; cp "$F/noid" "${STUB_DIR:?}/pr/$V/reviews"
+  t "land: two words in the same second without ids have no order and hold the change ($o)" 1 "(maintainer: not ready)" landdry
+done
+norv; rv maintainer COMMENTED "Verdict: ready" 2026-12-07T12:00:00Z; rv maintainer COMMENTED "Thanks." 2026-12-07T12:00:00Z
+t "land: a comment in the same second as a ready takes nothing back" 0 "would squash-merge" landdry
+norv; rv maintainer COMMENTED "Verdict: ready"; echo "PENDING test" >"$STUB_DIR/checks-next"
+t "land: a check that runs again after the reviews were read is a refusal, not a second wait" 1 "checks still running after 1 reads" sh "$tools/land.sh" "$V" "$VH"
+H=$VH; mark
+norv; rv maintainer COMMENTED "$(printf 'verdict: ready\r\n\r\nRead.')"
+t "land: ready in other case and with CRLF line ends opens the gate" 0 "would squash-merge" landdry
+norv; rv stranger COMMENTED "Verdict: not ready"; rv maintainer COMMENTED "Verdict: ready"
+t "land: a not ready by a login without write permission holds nothing" 0 "would squash-merge" landdry
+present "land: it says that the outside review does not count" "1 review(s) on this head are by logins without write permission"
+norv; RVC=0000000000000000000000000000000000000000; rv maintainer COMMENTED "Verdict: not ready"; RVC=$VH; rv maintainer COMMENTED "Verdict: ready"
+t "land: a not ready on an earlier head does not hold the new one" 0 "would squash-merge" landdry
+norv; RVC=0000000000000000000000000000000000000000; rv maintainer COMMENTED "Verdict: ready"; RVC=$VH
+t "land: a ready on an earlier head does not open the gate" 1 "post an independent review on $VH" landdry
+# More than one page: 130 comments, then the verdict on the second page of a hundred.
+norv; rv maintainer COMMENTED "Verdict: ready"; i=1; while [ $i -le 130 ]; do sed -n 1p "$STUB_DIR/pr/$V/reviews" | jq -c '.body = ""'; i=$((i + 1)); done >"$F/many"; cat "$F/many" >>"$STUB_DIR/pr/$V/reviews"
+t "land: with 131 reviews the first one is read" 0 "would squash-merge" landdry
+rv maintainer COMMENTED "Verdict: not ready" 2026-12-07T12:00:00Z
+t "land: a not ready on the second page of reviews holds the change" 1 "(maintainer: not ready)" landdry
+norv; RVC=0000000000000000000000000000000000000000; i=1; while [ $i -le 101 ]; do rv maintainer COMMENTED ""; i=$((i + 1)); done; RVC=$VH
+t "post-review: reads its review back on the second page, after reviews of an earlier head" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvyes"
+sed -i.bak '/require_review/d' "$KIT_ORG"
+echo 2 >"$STUB_DIR/reviews-fail"
+t "land: a second page that cannot be read is a refusal" 1 "NOT LANDED $V: cannot read the reviews" landdry
+echo 1 >"$STUB_DIR/reviews-fail"
+t "land: reviews that cannot be read are a refusal" 1 "NOT LANDED $V: cannot read the reviews" landdry
+echo offline >"$STUB_DIR/reviews-fail"
+t "land: no answer at all (no network) is a refusal, not a change without reviews" 1 "NOT LANDED $V: cannot read the reviews" landdry
+rm "${STUB_DIR:?}/reviews-fail"
+norv; printf '{"id":1,"user":{"login":"maintainer"},"body":"x","submitted_at":"2026-12-07T10:00:00Z","commit_id":"%s"}\n' "$VH" >"$STUB_DIR/pr/$V/reviews"
+t "land: a review without a state is a refusal, not a review that says nothing" 1 "cannot read the reviews" landdry
+norv; rv reviewer COMMENTED "Verdict: not ready"; : >"$STUB_DIR/perm-fails"
+t "land: a reader whose permission cannot be read is a refusal, not a login without permission" 1 "cannot read the permission of reviewer" landdry
+rm "${STUB_DIR:?}/perm-fails"; norv
+mkdir -p "$STUB_DIR/pr-view-fails"
+for k in additions deletions files author comments; do
+  : >"$STUB_DIR/pr-view-fails/$k"
+  t "land: $k that cannot be read are a refusal that says so" 1 "NOT LANDED $V: cannot read the $k of the pull request" landdry
+  rm "${STUB_DIR:?}/pr-view-fails/$k"
+done
+t "land: and with every answer readable the same change passes" 0 "would squash-merge" landdry
+
+# ---------------------------------------------------------------- patterns grep cannot read
+fx badpaths
+mkpr feat/b1 "docs: add b1" "Row: AB01"; V=$PR; VH=$H; mark
+printf '| `products.app.review_paths` | `^(file-` |\n' >>"$KIT_ORG"
+t "land: a review_paths that is no valid pattern stops the tool" 1 "products.app.review_paths is not a valid pattern" sh "$tools/land.sh" "$V" "$VH"
+t "land: nothing was merged" 0 "OPEN" cat "$STUB_DIR/pr/$V/state"
+printf '| `products.app.review_paths` | `-b1` |\n' >>"$KIT_ORG"
+t "land: a review_paths that starts with a hyphen is a pattern, not an option" 1 "it touches file-b1.txt" sh "$tools/land.sh" "$V" "$VH"
+printf '| `products.app.review_paths` | `^nothing/` |\n' >>"$KIT_ORG"
+t "land: a review_paths that matches nothing asks for no review" 0 "would squash-merge" landdry
+fx badword
+git checkout -q -b feat/w origin/main; echo a >a.txt; git add a.txt; git commit -q -m "scripts: add a"
+t "check-commits: passes with valid private words" 0 "1 commits pass" sh "$tools/check-commits.sh"
+printf '| `private.word.2` | `(unclosed` |\n' >>"$KIT_ORG"
+t "check-commits: a private word that is no valid pattern fails, it does not pass in silence" 1 "private word #2: not a valid regular expression" sh "$tools/check-commits.sh"
+present "check-commits: it says in a line of its own that the privacy gate does not pass" "the privacy gate does not pass on"
+mkdir -p "$F/kitdir"; printf '# a tool\n' >"$F/kitdir/x.sh"
+t "check-kit: a private word that is no valid pattern is a hit" 1 "private.word.2 is not a valid regular expression" sh "$tools/check-kit.sh" "$F/kitdir"
+
+# ---------------------------------------------------------------- the pull request of a row, with its repository
+fx otherpr
+mkpr feat/o1 "docs: add o1" "Row: none, a chore"; O=$PR; mark
+sh "$tools/land.sh" "$O" "$H" >/dev/null 2>&1
+printf 'Notes.\n\nRollback: undo it.\n' >"$F/notes-ok"
+for a in "AB11 github.com/other/thing/pull/$O." "AB12 github.com/Demo/App/pull/$O." "AB13 github.com/demo/app/pull/${O}7." "AB14 github.com/demo/app-cloud/pull/$O." "AB15 github.com/demo/app/pull/$O"; do
+  printf '| %s | g | P1 | S | o | - | none | Done (2026-12-02): https://%s |\n' "${a%% *}" "${a#* }" >>"$F/notes/gaps.md"
+done
+t "release: releases" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+absent "release: a row of another repository with the same number is not marked" "row AB11"
+present "release: the letter case of owner and repository does not matter" "row AB12: released"
+absent "release: a longer number is another pull request" "row AB13"
+absent "release: a repository whose name starts the same is another one" "row AB14"
+present "release: an address at the very end of the cell counts" "row AB15: released"
+fx otherpr-dot
+sed -i.bak 's#demo/app |$#demo/a.p |#' "$KIT_ORG"
+printf '| AB21 | g | P1 | S | o | - | none | Part done: https://github.com/demo/axp/pull/8 |\n' >>"$F/notes/gaps.md"
+mpr 8 feat/x "Row: AB21"
+t "sync-check: a dot in the repository name is a dot" 1 "open-row-merged-pr AB21" sh "$tools/sync-check.sh"
+fx otherpr-sync
+mpr 8 feat/x "Row: AB01"
+sh "$tools/mark-row.sh" AB01 part "see https://github.com/other/thing/pull/8." >/dev/null
+t "sync-check: the same number in another repository is not this pull request" 1 "open-row-merged-pr AB01" sh "$tools/sync-check.sh"
+sh "$tools/mark-row.sh" AB01 part "see https://github.com/Demo/App/pull/8." >/dev/null
+t "sync-check: the letter case of owner and repository does not matter" 0 "in sync" sh "$tools/sync-check.sh"
+
+# ---------------------------------------------------------------- symbolic links in the privacy gate
+fx links
+t "gate: no symbolic link, no word about them" 0 "0 hits" sc
+absent "gate: the count of links is not printed when there is none" "symbolic links"
+ln -s "/Us""ers/carol/Secret Project Q/x" dangling; git add dangling
+t "gate: the target text of a tracked link is read, also when it points to nothing" 1 "dangling (link target):1: home path" sc
+present "gate: a private word in the target text" "dangling (link target):1: private word #1"
+present "gate: the links are counted" "1 of them symbolic links"
+absent "gate: the target is not printed" "Secret Project"
+git rm -q -f --cached dangling; rm -f dangling
+mkdir "$F/Secret Project Q"; echo clean >"$F/Secret Project Q/f"
+ln -s "../Secret Project Q/f" tofile; ln -s "../Secret Project Q" todir; git add tofile todir
+t "gate: the target text of a link to a clean file" 1 "tofile (link target):1: private word #1" sc
+present "gate: the target text of a link to a folder" "todir (link target):1: private word #1"
+git rm -q -f --cached tofile todir; rm -f tofile todir
+ln -s README.md fine; git add fine
+t "gate: a link with a clean target passes" 0 "0 hits" sc
+
+# ---------------------------------------------------------------- row IDs that stay private
+fx noid
+printf '| `products.app.public_ids` | no |\n| `products.app.require_review` | no |\n' >>"$KIT_ORG"
+t "public_ids no: the issue of the row" 0 "issue demo/app#1" sh "$tools/issue-for-row.sh" AB01
+nid() { git checkout -q -b "$1" origin/main; echo "$1" >"file-${1#*/}.txt"; git add "file-${1#*/}.txt"; git commit -q -m "docs: add ${1#*/}"; }
+nid feat/i1
+right="write 'Row: none, the public issue names the work'"
+for x in "Row: AB01" "Row: AB01 part" "Row: none, a part of AB01" "Row: none, a part of ab01" "Row: none, see AB01-x" "Row: none, see AB01b" "Row: none, see x-AB01" "row: AB01" "Text. Row: AB01." "  Row: AB01, AB02"; do
+  printf '%s\nCloses #1\n' "$x" >"$F/bid"
+  t "ship: public_ids no refuses the line \"$x\" and names the right one" 1 "$right" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
+done
+t "ship: nothing was pushed by the refusals" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/heads/feat/i1
+printf 'Row: none, AB011 and CAB01 are other words\n' >"$F/bid"
+t "ship: public_ids no, a longer number or word is not the row ID" 0 "would push" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf 'No row.\n' >"$F/bid"
+t "ship: public_ids no, a text that names nothing is told the right line" 1 "'Row: none, the public issue names the work'" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
+printf 'Row: none, the public issue names the work\n\nCloses #1\n' >"$F/bid"
+t "ship: public_ids no, the right line ships" 0 "SHIPPED demo/app#2" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
+t "ship: the record holds no row ID" 0 "rows= part= none=yes issues=demo/app#1" cat "$STUB_DIR/pr/2/comments"
+V=2; VH=$(sha .); H=$VH; git checkout -q main; mark
+t "land: the row that the closed issue links is marked done" 0 "row AB01: done" sh "$tools/land.sh" "$V" "$VH"
+absent "land: it does not say that there is nothing to mark" "nothing to mark"
+t "land: the row names the pull request" 0 "Done (2026-12-07): https://github.com/demo/app/pull/2" grep '^| AB01' "$F/notes/gaps.md"
+t "sync-check: such a change is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+t "public_ids no: no call to GitHub held the row ID" 1 - grep -q AB01 "$STUB_DIR/calls"
+sed 's/public_ids` | no |/public_ids` | yes |/' "$KIT_ORG" >"$KIT_ORG.yes"
+git checkout -q feat/i1; git commit -q --allow-empty -m "docs: more"; git merge -q -s ours origin/main -m "docs: merge main"; printf 'Row: AB02\n' >"$F/bid"
+t "ship: public_ids yes takes the row ID as before" 0 "row AB02" env KIT_ORG="$KIT_ORG.yes" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+t "ship: a private repository takes the row ID whatever public_ids says" 0 "row AB02" env KIT_VISIBILITY=private sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+t "ship: a visibility that cannot be read keeps the row ID out" 1 "$right" env KIT_VISIBILITY=weird sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+git checkout -q main
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

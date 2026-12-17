@@ -2,9 +2,9 @@
 # walk.test.sh: the whole chain, from a new row to a released and closed row, run for real against a local
 # fixture: a bare git repository as the remote and gh-stub.sh in place of gh. Nothing is published.
 # It shows the refusals too: a bad commit subject, private text in a commit, a text that names no row or issue,
-# a missing review, a red check, notes without a rollback line, a red main after a merge, a tag without a
+# a missing review, a review that says not ready, a red check, notes without a rollback line, a red main after a merge, a tag without a
 # release entry. It prints a transcript and ends with "walk: N steps as expected, M not".
-# Usage: sh starter/tools/tests/walk.test.sh   Needs: git, awk, sed. Exit 0 when every step went as expected.
+# Usage: sh starter/tools/tests/walk.test.sh   Needs: git, awk, sed, jq. Exit 0 when every step went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
@@ -73,6 +73,9 @@ H=$(sha "$W")
 
 echo "== 4. Land: review first, then green checks"
 echo "SUCCESS test" >"$STUB_DIR/checks/$H"
+step 1 "$T/app" sh "$tools/land.sh" 2 "$H"
+printf 'Verdict: not ready\n\nRead by a session that did not write the change. One finding: the greeting has no name.\n' >"$T/review"
+step 0 "$T/app" sh "$tools/post-review.sh" 2 "$T/review"
 step 1 "$T/app" sh "$tools/land.sh" 2 "$H"
 printf 'Verdict: ready\n\nRead by a session that did not write the change. No findings. Checked: the script and its path.\n' >"$T/review"
 step 0 "$T/app" sh "$tools/post-review.sh" 2 "$T/review"

@@ -8,8 +8,9 @@
 #   done-row-open-issue     the row is done or dropped, its issue is still open
 #   open-row-closed-issue   the row is open, every issue it links is closed
 #   issue-without-row       an open issue that no row links and whose title names no row
-#   open-row-merged-pr      a merged pull request names the row (or its issue), the row is still open and does
-#                           not record that pull request
+#   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" only links it), the
+#                           row is still open and does not record that pull request (its address with this owner and
+#                           repository, in any letter case: the same number in another repository is another one)
 #   merged-pr-without-row   a merged pull request names no row, no issue of a row and no "Row: none, <reason>" line, as
 #                           ship.sh reads it (only pull requests above products.<name>.since_pr, the last one before you
 #                           adopted the kit)
@@ -186,6 +187,7 @@ if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ]; then
 fi
 
 awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
+  BEGIN { rr = tolower(R); gsub(/[.]/, "[.]", rr) }
   BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[oo[q]] = 1 }
   FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; iss[$1] = $3; stat[$1] = $4; if ($3 ~ /#[0-9]+$/) byissue[$3] = $1; next }
   FILENAME == ARGV[2] { ist[R "#" $1] = $2; ttl[R "#" $1] = $3; next }
@@ -201,12 +203,15 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
     t = body
     while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
-    while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves|[Rr]efs) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if ((R r) in byissue) named = named " " byissue[R r]; t = substr(t, RSTART + RLENGTH) }
-    m = split(named, ids, " "); hit = 0
+    while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if ((R r) in byissue) named = named " " byissue[R r]; t = substr(t, RSTART + RLENGTH) }
+    # "Refs #n" names the issue without closing it: a link, never a row that should be done.
+    t = body; hit = 0
+    while (match(t, /[Rr]efs +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if ((R r) in byissue) hit = 1; t = substr(t, RSTART + RLENGTH) }
+    m = split(named, ids, " ")
     for (k = 1; k <= m; k++) {
       id = ids[k]; if (!(id in st)) continue
       hit = 1
-      if (st[id] != "done" && st[id] != "dropped" && stat[id] !~ ("/pull/" pr "([^0-9]|$)"))
+      if (st[id] != "done" && st[id] != "dropped" && tolower(stat[id]) !~ ("github[.]com/" rr "/pull/" pr "([^0-9]|$)"))
         print "open-row-merged-pr\t" id "\tpull request #" pr " merged; the row is still open" >> OUT
     }
     if (!hit && !noneok && pr + 0 > since + 0) print "merged-pr-without-row\t#" pr "\tnames no row and no issue of a row" >> OUT

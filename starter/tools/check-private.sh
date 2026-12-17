@@ -4,7 +4,8 @@
 # Usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...]
 #                            [--example-words] [--fail-on-binary]
 #                            [--allow-binary <regex> ...]
-#   no option: every file git tracks or would track (not ignored) in the current repository, and its name
+#   no option: every file git tracks or would track (not ignored) in the current repository, and its name; of a
+#   symbolic link also the text of its target, which git stores and publishes (also when it points to nothing)
 #   --file: these files too (a pull request text, a review, release notes); --commits: these commit messages;
 #   --name: a short text to check as it is (a branch name, a title; repeat the option for each)
 #   --example-words: CI of a repository that has no organization file and no PRIVATE_WORDS_TEXT (a fork): check
@@ -56,7 +57,7 @@ ${2:?}"; shift 2 ;;
 done
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-private.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 printf '%s\n' "$binallow" | sed '/^$/d' >"$T/binallow"; [ -s "$T/binallow" ] || echo '^$^' >"$T/binallow"
-mkdir -p "$T/m/f" "$T/m/x" "$T/m/c" "$T/e/f" "$T/e/x" "$T/e/c" "$T/j/f" "$T/j/x" "$T/j/c"
+mkdir -p "$T/m/f" "$T/m/x" "$T/m/c" "$T/m/l" "$T/e/f" "$T/e/x" "$T/e/c" "$T/e/l" "$T/j/f" "$T/j/x" "$T/j/c" "$T/j/l"
 : >"$T/map"; : >"$T/exkeys"
 example="$kit_dir/../ORGANIZATION.example.md"
 
@@ -123,7 +124,7 @@ mirror() {
     END { print j0 > OJ; print j1 > OJ; close(OM); close(OE); close(OJ) }' "$1"
 }
 
-nf=0; nc=0; nbin=0; hits=0
+nf=0; nc=0; nbin=0; nlink=0; hits=0
 hit() { printf '%s\n' "$1"; hits=$((hits + 1)); }
 # ingest <source> <key> <display>: reads one file as text, or counts it as not readable as text.
 ingest() {
@@ -160,6 +161,10 @@ if [ "$files" = 1 ]; then
     printf '%s\n' "$p" | tr '\n\r' '  ' >>"$T/names.txt"
     disp=$(printf '%s' "$p" | LC_ALL=C tr -c '[:print:]' '?')
     case $p in ORGANIZATION.example.md|*/ORGANIZATION.example.md) echo "f/$i" >>"$T/exkeys" ;; esac
+    if [ -L "$top/$p" ]; then
+      readlink "$top/$p" >"$T/link" || die "cannot read the symbolic link $disp"
+      nlink=$((nlink + 1)); ingest "$T/link" "l/$i" "$disp (link target)"
+    fi
     [ -f "$top/$p" ] && ingest "$top/$p" "f/$i" "$disp"
     i=$((i + 1))
   done
@@ -233,5 +238,6 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 echo "check-private: $nf files, $nc commit messages, $nw private patterns from the $source_kind: $hits hits" >&2
+[ "$nlink" = 0 ] || echo "check-private: $nlink of them symbolic links, read as the text of their target" >&2
 [ "$nbin" = 0 ] || echo "check-private: $nbin binary files not checked (the gate reads text only; use --fail-on-binary to fail on them)" >&2
 [ "$hits" = 0 ]

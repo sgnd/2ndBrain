@@ -112,7 +112,7 @@ You run the tools by path, from inside your product repository. The kit is never
    sh $KIT/tools/land.sh <PR number> <full head sha>
    sh $KIT/tools/sync-check.sh
    ```
-   Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. Three things to know:
+   Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. The text of the pull request is public too, so `ship.sh` then refuses a `Row:` line with an ID: write `Row: none, the public issue names the work` and `Closes #<n>`, and `land.sh` marks the row that links that issue. Things to know:
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
      `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
@@ -127,6 +127,19 @@ You run the tools by path, from inside your product repository. The kit is never
      empty body (`merge-when-green.sh`, and so `land.sh`). Not set: GitHub's own text.
    - `ship.sh` posts a record on the pull request. `land.sh` takes the rows and issues from that record, not from the
      text of the pull request, and decides whether a review is needed by the size of the change and its paths.
+   - What a review says decides. `land.sh` takes the newest verdict of each reader (you, or a login with write access)
+     on exactly this head:
+
+     | The newest word of a reader | What `land.sh` does |
+     |---|---|
+     | `Verdict: ready`, or a GitHub approval that says no more | The gate is open |
+     | `Verdict: not ready` or `Verdict: ready after fixes`, changes requested, a dismissed or a pending review | The change is held, also a small one, also when another reader said ready |
+     | A text that speaks of a verdict or "not ready" and has no verdict line the tool can read, such as a quoted one | The change is held |
+     | Any other comment ("I have not read this yet") | No word: it opens nothing and does not replace that reader's earlier verdict |
+
+     To clear a held change, push the fix and have the new head read, or have the same reader post a new review on the
+     same head that starts with `Verdict: ready`. `land.sh` waits for the checks first and reads the reviews after that,
+     right before the merge. Two words of one reader in the same second are ordered by their review id; when that is missing, a hold among them wins. `merge-when-green.sh` called by itself reads no review.
 9. **Release.** Write notes with a line `Rollback: <how to undo this release>`, then
    `sh $KIT/tools/release.sh v0.1.0 notes.md`. The tool refuses a red or unfinished CI run on the default branch, a
    version below the newest tag and, for v1.0.0 and up, a missing yes: `KIT_MAJOR_YES=v1.0.0` names the version for
@@ -174,7 +187,7 @@ email address, a GitHub address, a home path or any value your organization file
 |---|---|
 | The maintainer who runs the tools: their `gh` login, their token, their organization file (in `~/.config/2ndbrain/`, named by `KIT_ORG`, or at the top of the repository and not tracked by Git) | An organization file that Git tracks: it is refused. The text of a pull request: anyone who can edit it may change it, so rows and issues come from the ship record |
 | A ship record written by the logged-in user | A record written by another login |
-| A review comment as a record that someone read the change | A review as proof that the reader was independent: with one account the author may review their own pull request. The tool says so, and `require_other_reviewer` refuses it |
+| A review with a verdict line as a record that someone read the change, and of what they said | A review as proof that the reader was independent: with one account the author may review their own pull request. The tool says so, and `require_other_reviewer` refuses it |
 
 What the rule about tracked files leaves open: a folder that brings its own `.git`, such as an unpacked archive, can hold
 an untracked `ORGANIZATION.md`, and the tools other than `update.sh` read it. Run no tool inside such a folder before you
@@ -188,7 +201,7 @@ protection and required reviews on GitHub do.
 What the privacy gate cannot see: look-alike letters (a Cyrillic "a" for a Latin one), words in images, PDFs,
 compressed files and other binary files, and private facts that hold no word you listed. Binary files are counted, not
 read. The CI snippets above pass `--fail-on-binary`, so a binary file fails the gate; if your repository really holds
-images, name them with `--allow-binary '<regex of the paths>'`. Its header says the same.
+images, name them with `--allow-binary '<regex of the paths>'`. Its header says the same. Of a symbolic link it reads the text of the target too, because git publishes that text.
 
 ## Take updates
 

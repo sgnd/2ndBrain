@@ -10,6 +10,8 @@
 # products.<name>.neutral_squash = yes (default no) makes the squash commit neutral, for a public repository whose
 # pull request text should not enter the history: the subject is the title and the number ("<title> (#<n>)"), the
 # body is empty. Not set: GitHub's own text.
+# It reads checks only, never a review: land.sh has the review gate and calls this tool after it. Called by itself it merges
+# a change whose reader said "not ready".
 # It never uses --admin, never turns a check off, never force pushes.
 # The last line is "MERGED <merge commit>" or the reason for no merge. Exit: 0 merged, 1 not, 2 usage error.
 set -eu

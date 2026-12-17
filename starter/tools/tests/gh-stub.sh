@@ -2,10 +2,14 @@
 # gh-stub.sh: a small stand-in for gh, used by the kit's tests through KIT_GH. It understands only the calls the
 # kit tools make. It keeps its state in files under STUB_DIR and works on the bare repository STUB_BARE as
 # GitHub would: a squash merge makes a real commit on main and pushes it.
+# Reviews are kept as GitHub answers them: pr/<n>/reviews holds one JSON object per line with the fields id, user.login,
+# body, state, submitted_at and commit_id, and `api repos/<owner>/<repo>/pulls/<n>/reviews` runs the tool's own -q filter
+# over them with jq, page by page: 30 a page, or per_page (at most 100), and only the first page without --paginate.
+# A failed read prints the error as JSON on standard output and "gh: <message>" on standard error, as gh does.
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
-# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), login (who the stub is logged in as, default maintainer), release-create-fails (any file),
+# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), perm-fails (any file: no permission can be read), reviews-fail (the number of the page of reviews that cannot be read, or offline: no answer at all), checks-then-review (a review that is added right after the first read of the checks), checks-next (what the checks say from the second read on), pr-view-fails/<field> (`pr view --json <field>` exits 1), login (who the stub is logged in as, default maintainer), release-create-fails (any file),
 # pr/<n>/created (the creation time `pr list --state open` prints, default: when the stub made the pull request),
 # pr/<n>/commits (one commit date per line, oldest first: the `api graphql` query `commits(last: 1)` prints the last one,
 # `commits(first: 1)` the first), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
@@ -15,7 +19,7 @@ D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=
+limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
@@ -36,6 +40,7 @@ while [ $# -gt 0 ]; do
     --commit) commit=$2; shift 2 ;;
     --notes-file) notes=$2; shift 2 ;;
     -d) draft=true; shift ;;
+    --paginate) pages=all; shift ;;
     --comment|--squash|--verify-tag) shift ;;
     *) pos="$pos $1"; shift ;;
   esac
@@ -76,6 +81,7 @@ case $cmd in
       if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr -d '\r' <"$d/body" | tr '\t' ' ' | tr '\n' '\037')"; fi
     done ;;
   "pr view")
+    [ ! -e "$D/pr-view-fails/$json" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     p="$D/pr/$1"; h=$(headsha "$1" 2>/dev/null || true)
     case $json in
       headRefOid) echo "$h" ;; baseRefName) cat "$p/base" ;; isDraft) cat "$p/draft" ;; state) cat "$p/state" ;;
@@ -87,8 +93,12 @@ case $cmd in
     esac ;;
   "pr comment") printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
-  "pr checks") cat "$D/checks/$(headsha "$1")" 2>/dev/null || true ;;
-  "pr review") if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; printf '%s %s\n' "$c" "$(login)" >>"$D/pr/$1/reviews" ;;
+  "pr checks") c="$D/checks/$(headsha "$1")"; cat "$c" 2>/dev/null || true
+    if [ -e "$D/checks-then-review" ]; then cat "$D/checks-then-review" >>"$D/pr/$1/reviews"; rm "${D:?}/checks-then-review"; fi
+    if [ -e "$D/checks-next" ]; then mv "${D:?}/checks-next" "${c:?}"; fi ;;
+  "pr review") if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; 
+    jq -nc --arg c "$c" --arg l "$(login)" --rawfile b "$bodyf" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson i "$(num)" \
+      '{id: $i, user: {login: $l}, body: $b, state: "COMMENTED", submitted_at: $t, commit_id: $c}' >>"$D/pr/$1/reviews" ;;
   "pr merge")
     p="$D/pr/$1"; h=$(headsha "$1")
     [ "$sha" = "$h" ] || { echo "head moved" >&2; exit 1; }
@@ -111,10 +121,19 @@ case $cmd in
   "api repos/"*/git/matching-refs/tags/*)
     [ ! -e "$D/tags-read-fails" ] || { cat "$D/tags-read-fails" >&2; [ -s "$D/tags-read-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
     git --git-dir="$G" for-each-ref --format='%(refname)' refs/tags/ ;;
-  "api repos/"*/collaborators/*/permission) l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
+  "api repos/"*/collaborators/*/permission) [ ! -e "$D/perm-fails" ] || { echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
+    l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
-  "api repos/"*) n=$(printf '%s\n' "$cmd" | sed -n 's#.*/pulls/\([0-9]*\)/reviews#\1#p')
-    case $q in *user.login*) cat "$D/pr/$n/reviews" ;; *) awk '{ print $1 }' "$D/pr/$n/reviews" ;; esac ;;
+  "api repos/"*/pulls/*/reviews*) n=${cmd#*/pulls/}; n=${n%%/*}
+    per=$(printf '%s\n' "$cmd" | sed -n 's/.*[?&]per_page=\([0-9]*\).*/\1/p'); per=${per:-30}; [ "$per" -le 100 ] || per=100
+    [ "$(cat "$D/reviews-fail" 2>/dev/null)" != offline ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+    total=$(wc -l <"$D/pr/$n/reviews" | tr -d ' '); page=1
+    while :; do
+      if [ "$(cat "$D/reviews-fail" 2>/dev/null)" = "$page" ]; then echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; fi
+      jq -rs --argjson from "$(((page - 1) * per))" --argjson to "$((page * per))" ".[\$from:\$to] | $q" "$D/pr/$n/reviews"
+      [ "$pages" = all ] && [ $((page * per)) -lt "$total" ] || break
+      page=$((page + 1))
+    done ;;
   "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;
   "release create")
     v=$1; shift

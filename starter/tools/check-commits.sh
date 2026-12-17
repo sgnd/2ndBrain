@@ -29,7 +29,8 @@ n=$(git rev-list --count "$range")
 if [ "$(visibility)" = public ]; then
   sh "$kit_dir/check-private.sh" --no-files --commits "$range" >/dev/null 2>&1 ||
     bad="$bad
-$(sh "$kit_dir/check-private.sh" --no-files --commits "$range" 2>&1 | grep -v '^check-private:' || true)"
+the privacy gate does not pass on $range:
+$(sh "$kit_dir/check-private.sh" --no-files --commits "$range" 2>&1 | grep -v '^check-private: [0-9]' || true)"
 fi
 bad=$(printf '%s\n' "$bad" | sed '/^$/d')
 if [ -n "$bad" ]; then printf '%s\n' "$bad" >&2; die "$n commits read, some fail: fix them before you push"; fi
