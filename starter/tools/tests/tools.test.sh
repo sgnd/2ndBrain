@@ -191,6 +191,68 @@ t "check-private: a file that is not there" 1 "no file" sh "$tools/check-private
 printf 'tracked\n' >"$F/app/ORGANIZATION.md"; git add -f ORGANIZATION.md
 t "check-private: a tracked ORGANIZATION.md in a public repository" 1 "organization file (tracked or staged" sh "$tools/check-private.sh" --no-files
 git rm -q --cached ORGANIZATION.md; rm -f ORGANIZATION.md
+
+# ---- body_issues: every issue a text names, and with "closing" only those it closes
+cat >"$F/issues.sh" <<'EOS'
+set -eu
+. "$1/lib.sh"
+printf 'got='; body_issues "$2" demo/app ${3:+"$3"} | tr '\n' ','
+EOS
+printf 'Closes #1\nRefs #2\nfixes demo/app#3\nResolves https://github.com/demo/app/issues/4\nrefs https://github.com/other/thing/issues/5\n' >"$F/b-issues"
+t "body_issues: without a form, Refs names an issue as well" 0 "got=demo/app#1,demo/app#2,demo/app#3,demo/app#4,other/thing#5," sh "$F/issues.sh" "$tools" "$F/b-issues"
+t "body_issues: closing leaves out Refs" 0 "got=demo/app#1,demo/app#3,demo/app#4," sh "$F/issues.sh" "$tools" "$F/b-issues" closing
+
+# ---- whose organization file: one that Git tracks came with the repository, so no tool takes its settings
+H="$T/org home"; mkdir -p "$H"
+me() { env KIT_ORG= XDG_CONFIG_HOME= HOME="$H" "$@"; }
+printf 'nightjar\n' >"$F/p-night"
+cp "$KIT_ORG" "${F:?}/app/ORGANIZATION.md"
+printf '| `private.allow.1` | nightjar |\n| `products.app.visibility` | private |\n' >>ORGANIZATION.md
+printf 'ORGANIZATION.md\n' >>.git/info/exclude
+t "org file: your own ignored file at the top of your product repository is used" 0 "0 hits" me env PRIVATE_WORDS_TEXT=nightjar sh "$tools/check-private.sh" --no-files --file "$F/p-night"
+git add -f ORGANIZATION.md
+t "org file: a tracked one cannot switch the privacy gate off" 1 "Git tracks" me env PRIVATE_WORDS_TEXT=nightjar sh "$tools/check-private.sh" --no-files --file "$F/p-night"
+t "org file: a tracked one is refused by a tool that writes" 1 "Git tracks" me sh "$tools/next-id.sh"
+t "org file: and where the product is looked up, said once" 1 "Git tracks" me env KIT_PRODUCT= sh "$tools/ship.sh" "docs: x" "$F/p-night"
+absent "org file: no second message about a missing row" "no products."
+cat >"$F/strict.sh" <<'EOS'
+set -eu
+. "$1/lib.sh"
+if [ "$(visibility)" = public ]; then echo "the gate runs"; fi
+EOS
+t "org file: a refused one leaves the visibility public, so no tool skips the privacy gate" 0 "the gate runs" me sh "$F/strict.sh" "$tools"
+mkdir -p deep; cd deep || exit 1
+t "org file: from a subfolder too" 1 "Git tracks" me sh "$tools/next-id.sh"
+cd .. || exit 1; rmdir deep
+t "org file: GIT_INDEX_FILE does not hide that it is tracked" 1 "Git tracks" me env GIT_INDEX_FILE="$T/no index" sh "$tools/next-id.sh"
+t "org file: a git that cannot answer is a refusal" 1 "cannot ask Git" me env GIT_LITERAL_PATHSPECS=1 sh "$tools/next-id.sh"
+t "org file: KIT_ORG names it: used" 0 "AB" me env KIT_ORG="$F/app/ORGANIZATION.md" sh "$tools/next-id.sh"
+blob=$(git rev-parse :ORGANIZATION.md); git rm -q --cached ORGANIZATION.md
+t "org file: untracked again, used again" 0 "AB" me sh "$tools/next-id.sh"
+git update-index --add --cacheinfo "100644,$blob,organization.md"
+t "org file: tracked in another letter case is refused" 1 "Git tracks" me sh "$tools/next-id.sh"
+git update-index --force-remove organization.md
+# ordinary tracked files can give a subfolder the shape of a git folder of its own, with an empty index
+mkdir -p tool/objects tool/refs tool/docs; : >tool/objects/k; : >tool/refs/k; : >tool/docs/k
+printf 'ref: refs/heads/main\n' >tool/HEAD
+printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n' >tool/config
+cp ORGANIZATION.md "${F:?}/app/tool/ORGANIZATION.md"; git add -f tool
+for d in tool tool/docs; do
+  cd "$F/app/$d" || exit 1
+  t "org file: a subfolder shaped like a git folder does not hide that its file is tracked ($d)" 1 "p-night:1: private word" me env PRIVATE_WORDS_TEXT=nightjar sh "$tools/check-private.sh" --no-files --file "$F/p-night"
+done
+cd "$F/app" || exit 1
+git rm -q -r -f --cached tool; rm -rf "${F:?}/app/tool"
+rm -f ORGANIZATION.md
+mkdir -p .config/2ndbrain; cp "$KIT_ORG" "${F:?}/app/.config/2ndbrain/ORGANIZATION.md"
+t "org file: a relative XDG_CONFIG_HOME does not lead into the repository" 1 "no organization file at $H/.config/2ndbrain/ORGANIZATION.md" me env XDG_CONFIG_HOME=.config sh "$tools/next-id.sh"
+rm -rf "${F:?}/app/.config"
+mkdir -p "$H/.config/2ndbrain"; cp "$KIT_ORG" "${H:?}/.config/2ndbrain/ORGANIZATION.md"
+git init -q -b main "$H/.config/2ndbrain"; git -C "$H/.config/2ndbrain" add -A
+cd "$H/.config/2ndbrain" || exit 1
+t "org file: your own configuration folder may be a repository that tracks it" 0 "AB" me sh "$tools/next-id.sh"
+cd "$F/app" || exit 1
+rm -f "${F:?}/p-night"
 printf 'hello\n' >hello.txt; git add hello.txt; git commit -q -m "docs: about Secret Project Q"
 t "check-private: a commit message is read" 1 "commit-" sh "$tools/check-private.sh" --no-files --commits HEAD~1..HEAD
 printf 'a file with Secret Project Q in it\n' >tracked-word.txt; git add tracked-word.txt

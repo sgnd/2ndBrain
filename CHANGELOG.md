@@ -36,6 +36,13 @@ What changed in this repository, newest first. No release has been tagged yet, s
 
 ### Fixed
 
+- Whose organization file the tools obey (tests first):
+  - Security: a repository you cloned could choose the source and the target of your skills when you ran `update.sh` inside it. The tool now reads only your own organization file, refuses one it finds in the repository, and prints the file it used. A file you name with `KIT_ORG` is used.
+  - Security: a commit could switch the privacy gate off for the person who ran it in that repository. Every tool that reads the organization file now refuses one that came with the repository. An ignored file of your own keeps working; a private repository that tracks its file on purpose needs `KIT_ORG`.
+  - A relative `XDG_CONFIG_HOME` is ignored, as its standard says.
+- `update.sh` on a tag or a commit names `git fetch --tags` and the newest tag when the checkout is behind, not `git pull`, which fails there.
+- `update.sh` and a skill that left the kit: `org.skills_skip` silences it, and a blank in its name no longer makes the next run refuse the record. (#37)
+- `body_issues` in `lib.sh` can print only the issues a text closes, so that `Refs #n` names an issue without closing it. Nothing calls that form yet.
 - `sync-check.sh`, after an independent read of earlier pull requests (each fix has a test that was red first):
   - `also_lists` is split on commas only, with blanks around a name trimmed, so a list path that holds a space is one list; the rows of each list are written to a file before the status is tested, so a list that cannot be read is reported as NOT CHECKED instead of being called in sync.
   - `since_release` must be exactly `vX.Y.Z` (digits only); `v1.2.3-rc1` and `v1.2.3.4` are refused with a message that names the setting, as the docs already said. A release whose own tag is not `vX.Y.Z` is never skipped because of `since_release`: it is asked for a `Rollback:` line.

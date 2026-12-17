@@ -8,7 +8,8 @@ How to use it:
 
 1. Copy this file to `ORGANIZATION.md`. Put the copy at `~/.config/2ndbrain/ORGANIZATION.md`, or at the top of
    the repository you work in. Git ignores the name `ORGANIZATION.md` in this repository; add it to the
-   `.gitignore` of every other repository too.
+   `.gitignore` of every other repository too. A file there that Git tracks is refused: it came with the repository,
+   so somebody else may have written it. `update.sh` takes no file from a repository at all, unless `KIT_ORG` names it.
 2. Replace every sample value. Keep the key in the first column: a tool finds a row by its key.
 3. Run `sh tools/check-kit.sh` to see that nothing is tracked or hardcoded that should not be.
 
@@ -27,7 +28,7 @@ is ignored. The sample values below are made up; none of them is a real name, ad
 | `org.notes_dir` | ~/2ndbrain/starter/notes | list_file in lib.sh: a relative `products.<name>.list` starts here; right after a clone, the notes folder of the clone |
 | `org.kit_dir` | ~/2ndbrain/starter | templates: where the kit lives, so that `{{org.kit_dir}}/tools/ship.sh` is a path that works in any repository |
 | `org.skills_dir` | ~/.claude/skills | update.sh: the folder that holds your copies of the skills (in a workspace made from `starter/workspace/`, its `work/machine/skills/`); it also holds the record `.kit-version`. Required by update.sh, which never creates the folder |
-| `org.skills_skip` | `write-swift, write-go` | update.sh: kit skills to leave out of your folder, separated by commas (default: none). Sample values: delete the row to take every skill |
+| `org.skills_skip` | `write-swift, write-go` | update.sh: kit skills to leave out of your folder, separated by commas (default: none); a skill that left the kit and is named here is no longer reported. Sample values: delete the row to take every skill |
 | `org.subject_pattern` | `^[a-z][a-z0-9/-]*: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title |
 
 ## One block per product

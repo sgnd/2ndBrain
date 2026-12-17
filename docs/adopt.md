@@ -30,6 +30,9 @@ You run the tools by path, from inside your product repository. The kit is never
    This is the only file with data about you. It is git-ignored in this repository; add the name `ORGANIZATION.md`
    to the `.gitignore` of every other repository too. Without it, and without `PRIVATE_WORDS_TEXT`, the privacy
    gate refuses to run: a missing file must not turn the word check off.
+   Every tool reads the file that `KIT_ORG` names, else the one at the top of the repository you are in, else the one in
+   `~/.config/2ndbrain/`. A file at the top that Git tracks is refused: it came with the repository, so whoever wrote
+   the repository would choose your settings. An ignored file of your own there keeps working.
 3. **Use the notes folder.** `$KIT/notes` is ready as it is: a list of planned work, plans, handovers and minutes,
    each with an `index.md`. Keep using it in a private clone, or copy it anywhere and point `org.notes_dir` at the
    copy. Point `products.<name>.list` at `planned-work/index.md`, and delete the example row when you add your first
@@ -169,9 +172,14 @@ email address, a GitHub address, a home path or any value your organization file
 
 | Trusted | Not trusted |
 |---|---|
-| The maintainer who runs the tools: their `gh` login, their token, their organization file | The text of a pull request: anyone who can edit it may change it, so rows and issues come from the ship record |
+| The maintainer who runs the tools: their `gh` login, their token, their organization file (in `~/.config/2ndbrain/`, named by `KIT_ORG`, or at the top of the repository and not tracked by Git) | An organization file that Git tracks: it is refused. The text of a pull request: anyone who can edit it may change it, so rows and issues come from the ship record |
 | A ship record written by the logged-in user | A record written by another login |
 | A review comment as a record that someone read the change | A review as proof that the reader was independent: with one account the author may review their own pull request. The tool says so, and `require_other_reviewer` refuses it |
+
+What the rule about tracked files leaves open: a folder that brings its own `.git`, such as an unpacked archive, can hold
+an untracked `ORGANIZATION.md`, and the tools other than `update.sh` read it. Run no tool inside such a folder before you
+looked, or set `KIT_ORG`. Ordinary tracked files can also give a subfolder the shape of a git folder; Git 2.38 and later
+refuses that here, an older Git does not. A `KIT_ORG` set by somebody else's script is also obeyed.
 
 What stays trust in the maintainer: whoever has write access to the repository and uses the same login as the tools
 can post a ship record and a review. The kit does not protect a repository from its own maintainer; branch
@@ -187,10 +195,15 @@ images, name them with `--allow-binary '<regex of the paths>'`. Its header says 
 Your workspace holds copies: the skills in your skills folder (for example `~/.claude/skills`) and the templates you
 filled in. The kit changes all the time, so a copy that nobody refreshes drifts. One tool keeps the copies level:
 `update.sh`. Set two keys in your organization file first: `org.skills_dir` (the folder your agent reads skills from, such as
-`work/machine/skills/` in a workspace made from the skeleton; the tool never creates it) and `org.kit_dir`. `org.skills_skip` (kit skills separated by commas) leaves some out.
+`work/machine/skills/` in a workspace made from the skeleton; the tool never creates it) and `org.kit_dir`. `org.skills_skip` (kit skills separated by commas) leaves some out, and silences a skill that left the kit.
+`update.sh` installs text that your agent obeys, so it reads only your own organization file: the one in
+`~/.config/2ndbrain/`, or the one `KIT_ORG` names. It refuses to run in a repository with an `ORGANIZATION.md` at its
+top, tracked or not; if that file is yours, name it: `KIT_ORG=<path> sh $KIT/tools/update.sh`. Each run prints the file it used.
 
 1. **Pull the kit.** `git -C ~/2ndbrain pull`, then read [CHANGELOG.md](../CHANGELOG.md). The tool never pulls and makes
    no network call; when your checkout is behind its upstream as last fetched, it says so.
+   If you stay on releases instead of main, your checkout is on a tag and has no branch to pull: run
+   `git -C ~/2ndbrain fetch --tags`, check out the newest tag, and give `--any-branch` to `update.sh`.
 2. **See what is not level.** `sh $KIT/tools/update.sh --check` changes nothing and ends with 0 (level), 1 (not level)
    or 2 (could not read, or a refusal). It prints one line per skill that is not level:
 
