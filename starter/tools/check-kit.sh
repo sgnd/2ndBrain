@@ -18,6 +18,16 @@
 # are checked, and a link must stay inside the folder given.
 #   Usage: sh check-kit.sh --notes <folder> [<folder> ...]
 #
+# Layout mode: for a whole workspace, to see whether it has the shape of starter/workspace (the folders and files
+# of docs/layout-owners-products.md). Only names are read, never the text of a note. It reports a missing required
+# file or folder, a notes folder that holds notes and has no index.md, a kind that a product may not hold, a folder
+# at a place the layout does not know, a loose file where only index.md may sit, and a name with a capital, a blank
+# or an underscore (the trash is not checked), and a symbolic link, which is never followed. It does not look at a
+# loose file at the top, in notes/, in work/ or in work/machine/. Folders inside work/ below the product level are checkouts and are
+# never entered; hidden folders are skipped. A workspace may add folders of its own: one line per folder in the file
+# .layout-extra at its top, "<folder>: <reason>", and the folder and what is under it are no hit. It runs in seconds.
+#   Usage: sh check-kit.sh --layout <workspace folder>
+#
 # A shell character class such as [[:alpha:]] outside a code span is not a wikilink.
 # Links: standard relative markdown links, inline ([text](path)) and reference style ([name]: path). Fenced code
 # and inline code are skipped; web links, mailto links and links to an anchor of the same page are not followed.
@@ -30,17 +40,65 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-check.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
-notes_mode=0; f=
-if [ "${1:-}" = --notes ]; then
+notes_mode=0; layout_mode=0; f=
+if [ "${1:-}" = --layout ]; then
+  layout_mode=1; shift
+  [ $# -eq 1 ] || { echo "usage: sh check-kit.sh --layout <workspace folder>" >&2; exit 2; }
+elif [ "${1:-}" = --notes ]; then
   notes_mode=1; shift
   [ $# -gt 0 ] || { echo "usage: sh check-kit.sh --notes <folder> [<folder> ...]" >&2; exit 2; }
 fi
 # The folders and files to scan, one per line (names may hold spaces).
 : >"$T/scan"
 if [ $# -gt 0 ]; then for d in "$@"; do printf '%s\n' "$d" >>"$T/scan"; done
-else printf '%s\n' "$kit_dir" "$kit_dir/../AGENTS.example.md" "$kit_dir/../CLAUDE.example.md" "$kit_dir/../notes" >"$T/scan"; fi
+else printf '%s\n' "$kit_dir" "$kit_dir/../AGENTS.example.md" "$kit_dir/../CLAUDE.example.md" "$kit_dir/../notes" "$kit_dir/../workspace" >"$T/scan"; fi
 hits=0
 hit() { echo "$1: $2"; hits=$((hits + 1)); }
+
+# Layout mode: the shape of a workspace. The listing is "<type><TAB><path>" lines; layout.awk holds the rules.
+if [ "$layout_mode" = 1 ]; then
+  [ -d "$1" ] || { hit "$1" "no such folder"; echo "check-kit: layout of $1: $hits hits" >&2; exit 1; }
+  ws=$(cd "$1" && pwd -P)
+  for p in AGENTS.md README.md notes/index.md notes/trash/index.md work/machine/global-rules.md work/machine/memory/MEMORY.md; do
+    [ -f "$ws/$p" ] || hit "$p" "required file missing"
+  done
+  for p in notes/minutes notes/inbox notes/ideas notes/trash work/inbox work/tools work/machine/rules work/machine/memory work/machine/skills; do
+    [ -d "$ws/$p" ] || hit "$p" "required folder missing"
+  done
+  : >"$T/list"; n=0; nextra=0
+  if [ -f "$ws/.layout-extra" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      n=$((n + 1))
+      case $line in ''|'#'*) continue ;; esac
+      path=$(printf '%s' "${line%%:*}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s#/*$##; s#^\./##')
+      reason=; case $line in *:*) reason=$(printf '%s' "${line#*:}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//') ;; esac
+      if [ -z "$path" ] || [ -z "$reason" ]; then hit ".layout-extra:$n" "no reason: write <folder>: <why this workspace has it>"; continue; fi
+      case $path in notes|work|.|..|/*|../*|*/../*|*/..) hit ".layout-extra:$n" "$path cannot be exempt: name a folder inside it"; continue ;; esac
+      [ -e "$ws/$path" ] || { hit ".layout-extra:$n" "$path does not exist: remove the line"; continue; }
+      nextra=$((nextra + 1))
+      printf 'x\t%s\n' "$path" >>"$T/list"
+    done <"$ws/.layout-extra"
+  fi
+  (
+    cd "$ws" || exit 1
+    find . -mindepth 1 -maxdepth 1 ! -name '.*' -type d | awk '{ sub(/^\.\//, ""); print "d\t" $0 }'
+    find . -mindepth 1 -maxdepth 1 ! -name '.*' -type l | awk '{ sub(/^\.\//, ""); print "l\t" $0 }'
+    [ ! -d notes ] || { find notes \( -name '.*' -o -path 'notes/trash/?*' \) -prune -o -type d -print | awk '{ print "d\t" $0 }'
+                        find notes \( -name '.*' -o -path 'notes/trash/?*' \) -prune -o -type f -print | awk '{ print "f\t" $0 }'
+                        find notes \( -name '.*' -o -path 'notes/trash/?*' \) -prune -o -type l -print | awk '{ print "l\t" $0 }'; }
+    [ ! -d work ] || { find work \( -name '.*' -o -path 'work/*/*/*/*' \) -prune -o -type d -print | awk '{ print "d\t" $0 }'
+                       find work \( -name '.*' -o -path 'work/*/*/*/*' \) -prune -o -type f -print | awk '{ print "f\t" $0 }'
+                       find work \( -name '.*' -o -path 'work/*/*/*/*' \) -prune -o -type l -print | awk '{ print "l\t" $0 }'; }
+  ) >>"$T/list"
+  nfiles=$(wc -l <"$T/list" | tr -d ' ')
+  awk -f "$kit_dir/layout.awk" "$T/list" >"$T/raw" || die "the layout rules cannot run ($kit_dir/layout.awk): nothing was checked"
+  sort "$T/raw" >"$T/hits"
+  cat "$T/hits"
+  hits=$((hits + $(wc -l <"$T/hits" | tr -d ' ')))
+  echo "check-kit: layout of $ws: $nfiles folders and files read, $nextra exempt: $hits hits" >&2
+  [ "$hits" = 0 ]; exit
+fi
+
 top=$(cd "$kit_dir" && git rev-parse --show-toplevel 2>/dev/null || true)
 [ -z "$top" ] || top=$(cd "$top" && pwd -P)
 nfiles=0; nmd=0

@@ -17,7 +17,7 @@ tool you write reads it.
 
 ## The layout
 
-The folder is [starter/notes](../starter/notes/index.md). Every folder has an `index.md` that lists its notes.
+The folder is [starter/notes](../starter/notes/index.md), the notes of one product. In a workspace the same folders sit in the product's folder (`planned-work/`, `plans/`) or the owner's (`handover/`), and `minutes/` at the top. Every folder has an `index.md` that lists its notes.
 
 | Folder | What it holds | File name |
 |---|---|---|

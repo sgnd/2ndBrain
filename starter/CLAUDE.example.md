@@ -32,5 +32,5 @@ No model name is a requirement of these rules.
 
 ## Before your context runs out
 
-Write the handover file first (`handover/YYYY-MM-DD-<name>-handover.md` in {{org.notes_dir}}), then keep to
+Write the handover file first (`<group>/<owner>/handover/YYYY-MM-DD-<name>-handover.md` in {{org.notes_dir}}; `personal/handover/...` in `personal`, which has no owner folder; `handover/...` in the notes folder of a single product), then keep to
 small tasks until the limit.

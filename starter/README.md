@@ -19,6 +19,7 @@ you comes from one file, `ORGANIZATION.md`, which you fill in and Git never trac
 | Organization file | `ORGANIZATION.example.md` | The one file of your own data. Copy it to `ORGANIZATION.md` and fill it in. |
 | Templates | `AGENTS.example.md`, `CLAUDE.example.md` | Working rules for agents, with {{placeholders}} that `tools/fill-template.sh` fills from your organization file. |
 | Notes | `notes/` | Plain Markdown files, ready after a clone: the list of planned work, plans, handovers and minutes, each folder with an `index.md` and one example. No app is needed: [notes are plain files](../docs/notes-are-plain-files.md). |
+| Workspace | `workspace/` | The skeleton of a repository for several owners and products: notes and work trees, the folders for the rules of your assistants, rule files, a memory folder, a `.gitignore` for checkouts. Copy it; `check-kit.sh --layout` tells whether a workspace still has its shape. See [the layout](../docs/layout-owners-products.md). |
 | Tests | `tools/tests/` | A walk through the whole chain, a test of every tool's refusals, and a breakage run that proves the tests can fail. |
 
 ## The tools
