@@ -36,6 +36,7 @@ What changed in this repository, newest first. No release has been tagged yet, s
 
 ### Fixed
 
+- Issue links match the repository without letter case, as GitHub names do: `sync-check.sh`, `land.sh`, `ship.sh` and the lookup of the product from the origin address no longer miss `Owner/Repo#12` when `products.<name>.repo` says `owner/repo`. What they print stays as written.
 - Whose organization file the tools obey (tests first):
   - Security: a repository you cloned could choose the source and the target of your skills when you ran `update.sh` inside it. The tool now reads only your own organization file, refuses one it finds in the repository, and prints the file it used. A file you name with `KIT_ORG` is used.
   - Security: a commit could switch the privacy gate off for the person who ran it in that repository. Every tool that reads the organization file now refuses one that came with the repository. An ignored file of your own keeps working; a private repository that tracks its file on purpose needs `KIT_ORG`.

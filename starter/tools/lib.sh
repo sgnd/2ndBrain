@@ -86,13 +86,14 @@ need_origin() {
   [ "$_g" = "$_w" ] || die "origin here is $_g, not $_w (the repository of the product): run it in a checkout of $_w"
 }
 
-# product: the product key of the current repository, found by its origin address in products.<name>.repo.
+# product: the product key of the current repository, found by its origin address in products.<name>.repo (GitHub
+# names have no letter case, so neither has the match).
 product() {
   if [ -n "${KIT_PRODUCT:-}" ]; then printf '%s\n' "$KIT_PRODUCT"; return 0; fi
   git remote get-url origin >/dev/null 2>&1 || die "no origin remote here: set KIT_PRODUCT"
   org_file >/dev/null || exit 1
   _r=$(origin_repo)
-  _p=$(org_all | awk -F'\t' -v want="$_r" '$1 ~ /^products\.[^.]+\.repo$/ && $2 == want { split($1, a, "."); print a[2]; exit }')
+  _p=$(org_all | awk -F'\t' -v want="$_r" '$1 ~ /^products\.[^.]+\.repo$/ && tolower($2) == tolower(want) { split($1, a, "."); print a[2]; exit }')
   [ -n "$_p" ] || die "no products.<name>.repo row says $_r in $(org_file): add it, or set KIT_PRODUCT"
   printf '%s\n' "$_p"
 }
