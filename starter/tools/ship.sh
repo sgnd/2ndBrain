@@ -84,7 +84,7 @@ for id in $(form part); do named="$named row $id (part)"; done
 issues=
 for i in $(body_issues "$body" "$R"); do named="$named issue $i"; done
 for i in $(body_issues "$body" "$R" closing); do
-  [ "${i%#*}" = "$R" ] || die "the text closes an issue of another repository ($i): the kit closes only issues of $R"
+  [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ] || die "the text closes an issue of another repository ($i): the kit closes only issues of $R"
   issues="$issues $i"
 done
 rowlist=$(form "done" | sort -u | tr '\n' ',' | sed 's/,$//')

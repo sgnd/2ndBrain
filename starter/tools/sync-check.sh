@@ -188,9 +188,10 @@ fi
 
 awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
   BEGIN { rr = tolower(R); gsub(/[.]/, "[.]", rr) }
-  BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[oo[q]] = 1 }
-  FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; iss[$1] = $3; stat[$1] = $4; if ($3 ~ /#[0-9]+$/) byissue[$3] = $1; next }
-  FILENAME == ARGV[2] { ist[R "#" $1] = $2; ttl[R "#" $1] = $3; next }
+  # Issue keys are matched in lower case (GitHub names have no letter case) and printed as written.
+  BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[tolower(oo[q])] = 1 }
+  FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; iss[$1] = $3; stat[$1] = $4; if ($3 ~ /#[0-9]+$/) byissue[tolower($3)] = $1; next }
+  FILENAME == ARGV[2] { k = tolower(R "#" $1); ist[k] = $2; ttl[k] = $3; shown[k] = R "#" $1; next }
   {
     pr = $1; body = $2; named = ""; noneok = 0
     # The lines of the text are joined with the unit separator (character 31). "Row: none, <reason>" on a line of its
@@ -203,10 +204,10 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
     t = body
     while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
-    while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if ((R r) in byissue) named = named " " byissue[R r]; t = substr(t, RSTART + RLENGTH) }
+    while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if (tolower(R r) in byissue) named = named " " byissue[tolower(R r)]; t = substr(t, RSTART + RLENGTH) }
     # "Refs #n" names the issue without closing it: a link, never a row that should be done.
     t = body; hit = 0
-    while (match(t, /[Rr]efs +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if ((R r) in byissue) hit = 1; t = substr(t, RSTART + RLENGTH) }
+    while (match(t, /[Rr]efs +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if (tolower(R r) in byissue) hit = 1; t = substr(t, RSTART + RLENGTH) }
     m = split(named, ids, " ")
     for (k = 1; k <= m; k++) {
       id = ids[k]; if (!(id in st)) continue
@@ -219,7 +220,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   END {
     for (id in n) {
       if (n[id] > 1) print "duplicate-id\t" id "\ton " n[id] " rows" >> OUT
-      i = iss[id]; s = (i in ist) ? ist[i] : ""
+      i = iss[id]; s = (tolower(i) in ist) ? ist[tolower(i)] : ""
       if ((st[id] == "done" || st[id] == "dropped") && s == "OPEN") print "done-row-open-issue\t" id "\t" i " is open" >> OUT
       if (st[id] != "done" && st[id] != "dropped" && s == "CLOSED") print "open-row-closed-issue\t" id "\t" i " is closed" >> OUT
       if (needpr == "yes" && st[id] == "done" && stat[id] !~ /\/pull\/[0-9]/ && tolower(stat[id]) !~ /no pull request/) print "done-row-without-pr\t" id "\tthe row names no pull request" >> OUT
@@ -227,8 +228,8 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
     for (k in ist) {
       if (ist[k] != "OPEN" || (k in byissue)) continue
       t = ttl[k]; if (match(t, /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+:/) && (substr(t, 1, RLENGTH - 1) in st)) continue
-      if ((k in other) || (match(t, /^[^:]+:/) && (substr(t, 1, RLENGTH - 1) in other))) continue
-      print "issue-without-row\t" k "\tno row links it" >> OUT
+      if ((k in other) || (match(t, /^[^:]+:/) && (tolower(substr(t, 1, RLENGTH - 1)) in other))) continue
+      print "issue-without-row\t" shown[k] "\tno row links it" >> OUT
     }
   }' "$T/rows" "$T/issues" "$T/merged"
 

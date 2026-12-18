@@ -188,14 +188,14 @@ if [ -z "$rec" ]; then
   echo "no ship record: the plan is not updated: close the issues and mark the rows by hand"; rc=3
 fi
 for i in $rec_issues; do
-  if [ "${i%#*}" != "$R" ]; then echo "issue $i: in another repository, not closed"; rc=3; continue; fi
+  if [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ]; then echo "issue $i: in another repository, not closed"; rc=3; continue; fi
   st=$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null || echo UNKNOWN)
   case $st in
     CLOSED) echo "issue $i: closed" ;;
     OPEN) if kit_gh issue close "${i#*#}" -R "$R" -c "Closed by $url ($short)." >/dev/null 2>&1; then echo "issue $i: closed by land"; else echo "issue $i: NOT closed"; rc=3; fi ;;
     *) echo "issue $i: cannot be read"; rc=3 ;;
   esac
-  ids="$ids $(rows | awk -F'\t' -v i="$i" '$3 == i { print $1 }')"
+  ids="$ids $(rows | awk -F'\t' -v i="$i" 'tolower($3) == tolower(i) { print $1 }')"
 done
 # a row the record names as part stays part, even when a closed issue links it
 marked=0

@@ -115,6 +115,9 @@ t "product: found from an https origin address" 0 "AB03" env -u KIT_PRODUCT sh "
 git remote set-url origin git@github.com:demo/app.git
 t "product: found from an ssh origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
 git remote set-url origin https://github.com/other/thing.git
+git remote set-url origin https://github.com/Demo/App.git
+t "product: an origin in another letter case is the same repository" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+git remote set-url origin https://github.com/other/thing.git
 t "product: an origin that no products row names is refused" 1 "no products.<name>.repo row says other/thing" env -u KIT_PRODUCT sh "$tools/next-id.sh"
 
 # ---------------------------------------------------------------- next-id, add-row, mark-row
@@ -444,6 +447,12 @@ mkpr feat/l5r "docs: add l5r" "Refs #1"; L=$PR; LH=$H; mark
 t "land: lands a change whose text only refers to an issue" 0 "LANDED $L" sh "$tools/land.sh" "$L" "$LH"
 t "land: an issue named with Refs stays open" 0 "OPEN" cat "$STUB_DIR/issue/1/state"
 t "land: the row of an issue named with Refs stays open" 0 "Open (2026-12-01)" grep '^| AB02' "$F/notes/gaps.md"
+fx land5c
+t "land: a row with an issue, for a text in another letter case" 0 - sh "$tools/issue-for-row.sh" AB02
+mkpr feat/l5c "docs: add l5c" "Closes Demo/App#1"; L=$PR; LH=$H; mark
+t "land: ship takes an issue of this repository written in another letter case" 0 "issues=Demo/App#1" sh -c "cat $STUB_DIR/pr/$L/comments"
+t "land: lands it and closes the issue" 0 "issue Demo/App#1: closed by land" sh "$tools/land.sh" "$L" "$LH"
+t "land: the row that links the issue in another letter case is done" 0 "Done (2026-12-07)" grep '^| AB02' "$F/notes/gaps.md"
 fx land6
 mkpr feat/l6 "docs: add l6" "Row: AB01"; L=$PR; LH=$H; mark
 t "land: a red check blocks the merge" 1 "NOT LANDED" sh -c "echo 'FAILURE test' >$STUB_DIR/checks/$LH; sh $tools/land.sh $L $LH"
@@ -541,6 +550,24 @@ mis 5 OPEN "Something nobody listed"
 t "sync-check: an open issue no row links" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
 mis 5 OPEN "AB02: Second gap"
 t "sync-check: an issue whose title names a row of the list is fine" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-case
+printf '| AB09 | g Issue: https://github.com/Demo/App/issues/5 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"
+t "sync-check: an issue address in another letter case links the issue" 0 "in sync" sh "$tools/sync-check.sh"
+mpr 8 feat/c "Closes #5"
+t "sync-check: a pull request that closes it is matched to the row" 1 "open-row-merged-pr AB09" sh "$tools/sync-check.sh"
+fx sync-case2
+printf '| AB09 | g | P1 | S | o | - | Demo/App#5 | Done (2026-12-02) |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"
+t "sync-check: a done row whose issue cell is in another letter case, issue open, printed as written" 1 "done-row-open-issue AB09: Demo/App#5 is open" sh "$tools/sync-check.sh"
+fx sync-case3
+sed 's#| `products.app.repo` | demo/app |#| `products.app.repo` | Demo/App |#' "$KIT_ORG" >"$KIT_ORG.c"; mv "${KIT_ORG:?}.c" "${KIT_ORG:?}"
+printf '| AB09 | g | P1 | S | o | - | demo/app#5 | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"; mis 6 OPEN "Nobody listed this"
+t "sync-check: a repository written with capitals finds the issue of a row in lower case, and prints an issue as it writes the repository" 1 "issue-without-row Demo/App#6" sh "$tools/sync-check.sh"
+absent "sync-check: the issue the row links is not reported" "Demo/App#5"
+mpr 8 feat/c "Closes #5"
+t "sync-check: a closing word with a repository written with capitals finds the row" 1 "open-row-merged-pr AB09" sh "$tools/sync-check.sh"
 fx sync-hyphen
 printf '| A-MV1 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
 mis 5 OPEN "A-MV1: an issue titled with a row ID that holds a hyphen"
