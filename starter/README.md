@@ -20,13 +20,14 @@ you comes from one file, `ORGANIZATION.md`, which you fill in and Git never trac
 | Templates | `AGENTS.example.md`, `CLAUDE.example.md` | Working rules for agents, with {{placeholders}} that `tools/fill-template.sh` fills from your organization file. |
 | Notes | `notes/` | Plain Markdown files, ready after a clone: the list of planned work, plans, handovers and minutes, each folder with an `index.md` and one example. No app is needed: [notes are plain files](../docs/notes-are-plain-files.md). |
 | Workspace | `workspace/` | The skeleton of a repository for several owners and products: notes and work trees, the folders for the rules of your assistants, rule files, a memory folder, a `.gitignore` for checkouts. Copy it; `check-kit.sh --layout` tells whether a workspace still has its shape. See [the layout](../docs/layout-owners-products.md). |
-| Tests | `tools/tests/` | A walk through the whole chain, a test of every tool's refusals, a test of `update.sh` on a fixture kit, and a breakage run that proves the tests can fail. |
+| Tests | `tools/tests/` | `walk.test.sh` walks the whole chain, `tools.test.sh` tests every tool's refusals, `update.test.sh`, `now-page.test.sh`, `layout.test.sh` and `links.test.sh` test one tool each on fixtures, `guards.test.sh` keeps the test files themselves safe, and `breakage.test.sh` proves the tests can fail. |
 
 ## The tools
 
 Run each with `sh`. Every tool prints what it refused and why, and exits with 0 on success, 1 on a refusal or
-failure and 2 on a usage error (`land.sh` also uses 3, `sync-check.sh` also uses 2 for "could not read"; each tool's header
-says so). A tool that changes a list, a repository or GitHub has `--dry-run`.
+failure and 2 on a usage error (`land.sh` also uses 3; `sync-check.sh`, `update.sh` and `now-page.sh` also use 2 for "could not
+read"; each tool's header says so). A tool that changes a list, a repository, GitHub or your skills folder has `--dry-run`;
+`now-page.sh --check` writes nothing; `fill-template.sh` never overwrites a file.
 
 | Tool | Job |
 |---|---|
@@ -61,6 +62,8 @@ $EDITOR ~/.config/2ndbrain/ORGANIZATION.md       # your product, list, author, p
 sh 2ndbrain/starter/tools/tests/walk.test.sh      # watch the whole chain run on a local fixture
 ```
 
+So far the kit has run against real GitHub only on this repository's own pull requests: expect to meet a case it did not.
+
 The last command also needs `jq`. It touches nothing of yours and never calls the real GitHub. It ends with `walk: N steps as
 expected, 0 not`. Then, inside your own repository:
 
@@ -76,8 +79,8 @@ repository whatever folder you run it in; the tools that push, tag or branch (`s
 
 ## What the tools never do
 
-- They make no network call of their own. The only outside program they run is `gh`, and only for the step you
-  asked for. `KIT_GH` can point it at something else.
+- They talk to GitHub only through `gh` (and `git fetch` or `git push` in the tools that push or tag), and only for the
+  step you asked for; `check-upstream.sh` in `skills/` asks the source repositories. `KIT_GH` can point `gh` at something else.
 - They send no telemetry, install nothing and change nothing outside the list file, the repository you run
   them in and GitHub through `gh`; `update.sh` also writes your skills folder, and only there.
 - They never use `--admin`, never force push, never turn a check off and never commit your notes.

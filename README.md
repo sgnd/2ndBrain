@@ -5,7 +5,7 @@ Plain-text skills for AI coding agents that cover the whole life of a product, f
 [Quick start](#quick-start) · [Starter kit](#starter-kit) · [The skills](#the-skills) · [How the skills are made](#how-the-skills-are-made) · [Status and roadmap](#status-and-roadmap) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 > [!NOTE]
-> 2ndbrain is meant to become a template for organizing personal knowledge that works with the AI assistant you choose. Today the repository holds its first part, the skill library. The knowledge template is still a plan: see [Status and roadmap](#status-and-roadmap).
+> 2ndbrain is meant to become a template for organizing personal knowledge that works with the AI assistant you choose. Version 0.1.0 holds the skill library and the starter kit, with a notes skeleton and a workspace skeleton. The full design of the knowledge template is still open: see [Status and roadmap](#status-and-roadmap).
 
 ## What you get
 
@@ -35,7 +35,7 @@ Read skills/fix-bugs/SKILL.md and follow it.
 
 `SKILL.md` is the entry point. Its header tells the agent when to read it. The files in `references/` are read only when `SKILL.md` points to them.
 
-Copies drift. To keep them level with the kit, set `org.skills_dir` and `org.kit_dir` in your organization file and run `sh 2ndbrain/starter/tools/update.sh` after each `git pull`: it installs what is missing, updates what you did not touch, and never overwrites a file you edited. `update.sh --check` says what is not level. See [Take updates](docs/adopt.md#take-updates).
+Copies drift. To keep them level with the kit, set `org.skills_dir` and `org.kit_dir` in your organization file and use `update.sh` after you pull a new version (see [Update](#update)).
 
 ## Starter kit
 
@@ -48,7 +48,7 @@ cp 2ndbrain/starter/ORGANIZATION.example.md ~/.config/2ndbrain/ORGANIZATION.md
 sh 2ndbrain/starter/tools/tests/walk.test.sh
 ```
 
-The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not`. The tools are scripts that run only when you call them, make no network call of their own and send no telemetry. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work, and [docs/notes-are-plain-files.md](docs/notes-are-plain-files.md) for the notes folder: plain Markdown files with relative links, usable right after a clone with any editor, and [docs/layout-owners-products.md](docs/layout-owners-products.md) for several owners and products in one repository.
+The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not` (the tests need `jq`). The tools are scripts that run only when you call them, send no telemetry and talk to GitHub or to a source only when you call a tool for that. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work, and [docs/notes-are-plain-files.md](docs/notes-are-plain-files.md) for the notes folder: plain Markdown files with relative links, usable right after a clone with any editor, and [docs/layout-owners-products.md](docs/layout-owners-products.md) for several owners and products in one repository.
 
 ## The skills
 
@@ -106,22 +106,34 @@ If you share or publish a copy, keep the folder's `SOURCES.md` and the licence f
 
 ## Update
 
+Take a release, not the newest commit of `main`, so you know what you run. Each release has a part in [CHANGELOG.md](CHANGELOG.md) that says what changed, and a page of release notes on GitHub with a `Rollback:` line.
+
 ```sh
-git -C 2ndbrain pull
-for f in 2ndbrain/skills/*/SKILL.md; do cp -R "$(dirname "$f")" ~/.claude/skills/; done
+git -C 2ndbrain fetch --tags
+git -C 2ndbrain checkout v0.1.0                  # the tag of the release you want
 ```
 
-A copy does not remove a file that a newer version dropped. To get an exact copy, delete the old skill folder first. What changed is in [CHANGELOG.md](CHANGELOG.md).
+Then read the changelog from your old version up to the new one, and bring your copies level:
 
-Maintainers check the sources the other way round: `sh skills/check-upstream.sh` says which source has new commits since its pin. It only reads. A moved source is reviewed again before anything is taken.
+```sh
+sh 2ndbrain/starter/tools/update.sh --check --any-branch   # what is not level; changes nothing
+sh 2ndbrain/starter/tools/update.sh --diff --any-branch    # the change, line by line: read it, an agent obeys it
+sh 2ndbrain/starter/tools/update.sh --any-branch           # install what is missing, update what you did not touch
+```
+
+`--any-branch` is needed because a tag is not a branch; leave it out when you follow `main` with `git pull`. `update.sh` needs `org.skills_dir` and `org.kit_dir` in your organization file. It never overwrites or deletes a file you edited, it removes a file that a newer version dropped only when you did not touch it, and a skill of your own is never touched. It also says when `AGENTS.example.md` or `CLAUDE.example.md` changed since you last read them: compare them with your own files, then run `update.sh --templates-read`. Finish with the checks of your own setup (`check-kit.sh`, and `check-kit.sh --layout <workspace>` for a workspace). The full steps and what each state means are in [Take updates](docs/adopt.md#take-updates); what a new version number promises is in [Versions](docs/adopt.md#versions).
+
+To go back, check out the version you ran before (the tag, or the commit you wrote down before you updated; read the commit in the file `.kit-version` in your skills folder before you update: afterwards it names the new one) and run `update.sh --any-branch` again: files you did not touch return to that version. A skill that only the newer version has stays, named as gone from the kit: delete its folder, or your agent keeps obeying it. A version from before `update.sh` existed (before pull request 36) cannot do this: delete the skill folders you did not edit and copy them again.
+
+If you copied the skills by hand with `cp -R`, a copy does not remove a file that a newer version dropped: delete the old skill folder first for an exact copy. Maintainers check the sources the other way round: `sh skills/check-upstream.sh` says which source has new commits since its pin. It only reads. A moved source is reviewed again before anything is taken.
 
 ## Status and roadmap
 
 | Part | State |
 |---|---|
-| Starter kit | Usable, tested on a local fixture only. The tools, the privacy gate, the templates and the tests are in [starter/](starter/README.md). They have not yet run against a real GitHub repository other than through the stand-in for `gh`. No release has been tagged. |
-| Skill library | Usable. Each skill was read by reviewers who did not write it, and a fresh agent used each of the first 19 on a small task ([#3](https://github.com/sgnd/2ndbrain/pull/3)). Whether an agent does better with a skill than without it has not been measured for every skill. No release has been tagged. |
-| Knowledge template | Planned. The design is tracked in [issue 1](https://github.com/sgnd/2ndbrain/issues/1). Nothing is built yet. |
+| Starter kit | Usable since v0.1.0. The tools, the privacy gate, the templates and the tests are in [starter/](starter/README.md). The tests run against a stand-in for `gh`. The kit has also managed the pull requests of this repository on GitHub (ship record, posted review, merge on green checks), but it has not been tried by anyone else on their own repository, and `release.sh` has not made a release before this one. |
+| Skill library | Usable since v0.1.0. Each skill was read by reviewers who did not write it, and a fresh agent used each of the first 19 on a small task ([#3](https://github.com/sgnd/2ndbrain/pull/3)). Whether an agent does better with a skill than without it has not been measured for every skill. |
+| Knowledge template | Partly built. The notes skeleton (`starter/notes/`) and the workspace skeleton for several owners and products (`starter/workspace/`) exist, with a check of their shape. The full design is open: [issue 1](https://github.com/sgnd/2ndbrain/issues/1). |
 
 ## Contributing
 

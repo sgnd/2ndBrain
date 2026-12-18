@@ -21,7 +21,7 @@ There is no fixed response time. Reports are read before other issues.
 - A skill that tells an agent to do something harmful: delete or change data without the person's yes, send data out, read or print a secret, run or install code that was not shown, skip a check the person asked for, or hide what it does.
 - Hidden content in a skill: invisible or look-alike characters, hidden markup, encoded text.
 - A skill that tells the agent to fetch and follow instructions from the web.
-- A script in this repository (`skills/check-upstream.sh`, `skills/check-headers.sh`, `scripts/update-catalog.sh`) or the workflow in `.github/workflows/` doing more than its header says.
+- A script in this repository (`starter/tools/`, `skills/check-upstream.sh`, `skills/check-headers.sh`, `scripts/update-catalog.sh`) or the workflow in `.github/workflows/` doing more than its header says.
 
 ## Out of scope
 
@@ -31,4 +31,4 @@ There is no fixed response time. Reports are read before other issues.
 
 ## Supported versions
 
-Only the `main` branch. No release has been tagged yet.
+The newest release and the `main` branch.
