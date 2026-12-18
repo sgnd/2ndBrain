@@ -4,6 +4,8 @@
 #   1. by reading: in every file of tests/, a line that makes a temporary folder or a folder with "cd" at the top of
 #      the file ends in "|| exit", and every argument of rm, cp and mv that starts with a variable is "${name:?}"
 #      (a variable that is empty or unset stops the line) and never a bare $name;
+#   1b. every mutation line of breakage.test.sh names a text that is in its tool exactly once, so no mutation is
+#      stale (a text that is gone mutates nothing) or lands on another line than the one meant;
 #   2. by running: each test file is started with a folder that does not exist (as its tools folder, and as TMPDIR),
 #      with stand-ins for rm, cp and mv first on PATH. The stand-ins only write down what they were called with and
 #      do nothing, so the proof can touch no file. Each file must stop with exit 1 and call none of them.
@@ -57,6 +59,25 @@ n=$(grep -cE "$bare|$copyall|$unquoted" "$T/bad")
 if [ "$n" = 10 ]; then pass; else fail "the patterns refuse the ten bad rm, cp and mv forms (found $n)"; fi
 n=$(grep -E '=\$\(mktemp ' "$T/bad" | grep -vc '|| exit')
 if [ "$n" = 1 ]; then pass; else fail "the pattern refuses a mktemp with no guard"; fi
+
+# 1b. The mutation lines: each old text is in its tool exactly once. now.awk holds the leap day rule twice, the same
+# line in two functions; the mutation changes the first, as breakage.test.sh does.
+mutate() {
+  c=$(OLD=$2 awk 'BEGIN { o = ENVIRON["OLD"] } { s = $0; while ((i = index(s, o)) > 0) { c++; s = substr(s, i + length(o)) } } END { print c + 0 }' "$mt/$1" 2>/dev/null) || c="no file"
+  case "$1:$c:$2" in "now.awk:2:if (m == 2 && (y % 4 == 0") return 0 ;; esac
+  [ "$c" = 1 ] || printf '%s: %s times: %s\n' "$1" "$c" "$2"
+}
+grep '^mutate ' "$tools/tests/breakage.test.sh" >"$T/mut.sh"
+mt=$tools
+# shellcheck disable=SC1091  # a file the test writes
+hits=$(. "$T/mut.sh")
+if [ -s "$T/mut.sh" ] && [ -z "$hits" ]; then pass; else fail "a mutation line whose text is not in its tool exactly once"; printf '%s\n' "$hits" | sed 's/^/    /'; fi
+printf '%s\n' "mutate a.sh 'gone' 'x' \"stale\"" "mutate a.sh 'twice' 'x' \"twice\"" "mutate b.sh 'x' 'y' \"no file\"" >"$T/mutbad.sh"
+mkdir "$T/mt"; printf 'twice twice\n' >"$T/mt/a.sh"
+mt=$T/mt
+# shellcheck disable=SC1091  # a file the test writes
+hits=$(. "$T/mutbad.sh")
+if [ "$(printf '%s\n' "$hits" | grep -c .)" = 3 ]; then pass; else fail "the mutation check refuses a missing text, a text found twice and a missing tool (found: $hits)"; fi
 
 # 2. By running, with stand-ins that do nothing.
 mkdir "$T/bin" "$T/nows"
