@@ -4,6 +4,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ## Unreleased
 
+### Added
+
+- `run-servers`: `references/credential-change.md`, for resetting, setting or rotating a password, token or key for someone. Take the account and the method from the request; use only the method asked for and do not offer another; make the value inside the secret manager and pass it by reference; run every step your tools allow and hand the person only the step that needs them, once; keep a tool's own approval the person's; a no ends the attempt; verify without the value. Tested with fresh agents and stand-in tools: under time pressure, agents without it offered a reset email as a faster option; with it, none did. (#43)
+
 ## v0.1.0 - 2026-12-18
 
 The first tagged version of 2ndbrain, a library of 23 plain-text skills for AI coding agents and a starter kit of shell tools. A skill is a folder of text that an agent reads before a kind of work, such as fixing a bug, reviewing a change or running a server. The kit connects a list of planned work, issues, branches, pull requests with a posted review, merges on green checks and releases, and checks that they agree. To start, clone the repository, copy the skills you want to your agent's skills folder, and follow [docs/adopt.md](docs/adopt.md) for the kit. To update later, pull the repository, read this file, run `update.sh --check`, then `update.sh` (add `--any-branch` when you checked out a tag): it never overwrites a file you edited. Nothing in it runs by itself and it sends no telemetry; it talks to GitHub or to a source only when you call a tool for that.
