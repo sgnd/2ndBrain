@@ -10,7 +10,7 @@ One Markdown table per product, with these eight columns in this order:
 
 | Column | Holds |
 |---|---|
-| ID | Letters and a number: `AB12`. One to three capital letters, then digits. An older list may hold a hyphen and one to three more letters before the digits, such as `A-MV1`: it is read, and `next-id.sh` does not make such an ID. The letters are `products.<name>.prefix` in `ORGANIZATION.md`, or several separated by commas (`A,C,PQ`) when one list uses more than one; `next-id.sh` and `add-row.sh` then take `--prefix`. The ID is never reused. |
+| ID | Letters and a number: `AB12`. One to three capital letters, then digits. An older list may hold a hyphen and one to three more letters before the digits, such as `A-MV1`: it is read, and `next-id.sh` does not make such an ID. One lowercase letter may follow the digits, such as `Q42b`, for a row that was split by hand: it is read everywhere an ID is, and `next-id.sh` never makes such an ID. The letter is not part of the number: `next-id.sh` reads `Q42b` as the number 42, so it never gives 42 again. The letters are `products.<name>.prefix` in `ORGANIZATION.md`, or several separated by commas (`A,C,PQ`) when one list uses more than one; `next-id.sh` and `add-row.sh` then take `--prefix`. The ID is never reused. |
 | Gap | What is missing, in one or two sentences. |
 | Priority | `P0` before the next release, `P1` the next one or two, `P2` when there is room, `later` only when asked. |
 | Size | `S` up to 2 days, `M` 1 to 2 weeks, `L` more. |

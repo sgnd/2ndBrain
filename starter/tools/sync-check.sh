@@ -202,7 +202,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
       if (tolower(l) ~ /^none([,;. ]|$)/) { sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", l); if (l != "") noneok = 1 }
     }
     t = body
-    while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
+    while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
     while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if (tolower(R r) in byissue) named = named " " byissue[tolower(R r)]; t = substr(t, RSTART + RLENGTH) }
     # "Refs #n" names the issue without closing it: a link, never a row that should be done.
@@ -227,7 +227,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
     }
     for (k in ist) {
       if (ist[k] != "OPEN" || (k in byissue)) continue
-      t = ttl[k]; if (match(t, /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+:/) && (substr(t, 1, RLENGTH - 1) in st)) continue
+      t = ttl[k]; if (match(t, /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?:/) && (substr(t, 1, RLENGTH - 1) in st)) continue
       if ((k in other) || (match(t, /^[^:]+:/) && (tolower(substr(t, 1, RLENGTH - 1)) in other))) continue
       print "issue-without-row\t" shown[k] "\tno row links it" >> OUT
     }

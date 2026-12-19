@@ -1,5 +1,7 @@
 # rows.awk: reads a list of planned work (docs/planned-work.md has the format) and prints one line per row,
 # tab separated: ID, state, issue cell, status cell, line number, gap.
+# An ID is read in the ID cell only: one to three capital letters (a hyphen and one to three more may follow), digits,
+# and at most one lowercase letter last (AB12, A-MV1, Q42b; the last form is a row split by hand).
 # The row is | ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |. A list with other cells sets
 # -v icol=<n> -v scol=<n>: the number of the issue cell and of the status cell, counting the ID cell as 1
 # (products.<name>.columns, "7,8" by default). icol 0 means the list has no issue cell. The default is read by
@@ -28,7 +30,7 @@ BEGIN { SOH = sprintf("%c", 1) }
   line = $0; gsub(/\\\|/, SOH, line)
   n = split(line, f, "|")
   id = trim(f[2]); gsub(/[*`]/, "", id)
-  if (id !~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$/) next
+  if (id !~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) next
   if (scol == "") scol = 8
   if (icol == "") icol = 7
   if (n < scol + 1 || (n == scol + 1 && trim(f[n]) == "")) next

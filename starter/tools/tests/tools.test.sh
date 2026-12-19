@@ -129,6 +129,14 @@ printf '| AB09 | Same ID again | P2 | S | x | none | none | Open |\n' >>"$F/note
 t "next-id: warns about one ID on two rows" 0 "one ID is on two rows: AB09" sh "$tools/next-id.sh"
 t "next-id: a list that is not there" 1 "no list at" sh "$tools/next-id.sh" --list "$F/none.md"
 t "next-id: an option it does not know" 2 "usage:" sh "$tools/next-id.sh" --bogus
+# A row ID may end in one lowercase letter (a row split by hand). next-id.sh never makes such an ID, and the letter
+# is never a number: the digits before it count, so no number is given twice and none is skipped.
+printf '| Q42 | g | P1 | S | o | - | none | Open |\n| Q42a | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n| Q43 | g | P1 | S | o | - | none | Open |\n' >"$F/suffix-ids.md"
+sed 's#`products.app.prefix` | AB |#`products.app.prefix` | Q |#' "$KIT_ORG" >"$F/org-c.md"
+t "next-id: Q42, Q42a, Q42b and Q43 present: the next is Q44" 0 "Q44" env KIT_ORG="$F/org-c.md" sh "$tools/next-id.sh" --list "$F/suffix-ids.md"
+absent "next-id: Q42 and Q42a are two IDs, not one on two rows" "one ID is on two rows"
+printf '| Q41 | g | P1 | S | o | - | none | Open |\n| Q42a | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n' >"$F/suffix-ids2.md"
+t "next-id: the number 42 is held by Q42a and Q42b, so it is not given again" 0 "Q43" env KIT_ORG="$F/org-c.md" sh "$tools/next-id.sh" --list "$F/suffix-ids2.md"
 
 fx rows
 t "add-row: writes the next ID and prints it" 0 "AB03" sh "$tools/add-row.sh" "A pipe | in the gap" --priority P1 --size M
@@ -155,6 +163,32 @@ t "mark-row: a dry run shows the row and writes nothing" 0 "would read" sh "$too
 t "mark-row: the dry run kept the done state first" 0 "Done (2026-12-07)" grep '^| AB01' "$F/notes/gaps.md"
 printf '| A-MV1 | g | P1 | S | o | - | none | Done. |\n| AB-12 | g | P1 | S | o | - | none | Open |\n| ABCD-X1 | g | P1 | S | o | - | none | Open |\n' >"$F/hyphen-rows.md"
 t "rows.awk: an ID with a hyphen and letters before the number is a row" 0 "ids=A-MV1:done," sh -c "printf 'ids='; awk -f $tools/rows.awk $F/hyphen-rows.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$2 }'"
+cat >"$F/suffix-rows.md" <<'EOF'
+## Q42z a heading, not a row
+| Q42 | gap one | P1 | S | o | - | demo/app#11 | Open |
+| Q42a | gap two | P1 | S | o | - | demo/app#12 | Done. |
+| **Q42b** | gap three | P1 | S | o | - | demo/app#13 | Deferred. |
+| XY7 | gap four | P1 | S | o | - | demo/app#14 | Open |
+EOF
+t "rows.awk: an ID with one lowercase letter after the number is a row, with its own cells" 0 "got=Q42:open:demo/app#11:gap one,Q42a:done:demo/app#12:gap two,Q42b:deferred:demo/app#13:gap three,XY7:open:demo/app#14:gap four,end" sh -c "printf 'got='; awk -f $tools/rows.awk $F/suffix-rows.md | awk -F'\t' '{ printf \"%s:%s:%s:%s,\", \$1, \$2, \$3, \$6 }'; printf end"
+# An ID is read only in the ID cell, and only in the form letters, digits, at most one lowercase letter.
+cat >"$F/suffix-not-ids.md" <<'EOF'
+## Q42b is a heading
+| AB05 | a note on Q42a, v2a and PR12a | P1 | S | o | - | none | Done (see PR12a and XY7b) |
+| Q42ab | two letters after the number | P1 | S | o | - | none | Open |
+| Q42B | a capital after the number | P1 | S | o | - | none | Open |
+| q42a | a lowercase prefix | P1 | S | o | - | none | Open |
+| Q42-a | a hyphen before the letter | P1 | S | o | - | none | Open |
+| Q42a1 | a digit after the letter | P1 | S | o | - | none | Open |
+| v2a | a version | P1 | S | o | - | none | Open |
+EOF
+t "rows.awk: text in other cells, a heading and look-alike ID cells are not rows" 0 "got=AB05:done,end" sh -c "printf 'got='; awk -f $tools/rows.awk $F/suffix-not-ids.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$2 }'; printf end"
+grep -v '^## ' "$F/suffix-rows.md" >"$F/suffix-mark.md"; cp "$F/suffix-mark.md" "${F:?}/suffix-mark.before"
+t "mark-row: an ID with a lowercase letter marks that row" 0 "row Q42b: Done (2026-12-07)" sh "$tools/mark-row.sh" Q42b "done" "pull request 7" --list "$F/suffix-mark.md"
+t "mark-row: Q42b is the only line that changed, not Q42 and not Q42a" 0 "changed=1 Q42b." sh -c "printf 'changed=%s ' \$(diff $F/suffix-mark.before $F/suffix-mark.md | grep -c '^>'); diff $F/suffix-mark.before $F/suffix-mark.md | grep '^>' | cut -d'|' -f2 | tr -d ' *\n'; printf '.'"
+cp "$F/suffix-mark.md" "${F:?}/suffix-mark.before"
+t "mark-row: marking Q42 changes that line only, not Q42a or Q42b" 0 "changed=1 Q42." sh -c "sh $tools/mark-row.sh Q42 part 'half' --list $F/suffix-mark.md >/dev/null; printf 'changed=%s ' \$(diff $F/suffix-mark.before $F/suffix-mark.md | grep -c '^>'); diff $F/suffix-mark.before $F/suffix-mark.md | grep '^>' | cut -d'|' -f2 | tr -d ' *\n'; printf '.'"
+t "mark-row: a letter that no row has writes nothing" 1 "is not in" sh "$tools/mark-row.sh" Q42c "done" "x" --list "$F/suffix-mark.md"
 printf '| AB77 | g | P1 | S | o | - | none | Open. Issue: https://github.com/demo/app/issues/9 |\n| AB78 | g. Issue: https://github.com/demo/app/issues/7 | P1 | S | o | - | none | Open. Issue: https://github.com/demo/app/issues/8 |\n' >"$F/status-issue.md"
 t "rows.awk: an issue named in the status cell is read; one in the gap text wins" 0 "got=AB77:demo/app#9,AB78:demo/app#7," sh -c "printf 'got='; awk -f $tools/rows.awk $F/status-issue.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$3 }'"
 t "mark-row: deferred is its own state for rows.awk" 0 "deferred" sh -c "sh $tools/mark-row.sh AB01 deferred 'waits on X' >/dev/null && awk -f $tools/rows.awk $F/notes/gaps.md | awk -F'\\t' '\$1 == \"AB01\" { print \$2 }'"
@@ -345,6 +379,15 @@ printf '| A-MV1 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"; pr
 t "ship: a row ID with a hyphen is read from the Row: line" 0 "for: row A-MV1" sh "$tools/ship.sh" "scripts: add s" "$F/texth" --dry-run
 printf 'Row: A-MV1 part\n' >"$F/texthp"
 t "ship: a row ID with a hyphen may be part of a row" 0 "row A-MV1 (part)" sh "$tools/ship.sh" "scripts: add s" "$F/texthp" --dry-run
+printf '| Q42 | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+printf 'Row: Q42b\n' >"$F/textsx"
+t "ship: a row ID with a lowercase letter after the number is read from the Row: line" 0 "for: row Q42b" sh "$tools/ship.sh" "scripts: add s" "$F/textsx" --dry-run
+printf 'Row: Q42b part\n' >"$F/textsxp"
+t "ship: a row ID with a lowercase letter may be part of a row" 0 "row Q42b (part)" sh "$tools/ship.sh" "scripts: add s" "$F/textsxp" --dry-run
+printf 'Row: Q42a\n' >"$F/textsxu"
+t "ship: a row ID with a lowercase letter that is not in the list is refused by name" 1 "names row Q42a" sh "$tools/ship.sh" "scripts: add s" "$F/textsxu" --dry-run
+printf 'Row: Q42bb\nSee Q42b and PR12a in the notes.\n' >"$F/textsxn"
+t "ship: two letters after the number are no row ID, and a word in the prose is not read" 1 "names no row ID" sh "$tools/ship.sh" "scripts: add s" "$F/textsxn" --dry-run
 t "ship: the dry run pushed nothing" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/heads/feat/s
 git checkout -q main
 t "ship: refuses the default branch" 1 "work on a branch" sh "$tools/ship.sh" "scripts: add s" "$F/text"
@@ -575,6 +618,23 @@ t "sync-check: an issue whose title names a row ID with a hyphen is fine" 0 "in 
 mis 5 CLOSED "A-MV1: an issue titled with a row ID that holds a hyphen"
 mpr 8 feat/x "Row: A-MV1"
 t "sync-check: a merged pull request names a row ID with a hyphen that is still open" 1 "open-row-merged-pr A-MV1" sh "$tools/sync-check.sh"
+fx sync-suffix
+printf '| Q42 | g | P1 | S | o | - | none | Open |\n| Q42a | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Q42b: an issue titled with a row ID that has a lowercase letter after the number"
+t "sync-check: an issue whose title names a row ID with a lowercase letter is fine" 0 "in sync" sh "$tools/sync-check.sh"
+mis 5 OPEN "Q42bb: two letters after the number"
+t "sync-check: two letters after the number are no row ID in an issue title" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
+mis 5 OPEN "Q42B: a capital after the number"
+t "sync-check: a capital after the number is no row ID in an issue title" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
+mis 5 OPEN "About Q42b: the row ID is not at the start of the title"
+t "sync-check: a row ID that is not at the start of an issue title does not link it" 1 "issue-without-row demo/app#5" sh "$tools/sync-check.sh"
+mis 5 CLOSED "Q42b: an issue titled with a row ID that has a lowercase letter after the number"
+mpr 8 feat/x "Row: Q42b"
+t "sync-check: a merged pull request names a row ID with a lowercase letter that is still open" 1 "open-row-merged-pr Q42b" sh "$tools/sync-check.sh"
+absent "sync-check: Q42 is not reported for a pull request that names Q42b" "open-row-merged-pr Q42:"
+absent "sync-check: Q42a is not reported for a pull request that names Q42b" "open-row-merged-pr Q42a:"
+mpr 9 feat/y "Prose only: Q42a and PR12a are mentioned, but no Row: line and no issue."
+t "sync-check: a row ID in the prose of a pull request text is not a Row: line" 1 "merged-pr-without-row #9" sh "$tools/sync-check.sh"
 fx sync-pr
 mpr 8 feat/x "Row: AB01"
 t "sync-check: a merged pull request names a row that is still open" 1 "open-row-merged-pr AB01" sh "$tools/sync-check.sh"
@@ -1282,6 +1342,8 @@ t "issue text: the issue cell wins over the text" 0 "AB02	open	demo/app#3" sh -c
 fx bodyrows
 printf 'Row: A-MV1, AB02\nRow: ABCD-X1\n' >"$F/rowtext"
 t "body_rows: a row ID with a hyphen is read, one with four letters is not" 0 "got=A-MV1,AB02," sh -c '. "$(dirname "$0")/lib.sh"; printf "got="; body_rows "$1" | tr "\n" ","' "$tools/probe" "$F/rowtext"
+printf 'Row: Q42b, XY7\nRow: Q42ab\nRow: Q42B\nSee Q42a and PR12a and v2a in the text.\n' >"$F/rowtext2"
+t "body_rows: one lowercase letter after the number is read; two letters, a capital and prose are not" 0 "got=Q42b,XY7,end" sh -c '. "$(dirname "$0")/lib.sh"; printf "got="; body_rows "$1" | tr "\n" ","; printf end' "$tools/probe" "$F/rowtext2"
 
 # ---------------------------------------------------------------- what a posted review says decides
 # rv <login> <state> <text> [<time>]: one more review of pull request $V on commit $RVC, in the form GitHub answers it.
@@ -1520,6 +1582,12 @@ for x in "Row: AB01" "Row: AB01 part" "Row: none, a part of AB01" "Row: none, a 
   t "ship: public_ids no refuses the line \"$x\" and names the right one" 1 "$right" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
 done
 t "ship: nothing was pushed by the refusals" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/heads/feat/i1
+cp "$F/notes/gaps.md" "${F:?}/gaps.keep"; printf '| Q42b | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+for x in "Row: Q42b" "Row: Q42b part" "Row: none, see Q42b"; do
+  printf '%s\nCloses #1\n' "$x" >"$F/bid"
+  t "ship: public_ids no refuses the line \"$x\" with a row ID that has a lowercase letter" 1 "$right" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
+done
+cp "$F/gaps.keep" "${F:?}/notes/gaps.md"
 printf 'Row: none, AB011 and CAB01 are other words\n' >"$F/bid"
 t "ship: public_ids no, a longer number or word is not the row ID" 0 "would push" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 printf 'No row.\n' >"$F/bid"

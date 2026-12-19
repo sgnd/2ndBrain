@@ -37,7 +37,9 @@ columns >/dev/null  # stops with a sentence when products.<name>.columns is not 
 ids=$(rows "$list" | cut -f1)
 dup=$(printf '%s\n' "$ids" | sed '/^$/d' | sort | uniq -d | tr '\n' ' ')
 [ -z "$dup" ] || echo "$kit_name: one ID is on two rows: $dup" >&2
-max=$(printf '%s\n' "$ids" | sed -n "s/^$prefix\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+# The number is the digits. One lowercase letter after them (Q42b, a row split by hand) is not part of the number:
+# Q42b holds the number 42, so 42 is not given again, and this tool never makes such an ID.
+max=$(printf '%s\n' "$ids" | sed -n "s/^$prefix\([0-9][0-9]*\)[a-z]\{0,1\}$/\1/p" | sort -n | tail -1)
 [ -n "$max" ] || max=00
 w=${#max}; [ "$w" -ge 2 ] || w=2
 # expr, not $(( )): a number such as 09 must stay decimal, and POSIX arithmetic reads it as octal.
