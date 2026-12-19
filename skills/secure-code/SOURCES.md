@@ -32,6 +32,7 @@ That file is adapted from a CC BY-SA 4.0 source, says so in its first line and h
 - The "Go code:" pointers in Steps 2, 3, 5, 6, 8, 10 and 11 and in section 7: they name the nine `write-go/references/secure-go-*.md` files (adapted from golang-security in `write-go`, credited in `write-go/SOURCES.md`). No text of that source is copied into this skill.
 - The webhook steps in Step 2 and section 18 of `references/hardening-patterns.md` (raw-body signature, timestamp window, event-ID dedupe, answer fast). Written from general practice; no source covered them.
 - The examples in Step 4 of `SKILL.md` (upload cap, password length, blank webhook secret; tenant and user IDs, key kinds, escaped HTML).
+- The "ask before" line in section 2 (2026-12-19): the cases of the "Ask First" tier of addyosmani/agent-skills `security-and-hardening` (pinned above, MIT), reworded, so that they load with the skill rather than only being named here.
 
 ## Left out on purpose
 
