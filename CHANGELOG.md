@@ -6,7 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
-- Rules that sat only in a reference now load with their skill: `write-docs` bans the common AI tells in every text (contrast reveals, negation lists, stock openers, the swap test), not only in marketing copy; `review-code` gives AI-written work more scrutiny, says passing tests are not the review, and judges a change people see by its rendered result at phone and desktop width; `secure-code` asks before an auth flow, new personal data, a new outside service, CORS, uploads, rate limits or a role grant.
+- Rules that sat only in a reference now load with their skill: `write-docs` bans the common AI tells in every text (contrast reveals, negation lists, stock openers, the swap test), not only in marketing copy; `review-code` gives AI-written work more scrutiny, says passing tests are not the review, and judges a change people see by its rendered result at phone and desktop width (no look, no "ready"); `secure-code` asks before an auth flow, new personal data, a new outside service, CORS, uploads, rate limits or a role grant.
 
 ### Added
 
