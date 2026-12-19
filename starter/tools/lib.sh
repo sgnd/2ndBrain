@@ -198,7 +198,7 @@ rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_col
 # "Refs" names an issue without closing it: with "closing" only the issues the text closes are printed, without it all.
 body_rows() {
   grep -iE '^Row:' "$1" | sed -E 's/^[Rr][Oo][Ww]: *//' | awk '{ gsub(/[,;. ]+/, "\n"); print }' |
-    grep -E '^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+$' || true
+    grep -E '^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$' || true
 }
 body_issues() {
   _words='closes|fixes|resolves'; [ -n "${3:-}" ] || _words="$_words|refs"
