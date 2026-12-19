@@ -87,7 +87,7 @@ die() { echo "fw-try: $*" >&2; exit 1; }
 
 save() {
   case $1 in
-    nft) nft list ruleset > "$D/saved.nft" &&
+    nft) nft list ruleset > "$D/saved.nft" || return 1
          { echo 'flush ruleset'; cat "$D/saved.nft"; } | nft -c -f - >/dev/null 2>&1 ||
          { echo "fw-try: nft cannot load these rules back (an iptables-nft rule with an xt match?): use the iptables backend" >&2; return 1; } ;;
     iptables) iptables-save > "$D/saved.v4" && ip6tables-save > "$D/saved.v6" ;;
