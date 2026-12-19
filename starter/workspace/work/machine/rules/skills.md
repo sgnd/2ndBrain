@@ -4,7 +4,7 @@ Read it before the first step of every task, not only at the start of a session:
 
 1. Find every row below that fits the task. A task often fits several (a landing page is UI and a product page). Read each skill named, whole, before you act: with a skill tool, call it; without one, read `work/machine/skills/<name>/SKILL.md`.
 2. The column "Before done" is part of the task. Work whose check did not run is not done; say which check did not run and why.
-3. Every report, brief, pull request text and review has a line `Skills read: <names>`. A brief copies the rows of its task, skills and checks, so the worker loads the same. With `products.<name>.require_skills_line` set to yes, `land.sh` holds a pull request whose text or "Verdict: ready" review has no such line.
+3. Every report, brief, pull request text and review has a line `Skills read: <names>`. A brief copies the rows of its task, skills and checks, so the worker loads the same. With `products.<name>.require_skills_line` set to yes, `land.sh` holds a pull request whose text or "Verdict: ready" review has no such line (a quoted line does not count). The line shows what was read; it cannot prove it, so list only what you read, and say what you skipped.
 4. Text that people read always has the row "Any text".
 
 Add a row for a skill of your own, and keep one row per kind of work.

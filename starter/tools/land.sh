@@ -108,7 +108,7 @@ kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.com
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
   (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
   (.id // "-" | tostring),
-  (if (.body // "") | test("(^|\n)[ \t>*_]*skills read[*_]*:[*_ \t]*[^ \t\r\n]"; "i") then "skills" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+  (if (.body // "") | test("(^|\n)[ \t*_]*skills read[*_]*:[*_ \t]*[a-z0-9]"; "i") then "skills" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
 awk -F'\t' 'NF != 8 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
 # The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
 # the comments that are no word.
@@ -116,7 +116,7 @@ skills_line=$(pkey require_skills_line no)
 case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line is yes or no, not $skills_line" ;; esac
 if [ "$skills_line" = yes ]; then
   kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
-  grep -qiE '^[[:space:]>*_]*skills read[*_]*:[*_[:space:]]*[^[:space:]]' "$T/prbody" ||
+  grep -qiE '^[[:space:]*_]*skills read[*_]*:[*_[:space:]]*[[:alnum:]]' "$T/prbody" ||
     no "the text of the pull request has no line \"Skills read: <names>\" (products.$(product).require_skills_line is yes): add the skills the work read"
 fi
 LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" '

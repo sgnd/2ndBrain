@@ -1428,6 +1428,10 @@ norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: review-c
 t "land: with the line in the text and in the verdict the change passes" 0 "would squash-merge" landdry
 norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read:')"
 t "land: a Skills read line that names nothing does not count" 1 'a ready verdict without a line' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: **')"
+t "land: a Skills read line of only bold marks names nothing" 1 'a ready verdict without a line' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n> Skills read: review-code')"
+t "land: a quoted Skills read line does not count, as a quoted verdict does not" 1 'a ready verdict without a line' landdry
 norv; rv maintainer COMMENTED "$(printf 'Verdict: not ready\n\nSkills read: review-code')"
 t "land: the line does not open a not ready" 1 "(maintainer: not ready)" landdry
 printf '| `products.app.require_skills_line` | maybe |\n' >>"$KIT_ORG"
