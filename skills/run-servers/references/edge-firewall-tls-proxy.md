@@ -67,9 +67,9 @@ How to use it:
 What it does and does not do:
 
 - One change at a time: a second `start` is refused while a change is armed or its result has not been read (`fw-try status`).
-- Confirm and revert cannot both win: whichever comes first takes a lock (`mkdir`, atomic), and the other reports what happened. A confirm that comes in the same second as the revert waits for the revert to finish and says so.
+- Confirm and revert cannot both win: whichever comes first takes a lock (`mkdir`, atomic), and the other reports what happened. A confirm that comes in the same second as the revert waits up to 60 seconds for it to finish. It says the rules are back only when the revert reported so; otherwise it says the state is unknown (exit 1) and keeps the saved copy in `/run/fw-try`.
 - The timer runs in a session of its own (`setsid`), so a dropped SSH connection or a closed terminal does not stop it. A reboot clears `/run`; rules that were not persisted are gone after a reboot anyway.
-- nftables: the whole saved rule set is put back in one transaction, so it also undoes changes another program made during the wait (a container runtime adding rules for a container it started). Start no container during the wait.
+- nftables: before arming, it checks that nft can load the saved rule set back, and refuses otherwise. On a host where iptables-nft rules use a match nft cannot print (common with a container runtime), use the `iptables` backend. The whole saved rule set is put back in one transaction, so it also undoes changes another program made during the wait (a container runtime adding rules for a container it started). Start no container during the wait.
 - iptables: IPv4 and IPv6 are saved with `iptables-save` and put back with `iptables-restore`. A table that was empty when saved and is in use now is emptied, with its built-in chains back to ACCEPT, because `iptables-restore` leaves alone a table its file does not name.
 - ufw: `/etc/ufw` and the default policy file `/etc/default/ufw` are saved and put back, and ufw is left enabled or disabled as it was.
 - It cannot help when the host hangs, when the change stops the timer's own process, or when the change is made with another tool than the backend named at start. Step 2 stays.
@@ -87,7 +87,9 @@ die() { echo "fw-try: $*" >&2; exit 1; }
 
 save() {
   case $1 in
-    nft) nft list ruleset > "$D/saved.nft" ;;
+    nft) nft list ruleset > "$D/saved.nft" &&
+         { echo 'flush ruleset'; cat "$D/saved.nft"; } | nft -c -f - >/dev/null 2>&1 ||
+         { echo "fw-try: nft cannot load these rules back (an iptables-nft rule with an xt match?): use the iptables backend" >&2; return 1; } ;;
     iptables) iptables-save > "$D/saved.v4" && ip6tables-save > "$D/saved.v6" ;;
     ufw) mkdir "$D/ufw" && cp -a /etc/ufw "$D/ufw/etc-ufw" && cp -a /etc/default/ufw "$D/ufw/default-ufw" &&
          if ufw status | grep -q '^Status: active'; then echo active; else echo inactive; fi > "$D/ufw/state" ;;
@@ -121,11 +123,12 @@ start)
   [ $# -eq 3 ] || die "usage: fw-try start <nft|iptables|ufw> <seconds>"
   case $2 in nft|iptables|ufw) ;; *) die "the backend is nft, iptables or ufw" ;; esac
   case $3 in ''|*[!0-9]*) die "the time is a whole number of seconds" ;; esac
+  [ -f "$0" ] && [ -r "$0" ] || die "run it from a file: sh /root/fw-try start ..."
   mkdir "$D" 2>/dev/null || die "a change is armed, or its result was not read: fw-try status"
   echo "$2" > "$D/backend"
   id=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n'); echo "$id" > "$D/id"
   save "$2" || { rm -rf "$D"; die "could not save the $2 rules: nothing armed"; }
-  cp "$0" "$D/fw-try"
+  cp "$0" "$D/fw-try" || { rm -rf "$D"; die "could not copy the script: nothing armed"; }
   setsid sh "$D/fw-try" _fire "$3" "$id" </dev/null >"$D/timer.log" 2>&1 &
   echo $! > "$D/timer.pid"
   echo "armed: the $2 rules go back in $3 s unless you run: fw-try confirm" ;;
@@ -143,9 +146,12 @@ confirm)
     rm -rf "$D"; echo "confirmed: the change stays; persist it the way the distribution expects"
   else
     n=0; until grep -q -e restored -e FAILED "$D/outcome" 2>/dev/null || [ $n -ge 60 ]; do sleep 1; n=$((n + 1)); done
-    cat "$D/outcome"
-    if grep -q FAILED "$D/outcome"; then exit 1; fi
-    rm -rf "$D"; echo "the revert already ran: the change is gone, the saved rules are back"; exit 2
+    cat "$D/outcome" 2>/dev/null
+    if grep -q restored "$D/outcome" 2>/dev/null; then
+      rm -rf "$D"; echo "the revert already ran: the change is gone, the saved rules are back"; exit 2
+    fi
+    echo "fw-try: the revert started but did not report success: the rules are unknown; the saved copy stays in $D" >&2
+    exit 1
   fi ;;
 status)
   [ -d "$D" ] || { echo "nothing is armed"; exit 0; }

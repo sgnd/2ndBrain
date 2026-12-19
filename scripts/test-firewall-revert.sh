@@ -35,6 +35,7 @@ nft-confirm-keeps)
   $F start nft 3 >/dev/null || exit 1
   nft add table inet probe
   $F confirm | grep -q confirmed || exit 1
+  ! ps -e -o args | grep -q '[_]fire' || exit 1
   sleep 5
   nft list tables | grep -q probe && [ ! -d /run/fw-try ] ;;
 confirm-after-fire)
@@ -94,6 +95,21 @@ ufw-was-inactive)
   ufw --force enable >/dev/null 2>&1
   sleep 5
   ufw status | grep -q '^Status: inactive' ;;
+nft-unloadable)
+  # an iptables-nft rule with an xt match that nft cannot print back: start must refuse, not arm a revert that fails
+  iptables -A INPUT -p tcp --dport 2222 -m recent --name probe --rcheck -j DROP || exit 1
+  $F start nft 5 2>/tmp/err && exit 1
+  grep -q 'use the iptables backend' /tmp/err && [ ! -d /run/fw-try ] &&
+    $F start iptables 1 >/dev/null && sleep 3 && $F confirm >/dev/null; [ $? = 2 ] ;;
+confirm-unknown)
+  # the timer took the lock but never reported (killed, or a restore that hangs): confirm must not say the rules are back
+  $F start nft 30 >/dev/null || exit 1
+  kill -TERM "-$(cat /run/fw-try/timer.pid)"; mkdir /run/fw-try/decided; echo fired > /run/fw-try/outcome
+  $F confirm >/tmp/out 2>&1; rc=$?
+  [ $rc = 1 ] && ! grep -q 'rules are back' /tmp/out && grep -q unknown /tmp/out && [ -f /run/fw-try/saved.nft ] ;;
+start-from-stdin)
+  sh -s start nft 5 < /root/fw-try 2>/tmp/err && exit 1
+  grep -q 'run it from a file' /tmp/err && [ ! -d /run/fw-try ] ;;
 bad-input)
   $F start pf 5 2>/dev/null && exit 1
   $F start nft 1m 2>/dev/null && exit 1
@@ -103,7 +119,7 @@ bad-input)
 esac
 EOF
 
-all="nft-reverts nft-confirm-keeps confirm-after-fire race second-start-refused unread-result-refuses-start session-drop iptables-reverts ufw-default-policy ufw-was-inactive bad-input"
+all="nft-reverts nft-confirm-keeps confirm-after-fire race second-start-refused unread-result-refuses-start session-drop iptables-reverts ufw-default-policy ufw-was-inactive nft-unloadable confirm-unknown start-from-stdin bad-input"
 [ $# -gt 0 ] && all=$*
 pass=0; fail=0
 for c in $all; do
