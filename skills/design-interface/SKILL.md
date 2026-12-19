@@ -132,6 +132,8 @@ Answer each with something you saw or measured. "Looks fine" is not an answer.
 9. The design reads as made for this subject. Another company could not be mistaken for it.
 10. Values come from the project's tokens. Any new token is named for its role and added in the right place.
 11. You say what you could not check (no real device, no browser, one theme only) instead of implying it was checked.
+12. Sibling check, when the maker has other products: put this page next to their pages. With the names and logos hidden, a person can still tell them apart by structure, headline and promise.
+13. A product that is not built yet gets one screen: what it will be, who it is for, and a way to hear when it ships. No list of future features and no list of what is missing.
 
 ## Worked example
 
@@ -159,6 +161,9 @@ These are defaults, not bans: a brief that asks for one earns it. When the axis 
 - A default dashboard shell (sidebar, four stat cards, a chart, a table) chosen before anyone asked what the screen is for.
 - Meta strings joined with middle dots, an arrow appended to every link, decorative status dots.
 - The same fade-and-slide entrance on every section. Hover lifts on every card.
+- The page of one product built from the template of a sibling product of the same maker: the same section order, class names, footer, headline formula or tagline shape.
+- Copy that reads like a test report: commit hashes, version numbers in the body, "and no more", "every example runs on vX", a list of what is not built yet.
+- A row of three or four boxed facts as a section. Short headings that end with a full stop, used as a formula.
 
 ## What this skill does not cover
 

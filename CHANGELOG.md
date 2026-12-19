@@ -4,6 +4,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ## Unreleased
 
+### Changed
+
+- `design-interface` names three more slop tells (a sibling product's template, copy that reads like a test report, boxed fact rows and full-stop headings) and two checks: a page next to the maker's other product pages must still be told apart with the names hidden, and a product not built yet gets one screen. `grow-product` runs the swap test against the maker's own products too.
+
 ### Added
 
 - `work/machine/rules/skills.md` in the workspace skeleton: one table from the kind of work to the skills to read and the checks to run before "done", read before the first step of every task; `AGENTS.example.md` points to it and asks every report, brief, pull request text and review for a line `Skills read: <names>`. New setting `products.<name>.require_skills_line` (default no): with yes, `land.sh` holds a pull request whose text, or whose "Verdict: ready" review, has no such line. Tests in `tools.test.sh`.
