@@ -6,6 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
+- Rules that sat only in a reference now load with their skill: `write-docs` bans the common AI tells in every text (contrast reveals, negation lists, stock openers, the swap test), not only in marketing copy; `review-code` gives AI-written work more scrutiny, says passing tests are not the review, and judges a change people see by its rendered result at phone and desktop width (no look, no "ready"); `secure-code` asks before an auth flow, new personal data, a new outside service, CORS, uploads, rate limits or a role grant.
 - `design-interface` names three more slop tells (a sibling product's template, copy that reads like a test report, boxed fact rows and full-stop headings) and two checks: a page next to the maker's other product pages must still be told apart with the names hidden, and a product not built yet gets one screen that says plainly it is not available yet. `grow-product` runs the swap test against the maker's own products too.
 
 ### Added
