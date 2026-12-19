@@ -4,6 +4,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ## Unreleased
 
+### Changed
+
+- Rules that sat only in a reference now load with their skill: `write-docs` bans the common AI tells in every text (contrast reveals, negation lists, stock openers, the swap test), not only in marketing copy; `review-code` gives AI-written work more scrutiny, says passing tests are not the review, and judges a change people see by its rendered result at phone and desktop width (no look, no "ready"); `secure-code` asks before an auth flow, new personal data, a new outside service, CORS, uploads, rate limits or a role grant.
+
 ### Added
 
 - `work/machine/rules/skills.md` in the workspace skeleton: one table from the kind of work to the skills to read and the checks to run before "done", read before the first step of every task; `AGENTS.example.md` points to it and asks every report, brief, pull request text and review for a line `Skills read: <names>`. New setting `products.<name>.require_skills_line` (default no): with yes, `land.sh` holds a pull request whose text, or whose "Verdict: ready" review, has no such line. Tests in `tools.test.sh`.

@@ -39,6 +39,7 @@ Reviewed on 2026-12-01. Every source text was read as untrusted material; no ins
 - The rule that lean findings on planned work or parts a project keeps on purpose are reported and not acted on.
 - The one severity scale (blocker, should fix, nit) that replaces the several scales of the sources, with its mapping in `references/writing-findings.md`.
 - The shape of the status line and the order of the method (steps 1 to 10), and the table of what the skill does not cover.
+- Rules 9 and 10 in `SKILL.md` section 2 (2026-12-19): more scrutiny for what an AI wrote, passing tests are not the review, and a moved complexity is no improvement come back from the "Common rationalizations" table of addyosmani/agent-skills `code-review-and-quality` (e997ac5b9a74, MIT), which had been left in a reference only; judging what people see by its rendered result is ours, after page reviews that read only the code.
 
 ## Left out on purpose
 
