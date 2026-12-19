@@ -101,16 +101,25 @@ author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login) || author=
 # The wait for green comes first, so that a verdict posted during it is read.
 green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
-# when the text has the word verdict or "not ready" anywhere, and the review id.
+# when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
+# starts with "Skills read:" and names something.
 # shellcheck disable=SC2016  # a jq filter, not a shell text
 kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
   (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
-  (.id // "-" | tostring)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
-awk -F'\t' 'NF != 7 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
+  (.id // "-" | tostring),
+  (if (.body // "") | test("(^|\n)[ \t*_]*skills read[*_]*:[*_ \t]*[a-z0-9]"; "i") then "skills" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+awk -F'\t' 'NF != 8 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
 # The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
 # the comments that are no word.
-LC_ALL=C awk -F'\t' -v h="$sha" '
+skills_line=$(pkey require_skills_line no)
+case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line is yes or no, not $skills_line" ;; esac
+if [ "$skills_line" = yes ]; then
+  kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
+  grep -qiE '^[[:space:]*_]*skills read[*_]*:[*_[:space:]]*[[:alnum:]]' "$T/prbody" ||
+    no "the text of the pull request has no line \"Skills read: <names>\" (products.$(product).require_skills_line is yes): add the skills the work read"
+fi
+LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" '
   function verdict(l, speaks,   quoted) {
     l = tolower(l); quoted = (l ~ /^[^a-z]*>/); sub(/^[^a-z]+/, "", l); gsub(/[*_`#]/, "", l); gsub(/ +/, " ", l); sub(/^ /, "", l); sub(/ $/, "", l)
     if (quoted || l !~ /^verdict ?:/) return speaks == "speaks" ? "hold\ta text that speaks of a verdict or \"not ready\" without a verdict line land.sh can read" : ""
@@ -128,6 +137,7 @@ LC_ALL=C awk -F'\t' -v h="$sha" '
     else if ($2 == "PENDING") w = "hold\ta pending review"
     else w = "hold\ta review in the state " $2
     if (w == "") { none++; next }
+    if (sk == "yes" && w ~ /^ready/ && $8 != "skills") w = "hold\ta ready verdict without a line \"Skills read: <names>\""
     # Newest by time, then by review id (GitHub ids rise with time). With no id there is no sure order: the hold wins.
     tie = ($4 in word) && $3 == at[$4] && ($7 == "-" || id[$4] == "-")
     if (!($4 in word) || $3 > at[$4] || ($3 == at[$4] && !tie && $7 + 0 > id[$4] + 0) || (tie && w ~ /^hold/)) { word[$4] = w; at[$4] = $3; id[$4] = $7 }
