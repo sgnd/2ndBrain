@@ -1434,6 +1434,12 @@ norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n> Skills read: review
 t "land: a quoted Skills read line does not count, as a quoted verdict does not" 1 'a ready verdict without a line' landdry
 norv; rv maintainer COMMENTED "$(printf 'Verdict: not ready\n\nSkills read: review-code')"
 t "land: the line does not open a not ready" 1 "(maintainer: not ready)" landdry
+cp "${F:?}/body.keep" "${STUB_DIR:?}/pr/$V/body"; cp "${STUB_DIR:?}/pr/$V/author" "${F:?}/author.keep"; echo 'dependabot[bot]' >"$STUB_DIR/pr/$V/author"
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: review-code')"
+t "land: a bot's pull request text needs no Skills read line, its ready review does" 0 "would squash-merge" landdry
+norv; rv maintainer COMMENTED "Verdict: ready"
+t "land: and a bot's pull request with a ready review without the line is held" 1 'a ready verdict without a line' landdry
+cp "${F:?}/author.keep" "${STUB_DIR:?}/pr/$V/author"
 printf '| `products.app.require_skills_line` | maybe |\n' >>"$KIT_ORG"
 t "land: require_skills_line other than yes or no stops the tool" 1 "require_skills_line is yes or no" landdry
 sed -i.bak '/require_skills_line/d' "$KIT_ORG"; cp "${F:?}/body.keep" "${STUB_DIR:?}/pr/$V/body"; norv; rv maintainer COMMENTED "Verdict: ready"

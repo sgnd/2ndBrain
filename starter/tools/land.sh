@@ -114,7 +114,9 @@ awk -F'\t' 'NF != 8 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ 
 # the comments that are no word.
 skills_line=$(pkey require_skills_line no)
 case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line is yes or no, not $skills_line" ;; esac
-if [ "$skills_line" = yes ]; then
+# A bot (a login ending in [bot]) writes its own text and may rewrite it on a rebase: its line comes from the
+# "Verdict: ready" review alone, which needs the line all the same.
+if [ "$skills_line" = yes ] && case $author in *'[bot]') false ;; *) true ;; esac; then
   kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
   grep -qiE '^[[:space:]*_]*skills read[*_]*:[*_[:space:]]*[[:alnum:]]' "$T/prbody" ||
     no "the text of the pull request has no line \"Skills read: <names>\" (products.$(product).require_skills_line is yes): add the skills the work read"
