@@ -107,6 +107,11 @@ confirm-unknown)
   kill -TERM "-$(cat /run/fw-try/timer.pid)"; mkdir /run/fw-try/decided; echo fired > /run/fw-try/outcome
   $F confirm >/tmp/out 2>&1; rc=$?
   [ $rc = 1 ] && ! grep -q 'rules are back' /tmp/out && grep -q unknown /tmp/out && [ -f /run/fw-try/saved.nft ] ;;
+nft-unreadable)
+  # nft itself cannot list the rules: start refuses with the plain message, not the iptables hint
+  mkdir -p /tmp/bin && printf '#!/bin/sh\n[ "$1" = list ] && exit 1\nexec /usr/sbin/nft "$@"\n' > /tmp/bin/nft && chmod +x /tmp/bin/nft
+  PATH=/tmp/bin:$PATH $F start nft 5 2>/tmp/err && exit 1
+  grep -q 'could not save the nft rules' /tmp/err && ! grep -q 'iptables backend' /tmp/err && [ ! -d /run/fw-try ] ;;
 start-from-stdin)
   sh -s start nft 5 < /root/fw-try 2>/tmp/err && exit 1
   grep -q 'run it from a file' /tmp/err && [ ! -d /run/fw-try ] ;;
@@ -119,7 +124,7 @@ bad-input)
 esac
 EOF
 
-all="nft-reverts nft-confirm-keeps confirm-after-fire race second-start-refused unread-result-refuses-start session-drop iptables-reverts ufw-default-policy ufw-was-inactive nft-unloadable confirm-unknown start-from-stdin bad-input"
+all="nft-reverts nft-confirm-keeps confirm-after-fire race second-start-refused unread-result-refuses-start session-drop iptables-reverts ufw-default-policy ufw-was-inactive nft-unloadable nft-unreadable confirm-unknown start-from-stdin bad-input"
 [ $# -gt 0 ] && all=$*
 pass=0; fail=0
 for c in $all; do
