@@ -6,7 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
-- `design-interface` names three more slop tells (a sibling product's template, copy that reads like a test report, boxed fact rows and full-stop headings) and two checks: a page next to the maker's other product pages must still be told apart with the names hidden, and a product not built yet gets one screen. `grow-product` runs the swap test against the maker's own products too.
+- `design-interface` names three more slop tells (a sibling product's template, copy that reads like a test report, boxed fact rows and full-stop headings) and two checks: a page next to the maker's other product pages must still be told apart with the names hidden, and a product not built yet gets one screen that says plainly it is not available yet. `grow-product` runs the swap test against the maker's own products too.
 
 ### Added
 
