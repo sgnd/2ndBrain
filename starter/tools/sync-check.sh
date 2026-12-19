@@ -5,7 +5,8 @@
 #   not set), and every read of GitHub names that repository, so the folder does not change what is read.
 # Mismatches, in this order:
 #   duplicate-id            one ID on two rows
-#   done-row-open-issue     the row is done or dropped, its issue is still open
+#   done-row-open-issue     the row is done or dropped, an issue it links is still open (one line for each; a row may
+#                           link several issues, see docs/planned-work.md)
 #   open-row-closed-issue   the row is open, every issue it links is closed
 #   issue-without-row       an open issue that no row links and whose title names no row
 #   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" only links it), the
@@ -190,7 +191,8 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   BEGIN { rr = tolower(R); gsub(/[.]/, "[.]", rr) }
   # Issue keys are matched in lower case (GitHub names have no letter case) and printed as written.
   BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[tolower(oo[q])] = 1 }
-  FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; iss[$1] = $3; stat[$1] = $4; if ($3 ~ /#[0-9]+$/) byissue[tolower($3)] = $1; next }
+  # $7 holds every issue the row links, separated by spaces.
+  FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; lnk[$1] = $7; stat[$1] = $4; nlk = split($7, ls, " "); for (q = 1; q <= nlk; q++) byissue[tolower(ls[q])] = $1; next }
   FILENAME == ARGV[2] { k = tolower(R "#" $1); ist[k] = $2; ttl[k] = $3; shown[k] = R "#" $1; next }
   {
     pr = $1; body = $2; named = ""; noneok = 0
@@ -202,7 +204,9 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
       if (tolower(l) ~ /^none([,;. ]|$)/) { sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", l); if (l != "") noneok = 1 }
     }
     t = body
-    while (match(t, /[Rr]ow: *[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
+    # The word after "Row:" runs over every letter, digit and hyphen (the characters of an ID), so "Q42bc" is no row Q42b. It names
+    # a row only when it is the ID of one: a word that is not an ID is not in the list.
+    while (match(t, /[Rr]ow: *[A-Za-z0-9-]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
     while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if (tolower(R r) in byissue) named = named " " byissue[tolower(R r)]; t = substr(t, RSTART + RLENGTH) }
     # "Refs #n" names the issue without closing it: a link, never a row that should be done.
@@ -220,9 +224,15 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   END {
     for (id in n) {
       if (n[id] > 1) print "duplicate-id\t" id "\ton " n[id] " rows" >> OUT
-      i = iss[id]; s = (tolower(i) in ist) ? ist[tolower(i)] : ""
-      if ((st[id] == "done" || st[id] == "dropped") && s == "OPEN") print "done-row-open-issue\t" id "\t" i " is open" >> OUT
-      if (st[id] != "done" && st[id] != "dropped" && s == "CLOSED") print "open-row-closed-issue\t" id "\t" i " is closed" >> OUT
+      # Each issue the row links: a done row is reported for every one still open; an open row only when all are closed.
+      cnt = split(lnk[id], li, " "); nclosed = 0; names = ""
+      for (q = 1; q <= cnt; q++) {
+        s = (tolower(li[q]) in ist) ? ist[tolower(li[q])] : ""
+        if ((st[id] == "done" || st[id] == "dropped") && s == "OPEN") print "done-row-open-issue\t" id "\t" li[q] " is open" >> OUT
+        if (s == "CLOSED") nclosed++
+        names = names (q > 1 ? ", " : "") li[q]
+      }
+      if (st[id] != "done" && st[id] != "dropped" && cnt > 0 && nclosed == cnt) print "open-row-closed-issue\t" id "\t" names (cnt > 1 ? " are closed" : " is closed") >> OUT
       if (needpr == "yes" && st[id] == "done" && stat[id] !~ /\/pull\/[0-9]/ && tolower(stat[id]) !~ /no pull request/) print "done-row-without-pr\t" id "\tthe row names no pull request" >> OUT
     }
     for (k in ist) {

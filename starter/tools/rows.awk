@@ -1,5 +1,5 @@
 # rows.awk: reads a list of planned work (docs/planned-work.md has the format) and prints one line per row,
-# tab separated: ID, state, issue cell, status cell, line number, gap.
+# tab separated: ID, state, issue cell, status cell, line number, gap, issue links.
 # An ID is read in the ID cell only: one to three capital letters (a hyphen and one to three more may follow), digits,
 # and at most one lowercase letter last (AB12, A-MV1, Q42b; the last form is a row split by hand).
 # The row is | ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |. A list with other cells sets
@@ -8,6 +8,11 @@
 # lib.sh, not here. When the issue cell is missing, empty, "none" or "-", the issue is read from the gap text, from
 # the first "Issue: https://github.com/<owner>/<repo>/issues/<n>" in it, and printed as <owner>/<repo>#<n>.
 # When the gap text names none, the status cell is read the same way. A real issue cell always wins over the text.
+# The last field holds every issue the row links, separated by spaces, as <owner>/<repo>#<n>: all those of the
+# issue cell when it holds a value, else all the addresses of the gap text, else of the status cell. A row may link several.
+# A pipe inside a cell that is not written \| makes more cells than the table has (its delimiter line says how
+# many): the gap text then ends at that pipe. For such a row, and only when nothing else names an issue, the
+# addresses are read from the whole row. A row with as many cells as its table is read as before.
 # The state comes from the first word of the status cell, because mark-row.sh writes the newest state first:
 #   done: Done Released Merged Shipped Fixed; dropped: Dropped Closed Superseded; deferred: Deferred;
 #   anything else (Open, Part done, Started) is open.
@@ -19,24 +24,47 @@ function state(s,   w) {
   if (w == "deferred") return "deferred"
   return "open"
 }
-function gapissue(g,   t, a) {
-  if (!match(g, /[Ii]ssue: *https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+/)) return iss
-  t = substr(g, RSTART, RLENGTH); sub(/^[Ii]ssue: */, "", t)
-  split(t, a, "/")
-  return a[4] "/" a[5] "#" a[7]
+# textlinks: every "Issue: https://github.com/<owner>/<repo>/issues/<n>" of a text, as <owner>/<repo>#<n>, in order.
+function textlinks(g,   t, a, out) {
+  out = ""
+  while (match(g, /[Ii]ssue: *https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+/)) {
+    t = substr(g, RSTART, RLENGTH); g = substr(g, RSTART + RLENGTH); sub(/^[Ii]ssue: */, "", t)
+    split(t, a, "/")
+    out = out (out == "" ? "" : " ") a[4] "/" a[5] "#" a[7]
+  }
+  return out
 }
+# celllinks: every <owner>/<repo>#<n> of an issue cell, in order.
+function celllinks(c,   out) {
+  out = ""
+  while (match(c, /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+/)) {
+    out = out (out == "" ? "" : " ") substr(c, RSTART, RLENGTH); c = substr(c, RSTART + RLENGTH)
+  }
+  return out
+}
+function first(l) { sub(/ .*/, "", l); return l }
 BEGIN { SOH = sprintf("%c", 1) }
 /^\|/ {
   line = $0; gsub(/\\\|/, SOH, line)
   n = split(line, f, "|")
+  # The delimiter line under the header gives the number of cells of the table that follows.
+  cells = n - 1 - (trim(f[n]) == "")
+  if (line ~ /^\|[ \t]*:?-+[ \t]*:?[ \t]*\|/) { width = cells; next }
   id = trim(f[2]); gsub(/[*`]/, "", id)
   if (id !~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) next
   if (scol == "") scol = 8
   if (icol == "") icol = 7
   if (n < scol + 1 || (n == scol + 1 && trim(f[n]) == "")) next
-  st = trim(f[scol + 1]); gsub(SOH, "|", st); gap = trim(f[3]); gsub(SOH, "|", gap)
-  iss = (icol > 0) ? trim(f[icol + 1]) : ""
-  if (iss == "" || iss == "none" || iss == "-") iss = gapissue(gap)
-  if (iss == "" || iss == "none" || iss == "-") iss = gapissue(st)
-  printf "%s\t%s\t%s\t%s\t%d\t%s\n", id, state(st), iss, st, NR, gap
+  st = trim(f[scol + 1]); gsub(SOH, "|", st); gap = trim(f[3]); gsub(SOH, "|", gap); gsub(/\t/, " ", gap)
+  cell = (icol > 0) ? trim(f[icol + 1]) : ""
+  iss = cell; links = ""
+  if (cell == "" || cell == "none" || cell == "-") {
+    links = textlinks(gap)
+    if (links == "") links = textlinks(st)
+    # A pipe in a cell that is not written \| splits the row into more cells than its table has, so the gap text
+    # ends early and the cells after it are shifted: the address is then read from the whole row.
+    if (links == "" && width > 0 && cells > width) { all = line; gsub(SOH, "|", all); links = textlinks(all) }
+    if (links != "") iss = first(links)
+  } else links = celllinks(cell)
+  printf "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", id, state(st), iss, st, NR, gap, links
 }
