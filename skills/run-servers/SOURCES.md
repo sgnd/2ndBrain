@@ -42,12 +42,13 @@ The copyright lines of the MIT sources are in `LICENSES/` at the top of the libr
 - The credential-leak playbook order (create, deploy, revoke), the outage playbook, and the checks before closing an incident.
 - Severity table by impact, with the clock left to the person.
 - The rule that a list of commands for a sitting at production is checked first against production's real shape (file layout, config form, settings present), read with read-only commands (a lesson of 2026-12-06).
+- `fw-try` in `references/edge-firewall-tls-proxy.md`, and its test `scripts/test-firewall-revert.sh` (2026-12-19), with the three cases earlier reviews found: a confirm that cannot tell cancelled from fired, a second timer, and the ufw default policy file. Found while testing it: `iptables-restore` leaves a table its file does not name, and `dash` refuses `kill -- -PID`.
 - `references/credential-change.md`: the method for changing a credential for someone, from a real session of 2026-12-18 (questions asked twice, an unrequested reset email, commands handed over that the agent could run), and the loophole found in a test with fresh agents on 2026-12-19 (a reset email offered as a faster option or as an undo).
 
 ## Left out on purpose
 
 - Evidence and forensics scripts from the incident skill, `iptables-rules.sh` and `setup-ufw.sh`: they flush or reset firewalls, copy password hashes or capture memory. An agent must not run them.
-- Our own hand-written timed revert for nftables, iptables and ufw (save, schedule, probe test, apply, cancel), removed after review: three reviews found ways in which it left a person locked out or without a firewall while the text called it safe, and it was never tested on a throwaway machine. The second way in is the safety net instead.
+- Our own hand-written timed revert for nftables, iptables and ufw (save, schedule, probe test, apply, cancel), removed after review: three reviews found ways in which it left a person locked out or without a firewall while the text called it safe, and it was never tested on a throwaway machine. Replaced on 2026-12-19 by `fw-try`, written new and tested (see "Written by us").
 - Kubernetes, cert-manager, AWS, Terraform, Azure, GCP, Vault and Kyverno material in the BagelHole skills: outside this skill's scope.
 - `curl | sh`, `npx` and `@latest` install lines, the `npx skills add` install path, and the telemetry-on-by-default installer: our rules forbid unpinned installs.
 - The `git commit --no-verify` hint in the guardrails skill: contradicts our rules.
