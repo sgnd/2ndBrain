@@ -1418,6 +1418,22 @@ for k in additions deletions files author comments; do
   rm "${STUB_DIR:?}/pr-view-fails/$k"
 done
 t "land: and with every answer readable the same change passes" 0 "would squash-merge" landdry
+# A product can ask every pull request text and every ready verdict to name the skills the work read.
+printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
+cp "${STUB_DIR:?}/pr/$V/body" "${F:?}/body.keep"; norv; rv maintainer COMMENTED "Verdict: ready"
+t "land: require_skills_line holds a pull request text without a Skills read line" 1 'no line "Skills read: <names>"' landdry
+printf '\nSkills read: review-code, waza\n' >>"$STUB_DIR/pr/$V/body"
+t "land: and then a ready verdict without the line" 1 'a ready verdict without a line' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: review-code')"
+t "land: with the line in the text and in the verdict the change passes" 0 "would squash-merge" landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read:')"
+t "land: a Skills read line that names nothing does not count" 1 'a ready verdict without a line' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: not ready\n\nSkills read: review-code')"
+t "land: the line does not open a not ready" 1 "(maintainer: not ready)" landdry
+printf '| `products.app.require_skills_line` | maybe |\n' >>"$KIT_ORG"
+t "land: require_skills_line other than yes or no stops the tool" 1 "require_skills_line is yes or no" landdry
+sed -i.bak '/require_skills_line/d' "$KIT_ORG"; cp "${F:?}/body.keep" "${STUB_DIR:?}/pr/$V/body"; norv; rv maintainer COMMENTED "Verdict: ready"
+t "land: without the setting neither line is asked for" 0 "would squash-merge" landdry
 
 # ---------------------------------------------------------------- patterns grep cannot read
 fx badpaths

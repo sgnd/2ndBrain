@@ -29,7 +29,8 @@ about 10 KB; the rest is read only when the task needs it.
   `work/now.md` that is behind.
 
 A skill is a folder `work/machine/skills/<name>/` with a plain text `SKILL.md`; an assistant without a skill tool reads
-that file. A lesson worth keeping is one file in `work/machine/memory/` and one line in `MEMORY.md`.
+that file. Before the first step of each task, read `work/machine/rules/skills.md` and the skills its rows name, and put
+a line `Skills read: <names>` in every report, brief, pull request text and review. A lesson worth keeping is one file in `work/machine/memory/` and one line in `MEMORY.md`.
 These paths are those of the workspace skeleton (`workspace/` in the kit). With one product and no `work/machine/`, keep
 `AGENTS.md`, the front page of the product and the newest handover.
 
@@ -41,6 +42,7 @@ fits the task, before the first step. Add a row when you add a file.
 | File | Read it when |
 |---|---|
 | `work/machine/rules/notes.md` | you write, move or tidy a note |
+| `work/machine/rules/skills.md` | before the first step of every task: which skills to read, which checks to run |
 | `work/machine/rules/tests.md` | you write, change or review a test, or fix a bug |
 | `work/machine/rules/tools.md` | you run or change a script in `work/tools/` |
 | `work/machine/rules/token-use.md` | you read command output, write a report, or your context has grown large |
