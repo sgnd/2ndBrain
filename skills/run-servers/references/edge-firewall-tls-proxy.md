@@ -36,7 +36,7 @@ A firewall change made over the only way into a host can cut that way off, and n
 4. **One rule at a time.** Add or remove one rule, check it, then the next. Never flush or reset as a first move (`flush ruleset`, `iptables -F`, `ufw --force reset`): that drops your own allow rule and, on a container host, the runtime's NAT rules with it. Never change a default policy and a rule in the same step: the rule that allows your own access goes in first, and is tested, before a default deny takes effect.
 5. **Test from a second session.** Keep the first session open. Open a new SSH session from a second terminal and test each required service from outside, before anything else is done. If the new session fails, undo the change from the first one.
 6. **Prefer the platform's own rollback.** Where the platform ships its own tested rollback, for example a confirm-or-revert apply tool such as `iptables-apply` on Debian-family systems, prefer it to anything written by hand. Read its manual page on the server first: whether it still restores when your SSH session drops depends on how it handles the hang-up.
-7. **No timed automatic revert here.** This skill does not give a script for a timed automatic revert. One that is right for every backend has to be tested on a throwaway machine first, and until then the second way in is the safety net. Do not write one by hand to make a risky change feel safe. Instead: use the platform's own tested rollback (step 6), keep the old rule set saved where you can read it back by hand, tell the person the exact undo command, and where there is no second way in, do not make the change.
+7. **A timed revert as a second net, never the first.** Where the platform has no rollback of its own, use `fw-try` below: it saves the rules, makes the change undo itself after a set time unless you confirm, and is tested for nftables, iptables and ufw. It does not replace step 2: a revert that fires restores the rules, but cannot help when the host itself hangs or the change stops the timer. Do not write another one by hand.
 
 Persisting the rules is a change of its own, made the way the distribution expects (`/etc/nftables.conf` and the `nftables` service, `iptables-persistent`, or ufw's own files). Say whether the behaviour after a reboot was tested.
 
@@ -51,6 +51,112 @@ sudo ufw delete <number>             # remove a rule; check the number first
 ```
 
 `ufw --force reset` and `ufw --force enable` remove or apply rules without asking. Both need the person's yes with the exact rule set.
+
+### A timed revert: fw-try
+
+`fw-try` saves the firewall rules, then restores them after a set time unless you confirm the change. Use it for one change at a time, after steps 1 to 5 above, with the person's yes to the whole sequence (start, the change, confirm). Copy the script to the host as `/root/fw-try` (mode 0700), read it there, and run it as root.
+
+How to use it:
+
+1. `sh /root/fw-try start nft 120` (or `iptables`, `ufw`): saves the rules and arms the revert. Pick a time long enough to test from a second session, short enough to wait out: 60 to 300 seconds.
+2. Make the one change.
+3. From a second session, test every service that must still work.
+4. Works: `sh /root/fw-try confirm`. It answers `confirmed` and the change stays; persist it as the distribution expects. It answers `the revert already ran` (exit 2) when the time ran out first: the change is gone, the saved rules are back; start again with more time.
+5. Does not work, or you are cut off: wait. The rules come back by themselves, even when your session dropped.
+
+What it does and does not do:
+
+- One change at a time: a second `start` is refused while a change is armed or its result has not been read (`fw-try status`).
+- Confirm and revert cannot both win: whichever comes first takes a lock (`mkdir`, atomic), and the other reports what happened. A confirm that comes in the same second as the revert waits for the revert to finish and says so.
+- The timer runs in a session of its own (`setsid`), so a dropped SSH connection or a closed terminal does not stop it. A reboot clears `/run`; rules that were not persisted are gone after a reboot anyway.
+- nftables: the whole saved rule set is put back in one transaction, so it also undoes changes another program made during the wait (a container runtime adding rules for a container it started). Start no container during the wait.
+- iptables: IPv4 and IPv6 are saved with `iptables-save` and put back with `iptables-restore`. A table that was empty when saved and is in use now is emptied, with its built-in chains back to ACCEPT, because `iptables-restore` leaves alone a table its file does not name.
+- ufw: `/etc/ufw` and the default policy file `/etc/default/ufw` are saved and put back, and ufw is left enabled or disabled as it was.
+- It cannot help when the host hangs, when the change stops the timer's own process, or when the change is made with another tool than the backend named at start. Step 2 stays.
+
+<!-- fw-try begins: scripts/test-firewall-revert.sh runs exactly this block -->
+```sh
+#!/bin/sh
+# fw-try: one firewall change that undoes itself unless confirmed. Run as root.
+#   fw-try start <nft|iptables|ufw> <seconds>   save the rules, arm the revert
+#   fw-try confirm                               keep the change, or say the revert already ran
+#   fw-try status                                what is armed, or what happened
+set -eu
+D=/run/fw-try
+die() { echo "fw-try: $*" >&2; exit 1; }
+
+save() {
+  case $1 in
+    nft) nft list ruleset > "$D/saved.nft" ;;
+    iptables) iptables-save > "$D/saved.v4" && ip6tables-save > "$D/saved.v6" ;;
+    ufw) mkdir "$D/ufw" && cp -a /etc/ufw "$D/ufw/etc-ufw" && cp -a /etc/default/ufw "$D/ufw/default-ufw" &&
+         if ufw status | grep -q '^Status: active'; then echo active; else echo inactive; fi > "$D/ufw/state" ;;
+    *) return 1 ;;
+  esac
+}
+
+# iptables-restore replaces only the tables in its file: a table that was empty when saved, and is in use now, is
+# emptied first, with its built-in chains back to ACCEPT, the state of a table nobody has written to.
+restore_ipt() {
+  for t in $("$1-save" | sed -n 's/^\*//p'); do
+    grep -qx "\*$t" "$2" && continue
+    "$1" -t "$t" -F && "$1" -t "$t" -X || return 1
+    for c in $("$1" -t "$t" -S | sed -n 's/^-P \([^ ]*\) .*/\1/p'); do "$1" -t "$t" -P "$c" ACCEPT || return 1; done
+  done
+  "$1-restore" < "$2"
+}
+
+restore() {
+  case $(cat "$D/backend") in
+    nft) { echo 'flush ruleset'; cat "$D/saved.nft"; } | nft -f - ;;
+    iptables) restore_ipt iptables "$D/saved.v4" && restore_ipt ip6tables "$D/saved.v6" ;;
+    ufw) rm -rf /etc/ufw && cp -a "$D/ufw/etc-ufw" /etc/ufw && cp -a "$D/ufw/default-ufw" /etc/default/ufw &&
+         if [ "$(cat "$D/ufw/state")" = active ]; then ufw --force enable >/dev/null && ufw reload >/dev/null
+         else ufw disable >/dev/null; fi ;;
+  esac
+}
+
+case ${1:-} in
+start)
+  [ $# -eq 3 ] || die "usage: fw-try start <nft|iptables|ufw> <seconds>"
+  case $2 in nft|iptables|ufw) ;; *) die "the backend is nft, iptables or ufw" ;; esac
+  case $3 in ''|*[!0-9]*) die "the time is a whole number of seconds" ;; esac
+  mkdir "$D" 2>/dev/null || die "a change is armed, or its result was not read: fw-try status"
+  echo "$2" > "$D/backend"
+  id=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n'); echo "$id" > "$D/id"
+  save "$2" || { rm -rf "$D"; die "could not save the $2 rules: nothing armed"; }
+  cp "$0" "$D/fw-try"
+  setsid sh "$D/fw-try" _fire "$3" "$id" </dev/null >"$D/timer.log" 2>&1 &
+  echo $! > "$D/timer.pid"
+  echo "armed: the $2 rules go back in $3 s unless you run: fw-try confirm" ;;
+_fire)
+  sleep "$2"
+  [ "$(cat "$D/id" 2>/dev/null)" = "$3" ] || exit 0
+  mkdir "$D/decided" 2>/dev/null || exit 0
+  echo fired > "$D/outcome"
+  if restore; then echo "restored $(date -u +%FT%TZ)" >> "$D/outcome"
+  else echo "RESTORE FAILED $(date -u +%FT%TZ): restore the saved rules in $D by hand" >> "$D/outcome"; fi ;;
+confirm)
+  [ -d "$D" ] || die "nothing is armed"
+  if mkdir "$D/decided" 2>/dev/null; then
+    pid=$(cat "$D/timer.pid"); kill -TERM "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+    rm -rf "$D"; echo "confirmed: the change stays; persist it the way the distribution expects"
+  else
+    n=0; until grep -q -e restored -e FAILED "$D/outcome" 2>/dev/null || [ $n -ge 60 ]; do sleep 1; n=$((n + 1)); done
+    cat "$D/outcome"
+    if grep -q FAILED "$D/outcome"; then exit 1; fi
+    rm -rf "$D"; echo "the revert already ran: the change is gone, the saved rules are back"; exit 2
+  fi ;;
+status)
+  [ -d "$D" ] || { echo "nothing is armed"; exit 0; }
+  echo "backend: $(cat "$D/backend")"
+  if [ -f "$D/outcome" ]; then cat "$D/outcome"; echo "read it with: fw-try confirm"
+  elif kill -0 "$(cat "$D/timer.pid")" 2>/dev/null; then echo "armed: waiting for confirm"
+  else echo "the timer is gone and nothing was decided: check the rules by hand, then remove $D"; fi ;;
+*) die "usage: fw-try start <nft|iptables|ufw> <seconds> | confirm | status" ;;
+esac
+```
+<!-- fw-try ends -->
 
 ### Example nftables rule set (for reading, not to apply)
 

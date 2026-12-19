@@ -6,6 +6,8 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Added
 
+- `run-servers`: `fw-try`, a timed revert for one firewall change (nftables, iptables, ufw), in `references/edge-firewall-tls-proxy.md`. It saves the rules, restores them after a set time unless confirmed, survives a dropped session, refuses a second change while one is armed, lets confirm and revert never both win, and saves the ufw default policy file. `scripts/test-firewall-revert.sh` runs that exact block in throwaway containers: 11 cases, and a broken copy of each guard fails one. It is a second net: the second way in stays. (#46)
+
 - `run-servers`: `references/credential-change.md`, for resetting, setting or rotating a password, token or key for someone. Take the account and the method from the request; use only the method asked for and do not offer another; make the value inside the secret manager and pass it by reference; run every step your tools allow and hand the person only the step that needs them, once; keep a tool's own approval the person's; a no ends the attempt; verify without the value. Tested with fresh agents and stand-in tools: under time pressure, agents without it offered a reset email as a faster option; with it, none did. (#43)
 
 ## v0.1.0 - 2026-12-18

@@ -118,7 +118,7 @@ These skills were read three times by reviewers who did not write them, and the 
 
 **run-servers**
 
-- It gives no script for a timed automatic revert of a firewall change. Three reviews each found a new way such a script could leave a person locked out while saying it was safe, so it was removed until one has been tested on a throwaway machine. A second way into the host is the safety net. The gap stays open. Two nearby cases are covered: going back to the old certificate after a renewal, and the rebind case (moving a service to `127.0.0.1` instead of blocking its port, which does not touch the firewall).
+- Its timed revert for a firewall change, `fw-try`, is tested in throwaway containers (`scripts/test-firewall-revert.sh`) for nftables, iptables and ufw, with the three cases that earlier reviews found; it is a second net, and a second way into the host stays the first. It is not tested on a real host after a reboot, nor against firewalld or a cloud provider's firewall. Two nearby cases are covered: going back to the old certificate after a renewal, and the rebind case (moving a service to `127.0.0.1` instead of blocking its port, which does not touch the firewall).
 - Several statements about system tools say "verify with the manual page on the server". They mean it: behaviour differs between versions and distributions.
 - The sshd procedure covers `sshd_config` and its drop-in files. On a system that starts sshd from a socket unit, the listen address and port are set there.
 - `AllowGroups` and `PermitRootLogin no` lock out every automation account that was not listed first.
