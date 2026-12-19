@@ -51,6 +51,7 @@ That reference file says so at its top, and the changes are listed below. The co
 - The "do not install, do not send site data" rule for tools.
 - Short examples of structured data, and the paragraph on pricing pages as offers.
 - In `llm-cost-allocation.md`: the instruction to hand the person the call to run instead of running a call that needs a pasted key.
+- The swap test against the maker's own other products, 2026-12-19: five products of one maker had one positioning line.
 
 ## Left out on purpose
 

@@ -36,7 +36,7 @@ If the problem or the customer is itself unclear, stop and use `plan-product` fi
 
 ### 2. Position
 
-Decide which alternatives the buyer compares you with and which strength of yours counts. Write five distinct positioning statements against the real competitors, choose one with the person, and write the decision down. Test every statement with the swap test: would it still be true with a competitor's name in it? Details: `references/positioning-and-context.md`.
+Decide which alternatives the buyer compares you with and which strength of yours counts. Write five distinct positioning statements against the real competitors, choose one with the person, and write the decision down. Test every statement with the swap test: would it still be true with a competitor's name in it, or with the name of another product of the same maker? A maker's products that share one promise ("on your own machine, no account") need each its own reason to exist. Details: `references/positioning-and-context.md`.
 
 ### 3. Write
 

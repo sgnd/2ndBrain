@@ -39,6 +39,7 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from <source> (Ap
 - The contrast formula in `color-and-themes.md` section 4, so the skill works without `check-accessibility` beside it. It is the standard WCAG relative-luminance method, written out in our own words.
 - The settings-page guidance (`structure-and-layout.md` section 11): when to autosave and when to use a Save button, grouping, and how a sidebar of categories becomes a phone list.
 - The merge of the copy rules into one reference, with a check that the final text is as short as it can be without losing meaning or recovery.
+- Three slop tells (a sibling product's template, copy that reads like a test report, boxed fact rows and full-stop headings) and the checks 12 (sibling check) and 13 (one screen for a product not built yet), 2026-12-19: from an audit of seven landing pages one maker's agents built in one day, which shared a template and read as AI-made.
 
 ## Left out on purpose
 
