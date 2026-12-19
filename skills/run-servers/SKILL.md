@@ -1,6 +1,6 @@
 ---
 name: run-servers
-description: Use when a task touches a remote or production server, a service on one, a backup, a certificate, a firewall or proxy, a connectivity fault, an incident or a postmortem, or when writing a shell script that will run on a server. It keeps changes read-first, confirmed and reversible.
+description: Use when a task touches a remote or production server, a service on one, a backup, a certificate, a firewall or proxy, a connectivity fault, a password, token or key reset for someone, an incident or a postmortem, or when writing a shell script that will run on a server. It keeps changes read-first, confirmed and reversible.
 ---
 
 # run-servers
@@ -19,6 +19,7 @@ Read it when you are about to:
 - connect to a server, change its SSH, firewall, proxy, certificate, service or timer settings;
 - write, review or schedule a backup, or test a restore;
 - diagnose "it is down", "it is slow", "I cannot reach it" or a certificate warning;
+- reset, set or rotate a password, token or key for someone;
 - respond to an incident (outage, suspected break-in, leaked credential) or write its postmortem;
 - write a shell script that will run unattended or with privileges.
 
@@ -69,6 +70,7 @@ Read it most carefully when you are in a hurry, when the fix looks obvious, and 
 | Backups, restore tests, retention, offsite copies | `references/backups-and-restore.md` | Restore test is the test, retention trap, credentials, monitoring |
 | "I cannot reach it", DNS, latency, timeouts, 502 | `references/connectivity-triage.md` | Evidence labels, fault domains, read-only probes, result format |
 | Firewall, TLS certificate, reverse proxy | `references/edge-firewall-tls-proxy.md` | Changing a firewall over the connection you depend on, certificate expiry checks, nginx essentials |
+| Reset, set or rotate a password, token or key for someone | `references/credential-change.md` | Take what the request says, the method asked for, value made inside the secret manager, passed by reference, the tool's approval stays the person's, a no ends it, verify without the value |
 | Outage, suspected compromise, leaked credential | `references/incident-response.md` | First 15 minutes, severity, evidence before change, credential playbook, updates |
 | Break-in or a security test that spread over many hosts, a code platform and stored credentials | `references/fleet-incident.md` | Skip list first, indicators checked against your own hosts, scripts that print no values, where persistence hides, quarantine and lock instead of delete, one rotation batch, clean your own temp files |
 | Writing the review after an incident | `references/postmortem.md` | Blameless method, timeline, causes, action items, templates |
@@ -168,6 +170,7 @@ Kubernetes, cloud-provider consoles and Terraform are out of scope here. The rul
 - `references/backups-and-restore.md`
 - `references/connectivity-triage.md`
 - `references/edge-firewall-tls-proxy.md`
+- `references/credential-change.md`
 - `references/incident-response.md`
 - `references/fleet-incident.md`
 - `references/postmortem.md`

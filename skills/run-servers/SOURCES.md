@@ -42,6 +42,7 @@ The copyright lines of the MIT sources are in `LICENSES/` at the top of the libr
 - The credential-leak playbook order (create, deploy, revoke), the outage playbook, and the checks before closing an incident.
 - Severity table by impact, with the clock left to the person.
 - The rule that a list of commands for a sitting at production is checked first against production's real shape (file layout, config form, settings present), read with read-only commands (a lesson of 2026-12-06).
+- `references/credential-change.md`: the method for changing a credential for someone, from a real session of 2026-12-18 (questions asked twice, an unrequested reset email, commands handed over that the agent could run), and the loophole found in a test with fresh agents on 2026-12-19 (a reset email offered as a faster option or as an undo).
 
 ## Left out on purpose
 
