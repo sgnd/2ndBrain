@@ -635,6 +635,61 @@ absent "sync-check: Q42 is not reported for a pull request that names Q42b" "ope
 absent "sync-check: Q42a is not reported for a pull request that names Q42b" "open-row-merged-pr Q42a:"
 mpr 9 feat/y "Prose only: Q42a and PR12a are mentioned, but no Row: line and no issue."
 t "sync-check: a row ID in the prose of a pull request text is not a Row: line" 1 "merged-pr-without-row #9" sh "$tools/sync-check.sh"
+# A row links every issue it names: all the "Issue: <address>" of its text, all the owner/repo#n of its issue cell.
+fx sync-twotext
+printf '| AB09 | g Issue: https://github.com/demo/app/issues/5 and Issue: https://github.com/demo/other/issues/6 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+printf '| AB10 | h Issue: https://github.com/demo/app/issues/7 and Issue: https://github.com/Demo/App/issues/8 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"; mis 7 OPEN "Something else"; mis 8 OPEN "A third one"
+t "sync-check: a row that names two issues in its text links both, in any letter case" 0 "in sync" sh "$tools/sync-check.sh"
+mis 9 OPEN "Nobody listed this"
+t "sync-check: an issue that no row names is still reported next to rows that name two" 1 "issue-without-row demo/app#9" sh "$tools/sync-check.sh"
+absent "sync-check: the second issue of a row is not reported" "demo/app#8"
+fx sync-twocell
+printf '| AB09 | g | P1 | S | o | - | demo/app#5, Demo/App#6 | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"; mis 6 OPEN "Something else"
+t "sync-check: an issue cell that holds two issues links both" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-twostate
+printf '| AB09 | g | P1 | S | o | - | demo/app#5 demo/app#6 | Done (2026-12-02): https://github.com/demo/app/pull/3 |\n| AB10 | h Issue: https://github.com/demo/app/issues/7 and Issue: https://github.com/demo/app/issues/8 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 CLOSED "Something"; mis 6 OPEN "Something else"; mis 7 CLOSED "Third"; mis 8 OPEN "Fourth"
+t "sync-check: a done row is reported for the second of its issues that is open" 1 "done-row-open-issue AB09: demo/app#6 is open" sh "$tools/sync-check.sh"
+absent "sync-check: the closed issue of a done row is not reported" "demo/app#5 is open"
+absent "sync-check: an open row with one issue still open is not called closed" "open-row-closed-issue"
+mis 8 CLOSED "Fourth"
+t "sync-check: an open row whose issues are all closed is reported with both" 1 "open-row-closed-issue AB10: demo/app#7, demo/app#8 are closed" sh "$tools/sync-check.sh"
+fx sync-twopr
+printf '| AB09 | g Issue: https://github.com/demo/app/issues/5 and Issue: https://github.com/demo/app/issues/6 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"; mis 6 OPEN "Something else"
+mpr 8 feat/c "Closes #6"
+t "sync-check: a pull request that closes the second issue of a row is matched to the row" 1 "open-row-merged-pr AB09" sh "$tools/sync-check.sh"
+# A pipe inside the gap text that is not written \| splits the row: the address is still found when the list has no issue cell.
+fx sync-pipe
+printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
+printf '| ID | Gap | Priority | Size | Owner | Depends on | Status |\n|---|---|---|---|---|---|---|\n' >"$F/notes/gaps.md"
+printf '| AB03 | pick a|b|c Issue: https://github.com/demo/app/issues/5 | P1 | S | o | none | Open |\n| AB04 | pick d\\|e Issue: https://github.com/demo/app/issues/6 | P1 | S | o | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "Something"; mis 6 OPEN "Something else"
+t "sync-check: an issue named after an unescaped pipe in the gap text, in a list with no issue cell, is linked" 0 "in sync" sh "$tools/sync-check.sh"
+mis 7 OPEN "Nobody listed this"
+t "sync-check: an issue that no row names is still reported in that list" 1 "issue-without-row demo/app#7" sh "$tools/sync-check.sh"
+absent "sync-check: the issue after the pipe is not reported" "demo/app#5"
+# A row with as many cells as its table is read as before: an address in a cell other than the gap links nothing.
+printf '| AB05 | g | P1 | S | o | Issue: https://github.com/demo/app/issues/8 | Open |\n' >>"$F/notes/gaps.md"
+mis 8 OPEN "Something named in the Depends on cell"
+t "sync-check: an address in the Depends on cell of a well-formed row is not a link of the row" 1 "issue-without-row demo/app#8" sh "$tools/sync-check.sh"
+# The ID of a Row: line ends where an ID cannot go on: a letter, a digit or a hyphen after it makes it no ID.
+fx sync-rowend
+printf '| Q42 | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mpr 8 feat/x "Row: Q42bc"
+t "sync-check: two letters after the number name no row in a pull request text" 1 "merged-pr-without-row #8" sh "$tools/sync-check.sh"
+absent "sync-check: Row: Q42bc does not read Q42b" "open-row-merged-pr Q42b"
+mpr 8 feat/x "Row: Q42B"
+t "sync-check: a capital after the number names no row in a pull request text" 1 "merged-pr-without-row #8" sh "$tools/sync-check.sh"
+absent "sync-check: Row: Q42B does not read Q42" "open-row-merged-pr Q42:"
+mpr 8 feat/x "Row: Q42-1"
+t "sync-check: a hyphen and a digit after the number name no row in a pull request text" 1 "merged-pr-without-row #8" sh "$tools/sync-check.sh"
+mpr 8 feat/x "Row: Q42b, and more text"
+t "sync-check: a row ID followed by a comma is read" 1 "open-row-merged-pr Q42b" sh "$tools/sync-check.sh"
+mpr 8 feat/x "Row: Q42b."
+t "sync-check: a row ID followed by a full stop is read" 1 "open-row-merged-pr Q42b" sh "$tools/sync-check.sh"
 fx sync-pr
 mpr 8 feat/x "Row: AB01"
 t "sync-check: a merged pull request names a row that is still open" 1 "open-row-merged-pr AB01" sh "$tools/sync-check.sh"
