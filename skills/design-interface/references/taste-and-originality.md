@@ -47,7 +47,7 @@ While coding, watch selector specificity so section and element rules do not can
 - Restraint is about where boldness goes, not about how many parts the page has. A page still carries every part of section 9 that fits its kind.
 - A decoration that does not serve the brief is reworked until it does: its tokens, its timing, its tie to the subject. Removing a decoration, entrance, icon or illustration that is already there needs the person's word, and the report lists each one removed.
 - Visual structure is information. Borders, numbering, labels and dividers should encode something about the content. Numbered markers (01, 02, 03) are right only when the content truly is a sequence.
-- One authored moment: a single page-load sequence or a single reveal lands better than scattered effects. A fade-and-slide-up on every section and a hover lift on a card that links nowhere are the generic default. The hover and press layer on linked cards and controls (section 6, rule 7) is required. Motion that answers an action and shows what changed is welcome.
+- One authored moment, two on a long page: a single page-load sequence or a single reveal lands better than scattered effects. A fade-and-slide-up on every section and a hover lift on a card that links nowhere are the generic default. The hover and press layer on linked cards and controls (section 6, rule 7) is required. Motion that answers an action and shows what changed is welcome.
 - Typography carries personality. Choose faces for this brief, not the ones you would reach for on any project. Follow a classic type scale, intentional weights and widths. When type is the visual element, treat it as an active part of the design.
 - Do not accent a single word or phrase in a headline with italic, bold or color. Do not use all caps for labels or add labels above content that needs none.
 - Keep line lengths under about 80 characters. Serif body gets slightly more line height than sans.
@@ -106,6 +106,7 @@ Before building a design from scratch, compare it with how real, well-made sites
 - A dashboard built for a job puts the one decision the person makes on that screen first. If the job is "spot the failing job and retry it", the failing jobs are the page and the stat row is a footnote. A chart answers a question that goes in its title. Pick table columns from the decision the person makes in that table.
 - Leave unknown cells empty or use a placeholder that says what belongs there. Fake names such as `John Doe` read fine in a mockup and fall apart on contact with a real user.
 - An empty product shows an honest empty state that says what to do first.
+- A product page shows the product as it will ship. A part that is not built yet stays in its place with a "Coming soon" label: never hidden, never hedged ("early", "no date yet", "where it is going"), never written as a plan. What the page shows as working is true of the shipped version. No invented number, review or customer, as above.
 
 ## 8. After the build
 
@@ -125,11 +126,20 @@ Removing slop leaves a gap, and a page with only the gap reads as unfinished: st
 
 | Part | Marketing or product page | App screen |
 |---|---|---|
-| Icons | One family, one stroke. An icon for every feature point, action, navigation item and status. Where the family has none that fits, draw one in its style | One family. An icon for every navigation item, tool action and status; a label beside it where the meaning is not certain |
-| Illustration | At least one original picture of the subject that is not a screenshot: a diagram of how it works, the flow of its data, its parts. Isometric or layered depth fits technical subjects (software, infrastructure, networks, devices). A place uses photographs instead (section 6) | In the empty state, the first run and the success state, in the product's style |
-| Motion | The hero enters once on load. One authored moment, two on a long page, each inside its own section: a diagram that runs, the product doing its job. A reduced-motion version of each | State changes: open, close, add, remove, reorder, following the gate in `motion.md` |
-| Micro-interactions | Every control answers: hover, press, focus. Copy shows a short confirmation; a form field shows its state as the person types | The same, plus drag, toggle and selection feedback |
-| Depth | An elevation scale in use: a framed product view, layered panels, at least one change of ground between sections | The elevation scale for menus, sheets and dialogs |
+| Icons | One family, one stroke, from the project's design system where it has one. An icon for every feature point, step, action, navigation item and status. Where the family has none that fits, draw one in its style | One family. An icon for every navigation item, tool action and status; a label beside it where the meaning is not certain |
+| Illustration | A hero picture and two or three section illustrations, one style and one palette, that are not screenshots: how it works, the flow of its data, its parts, the world it works in. For a technical subject (software, infrastructure, networks, devices) an isometric or layered scene of that world fits: the person's device, the product, the systems behind it. Each is drawn from the real product (its docs or code): no invented component, integration, step or number (floor rule 8). A place, a physical product or a game shows its photographs or its world instead (sections 1 and 6) | In the empty state, the first run and the success state, in the product's style |
+| Motion | The hero enters once on load. One authored moment, two on a long page, each inside its own section: a diagram that runs, the product doing its job (a session that types itself, a confirmation that is pressed). A moment may start once when its section comes into view; a fade on every card or section stays a tell (section 6, rule 8). A reduced-motion version of each | State changes: open, close, add, remove, reorder, following the gate in `motion.md` |
+| Micro-interactions | Every control answers: hover, press, focus. A copy button shows a short confirmation; a form field shows its state as the person types | The same, plus drag, toggle and selection feedback |
+| Depth | An elevation scale in use: a framed product view, layers, shadow and overlap instead of flat boxes, at least one change of ground between sections | The elevation scale for menus, sheets and dialogs |
 | States | Every state of `states.md` that the page has | Every state of `states.md` |
+| The real product | Shown large on the first screens: its real interface or session, with content true to its docs or code. The report cites the source of each command, output or screen | The real data of the screen's job |
+| Page parts | Install or the one main action, a FAQ of the questions buyers really ask, the footer. Proof only where it is real (section 7) | Not required |
 
 Before the build, list in the plan (section 3) which form each part takes on this page. After the build, check each one in the render. A page that is not slop and not bare passes both lists of `SKILL.md`.
+
+A design delivered as frames (in a design tool or as a mockup) also carries:
+
+- the motion beside each frame: every entrance, moment and micro-interaction with its duration and easing;
+- the key states as frames of their own: default, hover, pressed, and the confirmed state of an action (copied, sent);
+- desktop and phone width, light and dark for the direction it recommends;
+- a report that reads the earlier rounds first and says what it keeps, answers each point of the feedback, and names every rule it overrode and why.

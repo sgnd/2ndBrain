@@ -102,7 +102,7 @@ Decide whether it should move before deciding how. Details and exact values: `re
 3. Pick the cheapest tool: CSS transition, then CSS animation, then Web Animations, then a library for springs and shared layout.
 4. Animate `transform` and `opacity`. Use ease-out for entering and leaving, short durations, transitions (not keyframes) for anything the user can trigger twice in a second.
 5. Reduced motion and hover gating ship with the animation.
-6. One authored moment beats scattered effects.
+6. One authored moment, two on a long page, beats scattered effects.
 
 ### 8. Taste
 
@@ -135,7 +135,7 @@ Answer each with something you saw or measured. "Looks fine" is not an answer.
 10. Values come from the project's tokens. Any new token is named for its role and added in the right place.
 11. You say what you could not check (no real device, no browser, one theme only) instead of implying it was checked.
 12. Sibling check, when the maker has other products: read this page next to their pages and list what matches: section order, headline shape, class names, footer, promise. A page whose list is more than one item is reworked until, with the names and logos hidden, a reader could still tell the products apart.
-13. A product that is not built yet gets one screen: what it will be, who it is for, a plain line that it is not available yet, and a way to hear when it ships that collects nothing it does not need (watching the repository's releases, for example). No list of future features and no list of what is missing.
+13. A product page shows the product as it will ship. A part that is not built yet stays in its place with a "Coming soon" label, never hidden, hedged or written as a plan. What the page shows as working is true of the shipped version (`references/taste-and-originality.md`, section 7).
 14. Not bare: every part of `references/taste-and-originality.md`, section 9, that fits this kind of page or screen is there, and each was looked at in the render. A missing part is a finding, as a slop tell is. Nothing that was there before was removed without the person's word.
 
 ## Worked example
@@ -166,6 +166,7 @@ These are defaults, not bans: a brief that asks for one earns it. When the axis 
 - The same fade-and-slide entrance on every section. A hover lift on a card that links nowhere.
 - The page of one product built from the template of a sibling product of the same maker: the same section order, class names, footer, headline formula or tagline shape.
 - Copy on a product page that reads like a test report: commit hashes, version numbers in the body, "and no more", "every example runs on vX", a list of what is not built yet.
+- Copy that hedges the product's state: "early", "no date yet", "where it is going", a roadmap in place of the product. A part not built yet keeps its place with a "Coming soon" label (check 13).
 - A row of three or four boxed facts as a section. Short headings that end with a full stop, used as a formula.
 
 ## Bare tells to fix on sight

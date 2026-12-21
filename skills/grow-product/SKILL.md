@@ -25,6 +25,7 @@ Growth work answers four plain questions: who is this for, what do we say to the
 6. **Collect only the personal data you need.** Do not build lists of people for outreach, and do not scrape personal details.
 7. **Say what you did not check.** A check you could not run is "not measured", not a pass.
 8. **Name tools by what they do.** Recommend one when the work needs it. A request that names a tool is the yes to adding it. Show the exact command with the pinned version and what changes in the project files. If the person gave that exact command with a pinned version, or says yes to the one shown, run it and do not ask again. A command without a pinned version is shown again with the version pinned and waits for a yes. Ask before sending site data to an outside service.
+9. **A product page shows the product as it will ship.** A part that is not built yet stays on the page with a "Coming soon" label: never hidden, never hedged ("early", "no date yet", "where it is going"), never written as a plan. What the page shows as working is true of the shipped version; rule 1 still holds for every number, customer and quote.
 
 ## The method
 
@@ -63,6 +64,7 @@ Before you hand anything over, run the self-check in `references/ai-tells.md`:
 - [ ] No long dashes in headlines, subheads, buttons, ads, social posts or subject lines.
 - [ ] At most one fragment and one list of three per section.
 - [ ] Swap test passed on the headline and each section heading.
+- [ ] A product page shows the product as it will ship: no hedging about its state, a "Coming soon" label on each part not built yet (rule 9).
 - [ ] Every number and story is real and sourced.
 
 ### 4. Edit
