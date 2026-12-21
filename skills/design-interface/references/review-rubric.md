@@ -74,7 +74,7 @@ Score each 0 to 4. Total out of 20: 18 to 20 excellent, 14 to 17 good, 10 to 13 
 | Performance | Layout thrash, expensive animation, unoptimized images, over-broad `will-change`, bundle size, needless re-render |
 | Theming | Hard-coded colors, broken dark mode, wrong or mixed tokens, values that do not update on theme change |
 | Responsive | Fixed widths, small targets, broken touch gestures, horizontal scroll, text that breaks at larger sizes, missing breakpoints. On right-to-left pages, check mirrored layout in the render |
-| Implementation integrity | Repeated shortcuts, design-system drift, misleading or decorative content, structure that fits any product |
+| Implementation integrity | Repeated shortcuts, design-system drift, misleading or decorative content, structure that fits any product, a bare page (a part of `taste-and-originality.md` section 9 missing, or a decoration, entrance or icon removed without the person's word) |
 
 For native screens the dimensions are accessibility, performance, appearance and theming, platform conformance (the most important: does it read as native or as a ported website?) and adaptivity. See `native-apple.md`.
 
