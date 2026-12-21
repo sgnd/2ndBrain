@@ -44,9 +44,10 @@ While coding, watch selector specificity so section and element rules do not can
 ## 4. Restraint
 
 - Spend boldness in one place. Let one element be the memorable thing. Keep everything around it quiet and disciplined.
-- Cut any decoration that does not serve the brief. Before leaving the house, look in the mirror and remove one accessory.
+- Restraint is about where boldness goes, not about how many parts the page has. A page still carries every part of section 9 that fits its kind.
+- A decoration that does not serve the brief is reworked until it does: its tokens, its timing, its tie to the subject. Removing a decoration, entrance, icon or illustration that is already there needs the person's word, and the report lists each one removed.
 - Visual structure is information. Borders, numbering, labels and dividers should encode something about the content. Numbered markers (01, 02, 03) are right only when the content truly is a sequence.
-- One authored moment: a single page-load sequence or a single reveal lands better than scattered effects. A fade-and-slide-up on every section and a hover lift on every card are the generic default. Motion that answers an action and shows what changed is welcome.
+- One authored moment: a single page-load sequence or a single reveal lands better than scattered effects. A fade-and-slide-up on every section and a hover lift on a card that links nowhere are the generic default. The hover and press layer on linked cards and controls (section 6, rule 7) is required. Motion that answers an action and shows what changed is welcome.
 - Typography carries personality. Choose faces for this brief, not the ones you would reach for on any project. Follow a classic type scale, intentional weights and widths. When type is the visual element, treat it as an active part of the design.
 - Do not accent a single word or phrase in a headline with italic, bold or color. Do not use all caps for labels or add labels above content that needs none.
 - Keep line lengths under about 80 characters. Serif body gets slightly more line height than sans.
@@ -69,7 +70,7 @@ Rules that hold for every page, whatever the style. The brief can override a sty
 | 7 | Every animation has a reduced-motion fallback, and content is visible with scripting off |
 | 8 | No invented metric, testimonial, logo wall or case-study count. Ask before replacing factual copy or adding a claim |
 | 9 | No eyebrow, and no label in tracked capitals or small caps. Labels, captions, table heads, tags and nav links are the body face, a step smaller, sentence case, untracked |
-| 10 | No middle-dot meta strings, no arrow glued to link text, no decorative status dots |
+| 10 | No middle-dot meta strings, no arrow glued to link text, no status dot that marks no state |
 | 11 | No purple-to-blue gradient, no card inside a card, no emoji as an icon, no hand-drawn browser or OS window |
 | 12 | The hero's headline, one sentence and the primary action are all visible without scrolling at 1280 by 800 |
 | 13 | Marketing pages only: about 80 words on any one screen. The hero's text is the headline, one sentence and its actions |
@@ -114,6 +115,21 @@ Ask of every finished page and screen:
 2. Is anything tilted, staggered, cut or overlapping without a reason?
 3. Is the first screen the work itself, not a mood?
 4. Which single element is the memorable one, and is everything else quiet enough?
-5. What would you remove?
+5. Which part of section 9 is missing, and what would you rework?
 
 Then name what the client still has to supply: photographs, logos, real numbers, text. A page that carries stand-ins says where they are.
+
+## 9. Required parts: rich, not bare
+
+Removing slop leaves a gap, and a page with only the gap reads as unfinished: stiff, flat, no icons, nothing that moves. A professional designer adds the parts below. They are required where the table says so, and a missing one is a finding. The slop rules decide the form of each part (no generic AI glyph, no stock character, no fade on every card), never whether the part is there.
+
+| Part | Marketing or product page | App screen |
+|---|---|---|
+| Icons | One family, one stroke. An icon for every feature point, action, navigation item and status. Where the family has none that fits, draw one in its style | One family. An icon for every navigation item, tool action and status; a label beside it where the meaning is not certain |
+| Illustration | At least one original picture of the subject that is not a screenshot: a diagram of how it works, the flow of its data, its parts. Isometric or layered depth fits technical subjects (software, infrastructure, networks, devices). A place uses photographs instead (section 6) | In the empty state, the first run and the success state, in the product's style |
+| Motion | The hero enters once on load. One authored moment, two on a long page, each inside its own section: a diagram that runs, the product doing its job. A reduced-motion version of each | State changes: open, close, add, remove, reorder, following the gate in `motion.md` |
+| Micro-interactions | Every control answers: hover, press, focus. Copy shows a short confirmation; a form field shows its state as the person types | The same, plus drag, toggle and selection feedback |
+| Depth | An elevation scale in use: a framed product view, layered panels, at least one change of ground between sections | The elevation scale for menus, sheets and dialogs |
+| States | Every state of `states.md` that the page has | Every state of `states.md` |
+
+Before the build, list in the plan (section 3) which form each part takes on this page. After the build, check each one in the render. A page that is not slop and not bare passes both lists of `SKILL.md`.

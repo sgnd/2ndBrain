@@ -1,6 +1,6 @@
 # Motion
 
-Decide whether something should move, then how. The first answer is often "no", and removing an animation is a valid fix. Use the project's own motion tokens, curves and library first. Values here are starting points for desktop web: small elements move faster and shorter than large ones, and full-screen transitions on mobile run longer and travel farther.
+Decide whether something should move, then how. The gate below decides by how often it is seen: interface used many times a day moves little or not at all, and a page seen once or rarely (a marketing page, onboarding, a success or an empty state) has motion as a required part (`taste-and-originality.md`, section 9). An animation that is already there is retuned before it is removed, and removing it needs the person's word. Use the project's own motion tokens, curves and library first. Values here are starting points for desktop web: small elements move faster and shorter than large ones, and full-screen transitions on mobile run longer and travel farther.
 
 Adapted from emilkowalski/skills (design engineering, animate, review, choreograph, gestures, animation performance and apple design skills, MIT) and from jakubkrehel/skills (the better-motion skill, MIT, pin 672ae44ace6a: spring and press values, enter, exit and icon-swap recipes). Some physical-motion text follows Apple's public design talks as summarized in the first source. The press-scale choice, the reduced-motion policy and the decision about spring bounce are ours; see `../SOURCES.md` for the contradictions we resolved.
 
@@ -30,7 +30,7 @@ If you cannot name it, do not build it. Also check function: data a person reads
 
 Every animated state change also leaves a static cue (color, icon, label). Motion is never the only channel.
 
-If the answer is "no animation", say so and offer the instant alternative. Producing zero lines of motion code is a good result.
+If the answer is "no animation", say so and offer the instant alternative. For interface seen many times a day, zero lines of motion code is a good result. For a page seen once, zero motion is a bare page.
 
 ## 2. Pick the cheapest tool
 

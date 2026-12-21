@@ -85,6 +85,7 @@ Polish only after the interaction is sound. Details: `references/surfaces-and-ic
 - Depth carries meaning (layering, state), not decoration. One elevation scale.
 - One icon family and stroke per surface. Icons take their color from text color.
 - Hover styling only where hover exists.
+- Icons, illustration and depth are parts of the design, not polish to skip. Which parts each kind of page and screen carries: `references/taste-and-originality.md`, section 9.
 
 ### 6. States
 
@@ -96,7 +97,7 @@ Default, hover, focus, pressed, disabled, loading, empty, error, success, partia
 
 Decide whether it should move before deciding how. Details and exact values: `references/motion.md`.
 
-1. How often is it seen? Repeated hundreds of times a day, or started from the keyboard: no animation.
+1. How often is it seen? Repeated hundreds of times a day, or started from the keyboard: no animation. Seen once or rarely (a marketing page, onboarding, a success or an empty state): motion is a required part, `references/taste-and-originality.md`, section 9.
 2. What is the purpose: feedback, spatial continuity, state change, preventing a jarring change, explanation. "It looks cool" on something seen often is a reason to stop.
 3. Pick the cheapest tool: CSS transition, then CSS animation, then Web Animations, then a library for springs and shared layout.
 4. Animate `transform` and `opacity`. Use ease-out for entering and leaving, short durations, transitions (not keyframes) for anything the user can trigger twice in a second.
@@ -109,7 +110,8 @@ The default output of a model clusters on a few looks. Escape them on purpose. D
 
 - Write a small plan first: palette (4 to 6 named values), type roles, layout idea, the one memorable thing. Then test the plan: would you arrive at the same one for any similar brief? If so, change the part that is generic.
 - Spend boldness in one place. Quiet everything around it.
-- Cut decoration that serves nothing. Before you finish, remove one accessory.
+- Rich, not bare. Avoiding slop takes out the cheap form of a part, never the part. A page or screen carries the icons, illustration, motion, micro-interactions and depth its kind needs (`references/taste-and-originality.md`, section 9).
+- A decoration that serves nothing is reworked until it does: its tokens, its timing, its tie to the subject. Removing a decoration, entrance, icon or illustration that is already there needs the person's word, and the report lists each one removed.
 - Words are design material. Name things by what people understand. A button says what happens. Failures explain and offer a way out. Empty screens invite one action. See `references/interface-copy.md`.
 
 ### 9. Adapt, then review
@@ -134,6 +136,7 @@ Answer each with something you saw or measured. "Looks fine" is not an answer.
 11. You say what you could not check (no real device, no browser, one theme only) instead of implying it was checked.
 12. Sibling check, when the maker has other products: read this page next to their pages and list what matches: section order, headline shape, class names, footer, promise. A page whose list is more than one item is reworked until, with the names and logos hidden, a reader could still tell the products apart.
 13. A product that is not built yet gets one screen: what it will be, who it is for, a plain line that it is not available yet, and a way to hear when it ships that collects nothing it does not need (watching the repository's releases, for example). No list of future features and no list of what is missing.
+14. Not bare: every part of `references/taste-and-originality.md`, section 9, that fits this kind of page or screen is there, and each was looked at in the render. A missing part is a finding, as a slop tell is. Nothing that was there before was removed without the person's word.
 
 ## Worked example
 
@@ -144,7 +147,7 @@ A request: "Make the notifications panel nicer."
 3. Type and color: the project's role scale, tabular figures for times, unread marked with weight and a dot plus a text cue, not color alone. Measured in light and dark.
 4. States: empty ("You are up to date" with a link to settings), loading skeleton with the final row layout, error with a retry, one item, 1,000 items virtualized, a 90-character sender with an unbroken email, right to left, 200 percent zoom.
 5. Motion: the panel opens from the bell with the trigger as origin, about 200ms ease-out, and closes faster. Opened by keyboard shortcut means no open animation. Rows do not stagger. Reduced motion becomes a short fade.
-6. Taste: no card-in-card rows, no gradient header, no decorative status dot. The one memorable thing is the clear grouping.
+6. Taste: no card-in-card rows, no gradient header, no status dot that marks no state. Each row keeps the icon of its kind (mention, review, failed job) from the one icon family. "Mark all read" answers with a short check that cross-fades back to its label. The empty state gets a small drawing in the product's style beside its one action. The one memorable thing is the clear grouping.
 7. Check, then say what was not verified (no real phone, one theme only, and so on).
 
 ## Slop tells to cut on sight
@@ -159,11 +162,22 @@ These are defaults, not bans: a brief that asks for one earns it. When the axis 
 - Emoji or a font glyph standing in for an icon. Mixed icon families.
 - A logo row or "trusted by" strip with no real customers. Stat cards with invented numbers.
 - A default dashboard shell (sidebar, four stat cards, a chart, a table) chosen before anyone asked what the screen is for.
-- Meta strings joined with middle dots, an arrow appended to every link, decorative status dots.
-- The same fade-and-slide entrance on every section. Hover lifts on every card.
+- Meta strings joined with middle dots, an arrow appended to every link, status dots that mark no state.
+- The same fade-and-slide entrance on every section. A hover lift on a card that links nowhere.
 - The page of one product built from the template of a sibling product of the same maker: the same section order, class names, footer, headline formula or tagline shape.
 - Copy on a product page that reads like a test report: commit hashes, version numbers in the body, "and no more", "every example runs on vX", a list of what is not built yet.
 - A row of three or four boxed facts as a section. Short headings that end with a full stop, used as a formula.
+
+## Bare tells to fix on sight
+
+A page can pass every slop check and still read as unfinished. These are the opposite failure: the parts a professional designer adds are missing. Each one is a finding.
+
+- No icon on any feature, action, navigation item or status.
+- No picture of the subject but text and one screenshot: no illustration, diagram or scene that shows how the thing works.
+- Nothing answers the pointer: no hover, press or focus change. A page seen once has no entrance and no authored moment.
+- Every section the same flat ground with text on it: no layered surface, no depth, no change of ground.
+- An empty, loading or success state that is one line of grey text.
+- A decoration, entrance or icon taken out in a clean-up with nothing in its place.
 
 ## What this skill does not cover
 
@@ -190,6 +204,6 @@ If two skills disagree on how a UI should behave for keyboard, screen reader or 
 | `references/states.md` | Designing every state of a component, worst-case data, plural and locale pitfalls |
 | `references/motion.md` | Whether and how to animate: values, recipes, choreography, gestures, performance |
 | `references/native-apple.md` | iOS, iPadOS and macOS design: platform fit, text styles, materials, adaptivity, review rubric |
-| `references/taste-and-originality.md` | Escaping generic output, the plan-then-review pass, marketing page rules, brand truth |
+| `references/taste-and-originality.md` | Escaping generic output, the plan-then-review pass, marketing page rules, brand truth, the parts each kind of page and screen needs (section 9) |
 | `references/interface-copy.md` | Labels, errors, empty and loading text, confirmations |
 | `references/review-rubric.md` | Reviewing a screen: cognitive load, heuristics, personas, severity, report format |

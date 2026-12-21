@@ -50,6 +50,7 @@ Each skill ends with a "does not cover" section that names where other work belo
 |---|---|
 | Keyboard, focus, screen reader, contrast or text size in a design or in code | `check-accessibility`. `design-interface`, `write-web` and `write-swift` point to it. Where `write-web` or `write-swift` disagrees with it, the stricter rule stands. |
 | How an interface looks (color, type, spacing, motion) | The project's design system first, then `design-interface`. `write-web` leaves visual values to them. |
+| A ban on a slop pattern against a part the design needs (icons, illustration, motion, micro-interactions, depth) | Both hold. A ban decides the form of a part, never whether the part is there: `design-interface`, `references/taste-and-originality.md` section 9, lists the parts each kind of page needs. A decoration already in place is reworked, not removed, unless the person says so. |
 | Words inside an interface (labels, errors, empty states) against page and marketing copy | `design-interface` for interface text. `grow-product` for positioning, conversion and landing copy. `write-docs` points to both. |
 | Test process against how to write the test in one language | `test-code` for process. The language skill (`write-go`, `write-swift`, `write-web`) for details of the language. |
 | The regression test for a bug | `fix-bugs` says when it is written and that it fails before the fix. `test-code` says how to write it well. |

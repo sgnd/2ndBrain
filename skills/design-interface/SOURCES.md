@@ -40,6 +40,8 @@ Files that adapt Apache-2.0 text say so at their top ("Adapted from <source> (Ap
 - The settings-page guidance (`structure-and-layout.md` section 11): when to autosave and when to use a Save button, grouping, and how a sidebar of categories becomes a phone list.
 - The merge of the copy rules into one reference, with a check that the final text is as short as it can be without losing meaning or recovery.
 - Three slop tells (a sibling product's template, copy that reads like a test report, boxed fact rows and full-stop headings) and the checks 12 (sibling check) and 13 (one screen for a product not built yet), 2026-12-19: from an audit of seven landing pages one maker's agents built in one day, which shared a template and read as AI-made.
+- The required parts (`taste-and-originality.md` section 9, the bare tells and check 14 of `SKILL.md`): icons, illustration, motion, micro-interactions, depth and states that a page or screen carries by its kind. They answer a failure we saw: pages that passed every slop rule and still read as stiff and unfinished.
+- A decoration, entrance, icon or illustration already in place is reworked, not removed, unless the person says so. This replaces the source lines "remove one accessory" (`frontend-design`) and "removing an animation is a valid fix" (`emilkowalski/skills`, `better-motion`), which agents read as an order to take parts out.
 
 ## Left out on purpose
 
