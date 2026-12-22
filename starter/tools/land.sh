@@ -82,7 +82,7 @@ kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot rea
 # A record for an earlier head only: a commit was pushed after ship. Landing now would leave the plan by hand, so ship.sh
 # runs again (all its checks on the new head) and posts a record for this head on the same pull request.
 if [ -z "$rec" ]; then
-  prev=$(awk -F'\t' -v me="$me" '$1 == me && index($2, "kit-ship: head=") == 1 { l = $2 } END { print l }' "$T/comments" | sed -n 's/^kit-ship: head=\([0-9a-f]*\) .*/\1/p')
+  prev=$(awk -F'\t' -v me="$me" 'me == $1 && index($2, "kit-ship: head=") == 1 { l = $2 } END { print l }' "$T/comments" | sed -n 's/^kit-ship: head=\([0-9a-f]*\) .*/\1/p')
   [ -z "$prev" ] || no "the ship record is for an earlier head ($prev), not $sha: run ship.sh again on the branch of the pull request (it checks the new head and posts a record for it, without a second pull request), then land.sh"
 fi
 rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
