@@ -338,8 +338,9 @@ branch:
 | `ship.sh` says | The way past |
 |---|---|
 | `uncommitted changes` | `git status`, then commit what belongs to the change and move the rest away; `sh $KIT/tools/ship.sh "<title>" body.md` |
-| `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main`, run your checks again, then `ship.sh` |
+| `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main -m "<area>: merge main"` (a subject `check-commits.sh` passes; git's own "Merge remote-tracking branch ..." does not), run your checks again, then `ship.sh` |
 | `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
+| `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
 | A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
 
 A new branch for a commit that fails the checks, with `<old>` the branch of the refused pull request:
@@ -370,8 +371,8 @@ A repository without CI has no check that can be green, so `land.sh` refuses it 
   ```
 
   For example `Local gate: passed on <the 40 characters of the head sha>: sh tests/run.sh, shellcheck tools/*.sh`.
-  A line for another head, a list item, a line that says anything but `passed`, or one that names no command does
-  not count.
+  A line for another head, a list item, a line that says anything but `passed`, or one that names nothing after the
+  second colon does not count.
 - `post-review.sh` refuses a `Verdict: ready` review without that line before it posts it, with the line to add.
 - `land.sh` then reads no check (it calls `merge-when-green.sh --no-ci`) and no CI run on the default branch: its last
   line ends `main: no CI (products.<name>.ci is none)`. `merge-when-green.sh` by itself refuses such a product.

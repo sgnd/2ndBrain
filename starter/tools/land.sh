@@ -48,8 +48,7 @@
 #   3. merge-when-green.sh: every check on the head passed; with ci = none no check is read (--no-ci, after step 2).
 #      The wait for them comes before the reviews are read; a check that runs again after that is a refusal, not a
 #      second wait. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
-#      with an empty body (for a public repository whose pull request
-#      text should not enter the history).
+#      with an empty body (for a public repository whose pull request text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
 #   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
 #      changed to "Refs #n" after ship takes the issue out, a text never adds one. The rows of the record, and the
