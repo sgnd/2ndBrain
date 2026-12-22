@@ -51,8 +51,8 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.neutral_squash` | no | merge-when-green.sh and land.sh: yes means the squash commit holds the pull request title and number only, with an empty body, for a public repository whose pull request text should not enter the history (default no: GitHub's own text) |
 | `products.app.min_checks` | 1 | merge-when-green.sh: the least passing checks that count as a real CI run (default 1) |
 | `products.app.required_checks` | lint,test | merge-when-green.sh: names of checks that must all pass, separated by commas (default none: set it) |
-| `products.app.require_review` | no | land.sh: yes means every change needs a posted review, not only a large one (default no) |
-| `products.app.require_skills_line` | no | land.sh: yes means the pull request text and every "Verdict: ready" review need a line `Skills read: <names>`, the skills the work and the read loaded; for a pull request of a bot only the review (default no) |
+| `products.app.require_review` | yes | land.sh: yes means every change needs a posted review that says `Verdict: ready` on its head; no means only a change larger than review_lines, one on review_paths or one of 100 or more files does. Another value stops the tool (default yes) |
+| `products.app.require_skills_line` | no | ship.sh and land.sh: yes means the pull request text and every "Verdict: ready" review need a line `Skills read: <names>`, the skills the work and the read loaded; for a pull request of a bot only the review (default no) |
 | `products.app.require_other_reviewer` | no | land.sh: yes means a review by the pull request's author does not count (default no) |
 | `products.app.since_pr` | 0 | sync-check.sh: pull requests up to this number are not checked for a row |
 | `products.app.also_lists` | other/planned-work.md | sync-check.sh: other lists, separated by commas only (a path may hold spaces; blanks around a name are trimmed), that may hold the row of an issue of this repository (default: none). A list that cannot be read is NOT CHECKED, never in sync |

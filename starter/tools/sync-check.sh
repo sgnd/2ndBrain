@@ -5,9 +5,13 @@
 #   not set), and every read of GitHub names that repository, so the folder does not change what is read.
 # Mismatches, in this order:
 #   duplicate-id            one ID on two rows
+#   bare-issue-address      an issue address right after an "Issue: <address>" of a row's text, with only blanks,
+#                           commas or semicolons between, and no "Issue:" word of its own: the row does not link it
 #   done-row-open-issue     the row is done or dropped, an issue it links is still open (one line for each; a row may
 #                           link several issues, see docs/planned-work.md)
 #   open-row-closed-issue   the row is open, every issue it links is closed
+#                           (only the issues of this repository are read: an issue of another repository is never
+#                           known as closed or open, and the "in sync" line says how many rows link one)
 #   issue-without-row       an open issue that no row links and whose title names no row
 #   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" only links it), the
 #                           row is still open and does not record that pull request (its address with this owner and
@@ -100,8 +104,9 @@ badpin=$(awk -F'\t' '{ n = split($2, a, "|"); if (n != 3 || a[1] !~ /^[A-Za-z0-9
 [ -z "$badpin" ] || { echo "$kit_name: $badpin must read owner/repo|path|pattern (a pipe is written \\| in the organization file; the pattern holds no pipe)" >&2; exit 2; }
 cant() { echo "SUMMARY $R: NOT CHECKED ($*)"; exit 2; }
 rows >"$T/rows" || cant "cannot read the list"
-# Rows kept in another list (products.<name>.also_lists): their IDs and issues, so an issue of this repository
-# whose row is there is not reported as having no row. Nothing else is read from those lists.
+# Rows kept in another list (products.<name>.also_lists): their IDs and every issue they link (the last field of
+# rows.awk), so an issue of this repository whose row is there is not reported as having no row. Nothing else is read
+# from those lists.
 : >"$T/others"
 also=$(pkey also_lists "") || exit 2
 # The names are separated by commas only (a path may hold a space); blanks around a name are trimmed.
@@ -112,7 +117,7 @@ while IFS= read -r l; do
   [ -f "$l" ] || { echo "$kit_name: products.<name>.also_lists names $l, which is not a file" >&2; exit 2; }
   # The rows go to a file first: the status of a pipeline is that of its last command, and would hide a failed read.
   ( rows "$l" ) >"$T/alsorows" || cant "cannot read the list $l"
-  cut -f1,3 "$T/alsorows" | tr '\t' '\n' >>"$T/others"
+  cut -f1,7 "$T/alsorows" | tr -s '\t ' '\n' >>"$T/others"
 done <"$T/alsolists"
 kit_gh issue list -R "$R" --state all --limit 1000 --json number,state,title \
   -q '.[] | "\(.number)\t\(.state)\t\(.title)"' >"$T/issues" || cant "cannot read the issues"
@@ -188,11 +193,22 @@ if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ]; then
 fi
 
 awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
+  # bare: each issue address that follows an "Issue: <address>" of a text with only blanks, commas or semicolons
+  # between and no "Issue:" word of its own. rows.awk reads an address only after the word, so the row does not link it.
+  function bare(id, g,   a) {
+    while (match(g, /[Ii]ssue: *https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+/)) {
+      g = substr(g, RSTART + RLENGTH)
+      while (match(g, /^[ ,;]+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+/)) {
+        a = substr(g, RSTART, RLENGTH); sub(/^[ ,;]+/, "", a); g = substr(g, RSTART + RLENGTH)
+        print "bare-issue-address\t" id "\t" a " follows an Issue: address without its own Issue: word, so the row does not link it" >> OUT
+      }
+    }
+  }
   BEGIN { rr = tolower(R); gsub(/[.]/, "[.]", rr) }
   # Issue keys are matched in lower case (GitHub names have no letter case) and printed as written.
   BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[tolower(oo[q])] = 1 }
   # $7 holds every issue the row links, separated by spaces.
-  FILENAME == ARGV[1] { n[$1]++; st[$1] = $2; lnk[$1] = $7; stat[$1] = $4; nlk = split($7, ls, " "); for (q = 1; q <= nlk; q++) byissue[tolower(ls[q])] = $1; next }
+  FILENAME == ARGV[1] { bare($1, $6); bare($1, $4); n[$1]++; st[$1] = $2; lnk[$1] = $7; stat[$1] = $4; nlk = split($7, ls, " "); for (q = 1; q <= nlk; q++) byissue[tolower(ls[q])] = $1; next }
   FILENAME == ARGV[2] { k = tolower(R "#" $1); ist[k] = $2; ttl[k] = $3; shown[k] = R "#" $1; next }
   {
     pr = $1; body = $2; named = ""; noneok = 0
@@ -244,7 +260,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   }' "$T/rows" "$T/issues" "$T/merged"
 
 total=0; line="SUMMARY $R:"
-for g in duplicate-id done-row-open-issue open-row-closed-issue issue-without-row open-row-merged-pr merged-pr-without-row done-row-without-pr tag-without-release release-without-rollback stale-pr release-not-known; do
+for g in duplicate-id bare-issue-address done-row-open-issue open-row-closed-issue issue-without-row open-row-merged-pr merged-pr-without-row done-row-without-pr tag-without-release release-without-rollback stale-pr release-not-known; do
   c=$(awk -F'\t' -v g="$g" '$1 == g' "$T/out" | wc -l | tr -d ' ')
   total=$((total + c)); [ "$c" = 0 ] || line="$line $g=$c"
   [ "$summary" = 1 ] || awk -F'\t' -v g="$g" '$1 == g { print g " " $2 ": " $3 }' "$T/out" | sort
@@ -255,6 +271,10 @@ else
   blind="stale-pr counts commits only, so a comment or a review does not keep a pull request fresh"
   [ -z "$cutnote" ] || blind="$blind; $cutnote"
 fi
+# The issues of other repositories are not read: a row that links one is never called closed, and a done one is not
+# checked against it.
+nother=$(awk -F'\t' -v R="$R" '{ n = split($7, l, " "); for (k = 1; k <= n; k++) { r = l[k]; sub(/#.*/, "", r); if (tolower(r) != tolower(R)) { c++; break } } } END { print c + 0 }' "$T/rows")
+[ "$nother" = 0 ] || blind="$blind; $nother row(s) link issues of other repositories, which are not read: such a row is never called closed, and a done one is not checked against them"
 if [ -z "$noticedir" ] && [ ! -s "$T/pins" ]; then blind="$blind; release-not-known is off (no release_notice_dir, no release_pin row)"
 else
   reads=; [ -z "$noticedir" ] || reads="$reads, the notice notes in release_notice_dir (only above since_release)"

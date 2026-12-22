@@ -39,7 +39,9 @@ present() {
 }
 sha() { git -C "$1" rev-parse HEAD; }
 
-# fx <name> [visibility]: a fresh remote, clone, organization file, list and stub, in $F.
+# fx <name> [visibility]: a fresh remote, clone, organization file, list and stub, in $F. The organization file sets
+# require_review to no, so that a small change lands without a review where a test is about another rule; the
+# default, a ready review on every head, has tests of its own.
 fx() {
   F=$T/$1; vis=${2-public}; visrow=; [ -z "$vis" ] || visrow="| \`products.app.visibility\` | $vis |"
   mkdir -p "$F/gh/runs" "$F/gh/checks" "$F/notes"
@@ -53,6 +55,7 @@ fx() {
 | \`products.app.prefix\` | AB |
 $visrow
 | \`products.app.review_lines\` | 40 |
+| \`products.app.require_review\` | no |
 | \`private.word.1\` | \`Secret Project Q\` |
 | \`private.allow.1\` | \`github\\.com/demo/app\` |
 EOF
@@ -1515,7 +1518,7 @@ rv maintainer COMMENTED "Verdict: not ready" 2026-12-07T12:00:00Z
 t "land: a not ready on the second page of reviews holds the change" 1 "(maintainer: not ready)" landdry
 norv; RVC=0000000000000000000000000000000000000000; i=1; while [ $i -le 101 ]; do rv maintainer COMMENTED ""; i=$((i + 1)); done; RVC=$VH
 t "post-review: reads its review back on the second page, after reviews of an earlier head" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvyes"
-sed -i.bak '/require_review/d' "$KIT_ORG"
+sed -i.bak '/require_review` | yes/d' "$KIT_ORG"
 echo 2 >"$STUB_DIR/reviews-fail"
 t "land: a second page that cannot be read is a refusal" 1 "NOT LANDED $V: cannot read the reviews" landdry
 echo 1 >"$STUB_DIR/reviews-fail"
@@ -1534,6 +1537,9 @@ for k in additions deletions files author comments; do
   t "land: $k that cannot be read are a refusal that says so" 1 "NOT LANDED $V: cannot read the $k of the pull request" landdry
   rm "${STUB_DIR:?}/pr-view-fails/$k"
 done
+: >"$STUB_DIR/pr-view-fails/body"
+t "land: a text that cannot be read is a refusal, before the merge" 1 "NOT LANDED $V: cannot read the text of the pull request" landdry
+rm "${STUB_DIR:?}/pr-view-fails/body"
 t "land: and with every answer readable the same change passes" 0 "would squash-merge" landdry
 # A product can ask every pull request text and every ready verdict to name the skills the work read.
 printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
@@ -1662,6 +1668,156 @@ t "ship: public_ids yes takes the row ID as before" 0 "row AB02" env KIT_ORG="$K
 t "ship: a private repository takes the row ID whatever public_ids says" 0 "row AB02" env KIT_VISIBILITY=private sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 t "ship: a visibility that cannot be read keeps the row ID out" 1 "$right" env KIT_VISIBILITY=weird sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 git checkout -q main
+
+# ---------------------------------------------------------------- no ready review on the head
+# By default every head needs a review that starts with "Verdict: ready", whatever the reason none is there.
+fx noready
+sed -i.bak '/require_review/d' "$KIT_ORG"
+mkpr feat/nr "docs: add nr" "Row: AB01"; NR=$PR; NRH=$H; mark
+printf 'Verdict: ready\n\nRead. Secret Project Q is named.\n' >"$F/rvp"
+t "post-review: refuses a review with private text" 1 "private text" sh "$tools/post-review.sh" "$NR" "$F/rvp"
+t "land: after a refused review, a small change with no ready review on its head is refused" 1 "NOT LANDED $NR: no ready review on $NRH" sh "$tools/land.sh" "$NR" "$NRH"
+present "land: it says how to post one" 'post an independent review on'
+t "land: nothing was merged without the review" 0 "OPEN" cat "$STUB_DIR/pr/$NR/state"
+t "land: the row stays open" 0 "Open (2026-12-01)" grep '^| AB01' "$F/notes/gaps.md"
+printf 'Verdict: ready\n\nRead by a session that did not write it.\n' >"$F/rvok"
+sh "$tools/post-review.sh" "$NR" "$F/rvok" >/dev/null
+: >"$STUB_DIR/reviews-empty"
+t "land: reviews that answer empty are no ready review" 1 "NOT LANDED $NR: no ready review on $NRH" sh "$tools/land.sh" "$NR" "$NRH" --dry-run
+rm "${STUB_DIR:?}/reviews-empty"
+t "land: with the ready review read the same change lands" 0 "LANDED $NR" sh "$tools/land.sh" "$NR" "$NRH"
+printf '| `products.app.require_review` | Yes |\n' >>"$KIT_ORG"
+mkpr feat/nv "docs: add nv" "Row: AB02"; NV=$PR; NVH=$H; mark
+t "land: a require_review other than yes or no stops the tool, it asks for no less" 1 "require_review is yes or no, not Yes" sh "$tools/land.sh" "$NV" "$NVH" --dry-run
+printf '| `products.app.require_review` | no |\n' >>"$KIT_ORG"
+t "land: with require_review no a small change lands without a review" 0 "would squash-merge" sh "$tools/land.sh" "$NV" "$NVH" --dry-run
+
+# ---------------------------------------------------------------- reads of the checks that fail
+fx readfail
+mkpr feat/rf "docs: add rf" "Row: AB01"; RF=$PR; RFH=$H; mark
+echo fail >"$STUB_DIR/checks-fail"
+t "merge-when-green: a read of the checks that fails once is read again" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
+echo empty >"$STUB_DIR/checks-fail"
+t "merge-when-green: an empty answer of the checks is read again" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
+printf 'fail\nempty\nfail\n' >"$STUB_DIR/checks-fail"
+t "merge-when-green: checks that cannot be read in three reads are said so" 1 "could not read the checks of $RFH" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
+present "merge-when-green: it says to try again" "try again"
+absent "merge-when-green: a failed read is not called no checks" "no checks on"
+rm -f "${STUB_DIR:?}/checks/$RFH"
+t "merge-when-green: a head with no checks is still called so" 1 "no checks on $RFH" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
+absent "merge-when-green: no checks is not a failed read" "could not read"
+echo "PENDING test" >"$STUB_DIR/checks/$RFH"; : >"$STUB_DIR/checks-exit-8"
+t "merge-when-green: a running check is waited for, also when gh exits 8 for it" 1 "checks still running after 3 reads" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
+rm "${STUB_DIR:?}/checks-exit-8"; mark
+mkdir -p "$STUB_DIR/pr-view-fails"
+for k in headRefOid baseRefName isDraft; do
+  : >"$STUB_DIR/pr-view-fails/$k"
+  t "merge-when-green: a $k that cannot be read is said so" 1 "could not read the $k of pull request $RF" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
+  rm "${STUB_DIR:?}/pr-view-fails/$k"
+done
+printf 'fail\nfail\nfail\n' >"$STUB_DIR/checks-fail"
+t "land: checks that cannot be read are said so, not called no checks" 1 "NOT LANDED $RF: could not read the checks of $RFH" sh "$tools/land.sh" "$RF" "$RFH"
+t "land: nothing was merged on a failed read" 0 "OPEN" cat "$STUB_DIR/pr/$RF/state"
+echo fail >"$STUB_DIR/checks-fail"
+t "land: a read of the checks that fails once is read again, and it lands" 0 "LANDED $RF" sh "$tools/land.sh" "$RF" "$RFH"
+
+# ---------------------------------------------------------------- land closes what the text closes, and marks a row by all its issues
+# A text changed to "Refs #n" after ship: the record bounds what is closed, the text can only take an issue out.
+fx refsafter
+t "land: a row with an issue, for a text changed after ship" 0 - sh "$tools/issue-for-row.sh" AB02
+mkpr feat/ra "docs: add ra" "Closes #1"; L=$PR; LH=$H; mark
+printf 'Refs #1\n' >"$STUB_DIR/pr/$L/body"
+t "land: lands a change whose text now only refers to the issue" 0 "LANDED $L" sh "$tools/land.sh" "$L" "$LH"
+present "land: it says the text no longer closes the issue" "issue demo/app#1: the text no longer closes it, not closed"
+t "land: the issue the text only refers to stays open" 0 "OPEN" cat "$STUB_DIR/issue/1/state"
+t "land: and its row stays open" 0 "Open (2026-12-01)" grep '^| AB02' "$F/notes/gaps.md"
+t "land: no close call went out for it" 1 - grep -q "issue close 1" "$STUB_DIR/calls"
+# A row that links an issue of another repository that stays open is part done, not done.
+fx spans
+mkdir -p "$STUB_DIR/other/other/thing"; echo OPEN >"$STUB_DIR/other/other/thing/9"
+t "land: a row with an issue here" 0 - sh "$tools/issue-for-row.sh" AB02
+sed -i.bak 's#| demo/app\#1 |#| demo/app\#1 other/thing\#9 |#' "$F/notes/gaps.md"
+mkpr feat/sp "docs: add sp" "Closes #1"; L=$PR; LH=$H; mark
+t "land: a row whose issue in another repository is open is marked part done" 0 "row AB02: part done (still open: other/thing#9)" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+absent "land: it is not marked done" "row AB02: done"
+t "land: the row says Part done with the pull request and the open issue" 0 "Part done (2026-12-07): https://github.com/demo/app/pull/$L" grep '^| AB02' "$F/notes/gaps.md"
+present "land: the row names the issue still open" "Still open: other/thing#9"
+t "land: the issue here is closed" 0 "CLOSED" cat "$STUB_DIR/issue/1/state"
+t "land: no close call went to the other repository" 1 - grep -q "issue close 9" "$STUB_DIR/calls"
+fx spans-closed
+mkdir -p "$STUB_DIR/other/other/thing"; echo CLOSED >"$STUB_DIR/other/other/thing/9"
+t "land: a row with an issue here, the other one closed" 0 - sh "$tools/issue-for-row.sh" AB02
+sed -i.bak 's#| demo/app\#1 |#| demo/app\#1 Other/Thing\#9 |#' "$F/notes/gaps.md"
+mkpr feat/sc "docs: add sc" "Closes #1"; L=$PR; LH=$H; mark
+t "land: a row whose issues are all closed is marked done" 0 "row AB02: done" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+fx spans-unread
+t "land: a row with an issue here, the other one cannot be read" 0 - sh "$tools/issue-for-row.sh" AB02
+sed -i.bak 's#| demo/app\#1 |#| demo/app\#1 other/thing\#9 |#' "$F/notes/gaps.md"
+mkpr feat/su "docs: add su" "Closes #1"; L=$PR; LH=$H; mark
+t "land: an issue whose state cannot be read keeps the row part done and exits 3" 3 "row AB02: part done (state unknown: other/thing#9)" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+fx spans-row
+t "land: a row with an issue here that the text does not close" 0 - sh "$tools/issue-for-row.sh" AB01
+mkpr feat/sr "docs: add sr" "Row: AB01"; L=$PR; LH=$H; mark
+t "land: a row the text finishes, whose own issue stays open, is part done" 0 "row AB01: part done (still open: demo/app#1)" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+# A row whose issue cell holds two issues is found by either of them.
+fx twocell
+"$KIT_GH" issue create -R demo/app -t "AB02: one" >/dev/null; "$KIT_GH" issue create -R demo/app -t "AB02: two" >/dev/null
+sed -i.bak 's#^| AB02 \(.*\)| none | Open#| AB02 \1| demo/app\#1, demo/app\#2 | Open#' "$F/notes/gaps.md"
+mkpr feat/tc "docs: add tc" "$(printf 'Closes #1\nCloses #2')"; L=$PR; LH=$H; mark
+t "land: a row whose issue cell holds two issues is marked when both are closed" 0 "row AB02: done" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+t "land: that row says Done" 0 "Done (2026-12-07): https://github.com/demo/app/pull/$L" grep '^| AB02' "$F/notes/gaps.md"
+fx sync-otherrepo
+printf '| AB09 | g | P1 | S | o | - | demo/app#5 other/thing#9 | Open |\n' >>"$F/notes/gaps.md"; mis 5 OPEN "Something"
+t "sync-check: a row that links an issue of another repository is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+present "sync-check: and the line says that issue is not read" "1 row(s) link issues of other repositories, which are not read"
+fx sync-alsotwo
+printf '| ZZ07 | g | P1 | S | o | - | demo/app#5, demo/app#6 | Open |\n' >"$F/notes/other.md"
+printf '| `products.app.also_lists` | %s |\n' "$F/notes/other.md" >>"$KIT_ORG"
+mis 5 OPEN "First"; mis 6 OPEN "Second"
+t "sync-check: both issues of a row in an also_lists list whose issue cell holds two are known" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-bareaddr
+printf '| AB09 | g Issue: https://github.com/demo/app/issues/5 https://github.com/demo/app/issues/6, https://github.com/other/thing/issues/7 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+mis 5 OPEN "First"; mis 6 CLOSED "Second"
+t "sync-check: a bare issue address right after an Issue: address is reported, with the row and the address" 1 "bare-issue-address AB09: https://github.com/demo/app/issues/6 follows an Issue: address without its own Issue: word" sh "$tools/sync-check.sh"
+present "sync-check: and the next bare one too" "bare-issue-address AB09: https://github.com/other/thing/issues/7"
+sed -i.bak 's#^| AB09 .*#| AB09 | g Issue: https://github.com/demo/app/issues/5 Issue: https://github.com/demo/app/issues/6, Issue: https://github.com/other/thing/issues/7 | P1 | S | o | - | none | Open |#' "$F/notes/gaps.md"
+t "sync-check: with its own Issue: word before each address the row is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+sed -i.bak 's#^| AB09 .*#| AB09 | g Issue: https://github.com/demo/app/issues/5, see https://github.com/demo/app/issues/6 for the history | P1 | S | o | - | none | Open |#' "$F/notes/gaps.md"
+t "sync-check: an address in the prose after a word is no bare address" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-nootherrepo
+t "sync-check: with no such row the line does not say so" 0 "in sync" sh "$tools/sync-check.sh"
+absent "sync-check: no word of other repositories" "other repositories"
+
+# ---------------------------------------------------------------- the Skills read line, at ship and at land
+fx shipskills
+printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
+git checkout -q -b feat/sk origin/main; echo k >k.txt; git add k.txt; git commit -q -m "docs: add k"
+printf 'Row: AB01\n' >"$F/sk0"
+t "ship: require_skills_line refuses a text without a Skills read line, with the words of land" 1 'the text of the pull request has no line "Skills read: <names>" (products.app.require_skills_line is yes)' sh "$tools/ship.sh" "docs: add k" "$F/sk0"
+t "ship: the refused text was not pushed" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/heads/feat/sk
+printf 'Row: AB01\n- Skills read: waza\n1. Skills read: waza\n> Skills read: waza\n' >"$F/sk1"
+t "ship: a Skills read line that starts with - or a number, or is quoted, does not count" 1 'has no line "Skills read: <names>"' sh "$tools/ship.sh" "docs: add k" "$F/sk1" --dry-run
+printf 'Row: AB01\nSkills read: `\n' >"$F/sk3"
+t "ship: a Skills read line that names nothing does not count" 1 'has no line "Skills read: <names>"' sh "$tools/ship.sh" "docs: add k" "$F/sk3" --dry-run
+printf '| `products.app.require_skills_line` | maybe |\n' >>"$KIT_ORG"
+t "ship: require_skills_line other than yes or no stops the tool" 1 "require_skills_line is yes or no, not maybe" sh "$tools/ship.sh" "docs: add k" "$F/sk0" --dry-run
+printf '| `products.app.require_skills_line` | no |\n' >>"$KIT_ORG"
+t "ship: without the setting a text without the line ships" 0 "would push" sh "$tools/ship.sh" "docs: add k" "$F/sk0" --dry-run
+printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
+printf 'Row: AB01\n\nSkills read: `review-code`, `waza`\n' >"$F/sk2"
+t "ship: a Skills read line whose first name is in code marks ships" 0 "SHIPPED" sh "$tools/ship.sh" "docs: add k" "$F/sk2"
+V=$(printf '%s\n' "$OUT" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); VH=$(sha .); H=$VH; RVC=$VH; git checkout -q main; mark
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: `review-code`')"
+t "land: a Skills read line whose first name is in code marks counts, in the text and in the review" 0 "would squash-merge" landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n**Skills read:** `review-code`')"
+t "land: and in bold, with a name in code marks" 0 "would squash-merge" landdry
+for l in '- Skills read: `review-code`' '1. Skills read: review-code' 'Skills read: `'; do
+  norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$l")"
+  t "land: a review line \"$l\" does not count" 1 'a ready verdict without a line' landdry
+done
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: review-code')"
+printf 'Row: AB01\n\n- Skills read: `review-code`\n' >"$STUB_DIR/pr/$V/body"
+t "land: a text whose only Skills read line is a list item is held" 1 'no line "Skills read: <names>"' landdry
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
