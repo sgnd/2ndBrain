@@ -4,6 +4,7 @@
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
 # KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120),
+# KIT_READ_WAIT (seconds between two reads of the state or the merge commit after a merge call, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
 
@@ -230,6 +231,42 @@ skills_check() {
     *) echo "products.$(product).require_skills_line is yes or no, not $_s" ;;
   esac
   return 1
+}
+
+# ci_mode: products.<name>.ci, empty (the default: the product has CI checks) or none (no CI: a ready review records the
+# local gate instead). Another value prints the reason and returns 1, and the caller stops: a typing mistake never takes
+# a check away.
+ci_mode() {
+  _c=$(pkey ci "") || return 1
+  case $_c in ''|none) printf '%s\n' "$_c" ;; *) echo "products.$(product).ci is none or not set, not $_c"; return 1 ;; esac
+}
+
+# gate_line_re <sha>: a line "Local gate: passed on <sha>: <commands>", for grep -E and for the jq of gh alike, read
+# without letter case and without its start of line (each caller anchors it), with the same marks as skills_line_re.
+# The commands and their result are named after the second colon: a line that names nothing does not count. The sha
+# is the full head sha, checked by the caller (40 hex characters), so it holds no character a pattern reads.
+gate_line_re() { printf '%s' "[[:blank:]*_]*local gate[*_]*:[*_\`[:blank:]]*passed on[[:blank:]]+$1[[:blank:]]*:[*_\`[:blank:]]*[[:alnum:]]"; }
+
+# review_check <file> <head sha>: the rules land.sh holds a ready review to, for post-review.sh, so a review that land.sh
+# would not count is not posted. Prints nothing and returns 0 when the review is no "Verdict: ready" or meets them; else
+# prints the reason and the fix and returns 1.
+review_check() {
+  head -1 "$1" | grep -qiE '^Verdict: *ready$' || return 0
+  _s=$(pkey require_skills_line no) || return 1
+  case $_s in yes|no) ;; *) echo "products.$(product).require_skills_line is yes or no, not $_s"; return 1 ;; esac
+  if [ "$_s" = yes ] && ! grep -qiE "^$skills_line_re" "$1"; then
+    _w="it has none"
+    if grep -qiE '^[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]].*skills read' "$1"; then _w="the one it has is a list item"
+    elif grep -qiE '^[[:blank:]]*>.*skills read' "$1"; then _w="the one it has is quoted"; fi
+    echo "land.sh counts a ready review only with a line \"Skills read: <names>\" (products.$(product).require_skills_line is yes), and $_w: write it as a line of its own: Skills read: <names>"
+    return 1
+  fi
+  _c=$(ci_mode) || { echo "$_c"; return 1; }
+  if [ "$_c" = none ] && ! grep -qiE "^$(gate_line_re "$2")" "$1"; then
+    echo "products.$(product).ci is none, so land.sh counts a ready review only with the local gate it records on this head: write the commands run and their result as a line of its own: Local gate: passed on $2: <commands>"
+    return 1
+  fi
+  return 0
 }
 
 # private_names <string> [<string>]: the privacy gate on short texts that go public: a branch name, a title.

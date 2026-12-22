@@ -16,6 +16,7 @@
 #   1. The ship record for this head, or a review on this head (a pull request opened by hand has no record: it
 #      lands only with a review, and then the plan is not updated). A record for an earlier head only (a commit
 #      pushed after ship) is a refusal that says to run ship.sh again on the branch: it posts a record for the new head.
+#      When ship.sh refuses that head, docs/adopt.md, "When ship.sh refuses a new head", says the way past.
 #   2. Review: every change needs a review posted on this head (post-review.sh) that opens the gate, by the logged-in
 #      user or by a login with write access to the repository (on a public repository any account can post a review,
 #      so others do not count), whatever the reason none is there: a review that was never posted, a post that was
@@ -40,10 +41,14 @@
 #      accepts only a review by another login. With products.<name>.require_skills_line = yes the text (skills_check in
 #      lib.sh, the check ship.sh runs too) and every ready review need a line "Skills read: <names>"; a pull request of
 #      a bot (a login ending in [bot]) needs it in the review only.
-#   3. merge-when-green.sh: every check on the head passed. The wait for them comes before the reviews are read; a check
-#      that runs again after that is a refusal, not a second wait. With products.<name>.neutral_squash = yes the squash
-#      commit holds the title and the number only, with an empty body (for a public repository whose pull request
-#      text should not enter the history).
+#      With products.<name>.ci = none (a product without CI) every change needs a ready review, and that review needs
+#      the local gate it records on exactly this head, a line of its own "Local gate: passed on <full head sha>: <the
+#      commands run>". post-review.sh refuses to post a ready review without the lines this step asks for (review_check
+#      in lib.sh). Another value of ci than none stops the tool.
+#   3. merge-when-green.sh: every check on the head passed; with ci = none no check is read (--no-ci, after step 2).
+#      The wait for them comes before the reviews are read; a check that runs again after that is a refusal, not a
+#      second wait. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
+#      with an empty body (for a public repository whose pull request text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
 #   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
 #      changed to "Refs #n" after ship takes the issue out, a text never adds one. The rows of the record, and the
@@ -52,8 +57,9 @@
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
 #      The rows the record names as "part" are marked part done and stay open.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
-#      --no-main-run skips this, for a repository whose CI does not run on the default branch. Without it, a
-#      repository with no CI run on the default branch makes land.sh wait KIT_TRIES reads of KIT_WAIT seconds.
+#      --no-main-run skips this, for a repository whose CI does not run on the default branch; with ci = none it is
+#      skipped too ("main: no CI"). Without either, a repository with no CI run on the default branch makes land.sh
+#      wait KIT_TRIES reads of KIT_WAIT seconds.
 # Last line: "LANDED <pr> <merge commit> main: <runs>", "NOT LANDED <pr>: <why>" or "NOT KNOWN <pr>: <why>" (the merge
 # call ran but its result could not be read: check the pull request, then run land.sh again to update the plan).
 # It never uses --admin and never force pushes. Exit: 0 landed and main green, 1 not landed or main red,
@@ -72,6 +78,8 @@ no() { echo "NOT LANDED $pr: $*"; exit 1; }
 R=$(repo); b=$(branch)
 need_origin
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+ci=$(ci_mode) || no "$ci"
+noci=; [ "$ci" != none ] || noci=--no-ci
 
 # 1. The ship record: posted by the logged-in user, for this head.
 me=$(kit_login)
@@ -83,7 +91,7 @@ kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot rea
 # runs again (all its checks on the new head) and posts a record for this head on the same pull request.
 if [ -z "$rec" ]; then
   prev=$(awk -F'\t' -v me="$me" 'me == $1 && index($2, "kit-ship: head=") == 1 { l = $2 } END { print l }' "$T/comments" | sed -n 's/^kit-ship: head=\([0-9a-f]*\) .*/\1/p')
-  [ -z "$prev" ] || no "the ship record is for an earlier head ($prev), not $sha: run ship.sh again on the branch of the pull request (it checks the new head and posts a record for it, without a second pull request), then land.sh"
+  [ -z "$prev" ] || no "the ship record is for an earlier head ($prev), not $sha: run ship.sh again on the branch of the pull request (it checks the new head and posts a record for it, without a second pull request), then land.sh; when ship.sh refuses that head, see docs/adopt.md, \"When ship.sh refuses a new head\""
 fi
 rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
 if [ -n "$rec" ]; then
@@ -116,17 +124,20 @@ touched=$(head -1 "$T/touched")
 author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login) || author=
 [ -n "$author" ] || no "cannot read the author of the pull request"
 # The wait for green comes first, so that a verdict posted during it is read.
-green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
+# shellcheck disable=SC2086  # $noci is empty or one flag
+green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
-# starts with "Skills read:" and names something.
+# starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and
+# names something (the sha is a full one: merge-when-green.sh refused any other above).
 # shellcheck disable=SC2016  # a jq filter, not a shell text
 kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
   (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
   (.id // "-" | tostring),
-  (if (.body // "") | test("(^|\n)'"$skills_line_re"'"; "i") then "skills" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
-awk -F'\t' 'NF != 8 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
+  (if (.body // "") | test("(^|\n)'"$skills_line_re"'"; "i") then "skills" else "-" end),
+  (if (.body // "") | test("(^|\n)'"$(gate_line_re "$sha")"'"; "i") then "gate" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+awk -F'\t' 'NF != 9 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
 # The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
 # the comments that are no word.
 skills_line=$(pkey require_skills_line no)
@@ -136,7 +147,7 @@ case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line i
 if [ "$skills_line" = yes ] && case $author in *'[bot]') false ;; *) true ;; esac; then
   why=$(skills_check "$T/prbody") || no "$why"
 fi
-LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" '
+LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(product)" '
   function verdict(l, speaks,   quoted) {
     l = tolower(l); quoted = (l ~ /^[^a-z]*>/); sub(/^[^a-z]+/, "", l); gsub(/[*_`#]/, "", l); gsub(/ +/, " ", l); sub(/^ /, "", l); sub(/ $/, "", l)
     if (quoted || l !~ /^verdict ?:/) return speaks == "speaks" ? "hold\ta text that speaks of a verdict or \"not ready\" without a verdict line land.sh can read" : ""
@@ -155,6 +166,7 @@ LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" '
     else w = "hold\ta review in the state " $2
     if (w == "") { none++; next }
     if (sk == "yes" && w ~ /^ready/ && $8 != "skills") w = "hold\ta ready verdict without a line \"Skills read: <names>\""
+    if (ci == "none" && w ~ /^ready/ && $9 != "gate") w = "hold\ta ready verdict without a line \"Local gate: passed on <head sha>: <commands>\" (products." pk ".ci is none)"
     # Newest by time, then by review id (GitHub ids rise with time). With no id there is no sure order: the hold wins.
     tie = ($4 in word) && $3 == at[$4] && ($7 == "-" || id[$4] == "-")
     if (!($4 in word) || $3 > at[$4] || ($3 == at[$4] && !tie && $7 + 0 > id[$4] + 0) || (tie && w ~ /^hold/)) { word[$4] = w; at[$4] = $3; id[$4] = $7 }
@@ -190,6 +202,7 @@ need=
 [ -z "$touched" ] || need="it touches $touched"
 [ "$nfiles" -lt 100 ] || need="100 or more files (the list GitHub returns may be cut short)"
 [ "$require" != yes ] || need="products.$(product).require_review is yes"
+[ "$ci" != none ] || need="products.$(product).ci is none: a ready review records the local gate"
 if [ "$counted" = 0 ]; then
   if [ -n "$need" ]; then
     if [ "$any" != 0 ]; then no "$need: it needs a review by someone other than the author of the pull request on $sha"; fi
@@ -200,7 +213,8 @@ fi
 
 # 3. Merge at this exact head. One read of the checks: they were green above, and a new wait would miss a new verdict.
 if [ "$dry" = 1 ]; then printf '%s\n' "$green"; exit 0; fi
-mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || mrc=$?
+# shellcheck disable=SC2086
+mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $noci 2>&1) || mrc=$?
 why=$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')
 # 3 from merge-when-green.sh: the merge call ran, but what it did cannot be read. The change may be merged.
 if [ "$mrc" = 3 ]; then echo "NOT KNOWN $pr: $why"; exit 4; fi
@@ -265,6 +279,7 @@ done
 
 # 6. The default branch's own runs.
 if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read"; exit $rc; fi
+if [ "$ci" = none ]; then echo "LANDED $pr $m main: no CI (products.$(product).ci is none)"; exit $rc; fi
 tries=0
 while :; do
   runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$m" --json name,status,conclusion \

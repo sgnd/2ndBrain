@@ -12,7 +12,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-tools.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
-export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
+export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_READ_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
 export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
@@ -1870,6 +1870,68 @@ fx stateread3
 mkpr feat/st3 "docs: add st3" "Row: AB01"; L=$PR; LH=$H; mark
 mkdir -p "$STUB_DIR/pr-view-empty"; : >"$STUB_DIR/pr-view-empty/mergeCommit"
 t "merge-when-green: a merge commit that cannot be read after the merge says so and exits 3" 3 "could not read the merge commit of pull request $L" sh "$tools/merge-when-green.sh" "$L" "$LH"
+# GitHub may not have the state or the merge commit yet right after the merge call: an empty answer is read again.
+fx readlate
+mkpr feat/rl "docs: add rl" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-empty-once"; : >"$STUB_DIR/pr-view-empty-once/mergeCommit"
+t "land: a merge commit that reads empty once after the merge is read again, and the change lands" 0 "LANDED $L" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+present "land: and the plan follows it" "row AB01: done"
+fx readlate2
+mkpr feat/rl2 "docs: add rl2" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-empty-once"; : >"$STUB_DIR/pr-view-empty-once/state"
+t "merge-when-green: a state that reads empty once after the merge is read again" 0 "MERGED" sh "$tools/merge-when-green.sh" "$L" "$LH"
+
+# ---------------------------------------------------------------- the review gate: a review land would not count, a new head ship refuses, a product without CI
+# post-review.sh holds a ready review to the rule land.sh holds it to, before it posts it.
+fx rvskills
+printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
+mkpr feat/rs "docs: add rs" "$(printf 'Row: AB01\n\nSkills read: waza')"; V=$PR; VH=$H; RVC=$H; mark
+printf 'Verdict: ready\n\nRead.\n\n- Skills read: review-code\n' >"$F/rvlist"
+t "post-review: a ready review whose Skills read line is a list item is refused before it is posted" 1 "write it as a line of its own: Skills read: <names>" sh "$tools/post-review.sh" "$V" "$F/rvlist"
+present "post-review: it gives the reason" "a list item"
+t "post-review: nothing was posted" 0 - test ! -s "$STUB_DIR/pr/$V/reviews"
+printf 'Verdict: ready\n\nRead.\n\nSkills read: review-code\n' >"$F/rvline"
+t "post-review: a ready review with the line of its own is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvline"
+t "land: and land.sh counts that review" 0 "would squash-merge" landdry
+printf 'Verdict: not ready\n\nOne finding is open.\n' >"$F/rvnot"
+t "post-review: a not ready review needs no Skills read line" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvnot"
+sed -i.bak '/require_skills_line/d' "$KIT_ORG"
+t "post-review: without the setting a list item does not stop the post" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvlist"
+# The refusal for a head with only an older ship record points to the place in the docs that says the way past it.
+fx shipagain
+git checkout -q -b feat/sa origin/main; echo a >sa.txt; git add sa.txt; git commit -q -m "docs: add sa"
+printf 'Row: AB01\n' >"$F/body-sa"; sh "$tools/ship.sh" "docs: add sa" "$F/body-sa" >/dev/null 2>&1
+echo b >>sa.txt; git commit -q -am "docs: fix sa"; git push -q origin feat/sa; H=$(sha .); mark; git checkout -q main
+t "land: a head with only an older record is refused" 1 "the ship record is for an earlier head" sh "$tools/land.sh" 1 "$H" --dry-run
+present "land: it names where the docs say what to do when ship.sh refuses that head" 'docs/adopt.md, "When ship.sh refuses a new head"'
+t "docs: that section is in docs/adopt.md" 0 - grep -qx '## When ship.sh refuses a new head' "$here/../../../docs/adopt.md"
+t "docs: ship.sh points to it in its header" 0 - grep -q 'docs/adopt.md, "When ship.sh refuses a new head"' "$tools/ship.sh"
+# products.<name>.ci = none: no CI checks; a ready review records the local gate on the head instead.
+fx noci
+mkpr feat/nc "docs: add nc" "Row: AB01"; V=$PR; VH=$H; RVC=$H
+t "land: without the ci setting a head with no checks is refused as before" 1 "no checks on $VH" landdry
+printf '| `products.app.ci` | none |\n' >>"$KIT_ORG"
+t "land: with ci none a change with no review is refused, whatever its size" 1 "products.app.ci is none" landdry
+norv; rv maintainer COMMENTED "Verdict: ready"
+t "land: with ci none a ready review without a recorded local gate is held" 1 'a ready verdict without a line "Local gate: passed on <head sha>: <commands>"' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nLocal gate: passed on %s: sh tests/run.sh' "$(git rev-parse origin/main)")"
+t "land: a local gate recorded on another head does not count" 1 'a ready verdict without a line "Local gate' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n- Local gate: passed on %s: sh tests/run.sh' "$VH")"
+t "land: a local gate as a list item does not count" 1 'a ready verdict without a line "Local gate' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nLocal gate: passed on %s:' "$VH")"
+t "land: a local gate that names no command does not count" 1 'a ready verdict without a line "Local gate' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nLocal gate: failed on %s: sh tests/run.sh' "$VH")"
+t "land: a local gate that did not pass does not count" 1 'a ready verdict without a line "Local gate' landdry
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nLocal gate: passed on %s: sh tests/run.sh, shellcheck' "$VH")"
+t "land: with ci none and the local gate on this head the change passes with no check" 0 "would squash-merge" landdry
+t "merge-when-green: by itself with ci none it does not merge, land.sh does" 1 "products.app.ci is none" sh "$tools/merge-when-green.sh" "$V" "$VH"
+t "merge-when-green: it merged nothing" 0 "OPEN" cat "$STUB_DIR/pr/$V/state"
+printf 'Verdict: ready\n\nRead.\n' >"$F/rvnogate"
+t "post-review: with ci none a ready review without the local gate is refused before it is posted" 1 "Local gate: passed on $VH: <commands>" sh "$tools/post-review.sh" "$V" "$F/rvnogate"
+t "land: with ci none it lands and reads no run on main" 0 "LANDED $V" sh "$tools/land.sh" "$V" "$VH"
+present "land: it says main has no CI to read" "main: no CI (products.app.ci is none)"
+printf '| `products.app.ci` | None |\n' >>"$KIT_ORG"
+t "land: a ci value other than none stops the tool" 1 "products.app.ci is none or not set, not None" landdry
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

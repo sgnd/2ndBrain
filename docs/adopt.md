@@ -11,7 +11,7 @@ own plan-to-release chain for a product repository. About 30 minutes for the fir
 | `git`, `awk`, `sed`, `od`, a POSIX shell | the tools use nothing else (`iconv` too, to read UTF-16 files); the tests also need `jq` |
 | `gh`, logged in, for the repository you manage | issues, pull requests, reviews, merges and releases go through it |
 | One repository on GitHub per product | the tools find the product from the repository's `origin` address |
-| CI on the product repository, with at least one check on pull requests | `land.sh` and `merge-when-green.sh` refuse a pull request with no check |
+| CI on the product repository, with at least one check on pull requests | `land.sh` and `merge-when-green.sh` refuse a pull request with no check. A repository without CI sets `products.<name>.ci` to `none` and records its local gate in the review ([No CI: the local gate](#no-ci-the-local-gate)) |
 | The notes folder of the kit, or a copy | the list of planned work, plans, handovers, minutes: [notes are plain files](notes-are-plain-files.md) |
 
 In the steps below, `$KIT` is the `starter` folder of your clone of 2ndbrain, for example `~/2ndbrain/starter`.
@@ -135,16 +135,19 @@ You run the tools by path, from inside your product repository. The kit is never
      also one in another repository; while one is open, or cannot be read, the row is marked "Part done" and names it.
    - A commit pushed after `ship.sh` (a review fix) needs `ship.sh` again on the same branch: it checks the new head
      and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
-     earlier head, and says so.
-   - When `merge-when-green.sh` cannot read the state after its merge call it exits 3, and `land.sh` ends
-     `NOT KNOWN` with exit 4: check the pull request, then run `land.sh` again to update the plan.
+     earlier head, and says so. When `ship.sh` refuses the new head: [When ship.sh refuses a new head](#when-shipsh-refuses-a-new-head).
+   - Right after its merge call GitHub may not have the state or the merge commit yet, so `merge-when-green.sh` reads
+     each up to three times, `KIT_READ_WAIT` seconds apart (default 5). When it still cannot read them it exits 3,
+     and `land.sh` ends `NOT KNOWN` with exit 4: check the pull request, then run `land.sh` again to update the plan.
    - Every change needs a review that says `Verdict: ready` on its head, whatever the reason none is there. With
      `products.<name>.require_review` set to `no`, only a change larger than `review_lines`, one that touches
      `review_paths` or one of 100 or more files needs one.
    - A read of the checks that fails or answers empty is read again, three reads in all, and then says "could not
      read the checks ... try again"; "no checks" means GitHub answered that the head has none.
    - With `products.<name>.require_skills_line` set to `yes`, `ship.sh` refuses to open a pull request whose text has
-     no line `Skills read: <names>`, with the words `land.sh` would hold it with.
+     no line `Skills read: <names>`, with the words `land.sh` would hold it with. `post-review.sh` refuses, before it
+     posts it, a `Verdict: ready` review whose `Skills read:` line is not a line of its own (a list item
+     `- Skills read: ...`, or a quoted one): `land.sh` would not count it.
    - What a review says decides. `land.sh` takes the newest verdict of each reader (you, or a login with write access)
      on exactly this head:
 
@@ -324,3 +327,55 @@ the maintainer has said yes to that version, and the kit's own `release.sh` refu
 
 A refusal is the tool doing its job: it prints the rule and what to change. Do not edit a tool to get past
 one. If a refusal is wrong, open an issue with the command and the output, with private text removed.
+
+## When ship.sh refuses a new head
+
+A commit pushed after `ship.sh` (a review fix) leaves the pull request with a record for an earlier head only, and
+`land.sh` refuses it until `ship.sh` has posted a record for the new head. `ship.sh` posts that record only after its own
+checks pass on the new head. Its last line names the check that refused. Run the commands in the worktree of the
+branch:
+
+| `ship.sh` says | The way past |
+|---|---|
+| `uncommitted changes` | `git status`, then commit what belongs to the change and move the rest away; `sh $KIT/tools/ship.sh "<title>" body.md` |
+| `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main -m "<area>: merge main"` (a subject `check-commits.sh` passes; git's own "Merge remote-tracking branch ..." does not), run your checks again, then `ship.sh` |
+| `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
+| `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
+| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
+
+A new branch for a commit that fails the checks, with `<old>` the branch of the refused pull request:
+
+```sh
+git fetch origin
+git checkout -b <kind>/<slug>-2 origin/main
+git merge --squash <old>
+git commit                                    # as the author the checks ask for, with a subject that matches
+sh $KIT/tools/check-commits.sh
+sh $KIT/tools/ship.sh "<title>" body.md       # a new pull request, with its own record
+gh pr close <old PR> --comment "Replaced by #<new PR>."
+```
+
+The new head needs its own read: post the review on it with `post-review.sh`, then `land.sh <new PR> <new head sha>`.
+Do not merge the old pull request by hand to get past `land.sh`: the plan would not follow it.
+
+## No CI: the local gate
+
+A repository without CI has no check that can be green, so `land.sh` refuses it with "no checks". Set
+`products.<name>.ci` to `none` in your organization file, and the gate moves into the review:
+
+- Every change needs a `Verdict: ready` review on its head, whatever `require_review` says.
+- That review holds a line of its own, in this form, naming the commands run on exactly that head:
+
+  ```
+  Local gate: passed on <full head sha>: <the commands run>
+  ```
+
+  For example `Local gate: passed on <the 40 characters of the head sha>: sh tests/run.sh, shellcheck tools/*.sh`.
+  A line for another head, a list item, a line that says anything but `passed`, or one that names nothing after the
+  second colon does not count.
+- `post-review.sh` refuses a `Verdict: ready` review without that line before it posts it, with the line to add.
+- `land.sh` then reads no check (it calls `merge-when-green.sh --no-ci`) and no CI run on the default branch: its last
+  line ends `main: no CI (products.<name>.ci is none)`. `merge-when-green.sh` by itself refuses such a product.
+
+Without the setting nothing changes. Any other value than `none` stops the tools, so a typing mistake never removes a
+check.
