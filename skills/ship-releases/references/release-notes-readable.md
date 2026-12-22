@@ -120,7 +120,7 @@ Where the marks are allowed: the section headings of release notes and of the ch
 
 ### Rollback
 
-<Exact command to go back to the previous version.> <What stays changed afterwards, or "nothing stored changes".>
+Rollback: <exact command or step to go back to the previous version>. <What stays changed afterwards, data included, or "nothing stored changes".>
 
 ### Known issues
 
@@ -140,7 +140,7 @@ Each line can be checked by reading or by a command.
 - [ ] No row id, internal name, branch name or word about a person (`grep -n -E '[A-Z]{1,3}[0-9]{2,}|wt-|PR-TEXT' body.md` and a read).
 - [ ] No em dash or en dash (`LC_ALL=C grep -n -e $'\xe2\x80\x94' -e $'\xe2\x80\x93' body.md` prints nothing).
 - [ ] A required step is numbered, with the exact command.
-- [ ] Rollback is present, with the exact command.
+- [ ] Rollback is present as a line that starts `Rollback:`, with the exact command and what stays changed (`grep -c '^Rollback: *[^ ]' body.md` prints 1). The kit's `sync-check.sh` reads that line and reports a release without it as `release-without-rollback`.
 - [ ] No second list: the body and the changelog entry differ only in the footer.
 - [ ] Every sentence has a row in the claim ledger (`release-notes.md`, section 3).
 - [ ] With `emoji_marks: off` the text reads the same with no mark; with `on`, marks are only on section headings.
