@@ -12,8 +12,12 @@
 # body is empty. Not set: GitHub's own text.
 # It reads checks only, never a review: land.sh has the review gate and calls this tool after it. Called by itself it merges
 # a change whose reader said "not ready".
+# A read of GitHub that fails or answers empty is said as such ("could not read ...: try again"), never taken for a fact:
+# the checks are read again, three reads in all, KIT_WAIT seconds apart, before it gives up; "no checks" is said only
+# when gh answers that the head has none ("no checks reported", after the same three reads).
 # It never uses --admin, never turns a check off, never force pushes.
-# The last line is "MERGED <merge commit>" or the reason for no merge. Exit: 0 merged, 1 not, 2 usage error.
+# The last line is "MERGED <merge commit>" or the reason for no merge. Exit: 0 merged, 1 not, 2 usage error, 3 the merge
+# call ran but its state or merge commit could not be read (it may be merged: check it).
 set -eu
 . "$(dirname "$0")/lib.sh"
 pr=; sha=
@@ -26,16 +30,42 @@ need_number "$pr"
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "give the full 40-character head sha, not $sha"
 R=$(repo); b=$(branch); min=$(pkey min_checks 1); required=$(pkey required_checks ""); neutral=$(pkey neutral_squash no)
 case $neutral in yes|no) ;; *) die "products.$(product).neutral_squash is \"$neutral\": write yes or no" ;; esac
-base=$(kit_gh pr view "$pr" -R "$R" --json baseRefName -q .baseRefName)
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-green.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+# field <name>: one field of the pull request. A read that fails or answers empty stops the tool and says so.
+field() {
+  _v=$(kit_gh pr view "$pr" -R "$R" --json "$1" -q ".$1") || _v=
+  [ -n "$_v" ] || die "could not read the $1 of pull request $pr: try again. No merge"
+  printf '%s\n' "$_v"
+}
+# read_checks: the checks of the head as lines "<state> <name>" in $states, empty when gh says the head has none.
+# A failed or empty answer, and "no checks reported", are read again: three reads in all.
+read_checks() {
+  _n=0
+  while :; do
+    _rc=0; states=$(kit_gh pr checks "$pr" -R "$R" --json name,state -q '.[] | "\(.state) \(.name)"' 2>"$T/err") || _rc=$?
+    # gh exits 8 while a check runs (pending); its answer is still the list.
+    if [ -n "$states" ] && { [ "$_rc" = 0 ] || [ "$_rc" = 8 ]; }; then return 0; fi
+    _none=0; if [ "$_rc" = 1 ] && [ -z "$states" ] && grep -q 'no checks reported' "$T/err"; then _none=1; fi
+    _n=$((_n + 1))
+    if [ "$_n" -ge 3 ]; then
+      [ "$_none" = 0 ] || { states=; return 0; }
+      _why=$(head -1 "$T/err" | cut -c1-120); [ -n "$_why" ] || _why="an empty answer"
+      die "could not read the checks of $sha after $_n reads (the last one: $_why): try again. No merge"
+    fi
+    sleep "${KIT_WAIT:-30}"
+  done
+}
+base=$(field baseRefName)
 [ "$base" = "$b" ] || die "the base is $base, not $b: no merge"
-[ "$(kit_gh pr view "$pr" -R "$R" --json isDraft -q .isDraft)" = false ] || die "still a draft: no merge"
+draft=$(field isDraft)
+[ "$draft" = false ] || die "still a draft: no merge"
 # req_names: one required check name per line (names are separated by commas and may hold spaces).
 req_names() { printf '%s\n' "$required" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d'; }
 tries=0
 while :; do
-  head=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
+  head=$(field headRefOid)
   [ "$head" = "$sha" ] || die "the head is $head, not $sha: read the new head, then try again. No merge"
-  states=$(kit_gh pr checks "$pr" -R "$R" --json name,state -q '.[] | "\(.state) \(.name)"' 2>/dev/null || true)
+  read_checks
   [ -n "$states" ] || die "no checks on $sha: no merge"
   missing=$(req_names | while IFS= read -r c; do
     printf '%s\n' "$states" | awk -v c="$c" '{ s = $0; sub(/^[A-Z_]+ /, "", s); if (s == c) f = 1 } END { exit !f }' || { printf '%s\n' "$c"; break; }
@@ -64,6 +94,10 @@ if [ "$neutral" = yes ]; then
 else
   kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
 fi
-state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state)
+# After the merge call a read that fails or answers empty is no answer: exit 3, the change may be merged.
+state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state) || state=
+[ -n "$state" ] || { echo "$kit_name: could not read the state of pull request $pr after the merge call: check it on GitHub, it may be merged" >&2; exit 3; }
 [ "$state" = MERGED ] || die "pull request $pr is $state after the merge call: not merged"
-echo "MERGED $(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid)"
+mc=$(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid) || mc=
+[ -n "$mc" ] || { echo "$kit_name: pull request $pr is merged, but could not read the merge commit of pull request $pr: check it on GitHub" >&2; exit 3; }
+echo "MERGED $mc"

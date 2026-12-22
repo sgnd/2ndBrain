@@ -45,14 +45,14 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.branch` | main | the default branch (default main) |
 | `products.app.visibility` | public | public or private (default: asked from GitHub) |
 | `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes). With no, ship.sh refuses a `Row:` line that holds an ID: write `Row: none, the public issue names the work` |
-| `products.app.review_lines` | 40 | land.sh: more changed lines than this need a posted review (default 40) |
-| `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh: a change to a path that matches needs a posted review (default `^\.github/`). A value `grep -E` cannot read stops the tool |
+| `products.app.review_lines` | 40 | land.sh, with require_review no: more changed lines than this need a posted review (default 40) |
+| `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh, with require_review no: a change to a path that matches needs a posted review (default `^\.github/`). A value `grep -E` cannot read stops the tool |
 | `products.app.row_required_from` | 2027-01-01 | ship.sh: from this day (YYYY-MM-DD) a pull request text without a `Row:` line is refused (`Row: AB12`, `Row: AB12 part` or `Row: none, <reason>`); before it, a warning. An issue alone does not do. Default: not set, a row or an issue is enough |
 | `products.app.neutral_squash` | no | merge-when-green.sh and land.sh: yes means the squash commit holds the pull request title and number only, with an empty body, for a public repository whose pull request text should not enter the history (default no: GitHub's own text) |
 | `products.app.min_checks` | 1 | merge-when-green.sh: the least passing checks that count as a real CI run (default 1) |
 | `products.app.required_checks` | lint,test | merge-when-green.sh: names of checks that must all pass, separated by commas (default none: set it) |
-| `products.app.require_review` | no | land.sh: yes means every change needs a posted review, not only a large one (default no) |
-| `products.app.require_skills_line` | no | land.sh: yes means the pull request text and every "Verdict: ready" review need a line `Skills read: <names>`, the skills the work and the read loaded; for a pull request of a bot only the review (default no) |
+| `products.app.require_review` | yes | land.sh: yes means every change needs a posted review that says `Verdict: ready` on its head; no means only a change larger than review_lines, one on review_paths or one of 100 or more files does. Another value stops the tool (default yes) |
+| `products.app.require_skills_line` | no | ship.sh and land.sh: yes means the pull request text and every "Verdict: ready" review need a line `Skills read: <names>`, the skills the work and the read loaded; for a pull request of a bot only the review (default no) |
 | `products.app.require_other_reviewer` | no | land.sh: yes means a review by the pull request's author does not count (default no) |
 | `products.app.since_pr` | 0 | sync-check.sh: pull requests up to this number are not checked for a row |
 | `products.app.also_lists` | other/planned-work.md | sync-check.sh: other lists, separated by commas only (a path may hold spaces; blanks around a name are trimmed), that may hold the row of an issue of this repository (default: none). A list that cannot be read is NOT CHECKED, never in sync |

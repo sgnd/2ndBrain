@@ -24,6 +24,7 @@ cat >"$KIT_ORG" <<EOF
 | \`products.app.visibility\` | public |
 | \`products.app.review_lines\` | 40 |
 | \`products.app.review_paths\` | \`^(\\.github/\\|scripts/)\` |
+| \`products.app.require_review\` | no |
 | \`private.word.1\` | \`Secret Project Q\` |
 EOF
 cat >"$T/notes/gaps.md" <<'EOF'
@@ -100,7 +101,7 @@ step 0 "$T/app" row AB01
 step 0 "$T/app" grep -c "Released (2026-12-07): v0.1.0. Earlier: Done" "$T/notes/gaps.md"
 step 0 "$T/app" sh "$tools/sync-check.sh"
 
-echo "== 6. A small fix needs no review: its size decides, not its text; a red main is reported"
+echo "== 6. With require_review no, a small fix needs no review: its size decides, not its text; a red main is reported"
 step 0 "$T/app" sh "$tools/add-row.sh" "Fix a typo in the README" --priority P2
 step 0 "$T/app" sh "$tools/start-branch.sh" AB02 fix readme-typo
 W2="$T/wt-AB02-readme-typo"

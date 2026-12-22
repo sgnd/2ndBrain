@@ -12,7 +12,11 @@
 # exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), perm-fails (any file: no permission can be read), reviews-fail (the number of the page of reviews that cannot be read, or offline: no answer at all), checks-then-review (a review that is added right after the first read of the checks), checks-next (what the checks say from the second read on), pr-view-fails/<field> (`pr view --json <field>` exits 1), login (who the stub is logged in as, default maintainer), release-create-fails (any file),
 # pr/<n>/created (the creation time `pr list --state open` prints, default: when the stub made the pull request),
 # pr/<n>/commits (one commit date per line, oldest first: the `api graphql` query `commits(last: 1)` prints the last one,
-# `commits(first: 1)` the first), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
+# `commits(first: 1)` the first), checks-fail (one line per read of the checks, before the real answer: "empty" answers
+# nothing and exits 0, any other word fails), checks-exit-8 (any file: a read that shows a running check exits 8), a head
+# with no checks file (`pr checks` says "no checks reported on the '<branch>' branch" and exits 1, as gh does),
+# reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), other/<owner>/<repo>/<n> (the state of an issue of another
+# repository, in lower case; no file: `issue view` fails), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
 # pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
@@ -57,7 +61,10 @@ case $cmd in
   "issue create")
     n=$(num); mkdir -p "$D/issue/$n"; echo OPEN >"$D/issue/$n/state"; printf '%s\n' "$title" >"$D/issue/$n/title"
     echo "https://github.com/$R/issues/$n" ;;
-  "issue view") cat "$D/issue/$1/state" ;;
+  "issue view")
+    r=$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')
+    if [ -z "$r" ] || [ "$r" = "$(printf '%s' "$STUB_REPO" | tr '[:upper:]' '[:lower:]')" ]; then cat "$D/issue/$1/state"
+    else cat "$D/other/$r/$1" 2>/dev/null || { echo "gh: Could not resolve to an issue with the number of $1." >&2; exit 1; }; fi ;;
   "issue close") echo CLOSED >"$D/issue/$1/state" ;;
   "issue list")
     for d in "$D"/issue/*; do [ -d "$d" ] || continue; printf '%s\t%s\t%s\n' "${d##*/}" "$(cat "$d/state")" "$(cat "$d/title")"; done ;;
@@ -82,6 +89,7 @@ case $cmd in
     done ;;
   "pr view")
     [ ! -e "$D/pr-view-fails/$json" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    [ ! -e "$D/pr-view-empty/$json" ] || exit 0
     p="$D/pr/$1"; h=$(headsha "$1" 2>/dev/null || true)
     case $json in
       headRefOid) echo "$h" ;; baseRefName) cat "$p/base" ;; isDraft) cat "$p/draft" ;; state) cat "$p/state" ;;
@@ -93,9 +101,19 @@ case $cmd in
     esac ;;
   "pr comment") printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
-  "pr checks") c="$D/checks/$(headsha "$1")"; cat "$c" 2>/dev/null || true
+  "pr checks")
+    if [ -s "$D/checks-fail" ]; then
+      how=$(head -1 "$D/checks-fail"); tail -n +2 "$D/checks-fail" >"$D/checks-fail.next"; mv "${D:?}/checks-fail.next" "${D:?}/checks-fail"
+      case $how in empty) exit 0 ;; *) echo 'Get "https://api.github.com/graphql": EOF' >&2; exit 1 ;; esac
+    fi
+    c="$D/checks/$(headsha "$1")"; rc=0
+    if [ -s "$c" ]; then
+      cat "$c"
+      if [ -e "$D/checks-exit-8" ] && grep -qE '^(PENDING|IN_PROGRESS|QUEUED) ' "$c"; then rc=8; fi
+    else echo "no checks reported on the '$(cat "$D/pr/$1/head")' branch" >&2; rc=1; fi
     if [ -e "$D/checks-then-review" ]; then cat "$D/checks-then-review" >>"$D/pr/$1/reviews"; rm "${D:?}/checks-then-review"; fi
-    if [ -e "$D/checks-next" ]; then mv "${D:?}/checks-next" "${c:?}"; fi ;;
+    if [ -e "$D/checks-next" ]; then mv "${D:?}/checks-next" "${c:?}"; fi
+    exit "$rc" ;;
   "pr review") if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; 
     jq -nc --arg c "$c" --arg l "$(login)" --rawfile b "$bodyf" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson i "$(num)" \
       '{id: $i, user: {login: $l}, body: $b, state: "COMMENTED", submitted_at: $t, commit_id: $c}' >>"$D/pr/$1/reviews" ;;
@@ -127,6 +145,7 @@ case $cmd in
   "api repos/"*/pulls/*/reviews*) n=${cmd#*/pulls/}; n=${n%%/*}
     per=$(printf '%s\n' "$cmd" | sed -n 's/.*[?&]per_page=\([0-9]*\).*/\1/p'); per=${per:-30}; [ "$per" -le 100 ] || per=100
     [ "$(cat "$D/reviews-fail" 2>/dev/null)" != offline ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+    [ ! -e "$D/reviews-empty" ] || exit 0
     total=$(wc -l <"$D/pr/$n/reviews" | tr -d ' '); page=1
     while :; do
       if [ "$(cat "$D/reviews-fail" 2>/dev/null)" = "$page" ]; then echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; fi

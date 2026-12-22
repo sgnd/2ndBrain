@@ -210,6 +210,28 @@ body_issues() {
     if (t ~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/) print t }'
 }
 
+# skills_line_re: a line "Skills read: <names>", for grep -E and for the jq of gh alike, read without letter case and
+# without its start of line (each caller anchors it). Blanks are spaces and tabs ([:blank:]): in jq [:space:] also takes
+# a line end, so an empty line would borrow the names of the next one. Before the words only blanks and bold or italic marks, so a list
+# item ("- Skills read: x"), a numbered line or a quoted one does not count; after the colon blanks, those marks and code
+# marks, then a letter or a digit: a line that names nothing does not count.
+# shellcheck disable=SC2016  # the backtick is a code mark of Markdown, not a command
+skills_line_re='[[:blank:]*_]*skills read[*_]*:[*_`[:blank:]]*[[:alnum:]]'
+
+# skills_check <file>: the rule products.<name>.require_skills_line puts on a pull request text, for ship.sh and land.sh.
+# Prints nothing and returns 0 when the setting is no (the default) or the text has the line; else prints the reason
+# (also for a setting other than yes or no) and returns 1.
+skills_check() {
+  _s=$(pkey require_skills_line no) || return 1
+  case $_s in
+    no) return 0 ;;
+    yes) grep -qiE "^$skills_line_re" "$1" && return 0
+      echo "the text of the pull request has no line \"Skills read: <names>\" (products.$(product).require_skills_line is yes): add the skills the work read" ;;
+    *) echo "products.$(product).require_skills_line is yes or no, not $_s" ;;
+  esac
+  return 1
+}
+
 # private_names <string> [<string>]: the privacy gate on short texts that go public: a branch name, a title.
 private_names() {
   sh "$kit_dir/check-private.sh" --no-files --name "$1" --name "${2:-$1}" >/dev/null 2>&1 || {

@@ -130,7 +130,21 @@ You run the tools by path, from inside your product repository. The kit is never
      `products.<name>.neutral_squash` to `yes`: the squash commit then holds the title and the number only, with an
      empty body (`merge-when-green.sh`, and so `land.sh`). Not set: GitHub's own text.
    - `ship.sh` posts a record on the pull request. `land.sh` takes the rows and issues from that record, not from the
-     text of the pull request, and decides whether a review is needed by the size of the change and its paths.
+     text of the pull request. An issue of the record is closed only while the text still closes it: a text changed
+     to `Refs #n` after ship leaves the issue open. A row is marked done only when every issue it links is closed,
+     also one in another repository; while one is open, or cannot be read, the row is marked "Part done" and names it.
+   - A commit pushed after `ship.sh` (a review fix) needs `ship.sh` again on the same branch: it checks the new head
+     and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
+     earlier head, and says so.
+   - When `merge-when-green.sh` cannot read the state after its merge call it exits 3, and `land.sh` ends
+     `NOT KNOWN` with exit 4: check the pull request, then run `land.sh` again to update the plan.
+   - Every change needs a review that says `Verdict: ready` on its head, whatever the reason none is there. With
+     `products.<name>.require_review` set to `no`, only a change larger than `review_lines`, one that touches
+     `review_paths` or one of 100 or more files needs one.
+   - A read of the checks that fails or answers empty is read again, three reads in all, and then says "could not
+     read the checks ... try again"; "no checks" means GitHub answered that the head has none.
+   - With `products.<name>.require_skills_line` set to `yes`, `ship.sh` refuses to open a pull request whose text has
+     no line `Skills read: <names>`, with the words `land.sh` would hold it with.
    - What a review says decides. `land.sh` takes the newest verdict of each reader (you, or a login with write access)
      on exactly this head:
 

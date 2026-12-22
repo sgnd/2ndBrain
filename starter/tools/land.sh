@@ -9,17 +9,20 @@
 #     user and for exactly this head ("kit-ship: head=<sha> body=<hash> rows=<IDs> part=<IDs> none=<yes|no>
 #     issues=<owner/repo#n ...>").
 #     A record written by another login is ignored. If the text changed after ship, land.sh says so.
-#   - Whether a review is needed is decided by the size of the change and the paths it touches, never by a line
-#     in the text. A person who can write a comment as the logged-in user, or push to the repository, is still
-#     trusted: the kit does not protect against its own maintainer.
+#   - Every change needs a ready review on its head; with require_review = no the size of the change and the paths it
+#     touches decide, never a line in the text. A person who can write a comment as the logged-in user, or push to the
+#     repository, is still trusted: the kit does not protect against its own maintainer.
 # Steps, each one a refusal when it fails (an answer of GitHub that cannot be read is a refusal too):
 #   1. The ship record for this head, or a review on this head (a pull request opened by hand has no record: it
-#      lands only with a review, and then the plan is not updated).
-#   2. Review: a change of more than products.<name>.review_lines changed lines (default 40), one that touches a
-#      path matching products.<name>.review_paths (default "^\.github/"), one of 100 or more files (the list GitHub
-#      returns may be cut short), or any change when products.<name>.require_review is yes, needs a review posted
-#      on this head (post-review.sh) by the logged-in user or by a login with write access to the repository
-#      (on a public repository any account can post a review, so others do not count). What a review says decides:
+#      lands only with a review, and then the plan is not updated). A record for an earlier head only (a commit
+#      pushed after ship) is a refusal that says to run ship.sh again on the branch: it posts a record for the new head.
+#   2. Review: every change needs a review posted on this head (post-review.sh) that opens the gate, by the logged-in
+#      user or by a login with write access to the repository (on a public repository any account can post a review,
+#      so others do not count), whatever the reason none is there: a review that was never posted, a post that was
+#      refused, reviews that answer empty. With products.<name>.require_review = no (default yes) only a change of
+#      more than products.<name>.review_lines changed lines (default 40), one that touches a path matching
+#      products.<name>.review_paths (default "^\.github/") or one of 100 or more files (the list GitHub returns may be
+#      cut short) needs one; a value other than yes or no stops the tool. What a review says decides:
 #      of each such login the newest word on this head counts (by time, then by review id, which rises with
 #      time; when neither gives an order, a hold).
 #        "Verdict: ready", or an approval that says no more         opens the gate
@@ -34,21 +37,27 @@
 #      verdict line. The reviews are read after the checks are green, right before the merge. A review_paths that is no valid pattern stops the tool. A review by the pull request's
 #      author is accepted with a note: the kit records the read but cannot prove it was independent.
 #      products.<name>.require_other_reviewer = yes
-#      accepts only a review by another login.
+#      accepts only a review by another login. With products.<name>.require_skills_line = yes the text (skills_check in
+#      lib.sh, the check ship.sh runs too) and every ready review need a line "Skills read: <names>"; a pull request of
+#      a bot (a login ending in [bot]) needs it in the review only.
 #   3. merge-when-green.sh: every check on the head passed. The wait for them comes before the reviews are read; a check
 #      that runs again after that is a refusal, not a second wait. With products.<name>.neutral_squash = yes the squash
 #      commit holds the title and the number only, with an empty body (for a public repository whose pull request
 #      text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
-#   5. The issues of the record (only issues of this repository) are closed; the rows of the record, and the rows
-#      that link those issues, are marked done with the pull request address (mark-row.sh; the list is changed,
-#      not committed); the rows the record names as "part" are marked part done and stay open.
+#   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
+#      changed to "Refs #n" after ship takes the issue out, a text never adds one. The rows of the record, and the
+#      rows that link those issues (by any of the issues in their links), are marked done with the pull request
+#      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
+#      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
+#      The rows the record names as "part" are marked part done and stay open.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
 #      --no-main-run skips this, for a repository whose CI does not run on the default branch. Without it, a
 #      repository with no CI run on the default branch makes land.sh wait KIT_TRIES reads of KIT_WAIT seconds.
-# Last line: "LANDED <pr> <merge commit> main: <runs>" or "NOT LANDED <pr>: <why>".
+# Last line: "LANDED <pr> <merge commit> main: <runs>", "NOT LANDED <pr>: <why>" or "NOT KNOWN <pr>: <why>" (the merge
+# call ran but its result could not be read: check the pull request, then run land.sh again to update the plan).
 # It never uses --admin and never force pushes. Exit: 0 landed and main green, 1 not landed or main red,
-# 2 usage error, 3 landed but an issue or a row could not be updated.
+# 2 usage error, 3 landed but an issue or a row could not be updated, 4 not known whether it merged.
 set -eu
 . "$(dirname "$0")/lib.sh"
 pr=; sha=; main_run=1
@@ -69,6 +78,13 @@ me=$(kit_login)
 kit_gh pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv' >"$T/comments" ||
   no "cannot read the comments of the pull request"
 rec=$(awk -F'\t' -v me="$me" -v h="$sha" '$1 == me && index($2, "kit-ship: head=" h " ") == 1 { l = $2 } END { print l }' "$T/comments")
+kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
+# A record for an earlier head only: a commit was pushed after ship. Landing now would leave the plan by hand, so ship.sh
+# runs again (all its checks on the new head) and posts a record for this head on the same pull request.
+if [ -z "$rec" ]; then
+  prev=$(awk -F'\t' -v me="$me" 'me == $1 && index($2, "kit-ship: head=") == 1 { l = $2 } END { print l }' "$T/comments" | sed -n 's/^kit-ship: head=\([0-9a-f]*\) .*/\1/p')
+  [ -z "$prev" ] || no "the ship record is for an earlier head ($prev), not $sha: run ship.sh again on the branch of the pull request (it checks the new head and posts a record for it, without a second pull request), then land.sh"
+fi
 rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
 if [ -n "$rec" ]; then
   rec_body=$(printf '%s\n' "$rec" | sed -n 's/.* body=\([^ ]*\).*/\1/p')
@@ -76,20 +92,21 @@ if [ -n "$rec" ]; then
   rec_part=$(printf '%s\n' "$rec" | sed -n 's/.* part=\([^ ]*\).*/\1/p' | tr ',' ' ')
   rec_none=$(printf '%s\n' "$rec" | sed -n 's/.* none=\([^ ]*\).*/\1/p')
   rec_issues=$(printf '%s\n' "$rec" | sed -n 's/.* issues=\(.*\)$/\1/p')
-  now_body=$(printf '%s' "$(kit_gh pr view "$pr" -R "$R" --json body -q .body)" | sha256)
+  now_body=$(printf '%s' "$(cat "$T/prbody")" | sha256)
   if [ "$now_body" != "$rec_body" ]; then
-    echo "NOTE: the text of the pull request changed after ship: the plan follows the ship record (rows: ${rec_rows:-none}${rec_part:+; part: $rec_part}; issues: ${rec_issues:-none}), not the text"
+    echo "NOTE: the text of the pull request changed after ship: the plan follows the ship record (rows: ${rec_rows:-none}${rec_part:+; part: $rec_part}; issues: ${rec_issues:-none}), not the text; an issue the text no longer closes stays open"
   fi
 fi
 
-# 2. The review gate, decided by size and paths.
+# 2. The review gate: a ready review on this head (with require_review no, only where size or paths ask for one).
 lines=0
 for k in additions deletions; do
   c=$(kit_gh pr view "$pr" -R "$R" --json "$k" -q ".$k") || c=
   case $c in ''|*[!0-9]*) no "cannot read the $k of the pull request" ;; esac
   lines=$((lines + c))
 done
-limit=$(pkey review_lines 40); paths=$(pkey review_paths '^\.github/')
+limit=$(pkey review_lines 40); paths=$(pkey review_paths '^\.github/'); require=$(pkey require_review yes)
+case $require in yes|no) ;; *) no "products.$(product).require_review is yes or no, not $require" ;; esac
 kit_gh pr view "$pr" -R "$R" --json files -q '.files[].path' >"$T/files" || no "cannot read the files of the pull request"
 nfiles=$(wc -l <"$T/files" | tr -d ' ')
 # grep exits 1 for "no match" and 2 or more for a pattern it cannot read: only the first means that no path matches.
@@ -108,7 +125,7 @@ kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.com
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
   (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
   (.id // "-" | tostring),
-  (if (.body // "") | test("(^|\n)[ \t*_]*skills read[*_]*:[*_ \t]*[a-z0-9]"; "i") then "skills" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+  (if (.body // "") | test("(^|\n)'"$skills_line_re"'"; "i") then "skills" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
 awk -F'\t' 'NF != 8 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
 # The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
 # the comments that are no word.
@@ -117,9 +134,7 @@ case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line i
 # A bot (a login ending in [bot]) writes its own text and may rewrite it on a rebase: its line comes from the
 # "Verdict: ready" review alone, which needs the line all the same.
 if [ "$skills_line" = yes ] && case $author in *'[bot]') false ;; *) true ;; esac; then
-  kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
-  grep -qiE '^[[:space:]*_]*skills read[*_]*:[*_[:space:]]*[[:alnum:]]' "$T/prbody" ||
-    no "the text of the pull request has no line \"Skills read: <names>\" (products.$(product).require_skills_line is yes): add the skills the work read"
+  why=$(skills_check "$T/prbody") || no "$why"
 fi
 LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" '
   function verdict(l, speaks,   quoted) {
@@ -174,18 +189,22 @@ need=
 [ "$lines" -le "$limit" ] || need="$lines changed lines, more than $limit"
 [ -z "$touched" ] || need="it touches $touched"
 [ "$nfiles" -lt 100 ] || need="100 or more files (the list GitHub returns may be cut short)"
-[ "$(pkey require_review no)" != yes ] || need="products.$(product).require_review is yes"
+[ "$require" != yes ] || need="products.$(product).require_review is yes"
 if [ "$counted" = 0 ]; then
   if [ -n "$need" ]; then
     if [ "$any" != 0 ]; then no "$need: it needs a review by someone other than the author of the pull request on $sha"; fi
-    no "$need: post an independent review on $sha first (reviews by logins without write permission do not count)"
+    no "no ready review on $sha ($need): post an independent review on $sha first, one that starts with \"Verdict: ready\" (post-review.sh; reviews by logins without write permission do not count)"
   fi
   [ -n "$rec" ] || no "no ship record and no review on $sha: ship the pull request with ship.sh, or post a review (a review by a login without write permission does not count)"
 fi
 
 # 3. Merge at this exact head. One read of the checks: they were green above, and a new wait would miss a new verdict.
 if [ "$dry" = 1 ]; then printf '%s\n' "$green"; exit 0; fi
-out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || no "$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')"
+mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || mrc=$?
+why=$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')
+# 3 from merge-when-green.sh: the merge call ran, but what it did cannot be read. The change may be merged.
+if [ "$mrc" = 3 ]; then echo "NOT KNOWN $pr: $why"; exit 4; fi
+[ "$mrc" = 0 ] || no "$why"
 m=$(printf '%s\n' "$out" | tail -1 | sed -n 's/^MERGED //p')
 
 # 4. On the default branch.
@@ -194,26 +213,48 @@ git merge-base --is-ancestor "$m" "origin/$b" || no "merged as $m, but that comm
 
 # 5. The plan follows the merge, as the ship record says.
 rc=0
-url=$(kit_gh pr view "$pr" -R "$R" --json url -q .url); short=$(printf %s "$m" | cut -c1-8)
+url="https://github.com/$R/pull/$pr"; short=$(printf %s "$m" | cut -c1-8)
 ids=$rec_rows
 if [ -z "$rec" ]; then
   echo "no ship record: the plan is not updated: close the issues and mark the rows by hand"; rc=3
 fi
+# The issues the text closes now: the record bounds what is closed, the text can only take an issue out.
+body_issues "$T/prbody" "$R" closing >"$T/closes"
+: >"$T/rows"
+if [ -n "$rec_issues$rec_rows" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
 for i in $rec_issues; do
   if [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ]; then echo "issue $i: in another repository, not closed"; rc=3; continue; fi
+  grep -qixF -e "$i" "$T/closes" || { echo "issue $i: the text no longer closes it, not closed"; continue; }
   st=$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null || echo UNKNOWN)
   case $st in
     CLOSED) echo "issue $i: closed" ;;
     OPEN) if kit_gh issue close "${i#*#}" -R "$R" -c "Closed by $url ($short)." >/dev/null 2>&1; then echo "issue $i: closed by land"; else echo "issue $i: NOT closed"; rc=3; fi ;;
     *) echo "issue $i: cannot be read"; rc=3 ;;
   esac
-  ids="$ids $(rows | awk -F'\t' -v i="$i" 'tolower($3) == tolower(i) { print $1 }')"
+  # the rows that link the issue, among all the issues of their links (rows.awk prints them in its last field)
+  ids="$ids $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), l, " "); for (k = 1; k <= n; k++) if (l[k] == tolower(i)) { print $1; break } }' "$T/rows")"
 done
-# a row the record names as part stays part, even when a closed issue links it
+# a row the record names as part stays part, even when a closed issue links it; a row is done only when every issue
+# it links is closed, in this repository or another one
 marked=0
 for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u | grep -vxF "$(printf '%s\n' "$rec_part" | tr ' ' '\n' | sed '/^$/d')" || true); do
-  marked=1
-  if sh "$kit_dir/mark-row.sh" "$id" "done" "$url ($short)." >/dev/null; then echo "row $id: done"; else echo "row $id: NOT marked"; rc=3; fi
+  marked=1; open=; unknown=
+  links=$(awk -F'\t' -v id="$id" '$1 == id { print $7; exit }' "$T/rows")
+  for l in $links; do
+    case $(kit_gh issue view "${l#*#}" -R "${l%#*}" --json state -q .state 2>/dev/null || true) in
+      CLOSED) ;;
+      OPEN) open="$open${open:+, }$l" ;;
+      *) unknown="$unknown${unknown:+, }$l"; rc=3 ;;
+    esac
+  done
+  if [ -z "$open$unknown" ]; then
+    if sh "$kit_dir/mark-row.sh" "$id" "done" "$url ($short)." >/dev/null; then echo "row $id: done"; else echo "row $id: NOT marked"; rc=3; fi
+  else
+    left="${open:+still open: $open}${open:+${unknown:+; }}${unknown:+state unknown: $unknown}"
+    if sh "$kit_dir/mark-row.sh" "$id" "part" "$url ($short).${open:+ Still open: $open.}${unknown:+ State unknown: $unknown.}" >/dev/null; then
+      echo "row $id: part done ($left)"
+    else echo "row $id: NOT marked"; rc=3; fi
+  fi
 done
 
 for id in $rec_part; do

@@ -107,9 +107,10 @@ Run `sh {{org.kit_dir}}/tools/sync-check.sh` after every merge and before every 
 - The verdict is posted on the pull request, as a review, by `tools/post-review.sh`. A review that sits only in a
   chat or a note does not count.
 - A review says who read, each finding with its severity and state, what was checked and what was not.
-- A change that is large, or touches the build, the workflows or the release path, needs a posted review before
-  it merges. The size and the paths decide, not a line in the text. A small change shipped with `tools/ship.sh`
-  may land without one.
+- Every change needs a posted review that says `Verdict: ready` on its head before it merges, whatever the reason
+  none is there (never posted, a post that was refused). Only with `products.<name>.require_review` set to no may a
+  small change shipped with `tools/ship.sh` land without one; then the size and the paths decide, not a line in the
+  text.
 - The first line of a review decides. `Verdict: ready` opens the gate. `Verdict: ready after fixes` and
   `Verdict: not ready` hold the change, whatever its size and whatever another reader said, until the same reader
   posts `Verdict: ready` or the head changes. A comment that speaks of a verdict or "not ready" without a verdict line
