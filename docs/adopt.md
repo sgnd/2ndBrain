@@ -142,7 +142,10 @@ You run the tools by path, from inside your product repository. The kit is never
      earlier head, and says so. When `ship.sh` refuses the new head: [When ship.sh refuses a new head](#when-shipsh-refuses-a-new-head).
    - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
      apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
-     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`. When `merge-when-green.sh` still cannot read
+     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`. Each single read
+     of the pull request in `land.sh` and `merge-when-green.sh` (its base, draft state, head, state, title, text,
+     files, author, reviews) that fails or answers empty is made again the same way before the tool says it cannot
+     read it. When `merge-when-green.sh` still cannot read
      the state or the merge commit it exits 3, and `land.sh` ends `NOT KNOWN` with exit 4: check the pull request, then run `land.sh` again to update the plan.
    - Every change needs a review that says `Verdict: ready` on its head, whatever the reason none is there. With
      `products.<name>.require_review` set to `no`, only a change larger than `review_lines`, one that touches

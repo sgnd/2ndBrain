@@ -3,7 +3,9 @@
 # Usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run] [--no-ci]
 # The checks that decide, in this order (the tool prints which source it used):
 #   1. the required checks GitHub names for the base: the required_status_checks of the rules of the branch
-#      (api repos/<owner>/<repo>/rules/branches/<base>) and of classic branch protection, where the repository has it;
+#      (api repos/<owner>/<repo>/rules/branches/<base>, every page) and of classic branch protection, where the
+#      repository has it. Required workflows and code scanning rules are not read, nor the app a required check must
+#      come from: GitHub still enforces them at the merge call, which then fails and says so;
 #   2. when GitHub names none, or a read of it fails (said, never taken for "no rules"), products.<name>.required_checks
 #      (names separated by commas; a name may hold spaces, for example "checks / starter");
 #   3. with neither, every check, and at least products.<name>.min_checks (default 1) must pass, because a pull request
@@ -45,9 +47,10 @@ ci=$(ci_mode) || die "$ci"
 if [ "$ci" = none ] && [ "$noci" = 0 ]; then die "products.$(product).ci is none: no check can be green, so land.sh merges it after it has read the local gate of a ready review. No merge"; fi
 if [ "$ci" != none ] && [ "$noci" = 1 ]; then echo "--no-ci is for a product whose products.$(product).ci is none" >&2; exit 2; fi
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-green.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
-# field <name>: one field of the pull request. A read that fails or answers empty stops the tool and says so.
+# field <name>: one field of the pull request. A read that fails or answers empty is made again (gh_read); one that
+# still has no answer stops the tool and says so.
 field() {
-  _v=$(kit_gh pr view "$pr" -R "$R" --json "$1" -q ".$1") || _v=
+  _v=$(gh_read pr view "$pr" -R "$R" --json "$1" -q ".$1") || _v=
   [ -n "$_v" ] || die "could not read the $1 of pull request $pr: try again. No merge"
   printf '%s\n' "$_v"
 }
@@ -73,12 +76,16 @@ base=$(field baseRefName)
 [ "$base" = "$b" ] || die "the base is $base, not $b: no merge"
 draft=$(field isDraft)
 [ "$draft" = false ] || die "still a draft: no merge"
-# gh_names <label> <path> <filter>: the check names one read of GitHub gives, one per line, in $names; a read that fails
-# or answers nothing adds "could not read <label> (<why>)" to $why. Branch protection that is not there is no failure.
-why=
+# gh_names <label> <path> <filter>: the check names one read of GitHub gives, every page of it, one per line, in $names;
+# a read that fails (also on a later page) or answers nothing adds "could not read <label> (<why>)" to $why. Each page
+# starts with a marker line, so an empty answer is told apart from a page with no name. Branch protection that is not
+# there is no failure.
+why=; mark=kit-page-read
 gh_names() {
-  _rc=0; _out=$(kit_gh api "$2" -q "\"ok\", ($3)" 2>"$T/err") || _rc=$?
-  if [ "$_rc" = 0 ] && [ "$(printf '%s\n' "$_out" | head -1)" = ok ]; then names=$(printf '%s\n' "$_out" | sed 1d); return 0; fi
+  _rc=0; _out=$(kit_gh api "$2" --paginate -q "\"$mark\", ($3)" 2>"$T/err") || _rc=$?
+  if [ "$_rc" = 0 ] && [ "$(printf '%s\n' "$_out" | head -1)" = "$mark" ]; then
+    names=$(printf '%s\n' "$_out" | grep -vxF "$mark" || true); return 0
+  fi
   names=
   if grep -q 'Branch not protected' "$T/err"; then return 0; fi
   _e=$(head -1 "$T/err" | cut -c1-120); [ -n "$_e" ] || _e="an empty answer"
@@ -88,7 +95,7 @@ gh_names() {
 # reqs: one required check name per line (names in required_checks are separated by commas and may hold spaces).
 reqs=$(printf '%s\n' "$required" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d')
 if [ "$noci" = 0 ]; then
-  gh_names "the rules of $b" "repos/$R/rules/branches/$b" '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context'
+  gh_names "the rules of $b" "repos/$R/rules/branches/$b?per_page=100" '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context'
   rnames=$names
   gh_names "the branch protection of $b" "repos/$R/branches/$b/protection/required_status_checks" '.contexts[]?, .checks[]?.context'
   pnames=$names
@@ -145,7 +152,7 @@ else
     echo "$kit_name: not required, does not hold the merge: $l" >&2
   done || true
   pass=$(deciding | grep -c '^SUCCESS ' || true)
-  [ "$pass" -ge "$min" ] || die "$pass passing checks, fewer than $min: CI has not really run. No merge"
+  [ -n "$reqs" ] || [ "$pass" -ge "$min" ] || die "$pass passing checks, fewer than $min: CI has not really run. No merge"
   notpass=$(req_names | while IFS= read -r c; do printf '%s\n' "$states" | grep -qxF "SUCCESS $c" || { printf '%s\n' "$c"; break; }; done)
   [ -z "$notpass" ] || die "required check $notpass is not passing: no merge"
   [ -n "$reqs" ] || say "only $pass passing checks are needed (min_checks $min): name the required checks on GitHub (rules or branch protection of $b), or set products.$(product).required_checks to the names of the checks that must pass"
@@ -153,18 +160,16 @@ else
 fi
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($passed)"; exit 0; fi
 if [ "$neutral" = yes ]; then
-  ttl=$(kit_gh pr view "$pr" -R "$R" --json title -q .title)
+  ttl=$(field title)
   kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" --subject "$ttl (#$pr)" --body "" >/dev/null 2>&1 || true
 else
   kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
 fi
 # The state and the merge commit after the merge call: GitHub may not have them yet, so a read that fails or answers
-# empty is read again (read_again). One that still has no answer is no answer: exit 3, the change may be merged.
-get_state() { state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state) || state=; [ -n "$state" ]; }
-get_mc() { mc=$(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid) || mc=; [ -n "$mc" ]; }
-read_again get_state || true
+# empty is read again (gh_read). One that still has no answer is no answer: exit 3, the change may be merged.
+state=$(gh_read pr view "$pr" -R "$R" --json state -q .state) || state=
 [ -n "$state" ] || { echo "$kit_name: could not read the state of pull request $pr after the merge call: check it on GitHub, it may be merged" >&2; exit 3; }
 [ "$state" = MERGED ] || die "pull request $pr is $state after the merge call: not merged"
-read_again get_mc || true
+mc=$(gh_read pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid) || mc=
 [ -n "$mc" ] || { echo "$kit_name: pull request $pr is merged, but could not read the merge commit of pull request $pr: check it on GitHub" >&2; exit 3; }
 echo "MERGED $mc"

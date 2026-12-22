@@ -19,16 +19,27 @@ today() { printf '%s\n' "${KIT_DATE:-$(date +%Y-%m-%d)}"; }
 # The one function that talks to GitHub. Tests point KIT_GH at a stub.
 kit_gh() { "${KIT_GH:-gh}" "$@"; }
 
-# read_again <function>: a read right after a write, which GitHub may not show yet. It calls the function until it
-# returns 0, three reads in all, KIT_READ_WAIT seconds apart (default 5), and returns 1 when no read succeeded.
+# read_again <command ...>: a read that GitHub may not answer at once (right after a write, or a read that failed or
+# answered empty). It runs the command until it returns 0, three reads in all, KIT_READ_WAIT seconds apart (default 5),
+# and returns 1 when no read succeeded.
 read_again() {
   _ra=0
   while :; do
-    "$1" && return 0
+    "$@" && return 0
     _ra=$((_ra + 1)); [ "$_ra" -lt 3 ] || return 1
     sleep "${KIT_READ_WAIT:-5}"
   done
 }
+
+# gh_read [-e] <gh arguments ...>: one read of GitHub, made again (read_again) when gh fails or, without -e, answers empty.
+# -e: an empty answer is an answer (a list that may have no line). Prints the last answer; returns 0 on an answer, else 1.
+gh_read() {
+  _ge=0; [ "$1" != -e ] || { _ge=1; shift; }
+  _rc=0; read_again gh_once "$@" || _rc=1
+  [ -z "$_go" ] || printf '%s\n' "$_go"
+  return "$_rc"
+}
+gh_once() { _gr=0; _go=$(kit_gh "$@") || _gr=$?; [ "$_gr" = 0 ] && { [ "$_ge" = 1 ] || [ -n "$_go" ]; }; }
 
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.
 run() { if [ "$dry" = 1 ]; then echo "dry-run: $*"; else "$@"; fi; }

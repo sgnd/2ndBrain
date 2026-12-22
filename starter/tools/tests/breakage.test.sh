@@ -492,6 +492,11 @@ mutate merge-when-green.sh 'gnames=$(printf '"'"'%s\n%s\n'"'"' "$rnames" "$pname
 mutate merge-when-green.sh '      say "required checks from products.' '      reqs=; say "required checks from products.' "required_checks is not the fallback when GitHub names no required check"
 mutate release.sh '"$(git rev-parse "$wh^{tree}")" ]' '"$(git rev-parse "$target^{tree}")" ]' "a merge that holds changes the walked head did not have is tagged"
 mutate lib.sh 'tolower($1) ~ /(^|\/)changelog\.md$/' '$1 ~ /(^|\/)CHANGELOG\.md$/' "a changelog.md in lower case is not read"
+mutate merge-when-green.sh '[ -n "$reqs" ] || [ "$pass" -ge "$min" ]' '[ "$pass" -ge "$min" ]' "min_checks counts only the required checks and refuses a green head"
+mutate merge-when-green.sh 'api "$2" --paginate -q' 'api "$2" -q' "only the first page of the rules is read"
+mutate merge-when-green.sh '_v=$(gh_read pr view' '_v=$(kit_gh pr view' "a field of the pull request that answers empty once stops the merge"
+mutate land.sh 'author=$(gh_read pr view' 'author=$(kit_gh pr view' "an author that answers empty once stops the landing"
+mutate lib.sh '{ [ "$_ge" = 1 ] || [ -n "$_go" ]; }' '[ -n "$_go" ]' "an empty list (no review) is taken for a failed read"
 mutate mark-row.sh 'open) label=Open ;;' 'open) label="Part done" ;;' "a note on an open row calls it part done"
 
 wait

@@ -15,13 +15,14 @@
 # `commits(first: 1)` the first), checks-fail (one line per read of the checks, before the real answer: "empty" answers
 # nothing and exits 0, any other word fails), checks-exit-8 (any file: a read that shows a running check exits 8), a head
 # with no checks file (`pr checks` says "no checks reported on the '<branch>' branch" and exits 1, as gh does),
-# reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), pr-view-empty-once/<field> (the next `pr view --json <field>` answers nothing, the reads after it answer), other/<owner>/<repo>/<n> (the state of an issue of another
+# reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), pr-view-empty-once/<field> (the next `pr view --json <field>` answers nothing, the reads after it answer), pr-view-fails-once/<field> (the next one exits 1), other/<owner>/<repo>/<n> (the state of an issue of another
 # repository, in lower case; no file: `issue view` fails), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
 # pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1),
 # pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1), files-no-patch (any file: that list has no
 # patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
 # first @@ line, as GitHub gives it; `pr view --json headRefName` prints the branch. rules (the JSON array
-# `api repos/<owner>/<repo>/rules/branches/<branch>` answers, default `[]`), protection (the JSON of
+# `api repos/<owner>/<repo>/rules/branches/<branch>` answers, one page a line, default `[]`; only the first page
+# without --paginate), protection (the JSON of
 # `api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`; no file: "Branch not protected", HTTP
 # 404, as GitHub answers), rules-fails and protection-fails (any file: that read exits 1 and prints the file's text, or
 # `gh: HTTP 502` when it is empty). Both run the tool's own -q filter with jq. lag (any file): GitHub is slow to show a
@@ -105,6 +106,7 @@ case $cmd in
     [ ! -e "$D/pr-view-fails/$json" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     [ ! -e "$D/pr-view-empty/$json" ] || exit 0
     [ ! -e "$D/pr-view-empty-once/$json" ] || { rm "${D:?}/pr-view-empty-once/$json"; exit 0; }
+    [ ! -e "$D/pr-view-fails-once/$json" ] || { rm "${D:?}/pr-view-fails-once/$json"; echo "gh: HTTP 502" >&2; exit 1; }
     p="$D/pr/$1"; h=$(headsha "$1" 2>/dev/null || true)
     case $json in
       headRefOid) echo "$h" ;; baseRefName) cat "$p/base" ;; isDraft) cat "$p/draft" ;; state) cat "$p/state" ;;
@@ -159,7 +161,8 @@ case $cmd in
     l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
   "api repos/"*/rules/branches/*)
     [ ! -e "$D/rules-fails" ] || { cat "$D/rules-fails" >&2; [ -s "$D/rules-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
-    { cat "$D/rules" 2>/dev/null || echo '[]'; } | jq -r "$q" ;;
+    { cat "$D/rules" 2>/dev/null || echo '[]'; } | { if [ "$pages" = all ]; then cat; else head -1; fi; } |
+      while IFS= read -r page; do printf '%s\n' "$page" | jq -r "$q"; done ;;
   "api repos/"*/protection/required_status_checks)
     [ ! -e "$D/protection-fails" ] || { cat "$D/protection-fails" >&2; [ -s "$D/protection-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
     [ -e "$D/protection" ] || { echo '{"message":"Branch not protected","status":"404"}'; echo "gh: Branch not protected (HTTP 404)" >&2; exit 1; }

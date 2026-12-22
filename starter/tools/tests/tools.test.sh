@@ -1240,6 +1240,14 @@ printf 'PENDING test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: a required check that still runs holds the merge" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 printf 'SUCCESS extra\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: a required check that has not appeared holds the merge" 1 "required check test has not appeared" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf '| `products.app.min_checks` | 2 |\n' >>"$KIT_ORG"
+printf 'SUCCESS test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: min_checks does not apply when a check is required" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+sed -i.bak '/min_checks/d' "$KIT_ORG"
+printf '[{"type":"pull_request"}]\n[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
+printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a required check on the second page of the rules is read" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: the second page names the source" "required checks from GitHub (the rules of main): test"
 printf '[]\n' >"$STUB_DIR/rules"
 printf '{"contexts":["test"],"checks":[{"context":"test","app_id":1}]}\n' >"$STUB_DIR/protection"
 printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
@@ -1592,6 +1600,16 @@ done
 t "land: a text that cannot be read is a refusal, before the merge" 1 "NOT LANDED $V: cannot read the text of the pull request" landdry
 rm "${STUB_DIR:?}/pr-view-fails/body"
 t "land: and with every answer readable the same change passes" 0 "would squash-merge" landdry
+mkdir -p "$STUB_DIR/pr-view-empty-once"
+for k in additions deletions author; do
+  : >"$STUB_DIR/pr-view-empty-once/$k"
+  t "land: $k that answer empty once are read again" 0 "would squash-merge" landdry
+done
+mkdir -p "$STUB_DIR/pr-view-fails-once"
+for k in comments body files author; do
+  : >"$STUB_DIR/pr-view-fails-once/$k"
+  t "land: $k whose read fails once are read again" 0 "would squash-merge" landdry
+done
 # A product can ask every pull request text and every ready verdict to name the skills the work read.
 printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
 cp "${STUB_DIR:?}/pr/$V/body" "${F:?}/body.keep"; norv; rv maintainer COMMENTED "Verdict: ready"
@@ -1766,6 +1784,11 @@ for k in headRefOid baseRefName isDraft; do
   : >"$STUB_DIR/pr-view-fails/$k"
   t "merge-when-green: a $k that cannot be read is said so" 1 "could not read the $k of pull request $RF" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
   rm "${STUB_DIR:?}/pr-view-fails/$k"
+done
+mkdir -p "$STUB_DIR/pr-view-empty-once"
+for k in headRefOid baseRefName isDraft; do
+  : >"$STUB_DIR/pr-view-empty-once/$k"
+  t "merge-when-green: a $k that answers empty once is read again" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$RF" "$RFH" --dry-run
 done
 printf 'fail\nfail\nfail\n' >"$STUB_DIR/checks-fail"
 t "land: checks that cannot be read are said so, not called no checks" 1 "NOT LANDED $RF: could not read the checks of $RFH" sh "$tools/land.sh" "$RF" "$RFH"
