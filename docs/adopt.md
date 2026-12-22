@@ -120,12 +120,21 @@ You run the tools by path, from inside your product repository. The kit is never
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
      `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
-   - The checks that decide a merge are the required checks GitHub names for the default branch: those of its rules
-     (rulesets) and of classic branch protection. Each must pass; every other check that is red or still running is
-     printed as a warning and does not hold the merge, so a check stuck with no runner does not block it. When GitHub
-     names none, or the tool cannot read them (it says so, and why), `products.<name>.required_checks` decides: the
-     names of the checks that must pass, separated by commas. With neither, every check must pass and at least
-     `min_checks` (default 1), and the tool says so. Its first line names the source it used.
+   - Every check on the head decides a merge, required or not: a check that failed, was cancelled, timed out, needs
+     action, failed to start or ended in an error holds it, and one that still runs is waited for. The required checks
+     must also be there and pass: those GitHub names for the default branch, in its rules (rulesets) and in classic
+     branch protection. When GitHub names none, `products.<name>.required_checks` names them (separated by commas);
+     with neither, at least `min_checks` (default 1) must pass. Its first line names the source it used. A read of the
+     rules or of branch protection that fails stops the merge, except an answer 403 (a private repository on a free
+     plan has no rules to read): then no rules are known, and the tool says so. A required check that never reports
+     (its job was renamed or removed) stops the merge as soon as no other check runs on two reads in a row: "required
+     check <name> never ran on <head>: was the job renamed or removed?".
+   - A check that is not required and never got a runner (cancelled, or queued with no runner and no step) holds the
+     merge too, until you name it: `land.sh <PR> <sha> --without-check "<exact name>=<reason>"` (once per check). The
+     tool proves it from the check's GitHub Actions job (this repository, this head, this name, no runner, no step) and
+     refuses a required check, a check that is not on the head and a check in any other state. It posts the names and
+     reasons as a comment on the pull request before the merge, so write a reason that may be public, and the LANDED
+     line names them.
    - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
      open, `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
