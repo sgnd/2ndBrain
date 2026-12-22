@@ -70,6 +70,7 @@ Read it most carefully when a deadline is near and something "just needs to go o
 | 8 | Docs match: README, API docs, changelog, upgrade notes | Docs diff, read against the code |
 | 9 | Secrets scan of the diff since the previous tag is clean | Scan output (redacted) |
 | 10 | The person asked for the tag, and for the push or the publish if this release includes one | Their words, quoted in the report |
+| 11 | Every real user flow was walked on the candidate the way a person uses it (install, first run, main tasks, update, uninstall), and a written edge-case list (empty, huge and hostile input, no or slow network, missing permissions, a second and an interrupted run, each system shipped, non-English text, dark mode, zoom 200%) was tried; each failure is fixed with a test, a case that does not apply is named with the reason (the starter kit's `docs/adopt.md`, "No release without a walk") | The walk record beside the review, and the review's line `Walk: ... on <head sha>` |
 
 Any "no" means the release waits, or the item moves to the next release. Say which.
 

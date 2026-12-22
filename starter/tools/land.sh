@@ -45,6 +45,11 @@
 #      the local gate it records on exactly this head, a line of its own "Local gate: passed on <full head sha>: <the
 #      commands run>". post-review.sh refuses to post a ready review without the lines this step asks for (review_check
 #      in lib.sh). Another value of ci than none stops the tool.
+#      A head that releases or deploys (walk_needed in lib.sh: a branch release/..., a change of a version heading of
+#      CHANGELOG.md, a path of products.<name>.deploy_paths) needs, in every ready review, a line of its own
+#      "Walk: <the flows walked and the edge cases> on <full head sha>": the recorded walk of every real user flow and
+#      the edge-case list, with their results. products.<name>.require_walk = no (default yes) turns this off; another
+#      value, a deploy_paths that is no valid pattern, or files or a branch that cannot be read stop the tool.
 #   3. merge-when-green.sh: every check on the head passed; with ci = none no check is read (--no-ci, after step 2).
 #      The wait for them comes before the reviews are read; a check that runs again after that is a refusal, not a
 #      second wait. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
@@ -129,15 +134,17 @@ green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci 2>&1) || 
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
 # starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and
-# names something (the sha is a full one: merge-when-green.sh refused any other above).
+# names something, and "walk" when one starts with "Walk:", names something and then "on <this head>" (the sha is a
+# full one: merge-when-green.sh refused any other above).
 # shellcheck disable=SC2016  # a jq filter, not a shell text
 kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
   (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
   (.id // "-" | tostring),
   (if (.body // "") | test("(^|\n)'"$skills_line_re"'"; "i") then "skills" else "-" end),
-  (if (.body // "") | test("(^|\n)'"$(gate_line_re "$sha")"'"; "i") then "gate" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
-awk -F'\t' 'NF != 9 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
+  (if (.body // "") | test("(^|\n)'"$(gate_line_re "$sha")"'"; "i") then "gate" else "-" end),
+  (if (.body // "") | test("(^|\n)'"$(walk_line_re "$sha")"'"; "i") then "walk" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+awk -F'\t' 'NF != 10 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
 # The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
 # the comments that are no word.
 skills_line=$(pkey require_skills_line no)
@@ -147,7 +154,9 @@ case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line i
 if [ "$skills_line" = yes ] && case $author in *'[bot]') false ;; *) true ;; esac; then
   why=$(skills_check "$T/prbody") || no "$why"
 fi
-LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(product)" '
+# A head that releases or deploys needs a recorded walk in every ready review (walk_needed in lib.sh, post-review.sh too).
+walk=$(walk_needed "$pr" "$sha") || no "$walk"
+LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(product)" -v wk="$walk" '
   function verdict(l, speaks,   quoted) {
     l = tolower(l); quoted = (l ~ /^[^a-z]*>/); sub(/^[^a-z]+/, "", l); gsub(/[*_`#]/, "", l); gsub(/ +/, " ", l); sub(/^ /, "", l); sub(/ $/, "", l)
     if (quoted || l !~ /^verdict ?:/) return speaks == "speaks" ? "hold\ta text that speaks of a verdict or \"not ready\" without a verdict line land.sh can read" : ""
@@ -167,6 +176,7 @@ LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(produc
     if (w == "") { none++; next }
     if (sk == "yes" && w ~ /^ready/ && $8 != "skills") w = "hold\ta ready verdict without a line \"Skills read: <names>\""
     if (ci == "none" && w ~ /^ready/ && $9 != "gate") w = "hold\ta ready verdict without a line \"Local gate: passed on <head sha>: <commands>\" (products." pk ".ci is none)"
+    if (wk != "" && w ~ /^ready/ && $10 != "walk") w = "hold\ta ready verdict without a line \"Walk: <the flows walked and the edge cases> on <head sha>\" (" wk ")"
     # Newest by time, then by review id (GitHub ids rise with time). With no id there is no sure order: the hold wins.
     tie = ($4 in word) && $3 == at[$4] && ($7 == "-" || id[$4] == "-")
     if (!($4 in word) || $3 > at[$4] || ($3 == at[$4] && !tie && $7 + 0 > id[$4] + 0) || (tie && w ~ /^hold/)) { word[$4] = w; at[$4] = $3; id[$4] = $7 }

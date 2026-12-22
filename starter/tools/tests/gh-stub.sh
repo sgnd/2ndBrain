@@ -17,7 +17,10 @@
 # with no checks file (`pr checks` says "no checks reported on the '<branch>' branch" and exits 1, as gh does),
 # reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), pr-view-empty-once/<field> (the next `pr view --json <field>` answers nothing, the reads after it answer), other/<owner>/<repo>/<n> (the state of an issue of another
 # repository, in lower case; no file: `issue view` fails), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
-# pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1).
+# pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1),
+# pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1), files-no-patch (any file: that list has no
+# patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
+# first @@ line, as GitHub gives it; `pr view --json headRefName` prints the branch.
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -99,6 +102,7 @@ case $cmd in
       deletions) git --git-dir="$G" diff --numstat "main...$h" | awk '{ s += $2 } END { print s + 0 }' ;;
       author) cat "$p/author" ;; comments) cat "$p/comments" 2>/dev/null || true ;;
       files) git --git-dir="$G" diff --name-only "main...$h" ;;
+      headRefName) cat "$p/head" ;;
     esac ;;
   "pr comment") printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
@@ -143,6 +147,13 @@ case $cmd in
   "api repos/"*/collaborators/*/permission) [ ! -e "$D/perm-fails" ] || { echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
     l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
+  "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
+    [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    h=$(headsha "$n")
+    git --git-dir="$G" diff --name-only "main...$h" | while IFS= read -r f; do
+      if [ -e "$D/files-no-patch" ]; then jq -nc --arg f "$f" '{filename: $f}'
+      else jq -nc --arg f "$f" --arg p "$(git --git-dir="$G" diff "main...$h" -- "$f" | sed -n '/^@@/,$p')" '{filename: $f, patch: $p}'; fi
+    done | jq -rs "$q" ;;
   "api repos/"*/pulls/*/reviews*) n=${cmd#*/pulls/}; n=${n%%/*}
     per=$(printf '%s\n' "$cmd" | sed -n 's/.*[?&]per_page=\([0-9]*\).*/\1/p'); per=${per:-30}; [ "$per" -le 100 ] || per=100
     [ "$(cat "$D/reviews-fail" 2>/dev/null)" != offline ] || { echo "error connecting to api.github.com" >&2; exit 1; }

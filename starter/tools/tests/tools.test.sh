@@ -1933,5 +1933,83 @@ present "land: it says main has no CI to read" "main: no CI (products.app.ci is 
 printf '| `products.app.ci` | None |\n' >>"$KIT_ORG"
 t "land: a ci value other than none stops the tool" 1 "products.app.ci is none or not set, not None" landdry
 
+# ---------------------------------------------------------------- the walk: a head that releases or deploys needs a recorded walk
+# wpr <branch> <file> <text>: a pull request opened straight on the stand-in, whose one commit writes the text to the
+# file; sets V, VH, RVC and H. wready: one ready review on it, with the lines given after the verdict.
+wpr() {
+  git checkout -q -b "$1" origin/main; mkdir -p "$(dirname "$2")"; printf '%s\n' "$3" >"$2"
+  git add "$2"; git commit -q -m "docs: change $2"; git push -q origin "$1"
+  printf 'Row: AB01\n' >"$F/wbody"
+  url=$("$KIT_GH" pr create -R demo/app -H "$1" -B main -t "docs: change $2" -F "$F/wbody")
+  V=${url##*/}; VH=$(sha .); RVC=$VH; H=$VH; mark; git checkout -q main
+}
+wready() { norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "${1-Read.}")"; }
+walkline() { printf 'Walk: install, first run, update, uninstall; edge cases: empty, huge, offline, all passed on %s' "$1"; }
+fx walk
+printf '# Changelog\n\n## Unreleased\n\n- A change.\n\n## v0.1.0 - 2026-12-01\n\n- First.\n' >CHANGELOG.md
+git add CHANGELOG.md; git commit -q -m "docs: changelog"; git push -q origin main
+printf '| `products.app.deploy_paths` | `^deploy/`, `^site/wrangler\\.toml$` |\n' >>"$KIT_ORG"
+# A head that triggers none: a small docs change passes without a walk.
+wpr docs/plain notes.txt "plain"; wready
+t "land: a head that neither releases nor deploys needs no walk" 0 "would squash-merge" landdry
+# Trigger one: a release branch.
+wpr release/v0-2-0 notes2.txt "release"; wready
+t "land: a ready review without a walk on a release branch is held" 1 'a ready verdict without a line "Walk: <the flows walked and the edge cases> on <head sha>"' landdry
+present "land: it names the release branch as the reason" "its branch release/v0-2-0 is a release branch"
+wready "$(walkline "$VH")"
+t "land: with the walk recorded on this head the release branch passes" 0 "would squash-merge" landdry
+wready "$(walkline "$(git rev-parse origin/main)")"
+t "land: a walk recorded on another head does not count" 1 'a ready verdict without a line "Walk:' landdry
+wready "- $(walkline "$VH")"
+t "land: a walk as a list item does not count" 1 'a ready verdict without a line "Walk:' landdry
+wready "$(printf 'Walk: on %s' "$VH")"
+t "land: a walk that names nothing before the head does not count" 1 'a ready verdict without a line "Walk:' landdry
+# Trigger two: a change of a version heading of CHANGELOG.md.
+sed 's/^## Unreleased$/## v0.2.0 - 2026-12-07/' CHANGELOG.md >"$F/cl-release"
+wpr docs/cl-release CHANGELOG.md "$(cat "$F/cl-release")"; wready
+t "land: a ready review without a walk on a change of a CHANGELOG.md version heading is held" 1 'a ready verdict without a line "Walk:' landdry
+present "land: it names the changelog as the reason" "it changes a version heading of CHANGELOG.md"
+wready "$(walkline "$VH")"
+t "land: with the walk the changelog release passes" 0 "would squash-merge" landdry
+sed 's/^- A change\.$/- A change.\n- Another change./' CHANGELOG.md >"$F/cl-entry"
+wpr docs/cl-entry CHANGELOG.md "$(cat "$F/cl-entry")"; wready
+t "land: a new entry under Unreleased in CHANGELOG.md needs no walk" 0 "would squash-merge" landdry
+wpr docs/cl-big CHANGELOG.md "$(cat "$F/cl-entry")"; wready; : >"$STUB_DIR/files-no-patch"
+t "land: a CHANGELOG.md whose patch GitHub does not give needs a walk" 1 "a patch GitHub does not give" landdry
+rm "${STUB_DIR:?}/files-no-patch"
+# Trigger three: a path of products.<name>.deploy_paths.
+wpr docs/deploy deploy/app.conf "port 80"; wready
+t "land: a ready review without a walk on a deploy path is held" 1 'a ready verdict without a line "Walk:' landdry
+present "land: it names the deploy path" "it touches deploy/app.conf (products.app.deploy_paths)"
+wready "$(walkline "$VH")"
+t "land: with the walk the deploy change passes" 0 "would squash-merge" landdry
+wpr docs/wrangler site/wrangler.toml "name = x"; wready
+t "land: the second pattern of deploy_paths is read too" 1 "it touches site/wrangler.toml" landdry
+wpr docs/deploy-near site/wrangler.toml.bak "name = x"; wready
+t "land: a path the patterns do not match needs no walk" 0 "would squash-merge" landdry
+# The settings and the reads.
+wpr docs/deploy2 deploy/b.conf "port 81"; wready
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+t "land: require_walk no turns the walk check off" 0 "would squash-merge" landdry
+printf '| `products.app.require_walk` | maybe |\n' >>"$KIT_ORG"
+t "land: require_walk other than yes or no stops the tool" 1 "products.app.require_walk is yes or no, not maybe" landdry
+printf '| `products.app.require_walk` | yes |\n' >>"$KIT_ORG"
+: >"$STUB_DIR/pr-files-fail"
+t "land: files that cannot be read for the walk check are a refusal" 1 "cannot read the files of the pull request" landdry
+rm "${STUB_DIR:?}/pr-files-fail"
+mkdir -p "$STUB_DIR/pr-view-empty"; : >"$STUB_DIR/pr-view-empty/headRefName"
+t "land: a branch that cannot be read for the walk check is a refusal" 1 "cannot read the branch of the pull request" landdry
+rm "${STUB_DIR:?}/pr-view-empty/headRefName"
+printf '| `products.app.deploy_paths` | `^deploy/(` |\n' >>"$KIT_ORG"
+t "land: a deploy_paths pattern grep cannot read stops the tool" 1 "products.app.deploy_paths is not a valid pattern" landdry
+printf '| `products.app.deploy_paths` | `^deploy/` |\n' >>"$KIT_ORG"
+# post-review.sh holds a ready review to the same rule before it posts it.
+printf 'Verdict: ready\n\nRead.\n' >"$F/rvnowalk"
+t "post-review: a ready review without a walk on a head that deploys is refused before it is posted" 1 "Walk: <the flows walked and the edge cases> on $VH" sh "$tools/post-review.sh" "$V" "$F/rvnowalk"
+printf 'Verdict: ready\n\nRead.\n\n%s\n' "$(walkline "$VH")" >"$F/rvwalk"
+t "post-review: with the walk it is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalk"
+printf 'Verdict: not ready\n\nNo walk yet.\n' >"$F/rvwalknot"
+t "post-review: a not ready review needs no walk" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalknot"
+
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

@@ -269,6 +269,52 @@ review_check() {
   return 0
 }
 
+# walk_line_re <sha>: a line "Walk: <the flows walked and the edge cases> on <sha>", for grep -E and for the jq of gh
+# alike, read without letter case and without its start of line (each caller anchors it), with the same marks as
+# skills_line_re. It names something before "on <sha>", and the sha is the full head sha, checked by the caller.
+walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[[:alnum:]].*[[:blank:]]on[[:blank:]]+$1"; }
+
+# walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the
+# recorded walk of every real user flow and the edge-case list, because the head releases or deploys: a branch
+# release/..., a change of a version heading of CHANGELOG.md (a line "## v1.2.0", "## 1.2.0" or "## [1.2.0]" added or
+# taken away; a CHANGELOG.md whose patch GitHub does not give counts as one), or a path that matches a pattern of
+# products.<name>.deploy_paths (patterns for grep -E, separated by commas). Prints the reason, or nothing when the head
+# needs no walk or products.<name>.require_walk is no (default yes), and returns 0. A read that fails or a setting that
+# cannot be read prints the reason and returns 1: the caller stops, never skips the check.
+walk_needed() {
+  _w=$(pkey require_walk yes) || return 1
+  case $_w in no) return 0 ;; yes) ;; *) echo "products.$(product).require_walk is yes or no, not $_w"; return 1 ;; esac
+  _r=$(repo) || return 1
+  _hb=$(kit_gh pr view "$1" -R "$_r" --json headRefName -q .headRefName 2>/dev/null) || _hb=
+  [ -n "$_hb" ] || { echo "cannot read the branch of the pull request $1 for the walk check"; return 1; }
+  case $_hb in release/*) echo "its branch $_hb is a release branch"; return 0 ;; esac
+  _wt=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX") || return 1
+  # One line per file: its name, then "heading" when its patch adds or takes away a version heading, "nopatch" when
+  # GitHub gives no patch (a large or binary diff), "-" else.
+  # shellcheck disable=SC2016  # a jq filter, not a shell text
+  if ! kit_gh api "repos/$_r/pulls/$1/files?per_page=100" --paginate -q '.[] | [.filename,
+      (if .patch == null then "nopatch" elif (.patch | test("(^|\n)[-+]##[[:blank:]]+\\[?v?[0-9]+\\.[0-9]+")) then "heading" else "-" end)] | @tsv' >"$_wt/files" 2>/dev/null; then
+    rm -rf "$_wt"; echo "cannot read the files of the pull request $1 for the walk check"; return 1
+  fi
+  _cl=$(awk -F'\t' '$1 == "CHANGELOG.md" { print $2; exit }' "$_wt/files")
+  case $_cl in
+    heading) rm -rf "$_wt"; echo "it changes a version heading of CHANGELOG.md"; return 0 ;;
+    nopatch) rm -rf "$_wt"; echo "it changes CHANGELOG.md with a patch GitHub does not give, so a version heading may change"; return 0 ;;
+  esac
+  _dp=$(pkey deploy_paths "") || { rm -rf "$_wt"; return 1; }
+  if [ -n "$_dp" ]; then
+    # One pattern a line, the blanks and the code marks around it taken off; an empty line would match every path, so
+    # it is dropped.
+    # shellcheck disable=SC2016  # the backtick is a code mark of Markdown, not a command
+    printf '%s\n' "$_dp" | tr ',' '\n' | sed 's/^[[:blank:]`]*//; s/[[:blank:]`]*$//' | sed '/^$/d' >"$_wt/patterns"
+    cut -f1 "$_wt/files" >"$_wt/names"
+    _g=0; grep -E -f "$_wt/patterns" "$_wt/names" >"$_wt/hit" || _g=$?
+    if [ "$_g" -ge 2 ]; then rm -rf "$_wt"; echo "products.$(product).deploy_paths is not a valid pattern (grep -E): $_dp"; return 1; fi
+    if [ -s "$_wt/hit" ]; then echo "it touches $(head -1 "$_wt/hit") (products.$(product).deploy_paths)"; rm -rf "$_wt"; return 0; fi
+  fi
+  rm -rf "$_wt"; return 0
+}
+
 # private_names <string> [<string>]: the privacy gate on short texts that go public: a branch name, a title.
 private_names() {
   sh "$kit_dir/check-private.sh" --no-files --name "$1" --name "${2:-$1}" >/dev/null 2>&1 || {
