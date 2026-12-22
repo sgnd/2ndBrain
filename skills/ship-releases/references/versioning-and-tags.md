@@ -81,7 +81,7 @@ Rules:
 - Keep an `Unreleased` section at the top that every change adds to. At release time its content becomes the new version's section.
 - Append, do not rewrite. If you correct an earlier entry, add a dated note. Git keeps the old text; the changelog keeps the reasons.
 - Link versions to comparisons so a reader can see the code.
-- The date format is `YYYY-MM-DD`, read from the clock on tag day.
+- The date format is `YYYY-MM-DD`: the UTC day of the tag (`date -u +%F` right before the tag), the same day GitHub and an installer show for the release. Not the local day: a changelog written in a time zone ahead of UTC can name the day after the release page.
 - Entries are for readers (`release-notes.md`). Do not paste commit subjects.
 - One changelog; do not keep a second copy in the README or the release page by hand. Copy from it.
 
