@@ -28,6 +28,10 @@
 # `gh: HTTP 502` when it is empty). Both run the tool's own -q filter with jq. lag (any file): GitHub is slow to show a
 # write; right after a `pr create`, a `pr review` or a `release create` the next read of it answers as before the write
 # (`pr list --head` nothing, the reviews without the new one, `release view` exits 1).
+# links (lines "<check name><tab><link>": with --json holding link, `pr checks` prints "<state><tab><name><tab><link>" for
+# each line of checks/<sha>, the link empty when the file has none for that name), comment-fails (any file: `pr comment`
+# exits 1), jobs/<id> (the JSON `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the
+# tool's -q filter with jq; no file: HTTP 404).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -117,7 +121,8 @@ case $cmd in
       files) git --git-dir="$G" diff --name-only "main...$h" ;;
       headRefName) cat "$p/head" ;;
     esac ;;
-  "pr comment") printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
+  "pr comment") [ ! -e "$D/comment-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
   "pr checks")
     if [ -s "$D/checks-fail" ]; then
@@ -126,7 +131,12 @@ case $cmd in
     fi
     c="$D/checks/$(headsha "$1")"; rc=0
     if [ -s "$c" ]; then
-      cat "$c"
+      case $json in
+        *link*) while IFS= read -r l; do
+            printf '%s\t%s\t%s\n' "${l%% *}" "${l#* }" "$(N=${l#* } awk -F'\t' '$1 == ENVIRON["N"] { print $2; exit }' "$D/links" 2>/dev/null || true)"
+          done <"$c" ;;
+        *) cat "$c" ;;
+      esac
       if [ -e "$D/checks-exit-8" ] && grep -qE '^(PENDING|IN_PROGRESS|QUEUED) ' "$c"; then rc=8; fi
     else echo "no checks reported on the '$(cat "$D/pr/$1/head")' branch" >&2; rc=1; fi
     if [ -e "$D/checks-then-review" ]; then cat "$D/checks-then-review" >>"$D/pr/$1/reviews"; rm "${D:?}/checks-then-review"; fi
@@ -167,6 +177,9 @@ case $cmd in
     [ ! -e "$D/protection-fails" ] || { cat "$D/protection-fails" >&2; [ -s "$D/protection-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
     [ -e "$D/protection" ] || { echo '{"message":"Branch not protected","status":"404"}'; echo "gh: Branch not protected (HTTP 404)" >&2; exit 1; }
     jq -r "$q" "$D/protection" ;;
+  "api repos/"*/actions/jobs/*) j=${cmd##*/}
+    [ -f "$D/jobs/$j" ] || { echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+    jq -r "$q" "$D/jobs/$j" ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }

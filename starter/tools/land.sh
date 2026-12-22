@@ -1,6 +1,6 @@
 #!/bin/sh
 # land.sh: lands one pull request and keeps the plan in step with it.
-# Usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run]
+# Usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]...
 #   Run it in any checkout of the repository (it refuses when origin is another GitHub repository than the product's).
 #   The pull request is given by its number, never by an address.
 # What it trusts, and what it does not:
@@ -51,7 +51,10 @@
 #      the edge-case list, with their results. products.<name>.require_walk = no (default yes) turns this off; another
 #      value, a deploy_paths that is no valid pattern, or files or a branch that cannot be read stop the tool. Such a
 #      head needs a ready review whatever require_review says.
-#   3. merge-when-green.sh: every check on the head passed; with ci = none no check is read (--no-ci, after step 2).
+#   3. merge-when-green.sh: every check on the head passed, and every required check is there; with ci = none no check is
+#      read (--no-ci, after step 2). --without-check goes to it as given: it passes a check that is not required and never
+#      got a runner, posts that on the pull request before the merge, and the LANDED line names each such check and its
+#      reason ("without: "<name>" (<reason>)").
 #      The wait for them comes before the reviews are read; a check that runs again after that is a refusal, not a
 #      second wait. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
 #      with an empty body (for a public repository whose pull request text should not enter the history).
@@ -72,13 +75,19 @@
 # 2 usage error, 3 landed but an issue or a row could not be updated, 4 not known whether it merged.
 set -eu
 . "$(dirname "$0")/lib.sh"
-pr=; sha=; main_run=1
+usage='usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]...'
+# After the loop "$@" holds only the --without-check pairs, which go to merge-when-green.sh as given (it checks them);
+# wol is what the LANDED line says of them.
+pr=; sha=; main_run=1; next=; wol=
 for a in "$@"; do
-  case $a in --dry-run) dry=1 ;; --no-main-run) main_run=0 ;;
-    -*) echo "usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run]" >&2; exit 2 ;;
+  shift
+  if [ -n "$next" ]; then next=; set -- "$@" --without-check "$a"; wol="$wol${wol:+, }\"${a%%=*}\" (${a#*=})"; continue; fi
+  case $a in --dry-run) dry=1 ;; --no-main-run) main_run=0 ;; --without-check) next=1 ;;
+    -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$pr" ]; then pr=$a; else sha=$a; fi ;; esac
 done
-[ -n "$sha" ] || { echo "usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run]" >&2; exit 2; }
+{ [ -z "$next" ] && [ -n "$sha" ]; } || { echo "$usage" >&2; exit 2; }
+wol=${wol:+; without: $wol}
 need_number "$pr"
 no() { echo "NOT LANDED $pr: $*"; exit 1; }
 R=$(repo); b=$(branch)
@@ -131,7 +140,7 @@ author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || author
 [ -n "$author" ] || no "cannot read the author of the pull request"
 # The wait for green comes first, so that a verdict posted during it is read.
 # shellcheck disable=SC2086  # $noci is empty or one flag
-green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
+green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci "$@" 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
 # starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and
@@ -226,7 +235,7 @@ fi
 # 3. Merge at this exact head. One read of the checks: they were green above, and a new wait would miss a new verdict.
 if [ "$dry" = 1 ]; then printf '%s\n' "$green"; exit 0; fi
 # shellcheck disable=SC2086
-mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $noci 2>&1) || mrc=$?
+mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $noci "$@" 2>&1) || mrc=$?
 why=$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')
 # 3 from merge-when-green.sh: the merge call ran, but what it did cannot be read. The change may be merged.
 if [ "$mrc" = 3 ]; then echo "NOT KNOWN $pr: $why"; exit 4; fi
@@ -290,20 +299,20 @@ done
 [ -z "$rec" ] || [ "$rec_none" != yes ] || [ "$marked" = 1 ] || echo "row none: nothing to mark"
 
 # 6. The default branch's own runs.
-if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read"; exit $rc; fi
-if [ "$ci" = none ]; then echo "LANDED $pr $m main: no CI (products.$(product).ci is none)"; exit $rc; fi
+if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read$wol"; exit $rc; fi
+if [ "$ci" = none ]; then echo "LANDED $pr $m main: no CI (products.$(product).ci is none)$wol"; exit $rc; fi
 tries=0
 while :; do
   runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$m" --json name,status,conclusion \
     -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion)"' | tr '\n' ' ')
   if [ -n "$runs" ] && ! printf '%s\n' "$runs" | grep -qE ':(queued|in_progress|pending|waiting|requested):'; then break; fi
   tries=$((tries + 1))
-  [ "$tries" -lt "${KIT_TRIES:-120}" ] || { echo "LANDED $pr $m main: NO FINISHED RUN after $tries reads: ${runs:-none}"; exit 1; }
+  [ "$tries" -lt "${KIT_TRIES:-120}" ] || { echo "LANDED $pr $m main: NO FINISHED RUN after $tries reads: ${runs:-none}$wol"; exit 1; }
   sleep "${KIT_WAIT:-30}"
 done
 res=$(printf '%s\n' "$runs" | tr ' ' '\n' | awk -F: 'NF { print $1 ":" $3 }' | tr '\n' ' ')
 if printf '%s\n' "$runs" | grep -qE ':(failure|cancelled|timed_out|startup_failure|action_required)( |$)'; then
-  echo "LANDED $pr $m main: RED: $res: fix main before the next merge"; exit 1
+  echo "LANDED $pr $m main: RED: $res: fix main before the next merge$wol"; exit 1
 fi
-echo "LANDED $pr $m main: $res"
+echo "LANDED $pr $m main: $res$wol"
 exit $rc

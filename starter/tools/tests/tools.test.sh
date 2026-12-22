@@ -1205,7 +1205,7 @@ fx req
 mkpr feat/q1 "docs: add q1" "Row: AB01"; Q=$PR; QH=$H
 printf '| `products.app.required_checks` | lint,test |\n' >>"$KIT_ORG"
 echo "SUCCESS test" >"$STUB_DIR/checks/$QH"
-t "merge-when-green: a named required check that is missing blocks the merge" 1 "required check lint has not appeared" sh "$tools/merge-when-green.sh" "$Q" "$QH"
+t "merge-when-green: a named required check that is missing blocks the merge" 1 "required check lint never ran on $QH: was the job renamed or removed?" sh "$tools/merge-when-green.sh" "$Q" "$QH"
 printf 'SUCCESS test\nSKIPPED lint\n' >"$STUB_DIR/checks/$QH"
 t "merge-when-green: a named required check that was skipped is not a pass" 1 "required check lint is not passing" sh "$tools/merge-when-green.sh" "$Q" "$QH"
 printf 'SUCCESS test\nFAILURE lint\n' >"$STUB_DIR/checks/$QH"
@@ -1218,57 +1218,180 @@ printf '| `products.app.required_checks` | checks / starter, lint |\n' >>"$KIT_O
 printf 'SUCCESS checks / starter\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
 t "merge-when-green: a required check name with spaces matches whole" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
 printf 'SUCCESS checks\nSUCCESS lint\n' >"$STUB_DIR/checks/$QH"
-t "merge-when-green: a part of a required name is not the name" 1 "required check checks / starter has not appeared" sh "$tools/merge-when-green.sh" "$Q" "$QH"
+t "merge-when-green: a part of a required name is not the name" 1 "required check checks / starter never ran on $QH" sh "$tools/merge-when-green.sh" "$Q" "$QH"
 fx onecheck
 mkpr feat/q2 "docs: add q2" "Row: AB01"; Q=$PR; QH=$H; echo "SUCCESS test" >"$STUB_DIR/checks/$QH"
 t "merge-when-green: without required_checks it warns that one check may not be all of them" 0 "set products.app.required_checks" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
-# The required checks GitHub names for the base decide; every other check only warns.
+# The required checks GitHub names for the base must pass; every other check must not be red, and is waited for while
+# it runs.
 fx reqgh
 mkpr feat/g1 "docs: add g1" "Row: AB01"; G=$PR; GH=$H
 printf '[{"type":"pull_request"},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
-printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
-t "merge-when-green: a stuck check that GitHub's rules do not require does not hold the merge" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'SUCCESS test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: the required check and every other check passed" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 present "merge-when-green: it says the required checks come from the rules of the base" "required checks from GitHub (the rules of main): test"
-present "merge-when-green: it warns of the stuck check" "not required, does not hold the merge: PENDING stuck"
-printf 'SUCCESS test\nFAILURE extra\n' >"$STUB_DIR/checks/$GH"
-t "merge-when-green: a red check that GitHub's rules do not require does not hold the merge" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
-present "merge-when-green: it warns of the red check" "not required, does not hold the merge: FAILURE extra"
+for s in FAILURE TIMED_OUT ACTION_REQUIRED STARTUP_FAILURE ERROR CANCELLED; do
+  printf 'SUCCESS test\n%s extra\n' "$s" >"$STUB_DIR/checks/$GH"
+  t "merge-when-green: a $s check that GitHub's rules do not require holds the merge" 1 "not green" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+  present "merge-when-green: the refusal names the $s check" "$s extra"
+done
+printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a check that GitHub's rules do not require and that still runs is waited for" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'SUCCESS test\nIN_PROGRESS stuck\n' >"$STUB_DIR/checks/$GH"; printf 'SUCCESS test\nSUCCESS stuck\n' >"$STUB_DIR/checks-next"
+t "merge-when-green: the wait for a check that is not required ends when it passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'SUCCESS test\nIN_PROGRESS stuck\n' >"$STUB_DIR/checks/$GH"; printf 'SUCCESS test\nFAILURE stuck\n' >"$STUB_DIR/checks-next"
+t "merge-when-green: a check that is not required and fails after the wait holds the merge" 1 "not green" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 printf 'FAILURE test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: a red check that GitHub's rules require is refused" 1 "not green" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 present "merge-when-green: the refusal names the red required check" "FAILURE test"
 printf 'PENDING test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: a required check that still runs holds the merge" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 printf 'SUCCESS extra\n' >"$STUB_DIR/checks/$GH"
-t "merge-when-green: a required check that has not appeared holds the merge" 1 "required check test has not appeared" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+t "merge-when-green: a required check that never reports, once every other check finished, stops the merge" 1 "required check test never ran on $GH: was the job renamed or removed?" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+: >"$STUB_DIR/calls"
+t "merge-when-green: it stops at the second read, not at the time limit" 1 "never ran on" env KIT_TRIES=50 sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+t "merge-when-green: two reads of the checks, not fifty" 0 - sh -c "[ \$(grep -c '^pr checks' '$STUB_DIR/calls') = 2 ]"
+printf 'PENDING extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a required check that has not appeared while another check runs is waited for" 1 "required check test has not appeared after 3 reads" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'PENDING extra\n' >"$STUB_DIR/checks/$GH"; printf 'SUCCESS extra\nSUCCESS test\n' >"$STUB_DIR/checks-next"
+t "merge-when-green: a required check that appears late is waited for" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 printf '| `products.app.min_checks` | 2 |\n' >>"$KIT_ORG"
-printf 'SUCCESS test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+printf 'SUCCESS test\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: min_checks does not apply when a check is required" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 sed -i.bak '/min_checks/d' "$KIT_ORG"
 printf '[{"type":"pull_request"}]\n[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
-printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
-t "merge-when-green: a required check on the second page of the rules is read" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'SUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a required check on the second page of the rules is read" 1 "required check test never ran on" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 present "merge-when-green: the second page names the source" "required checks from GitHub (the rules of main): test"
 printf '[]\n' >"$STUB_DIR/rules"
 printf '{"contexts":["test"],"checks":[{"context":"test","app_id":1}]}\n' >"$STUB_DIR/protection"
-printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
-t "merge-when-green: the required checks of classic branch protection decide too" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+t "merge-when-green: the required checks of classic branch protection are read too" 1 "required check test never ran on" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 present "merge-when-green: it says they come from branch protection" "required checks from GitHub (the branch protection of main): test"
 rm "${STUB_DIR:?}/protection"
+# No required check anywhere (no rules, no branch protection, no required_checks): every check decides, as before.
+printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: empty rules and no override keep every check deciding" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
-present "merge-when-green: it says why every check decides" "every check, because GitHub names no required check for main and products.app.required_checks is not set"
+present "merge-when-green: it says no check is required and why" "no check is required, because GitHub names no required check for main and products.app.required_checks is not set"
+printf 'SUCCESS test\nFAILURE extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: with no required check a red check holds the merge" 1 "not green" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 printf '| `products.app.required_checks` | test |\n' >>"$KIT_ORG"
-t "merge-when-green: empty rules fall back to required_checks" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'SUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: empty rules fall back to required_checks" 1 "required check test never ran on" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 present "merge-when-green: it says the override decides and why" "products.app.required_checks, because GitHub names no required check for main"
 printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"other"}]}}]\n' >"$STUB_DIR/rules"
 printf 'gh: HTTP 502\n' >"$STUB_DIR/rules-fails"
-t "merge-when-green: a failed read of the rules is said, and falls back to required_checks" 0 "could not read the rules of main (gh: HTTP 502)" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
-present "merge-when-green: the fallback is the override" "products.app.required_checks, because could not read"
+printf 'SUCCESS test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a failed read of the rules stops the merge, also with required_checks" 1 "could not read the rules of main (gh: HTTP 502): try again. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 sed -i.bak '/required_checks/d' "$KIT_ORG"
-t "merge-when-green: a failed read without an override keeps every check deciding" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
-present "merge-when-green: it says the read failed" "every check, because could not read the rules of main"
-rm "${STUB_DIR:?}/rules-fails"; printf '[]\n' >"$STUB_DIR/rules"
+t "merge-when-green: a failed read of the rules without an override stops the merge" 1 "could not read the rules of main (gh: HTTP 502): try again. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf '{"contexts":["test"]}\n' >"$STUB_DIR/protection"
+t "merge-when-green: a failed read of the rules stops the merge, also when branch protection names checks" 1 "could not read the rules of main" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/rules-fails" "${STUB_DIR:?}/protection"; printf '[]\n' >"$STUB_DIR/rules"
 printf 'gh: Not Found (HTTP 404)\n' >"$STUB_DIR/protection-fails"
-t "merge-when-green: branch protection it may not read is said, not taken for none" 1 "could not read the branch protection of main (gh: Not Found (HTTP 404))" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+t "merge-when-green: branch protection it may not read is said, not taken for none" 1 "could not read the branch protection of main (gh: Not Found (HTTP 404)): try again. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/protection-fails"
+# A private repository on a free plan: GitHub answers 403 for the rules and for branch protection. No rules are known,
+# so every check decides, and the tool says why.
+printf 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)\n' >"$STUB_DIR/rules-fails"
+printf 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)\n' >"$STUB_DIR/protection-fails"
+t "merge-when-green: a 403 for the rules and branch protection is no rules known" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it says it read no rules because of the 403" "no check is required, because GitHub answered 403 for the rules of main and for the branch protection of main"
+printf 'SUCCESS test\nFAILURE extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: after a 403 every check decides" 1 "not green" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/protection-fails"; printf 'gh: HTTP 502\n' >"$STUB_DIR/protection-fails"
+printf 'SUCCESS test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a 403 for the rules does not excuse a failed read of branch protection" 1 "could not read the branch protection of main (gh: HTTP 502)" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/rules-fails" "${STUB_DIR:?}/protection-fails"
+# Any other 403 stops the merge with its own reason: a rate limit, or a token without the right to read the rules.
+printf 'gh: API rate limit exceeded for user ID 1. (HTTP 403)\n' >"$STUB_DIR/rules-fails"
+t "merge-when-green: a 403 for a rate limit stops the merge" 1 "GitHub answered 403 for the rules of main: a rate limit (gh: API rate limit exceeded for user ID 1. (HTTP 403)): try again later. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'gh: Resource not accessible by personal access token (HTTP 403)\n' >"$STUB_DIR/rules-fails"
+t "merge-when-green: a 403 for a token without the right stops the merge" 1 "could not read the rules of main: GitHub answered 403 (gh: Resource not accessible by personal access token (HTTP 403)): give the token the right to read it. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/rules-fails"; printf 'gh: Resource not accessible by personal access token (HTTP 403)\n' >"$STUB_DIR/protection-fails"
+t "merge-when-green: a 403 for branch protection that is not the plan answer stops the merge" 1 "could not read the branch protection of main: GitHub answered 403" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/protection-fails"
+
+# --without-check "<name>=<reason>": a check that is not required and never got a runner (cancelled, or queued with no
+# runner and no step) passes only when the caller names it; the tool says so, and posts it on the pull request.
+fx without
+mkpr feat/w1 "docs: add w1" "Row: AB01"; WP=$PR; WPH=$H
+printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
+printf 'mac build\thttps://github.com/demo/app/actions/runs/5/job/77\ntest\thttps://github.com/demo/app/actions/runs/5/job/78\n' >"$STUB_DIR/links"
+mkdir -p "$STUB_DIR/jobs"; touch "$STUB_DIR/checks-exit-8"
+# job <name> <head sha> <status> <conclusion or ""> <runner id or null> <runner name or ""> <steps>: the job as GitHub
+# answers it.
+job() {
+  jq -nc --arg n "$1" --arg h "$2" --arg s "$3" --arg c "$4" --argjson r "$5" --arg rn "$6" --argjson st "$7" \
+    '{name: $n, head_sha: $h, status: $s, conclusion: (if $c == "" then null else $c end), runner_id: $r,
+      runner_name: (if $rn == "" then null else $rn end), steps: [range($st) | {name: "a step", status: "completed"}]}' >"$STUB_DIR/jobs/77"
+}
+printf 'SUCCESS test\nQUEUED mac build\n' >"$STUB_DIR/checks/$WPH"; job "mac build" "$WPH" queued "" null "" 0
+t "merge-when-green: a check that is not required and never got a runner holds the merge when nobody names it" 1 "still running" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run
+t "merge-when-green: named with --without-check, a queued check with no runner and no step passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no macOS runner today"
+present "merge-when-green: it says which check it passed and why" 'passes without the check "mac build", which never got a runner: no macOS runner today'
+t "merge-when-green: a dry run posts nothing" 1 - grep -q "never got a runner" "$STUB_DIR/pr/$WP/comments"
+t "merge-when-green: --without-check without a reason is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build"
+t "merge-when-green: --without-check with an empty reason is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build="
+t "merge-when-green: --without-check with an empty name is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "=a reason"
+t "merge-when-green: --without-check with no value is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check
+t "merge-when-green: naming a required check is refused" 1 '"test" is a required check' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "test=flaky"
+t "merge-when-green: naming a check that is not on the head is refused" 1 '"windows" is not a check on' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner" --without-check "windows=no runner"
+# Only the exact name: a part of it, another letter case or other spaces are another name, refused at the first read.
+for nm in "mac" "Mac build" "mac build " " mac build" "mac  build" "build"; do
+  t "merge-when-green: \"$nm\" is not the name \"mac build\"" 1 "\"$nm\" is not a check on $WPH" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "$nm=no runner"
+done
+: >"$STUB_DIR/calls"
+t "merge-when-green: a name that is not a check is refused at the first read, without the wait" 1 '"mac" is not a check on' env KIT_TRIES=50 sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac=no runner"
+t "merge-when-green: one read of the checks, not fifty" 0 - sh -c "[ \$(grep -c '^pr checks' '$STUB_DIR/calls') = 1 ]"
+job "mac build" "$WPH" queued "" 3 "mac-1" 0
+t "merge-when-green: a queued check that has a runner is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+job "mac build" "$WPH" queued "" null "" 2
+t "merge-when-green: a queued check that has run a step is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+job "mac build" "$WPH" in_progress "" null "" 0
+t "merge-when-green: a job that GitHub no longer calls queued is refused" 1 "is in_progress" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+job "mac build" 0000000000000000000000000000000000000000 queued "" null "" 0
+t "merge-when-green: the job of another head is no proof" 1 "not the job of" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+job "windows" "$WPH" queued "" null "" 0
+t "merge-when-green: the job of another check is no proof" 1 "not the job of" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+job "mac build" "$WPH" queued "" null "" 0
+printf 'mac build\thttps://github.com/other/app/actions/runs/5/job/77\n' >"$STUB_DIR/links"
+t "merge-when-green: a link to a job of another repository is no proof" 1 "its link is not a job of demo/app" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf 'mac build\thttps://ci.example.com/build/77\n' >"$STUB_DIR/links"
+t "merge-when-green: a check that is not a job of GitHub Actions is refused" 1 "its link is not a job of demo/app" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf 'test\thttps://github.com/demo/app/actions/runs/5/job/78\n' >"$STUB_DIR/links"
+t "merge-when-green: a check with no link is refused, and the refusal says so" 1 'cannot show that "mac build" never got a runner: its link is not a job of demo/app (no link)' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf 'mac build\thttps://github.com/demo/app/actions/runs/5/job/77\n' >"$STUB_DIR/links"
+rm "${STUB_DIR:?}/jobs/77"
+t "merge-when-green: a job that cannot be read is no proof" 1 "could not read the job of" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf 'SUCCESS test\nCANCELLED mac build\n' >"$STUB_DIR/checks/$WPH"; job "mac build" "$WPH" completed cancelled 0 "" 0
+t "merge-when-green: named, a cancelled check that never got a runner passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=cancelled before a runner took it"
+job "mac build" "$WPH" completed cancelled 5 "mac-1" 4
+t "merge-when-green: a cancelled check that had a runner is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=cancelled"
+for s in FAILURE SUCCESS IN_PROGRESS; do
+  printf 'SUCCESS test\n%s mac build\n' "$s" >"$STUB_DIR/checks/$WPH"; job "mac build" "$WPH" queued "" null "" 0
+  t "merge-when-green: naming a $s check is refused" 1 "\"mac build\" is $s" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+done
+printf 'SUCCESS test\nQUEUED mac build\nFAILURE lint\n' >"$STUB_DIR/checks/$WPH"
+t "merge-when-green: a named check does not let another red check pass" 1 "not green" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf '| `products.app.ci` | none |\n' >>"$KIT_ORG"
+t "merge-when-green: --without-check with --no-ci is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --no-ci --without-check "mac build=no runner"
+sed -i.bak '/products.app.ci/d' "$KIT_ORG"
+printf '[]\n' >"$STUB_DIR/rules"
+printf 'SUCCESS test\nQUEUED mac build\n' >"$STUB_DIR/checks/$WPH"
+t "merge-when-green: with no required check a named check that never got a runner passes too" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
+touch "$STUB_DIR/comment-fails"
+t "merge-when-green: a comment that cannot be posted stops the merge" 1 "could not post the checks passed without on pull request $WP: no merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --without-check "mac build=no macOS runner today"
+t "merge-when-green: nothing was merged when the comment failed" 0 "OPEN" cat "$STUB_DIR/pr/$WP/state"
+rm "${STUB_DIR:?}/comment-fails"
+t "land: without the name the check holds the landing" 1 "NOT LANDED $WP: checks still running" sh "$tools/land.sh" "$WP" "$WPH" --no-main-run
+t "land: --without-check without a reason is refused before the merge" 1 "usage:" sh "$tools/land.sh" "$WP" "$WPH" --no-main-run --without-check "mac build"
+t "land: --without-check with no value is a usage error" 2 "usage:" sh "$tools/land.sh" "$WP" "$WPH" --without-check
+t "land: lands with a named check that never got a runner and says so on the LANDED line" 0 "LANDED $WP" sh "$tools/land.sh" "$WP" "$WPH" --without-check "mac build=no macOS runner today"
+present "land: the LANDED line names the check and the reason" 'without: "mac build" (no macOS runner today)'
+t "land: the pull request has a comment that names the check and the reason" 0 'never got a runner: "mac build" (QUEUED): no macOS runner today' cat "$STUB_DIR/pr/$WP/comments"
+present "land: the comment names the head" "merging $WPH"
+t "land: the comment is posted once" 0 - sh -c "[ \$(grep -c 'merge-when-green: merging' '$STUB_DIR/pr/$WP/comments') = 1 ]"
 
 # ---------------------------------------------------------------- release: recovery
 fx rel2
