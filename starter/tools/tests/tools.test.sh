@@ -160,7 +160,7 @@ printf '| AB02 | Twin | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md
 cp "$F/notes/gaps.md" "${F:?}/before.md"
 t "mark-row: a row on two lines writes nothing" 1 "exactly once" sh "$tools/mark-row.sh" AB02 "done" "x"
 t "mark-row: the list is unchanged after the refusal on two lines" 0 - cmp "$F/before.md" "$F/notes/gaps.md"
-t "mark-row: an unknown state word" 2 "done, part, released, deferred or dropped" sh "$tools/mark-row.sh" AB01 finished "x"
+t "mark-row: an unknown state word" 2 "open, done, part, released, deferred or dropped" sh "$tools/mark-row.sh" AB01 finished "x"
 t "mark-row: text is required" 2 "usage:" sh "$tools/mark-row.sh" AB01 "done"
 t "mark-row: a dry run shows the row and writes nothing" 0 "would read" sh "$tools/mark-row.sh" AB01 part "half" --dry-run
 t "mark-row: the dry run kept the done state first" 0 "Done (2026-12-07)" grep '^| AB01' "$F/notes/gaps.md"
@@ -195,6 +195,9 @@ t "mark-row: a letter that no row has writes nothing" 1 "is not in" sh "$tools/m
 printf '| AB77 | g | P1 | S | o | - | none | Open. Issue: https://github.com/demo/app/issues/9 |\n| AB78 | g. Issue: https://github.com/demo/app/issues/7 | P1 | S | o | - | none | Open. Issue: https://github.com/demo/app/issues/8 |\n' >"$F/status-issue.md"
 t "rows.awk: an issue named in the status cell is read; one in the gap text wins" 0 "got=AB77:demo/app#9,AB78:demo/app#7," sh -c "printf 'got='; awk -f $tools/rows.awk $F/status-issue.md | awk -F'\t' '{ printf \"%s:%s,\", \$1, \$3 }'"
 t "mark-row: deferred is its own state for rows.awk" 0 "deferred" sh -c "sh $tools/mark-row.sh AB01 deferred 'waits on X' >/dev/null && awk -f $tools/rows.awk $F/notes/gaps.md | awk -F'\\t' '\$1 == \"AB01\" { print \$2 }'"
+t "mark-row: open writes a dated note on a row that stays open" 0 "row AB01: Open (2026-12-07)" sh "$tools/mark-row.sh" AB01 open "waits on the design"
+t "mark-row: the open note goes first and the old status stays after Earlier" 0 "| Open (2026-12-07): waits on the design Earlier: Deferred (2026-12-07): waits on X" grep '^| AB01' "$F/notes/gaps.md"
+t "mark-row: a row with an open note is open for rows.awk" 0 "open" sh -c "awk -f $tools/rows.awk $F/notes/gaps.md | awk -F'\\t' '\$1 == \"AB01\" { print \$2 }'"
 
 # ---------------------------------------------------------------- check-private
 fx priv
@@ -398,7 +401,10 @@ git checkout -q feat/s
 (cd "$F" && git clone -q "$STUB_BARE" other 2>/dev/null && cd other && git config user.name x && git config user.email x@example.com && echo o >o.txt && git add o.txt && git commit -q -m "docs: other" && git push -q origin main)
 t "ship: a branch that does not hold origin/main" 1 "does not hold origin/main" sh "$tools/ship.sh" "scripts: add s" "$F/text"
 git merge -q origin/main -m "scripts: merge main" 2>/dev/null || git merge -q origin/main --no-edit
-t "ship: pushes and opens the pull request" 0 "SHIPPED demo/app#1" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+: >"$STUB_DIR/lag"
+t "ship: pushes and opens the pull request, also when GitHub is slow to list it" 0 "SHIPPED demo/app#1" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+rm "${STUB_DIR:?}/lag"
+t "ship: the ship record went on the new pull request" 0 "kit-ship: head=" cat "$STUB_DIR/pr/1/comments"
 t "ship: the same branch again does not open a second pull request" 0 "SHIPPED demo/app#1" sh "$tools/ship.sh" "scripts: add s" "$F/text"
 t "ship: no force push, the remote branch equals the local head" 0 "$(sha .)" git --git-dir="$STUB_BARE" rev-parse refs/heads/feat/s
 git commit -q --allow-empty -m "scripts: more"
@@ -417,7 +423,9 @@ t "post-review: nothing was posted by the dry run" 0 - test ! -s "$STUB_DIR/pr/1
 echo "0000000000000000000000000000000000000000" >"$STUB_DIR/review-commit"
 t "post-review: a review recorded on another head is not accepted" 1 "not on the head" sh "$tools/post-review.sh" 1 "$F/rv"
 rm -f "${STUB_DIR:?}/review-commit"
-t "post-review: posts and reads the review back on the head" 0 "REVIEWED demo/app#1 on head" sh "$tools/post-review.sh" 1 "$F/rv"
+: >"$STUB_DIR/lag"
+t "post-review: posts and reads the review back on the head, also when GitHub is slow to show it" 0 "REVIEWED demo/app#1 on head" sh "$tools/post-review.sh" 1 "$F/rv"
+rm "${STUB_DIR:?}/lag"
 t "post-review: it is a comment review" 0 - grep -q -e "pr review 1 -R demo/app --comment" "$STUB_DIR/calls"
 t "post-review: never an approval" 1 - grep -q -e "--approve" "$STUB_DIR/calls"
 
@@ -542,7 +550,9 @@ echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
 t "release: a dry run tags nothing" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: the dry run made no tag" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
 echo bin >"$F/app-linux"
-t "release: tags, writes the entry with checksums" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$F/app-linux"
+: >"$STUB_DIR/lag"
+t "release: tags, writes the entry with checksums, also when GitHub is slow to show the entry" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$F/app-linux"
+rm "${STUB_DIR:?}/lag"
 t "release: the tag is on the remote" 0 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
 t "release: checksums.txt names the asset with its SHA-256" 0 "app-linux" cat "$STUB_DIR/release/v0.1.0/checksums.txt"
 t "release: the title is the tag alone" 0 "--title v0.1.0" grep -- "release create" "$STUB_DIR/calls"
@@ -1212,6 +1222,45 @@ t "merge-when-green: a part of a required name is not the name" 1 "required chec
 fx onecheck
 mkpr feat/q2 "docs: add q2" "Row: AB01"; Q=$PR; QH=$H; echo "SUCCESS test" >"$STUB_DIR/checks/$QH"
 t "merge-when-green: without required_checks it warns that one check may not be all of them" 0 "set products.app.required_checks" sh "$tools/merge-when-green.sh" "$Q" "$QH" --dry-run
+# The required checks GitHub names for the base decide; every other check only warns.
+fx reqgh
+mkpr feat/g1 "docs: add g1" "Row: AB01"; G=$PR; GH=$H
+printf '[{"type":"pull_request"},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
+printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a stuck check that GitHub's rules do not require does not hold the merge" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it says the required checks come from the rules of the base" "required checks from GitHub (the rules of main): test"
+present "merge-when-green: it warns of the stuck check" "not required, does not hold the merge: PENDING stuck"
+printf 'SUCCESS test\nFAILURE extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a red check that GitHub's rules do not require does not hold the merge" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it warns of the red check" "not required, does not hold the merge: FAILURE extra"
+printf 'FAILURE test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a red check that GitHub's rules require is refused" 1 "not green" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: the refusal names the red required check" "FAILURE test"
+printf 'PENDING test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a required check that still runs holds the merge" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'SUCCESS extra\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: a required check that has not appeared holds the merge" 1 "required check test has not appeared" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf '[]\n' >"$STUB_DIR/rules"
+printf '{"contexts":["test"],"checks":[{"context":"test","app_id":1}]}\n' >"$STUB_DIR/protection"
+printf 'SUCCESS test\nPENDING stuck\n' >"$STUB_DIR/checks/$GH"
+t "merge-when-green: the required checks of classic branch protection decide too" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it says they come from branch protection" "required checks from GitHub (the branch protection of main): test"
+rm "${STUB_DIR:?}/protection"
+t "merge-when-green: empty rules and no override keep every check deciding" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it says why every check decides" "every check, because GitHub names no required check for main and products.app.required_checks is not set"
+printf '| `products.app.required_checks` | test |\n' >>"$KIT_ORG"
+t "merge-when-green: empty rules fall back to required_checks" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it says the override decides and why" "products.app.required_checks, because GitHub names no required check for main"
+printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"other"}]}}]\n' >"$STUB_DIR/rules"
+printf 'gh: HTTP 502\n' >"$STUB_DIR/rules-fails"
+t "merge-when-green: a failed read of the rules is said, and falls back to required_checks" 0 "could not read the rules of main (gh: HTTP 502)" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: the fallback is the override" "products.app.required_checks, because could not read"
+sed -i.bak '/required_checks/d' "$KIT_ORG"
+t "merge-when-green: a failed read without an override keeps every check deciding" 1 "still running" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+present "merge-when-green: it says the read failed" "every check, because could not read the rules of main"
+rm "${STUB_DIR:?}/rules-fails"; printf '[]\n' >"$STUB_DIR/rules"
+printf 'gh: Not Found (HTTP 404)\n' >"$STUB_DIR/protection-fails"
+t "merge-when-green: branch protection it may not read is said, not taken for none" 1 "could not read the branch protection of main (gh: Not Found (HTTP 404))" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 
 # ---------------------------------------------------------------- release: recovery
 fx rel2
@@ -2036,6 +2085,11 @@ t "land: a version heading of a CHANGELOG.md below the top folder counts" 1 "it 
 sed 's/^## Unreleased$/## Notes 2026/' CHANGELOG.md >"$F/cl-notver"
 wpr docs/notver CHANGELOG.md "$(cat "$F/cl-notver")"; wready
 t "land: a heading that names no version is no release" 0 "would squash-merge" landdry
+mkdir -p lower; printf '# Changelog\n\n## Unreleased\n\n- A change.\n' >lower/changelog.md
+git add lower/changelog.md; git commit -q -m "docs: a lower-case changelog"; git push -q origin main
+sed 's/^## Unreleased$/## v0.4.0/' lower/changelog.md >"$F/cl-lower"
+wpr docs/lower lower/changelog.md "$(cat "$F/cl-lower")"; wready
+t "land: a version heading of a changelog.md in lower case counts" 1 "it changes a version heading of lower/changelog.md" landdry
 # release.sh: the tagged head needs a ready review that recorded the walk on the head of its pull request.
 fx relwalk
 mkdir -p "$STUB_DIR/perm"; echo read >"$STUB_DIR/perm/stranger"
@@ -2052,6 +2106,13 @@ rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$(git rev-
 t "release: a walk recorded on another commit does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
 t "release: with a ready review that records the walk on the head the tag is made" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+# A squash merge that holds more than the walked head: main moved after the branch was made.
+git pull -q origin main; mkpr feat/rw2 "docs: add rw2" "Row: AB01"; V=$PR; VH=$H; RVC=$H
+echo other >other.txt; git add other.txt; git commit -q -m "docs: other change on main"; git push -q origin main
+"$KIT_GH" pr merge "$V" -R demo/app --squash --match-head-commit "$VH"
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-parse main)"
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "release: a merge that holds changes the walked head did not have is not tagged" 1 "holds changes the walked head $VH did not have" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 printf '| `products.app.require_walk` | maybe |\n' >>"$KIT_ORG"
 t "release: require_walk other than yes or no stops the tool" 1 "products.app.require_walk is yes or no, not maybe" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 printf '| `products.app.require_walk` | yes |\n' >>"$KIT_ORG"

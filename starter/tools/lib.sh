@@ -4,7 +4,7 @@
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
 # KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120),
-# KIT_READ_WAIT (seconds between two reads of the state or the merge commit after a merge call, default 5),
+# KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see read_again, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
 
@@ -18,6 +18,17 @@ today() { printf '%s\n' "${KIT_DATE:-$(date +%Y-%m-%d)}"; }
 
 # The one function that talks to GitHub. Tests point KIT_GH at a stub.
 kit_gh() { "${KIT_GH:-gh}" "$@"; }
+
+# read_again <function>: a read right after a write, which GitHub may not show yet. It calls the function until it
+# returns 0, three reads in all, KIT_READ_WAIT seconds apart (default 5), and returns 1 when no read succeeded.
+read_again() {
+  _ra=0
+  while :; do
+    "$1" && return 0
+    _ra=$((_ra + 1)); [ "$_ra" -lt 3 ] || return 1
+    sleep "${KIT_READ_WAIT:-5}"
+  done
+}
 
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.
 run() { if [ "$dry" = 1 ]; then echo "dry-run: $*"; else "$@"; fi; }
@@ -276,7 +287,7 @@ walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[[:alnum:]
 
 # walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the
 # recorded walk of every real user flow and the edge-case list, because the head releases or deploys: a branch
-# release/..., a change of a version heading of a CHANGELOG.md at any depth (a line "## v1.2.0", "### 1.2.0 - <date>",
+# release/..., a change of a version heading of a CHANGELOG.md (in any letter case: changelog.md, Changelog.md) at any depth (a line "## v1.2.0", "### 1.2.0 - <date>",
 # "## [1.2.0]" or "## Version 1.2.0", in any letter case, added or taken away; a CHANGELOG.md whose patch GitHub does
 # not give counts as one; a heading only edited, such as its date, counts too), or a path that matches a pattern of
 # products.<name>.deploy_paths (patterns for grep -E, separated by commas). Prints the reason, or nothing when the head
@@ -298,7 +309,7 @@ walk_needed() {
     rm -rf "$_wt"; echo "cannot read the files of the pull request $1 for the walk check"; return 1
   fi
   # The first changelog with a heading, else the first without a patch: "heading <file>" or "nopatch <file>".
-  _cl=$(awk -F'\t' '$1 ~ /(^|\/)CHANGELOG\.md$/ { if ($2 == "heading" && h == "") h = $1; if ($2 == "nopatch" && n == "") n = $1 }
+  _cl=$(awk -F'\t' 'tolower($1) ~ /(^|\/)changelog\.md$/ { if ($2 == "heading" && h == "") h = $1; if ($2 == "nopatch" && n == "") n = $1 }
     END { if (h != "") print "heading " h; else if (n != "") print "nopatch " n }' "$_wt/files")
   case $_cl in
     heading*) rm -rf "$_wt"; echo "it changes a version heading of ${_cl#heading }"; return 0 ;;

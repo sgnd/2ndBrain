@@ -120,8 +120,12 @@ You run the tools by path, from inside your product repository. The kit is never
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
      `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
-   - Set `products.<name>.required_checks` to the names of the checks that must pass. Without it, one passing check
-     is enough on a repository without branch protection, and the tool says so.
+   - The checks that decide a merge are the required checks GitHub names for the default branch: those of its rules
+     (rulesets) and of classic branch protection. Each must pass; every other check that is red or still running is
+     printed as a warning and does not hold the merge, so a check stuck with no runner does not block it. When GitHub
+     names none, or the tool cannot read them (it says so, and why), `products.<name>.required_checks` decides: the
+     names of the checks that must pass, separated by commas. With neither, every check must pass and at least
+     `min_checks` (default 1), and the tool says so. Its first line names the source it used.
    - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
      open, `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
@@ -136,9 +140,10 @@ You run the tools by path, from inside your product repository. The kit is never
    - A commit pushed after `ship.sh` (a review fix) needs `ship.sh` again on the same branch: it checks the new head
      and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
      earlier head, and says so. When `ship.sh` refuses the new head: [When ship.sh refuses a new head](#when-shipsh-refuses-a-new-head).
-   - Right after its merge call GitHub may not have the state or the merge commit yet, so `merge-when-green.sh` reads
-     each up to three times, `KIT_READ_WAIT` seconds apart (default 5). When it still cannot read them it exits 3,
-     and `land.sh` ends `NOT KNOWN` with exit 4: check the pull request, then run `land.sh` again to update the plan.
+   - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
+     apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
+     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`. When `merge-when-green.sh` still cannot read
+     the state or the merge commit it exits 3, and `land.sh` ends `NOT KNOWN` with exit 4: check the pull request, then run `land.sh` again to update the plan.
    - Every change needs a review that says `Verdict: ready` on its head, whatever the reason none is there. With
      `products.<name>.require_review` set to `no`, only a change larger than `review_lines`, one that touches
      `review_paths` or one of 100 or more files needs one.
@@ -410,12 +415,14 @@ deploys needs a walk, recorded in its review:
 | Trigger | How the tools see it |
 |---|---|
 | is a release branch | the branch of the pull request starts with `release/` |
-| releases a version | its patch of a `CHANGELOG.md`, at the top or in a folder, adds or takes away a version heading: `##` or `###`, then a version, as in `## v1.2.0`, `### 1.2.0 - 2026-12-22`, `## [1.2.0]` or `## Version 1.2.0`. A new entry under `## Unreleased` is no release; a heading only edited (its date fixed) counts as one. When GitHub gives no patch for the file, it counts as one. Another form of release (a date heading, a file of another name) is covered by a `release/` branch or by `deploy_paths` |
+| releases a version | its patch of a `CHANGELOG.md` (in any letter case, such as `changelog.md`), at the top or in a folder, adds or takes away a version heading: `##` or `###`, then a version, as in `## v1.2.0`, `### 1.2.0 - 2026-12-22`, `## [1.2.0]` or `## Version 1.2.0`. A new entry under `## Unreleased` is no release; a heading only edited (its date fixed) counts as one. When GitHub gives no patch for the file, it counts as one. Another form of release (a date heading, a file of another name) is covered by a `release/` branch or by `deploy_paths` |
 | deploys | it touches a path that matches a pattern of `products.<name>.deploy_paths` (patterns for `grep -E`, separated by commas, such as `^deploy/, ^wrangler\.toml$`) |
 
 `release.sh` asks the same of the tagged commit: it must be the squash merge of a pull request (`(#n)` at the end of its
 subject) whose head has a `Verdict: ready` review with the `Walk:` line on that head, by you or a login with write
-access. A head pushed straight to the default branch is not tagged.
+access, and it must hold that head and nothing else (the same tree). A head pushed straight to the default branch is
+not tagged, nor a merge that took in other changes of the default branch the walked head did not have: merge the
+default branch into the pull request, walk it again and land it.
 
 Small fixes and docs pass without it. `products.<name>.require_walk` is `yes` by default; `no` turns the check off for
 a product. Another value, a pattern `grep -E` cannot read, or a branch or files list that cannot be read stop the

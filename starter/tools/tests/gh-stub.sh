@@ -20,7 +20,13 @@
 # pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1),
 # pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1), files-no-patch (any file: that list has no
 # patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
-# first @@ line, as GitHub gives it; `pr view --json headRefName` prints the branch.
+# first @@ line, as GitHub gives it; `pr view --json headRefName` prints the branch. rules (the JSON array
+# `api repos/<owner>/<repo>/rules/branches/<branch>` answers, default `[]`), protection (the JSON of
+# `api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`; no file: "Branch not protected", HTTP
+# 404, as GitHub answers), rules-fails and protection-fails (any file: that read exits 1 and prints the file's text, or
+# `gh: HTTP 502` when it is empty). Both run the tool's own -q filter with jq. lag (any file): GitHub is slow to show a
+# write; right after a `pr create`, a `pr review` or a `release create` the next read of it answers as before the write
+# (`pr list --head` nothing, the reviews without the new one, `release view` exits 1).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -54,6 +60,10 @@ while [ $# -gt 0 ]; do
 done
 # shellcheck disable=SC2086  # positional words on purpose
 set -- $pos
+# wrote: a write just happened; with the knob lag the next read of it is stale.
+wrote() { [ ! -e "$D/lag" ] || : >"$D/lagging"; }
+# stale: true once, for the first read after a write under lag.
+stale() { [ -e "$D/lagging" ] && rm "${D:?}/lagging"; }
 num() { n=$(cat "$D/next" 2>/dev/null || echo 1); echo $((n + 1)) >"$D/next"; echo "$n"; }
 login() { cat "$D/login" 2>/dev/null || echo maintainer; }
 headsha() { if [ -f "$D/pr/$1/headsha" ]; then cat "$D/pr/$1/headsha"; else git --git-dir="$G" rev-parse "refs/heads/$(cat "$D/pr/$1/head")"; fi; }
@@ -74,10 +84,11 @@ case $cmd in
   "pr create")
     n=$(num); p="$D/pr/$n"; mkdir -p "$p"
     echo "$head" >"$p/head"; echo "$base" >"$p/base"; printf '%s\n' "$title" >"$p/title"; cp "$bodyf" "${p:?}/body"
-    echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"; date -u +%Y-%m-%dT%H:%M:%SZ >"$p/created"
+    echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"; date -u +%Y-%m-%dT%H:%M:%SZ >"$p/created"; wrote
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    if [ -n "$head" ] && stale; then exit 0; fi
     shown=0
     for d in "$D"/pr/*; do
       [ -d "$d" ] || continue; n=${d##*/}
@@ -121,7 +132,7 @@ case $cmd in
     exit "$rc" ;;
   "pr review") if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; 
     jq -nc --arg c "$c" --arg l "$(login)" --rawfile b "$bodyf" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson i "$(num)" \
-      '{id: $i, user: {login: $l}, body: $b, state: "COMMENTED", submitted_at: $t, commit_id: $c}' >>"$D/pr/$1/reviews" ;;
+      '{id: $i, user: {login: $l}, body: $b, state: "COMMENTED", submitted_at: $t, commit_id: $c}' >>"$D/pr/$1/reviews"; wrote ;;
   "pr merge")
     p="$D/pr/$1"; h=$(headsha "$1")
     [ "$sha" = "$h" ] || { echo "head moved" >&2; exit 1; }
@@ -146,6 +157,13 @@ case $cmd in
     git --git-dir="$G" for-each-ref --format='%(refname)' refs/tags/ ;;
   "api repos/"*/collaborators/*/permission) [ ! -e "$D/perm-fails" ] || { echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
     l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
+  "api repos/"*/rules/branches/*)
+    [ ! -e "$D/rules-fails" ] || { cat "$D/rules-fails" >&2; [ -s "$D/rules-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
+    { cat "$D/rules" 2>/dev/null || echo '[]'; } | jq -r "$q" ;;
+  "api repos/"*/protection/required_status_checks)
+    [ ! -e "$D/protection-fails" ] || { cat "$D/protection-fails" >&2; [ -s "$D/protection-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
+    [ -e "$D/protection" ] || { echo '{"message":"Branch not protected","status":"404"}'; echo "gh: Branch not protected (HTTP 404)" >&2; exit 1; }
+    jq -r "$q" "$D/protection" ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
@@ -158,10 +176,11 @@ case $cmd in
     per=$(printf '%s\n' "$cmd" | sed -n 's/.*[?&]per_page=\([0-9]*\).*/\1/p'); per=${per:-30}; [ "$per" -le 100 ] || per=100
     [ "$(cat "$D/reviews-fail" 2>/dev/null)" != offline ] || { echo "error connecting to api.github.com" >&2; exit 1; }
     [ ! -e "$D/reviews-empty" ] || exit 0
-    total=$(wc -l <"$D/pr/$n/reviews" | tr -d ' '); page=1
+    src="$D/pr/$n/reviews"; if stale; then sed '$d' "$src" >"$D/reviews-stale"; src="$D/reviews-stale"; fi
+    total=$(wc -l <"$src" | tr -d ' '); page=1
     while :; do
       if [ "$(cat "$D/reviews-fail" 2>/dev/null)" = "$page" ]; then echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; fi
-      jq -rs --argjson from "$(((page - 1) * per))" --argjson to "$((page * per))" ".[\$from:\$to] | $q" "$D/pr/$n/reviews"
+      jq -rs --argjson from "$(((page - 1) * per))" --argjson to "$((page * per))" ".[\$from:\$to] | $q" "$src"
       [ "$pages" = all ] && [ $((page * per)) -lt "$total" ] || break
       page=$((page + 1))
     done ;;
@@ -171,9 +190,9 @@ case $cmd in
     [ ! -e "$D/release-create-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     git --git-dir="$G" rev-parse -q --verify "refs/tags/$v" >/dev/null || { echo "tag $v not found" >&2; exit 1; }
     mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"
-    for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done ;;
+    for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done; wrote ;;
   "release view")
-    [ -d "$D/release/$1" ] || exit 1
+    [ -d "$D/release/$1" ] && ! stale || exit 1
     case $json in tagName) echo "$1" ;; body) cat "$D/release/$1/notes" ;; esac ;;
   "release list") for d in "$D"/release/*; do [ -d "$d" ] && echo "${d##*/}"; done; true ;;
   *) echo "gh-stub: no stand-in for: $cmd" >&2; exit 1 ;;

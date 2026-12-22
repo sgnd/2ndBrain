@@ -27,7 +27,7 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 
 | First word | State | Meaning |
 |---|---|---|
-| `Open`, `Started`, `Part done` or anything else | open | Work is not finished. |
+| `Open`, `Started`, `Part done` or anything else | open | Work is not finished. `mark-row.sh <ID> open "<note>"` adds a dated note and keeps the row open. |
 | `Done`, `Merged`, `Shipped`, `Fixed` | done | The change is in. `mark-row.sh <ID> done` writes it with the pull request address. |
 | `Released` | done | A release brought it. `release.sh` writes it. |
 | `Deferred` | deferred | Waiting. The text says why and on what. |
