@@ -89,10 +89,10 @@ noci=; [ "$ci" != none ] || noci=--no-ci
 
 # 1. The ship record: posted by the logged-in user, for this head.
 me=$(kit_login)
-kit_gh pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv' >"$T/comments" ||
+gh_read -e pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv' >"$T/comments" ||
   no "cannot read the comments of the pull request"
 rec=$(awk -F'\t' -v me="$me" -v h="$sha" '$1 == me && index($2, "kit-ship: head=" h " ") == 1 { l = $2 } END { print l }' "$T/comments")
-kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
+gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
 # A record for an earlier head only: a commit was pushed after ship. Landing now would leave the plan by hand, so ship.sh
 # runs again (all its checks on the new head) and posts a record for this head on the same pull request.
 if [ -z "$rec" ]; then
@@ -115,19 +115,19 @@ fi
 # 2. The review gate: a ready review on this head (with require_review no, only where size or paths ask for one).
 lines=0
 for k in additions deletions; do
-  c=$(kit_gh pr view "$pr" -R "$R" --json "$k" -q ".$k") || c=
+  c=$(gh_read pr view "$pr" -R "$R" --json "$k" -q ".$k") || c=
   case $c in ''|*[!0-9]*) no "cannot read the $k of the pull request" ;; esac
   lines=$((lines + c))
 done
 limit=$(pkey review_lines 40); paths=$(pkey review_paths '^\.github/'); require=$(pkey require_review yes)
 case $require in yes|no) ;; *) no "products.$(product).require_review is yes or no, not $require" ;; esac
-kit_gh pr view "$pr" -R "$R" --json files -q '.files[].path' >"$T/files" || no "cannot read the files of the pull request"
+gh_read -e pr view "$pr" -R "$R" --json files -q '.files[].path' >"$T/files" || no "cannot read the files of the pull request"
 nfiles=$(wc -l <"$T/files" | tr -d ' ')
 # grep exits 1 for "no match" and 2 or more for a pattern it cannot read: only the first means that no path matches.
 g=0; grep -E -e "$paths" "$T/files" >"$T/touched" || g=$?
 [ "$g" -lt 2 ] || no "products.$(product).review_paths is not a valid pattern (grep -E): $paths"
 touched=$(head -1 "$T/touched")
-author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login) || author=
+author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || author=
 [ -n "$author" ] || no "cannot read the author of the pull request"
 # The wait for green comes first, so that a verdict posted during it is read.
 # shellcheck disable=SC2086  # $noci is empty or one flag
@@ -138,7 +138,7 @@ green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci 2>&1) || 
 # names something, and "walk" when one starts with "Walk:", names something and then "on <this head>" (the sha is a
 # full one: merge-when-green.sh refused any other above).
 # shellcheck disable=SC2016  # a jq filter, not a shell text
-kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
+gh_read -e api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
   (if (.body // "") | ascii_downcase | test("verdict|not[^a-z]+ready([^a-z]|$)") then "speaks" else "-" end),
   (.id // "-" | tostring),
@@ -190,7 +190,7 @@ sort "$T/words.raw" >"$T/words"
 while IFS=$(printf '\t') read -r l word why; do
   if [ "$word" = none ]; then echo "NOTE: $why review(s) on this head have no verdict line (\"Verdict: ready\") and do not count"; continue; fi
   if [ "$l" != "$me" ]; then
-    perm=$(kit_gh api "repos/$R/collaborators/$l/permission" -q .permission </dev/null) || perm=
+    perm=$(gh_read api "repos/$R/collaborators/$l/permission" -q .permission </dev/null) || perm=
     case $perm in admin|maintain|write) ;; read|triage|none) outside=$((outside + 1)); continue ;;
       *) no "cannot read the permission of $l, who reviewed $sha" ;; esac
   fi

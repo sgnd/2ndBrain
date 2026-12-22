@@ -11,7 +11,8 @@
 #   - a head of origin/<default branch> whose CI runs are not all finished and green (a green pull request run
 #     is not enough).
 #   - with products.<name>.require_walk yes (the default), a head of origin/<default branch> that is no squash merge of
-#     a pull request, or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
+#     a pull request, that holds other changes than the head of that pull request (its tree differs: main moved before
+#     the merge), or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
 #     every real user flow and the edge-case list), by you or a login with write access.
 # With assets, it writes checksums.txt (SHA-256) and attaches it with them. The assets are the files you name, from
 # your disk: nothing ties them to the tagged commit, so build them from that commit first.
@@ -19,6 +20,7 @@
 # entry is also what sync-check.sh reports as tag-without-release). The release title is the tag alone.
 # Then each row marked done with a pull request of this repository that this release brings is marked "Released" (the
 # address is compared with its owner and repository, in any letter case: a shared list holds rows of other repositories).
+# The release entry is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh).
 # Needs: git, gh, sha256sum or shasum. Exit: 0 released, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -65,6 +67,11 @@ if [ "$rw" = yes ]; then
   [ "$wm" = "$target" ] || die "pull request #$wn is not merged as $target (GitHub says: ${wm:-nothing}): no recorded walk can be read"
   wh=$(kit_gh pr view "$wn" -R "$R" --json headRefOid -q .headRefOid) || wh=
   printf '%s' "$wh" | grep -qE '^[0-9a-f]{40}([0-9a-f]{24})?$' || die "cannot read the head of pull request #$wn: no recorded walk can be read"
+  # The walk covers the tagged code only when the merge holds the head and nothing else: the same tree.
+  git cat-file -e "$wh^{commit}" 2>/dev/null || git fetch -q origin "$wh" 2>/dev/null ||
+    die "cannot fetch the head $wh of pull request #$wn: no recorded walk can be read"
+  [ "$(git rev-parse "$target^{tree}")" = "$(git rev-parse "$wh^{tree}")" ] ||
+    die "the tagged commit $target holds changes the walked head $wh did not have (main moved before pull request #$wn merged): merge main into the branch, walk it again and land it"
   # shellcheck disable=SC2016  # a jq filter, not a shell text
   wl=$(kit_gh api "repos/$R/pulls/$wn/reviews?per_page=100" --paginate -q '.[] | select(.commit_id == "'"$wh"'")
     | select((.body // "") | gsub("\r"; "") | (split("\n") | map(select(test("[^ ]"))) | .[0] // "" | test("^verdict: *ready$"; "i"))
@@ -92,7 +99,8 @@ git push -q origin "refs/tags/$v"
 # shellcheck disable=SC2086  # the asset list is words on purpose
 kit_gh release create "$v" -R "$R" --title "$v" --notes-file "$notes" --verify-tag $files >/dev/null ||
   die "the tag $v is on origin but the release entry failed. Write the entry by hand: gh release create $v -R $R --title $v --notes-file $notes --verify-tag$files. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
-kit_gh release view "$v" -R "$R" --json tagName -q .tagName | grep -qx "$v" || die "the release entry of $v cannot be read back"
+entry() { kit_gh release view "$v" -R "$R" --json tagName -q .tagName 2>/dev/null | grep -qx "$v"; }
+read_again entry || die "the release entry of $v cannot be read back"
 echo "tag $v at $target, release entry written$( [ -z "$assets" ] || echo ", with checksums.txt")"
 
 # The rows this release brings: pull requests merged since the previous tag, "(#n)" in the squash subjects.

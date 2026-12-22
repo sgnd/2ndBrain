@@ -13,7 +13,8 @@
 # not count is refused with the reason and the fix, so it never sits on the pull request. On a head that releases or
 # deploys (walk_needed in lib.sh) a ready review needs a line of its own "Walk: <the flows walked and the edge cases> on
 # <head sha>" too: the recorded walk of every real user flow and the edge-case list, with their results.
-# Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
+# The review is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh): GitHub may not show
+# it at once. Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
 pr=; f=
@@ -42,6 +43,9 @@ if [ "$(kit_login)" = "$author" ]; then
 fi
 if [ "$dry" = 1 ]; then echo "dry-run: would post $(wc -c <"$f" | tr -d ' ') characters on $R#$pr (head $sha)"; exit 0; fi
 kit_gh pr review "$pr" -R "$R" --comment --body-file "$f" >/dev/null
-got=$(kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | "\(.commit_id) \(.user.login)"' | tail -1 | cut -d' ' -f1)
-[ "$got" = "$sha" ] || die "GitHub shows the last review on $got, not on the head $sha"
+last_review() {
+  got=$(kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | "\(.commit_id) \(.user.login)"' | tail -1 | cut -d' ' -f1) || got=
+  [ "$got" = "$sha" ]
+}
+read_again last_review || die "GitHub shows the last review on $got, not on the head $sha"
 echo "REVIEWED $R#$pr on head $sha"

@@ -24,7 +24,8 @@
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
 # "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.
-# It never force pushes. Needs: git, gh. Exit: 0 pushed and opened, 1 refused or failed, 2 usage error.
+# The new pull request is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh): GitHub may
+# not list it at once. It never force pushes. Needs: git, gh. Exit: 0 pushed and opened, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
 title=; body=; draft=
@@ -118,7 +119,8 @@ pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].nu
 if [ -z "$pr" ]; then
   # shellcheck disable=SC2086  # $draft is empty or one flag
   kit_gh pr create -R "$R" -H "$cur" -B "$b" -t "$title" -F "$body" $draft >/dev/null
-  pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')
+  new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') || pr=; [ -n "$pr" ]; }
+  read_again new_pr || die "opened a pull request for $cur, but GitHub does not list it: check it on GitHub, then run ship.sh again for the ship record"
 else
   say "pull request #$pr is open already: a new ship record for $sha (its title and text stay as they are)"
 fi

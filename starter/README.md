@@ -33,14 +33,14 @@ read"; each tool's header says so). A tool that changes a list, a repository, Gi
 |---|---|
 | `add-row.sh` | Adds a row to the list with the next free ID (`--prefix` when the list has several prefixes). |
 | `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. |
-| `mark-row.sh` | Writes a new state at the start of a row's status. |
+| `mark-row.sh` | Writes a new state at the start of a row's status: `open` (a dated note on a row that stays open), `done`, `part`, `released`, `deferred` or `dropped`. |
 | `issue-for-row.sh` | Opens the issue for a row and writes it into the row. An address "Issue: https://github.com/..." in the gap text counts as the link when the issue cell is empty. |
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. |
 | `check-commits.sh` | Checks author, subject and private text of the commits of a branch. |
 | `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles, branch names and the targets of symbolic links. Fails closed without a word list. |
 | `ship.sh` | Pushes the branch, opens the pull request and posts the ship record (rows done, rows part done, or no row). Never forces, never merges. |
 | `post-review.sh` | Posts a review verdict on the pull request: ready, ready after fixes or not ready. |
-| `merge-when-green.sh` | Squash-merges only when every check on the reviewed head passed. Optionally with a neutral squash text (title only, empty body). It reads no review: `land.sh` does. |
+| `merge-when-green.sh` | Squash-merges only when the checks that decide passed on the reviewed head: the required checks GitHub names for the base, else `required_checks`, else every check. Optionally with a neutral squash text (title only, empty body). It reads no review: `land.sh` does. |
 | `land.sh` | Review gate (every head needs a `Verdict: ready` review by default; not ready or ready after fixes holds the change; a head that releases or deploys needs a `Walk:` line in it), merge, then closes the issues the text still closes and marks the rows done or part done as the ship record says (a row with an issue still open is part done), then reads main's CI. |
 | `release.sh` | Tags a head whose pull request has a ready review with the walk, writes the release entry with a rollback line and checksums, marks rows released. |
 | `sync-check.sh` | Prints every place where list, issues, pull requests, tags and releases disagree, names open pull requests that stand still (`stale-pr`), and the newest release that a notice note or a pinned version does not know (`release-not-known`). Both are set per product in the organization file. |
