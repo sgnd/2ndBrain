@@ -19,7 +19,8 @@
 #     land.sh, skills_check in lib.sh), so a pull request that land.sh would hold is not opened;
 #   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate).
 # Run it again on a branch whose pull request is open (after a commit pushed for a review fix): it checks the new head,
-# pushes, opens no second pull request, and posts a record for the new head, which land.sh needs.
+# pushes, opens no second pull request, and posts a record for the new head, which land.sh needs. When it refuses that
+# head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
 # "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.

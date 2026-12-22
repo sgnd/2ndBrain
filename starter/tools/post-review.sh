@@ -7,6 +7,10 @@
 # what was not. land.sh reads that first line: "ready" opens its review gate, "ready after fixes" and "not
 # ready" hold the change until the same reader posts "ready" or the head changes. In a public repository it holds the verdict and a summary only, never the detail of an open
 # security finding, and it must pass the privacy gate.
+# A "Verdict: ready" review is held to the lines land.sh asks of it (review_check in lib.sh) before it is posted: with
+# products.<name>.require_skills_line = yes a line "Skills read: <names>" of its own (not a list item, not quoted), and
+# with products.<name>.ci = none the local gate "Local gate: passed on <head sha>: <commands>". A review land.sh would
+# not count is refused with the reason and the fix, so it never sits on the pull request.
 # Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -23,6 +27,8 @@ head -1 "$f" | grep -qiE '^Verdict: *(ready|ready after fixes|not ready)$' ||
 R=$(repo)
 [ "$(visibility)" != public ] || private_check "$f"
 sha=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
+printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "could not read the head of pull request $pr: nothing posted"
+why=$(review_check "$f" "$sha") || die "$why: nothing posted"
 author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
 if [ "$(kit_login)" = "$author" ]; then
   say "NOTE: you are the author of this pull request: this review records the read, but the kit cannot prove it is independent. GitHub does not let an author approve; with one account the same person wrote and read the change"
