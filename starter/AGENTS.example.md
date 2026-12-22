@@ -107,6 +107,14 @@ Run `sh {{org.kit_dir}}/tools/sync-check.sh` after every merge and before every 
 - The verdict is posted on the pull request, as a review, by `tools/post-review.sh`. A review that sits only in a
   chat or a note does not count.
 - A review says who read, each finding with its severity and state, what was checked and what was not.
+- A review of a change that is released or deployed also has a line of its own
+  `Walk: <the flows walked and the edge cases> on <full head sha>`. Before that line is written, every real user flow
+  was walked on that head the way a person uses the product (install, first run, the main tasks, update, uninstall
+  where they apply), and a written list of edge cases was tried, each with its result: empty, very large and hostile
+  input, no and slow network, missing permissions, a second run, an interrupted run, each system and architecture
+  shipped, non-English text, dark mode, zoom 200%. A case that does not apply is named with the reason. The record of
+  the walk sits beside the review text. A missing walk is a medium finding, and `tools/land.sh` holds such a head
+  without the line (the kit's `docs/adopt.md`, "No release without a walk").
 - Every change needs a posted review that says `Verdict: ready` on its head before it merges, whatever the reason
   none is there (never posted, a post that was refused). Only with `products.<name>.require_review` set to no may a
   small change shipped with `tools/ship.sh` land without one; then the size and the paths decide, not a line in the

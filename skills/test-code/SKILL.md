@@ -155,6 +155,7 @@ Also try:
 - Check for pristine output: no warnings and no unexpected errors.
 - Reuse earlier results only when the commit, inputs, environment and coverage still apply, and say that you reused them.
 - Focused runs, the whole suite, a real browser, a real operating system and a packaged install are different claims. Report each separately.
+- Before a release or a deploy, the suites are not enough: walk every real user flow on that head and try a written edge-case list, and record both (`ship-releases`, section 4, row 11).
 
 ## 4. Platform lessons
 

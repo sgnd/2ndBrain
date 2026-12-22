@@ -148,6 +148,8 @@ You run the tools by path, from inside your product repository. The kit is never
      no line `Skills read: <names>`, with the words `land.sh` would hold it with. `post-review.sh` refuses, before it
      posts it, a `Verdict: ready` review whose `Skills read:` line is not a line of its own (a list item
      `- Skills read: ...`, or a quoted one): `land.sh` would not count it.
+   - A head that releases or deploys needs a walk recorded in its ready review: [No release without a
+     walk](#no-release-without-a-walk).
    - What a review says decides. `land.sh` takes the newest verdict of each reader (you, or a login with write access)
      on exactly this head:
 
@@ -379,3 +381,42 @@ A repository without CI has no check that can be green, so `land.sh` refuses it 
 
 Without the setting nothing changes. Any other value than `none` stops the tools, so a typing mistake never removes a
 check.
+
+## No release without a walk
+
+Unit tests and a green CI do not show that a person can install the product and use it. So a head that releases or
+deploys needs a walk, recorded in its review:
+
+- Walk every real user flow on that head, the way a person uses the product: install, first run, the main tasks,
+  update and uninstall where they apply. For a page that is every page, link, form and switch, at phone and desktop
+  width, with the keyboard only.
+- Write the edge-case list before the walk and try each case: empty, very large and hostile input, no and slow
+  network, missing permissions, a second run, an interrupted run, each system and architecture you ship, non-English
+  text, dark mode, zoom 200%. A case that does not apply is named with the reason.
+- Fix each failure, with a test that pins it, before the release.
+- Keep the record (what was walked, each edge case and its result) beside the review text, and put a line of its own
+  in the review:
+
+  ```
+  Walk: <the flows walked and the edge cases, with their results> on <full head sha>
+  ```
+
+  A line for another head, a list item, or one that names nothing before `on` does not count. A reader who finds no
+  walk on such a head gives a medium finding.
+
+`land.sh` holds such a head until a `Verdict: ready` review with that line is on it, whatever `require_review` says, and
+`post-review.sh` refuses to post a ready review without the line, when the head:
+
+| Trigger | How the tools see it |
+|---|---|
+| is a release branch | the branch of the pull request starts with `release/` |
+| releases a version | its patch of a `CHANGELOG.md`, at the top or in a folder, adds or takes away a version heading: `##` or `###`, then a version, as in `## v1.2.0`, `### 1.2.0 - 2026-12-22`, `## [1.2.0]` or `## Version 1.2.0`. A new entry under `## Unreleased` is no release; a heading only edited (its date fixed) counts as one. When GitHub gives no patch for the file, it counts as one. Another form of release (a date heading, a file of another name) is covered by a `release/` branch or by `deploy_paths` |
+| deploys | it touches a path that matches a pattern of `products.<name>.deploy_paths` (patterns for `grep -E`, separated by commas, such as `^deploy/, ^wrangler\.toml$`) |
+
+`release.sh` asks the same of the tagged commit: it must be the squash merge of a pull request (`(#n)` at the end of its
+subject) whose head has a `Verdict: ready` review with the `Walk:` line on that head, by you or a login with write
+access. A head pushed straight to the default branch is not tagged.
+
+Small fixes and docs pass without it. `products.<name>.require_walk` is `yes` by default; `no` turns the check off for
+a product. Another value, a pattern `grep -E` cannot read, or a branch or files list that cannot be read stop the
+tools, so a typing mistake never removes the check.

@@ -10,7 +10,9 @@
 # A "Verdict: ready" review is held to the lines land.sh asks of it (review_check in lib.sh) before it is posted: with
 # products.<name>.require_skills_line = yes a line "Skills read: <names>" of its own (not a list item, not quoted), and
 # with products.<name>.ci = none the local gate "Local gate: passed on <head sha>: <commands>". A review land.sh would
-# not count is refused with the reason and the fix, so it never sits on the pull request.
+# not count is refused with the reason and the fix, so it never sits on the pull request. On a head that releases or
+# deploys (walk_needed in lib.sh) a ready review needs a line of its own "Walk: <the flows walked and the edge cases> on
+# <head sha>" too: the recorded walk of every real user flow and the edge-case list, with their results.
 # Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -29,6 +31,11 @@ R=$(repo)
 sha=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "could not read the head of pull request $pr: nothing posted"
 why=$(review_check "$f" "$sha") || die "$why: nothing posted"
+if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
+  walk=$(walk_needed "$pr" "$sha") || die "$walk: nothing posted"
+  [ -z "$walk" ] || grep -qiE "^$(walk_line_re "$sha")" "$f" ||
+    die "land.sh counts a ready review of this head only with a recorded walk, because $walk: write the flows walked and the edge cases, with their results, as a line of its own: Walk: <the flows walked and the edge cases> on $sha: nothing posted"
+fi
 author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
 if [ "$(kit_login)" = "$author" ]; then
   say "NOTE: you are the author of this pull request: this review records the read, but the kit cannot prove it is independent. GitHub does not let an author approve; with one account the same person wrote and read the change"

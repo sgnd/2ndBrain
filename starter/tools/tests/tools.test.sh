@@ -516,6 +516,7 @@ t "land: no sha is a usage error" 2 "usage:" sh "$tools/land.sh" "$L"
 
 # ---------------------------------------------------------------- release
 fx rel
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 printf '## v0.1.0\n\n- A thing.\n' >"$F/notes-norollback"
 printf '## v0.1.0\n\nRollback: no.\n\nSecret Project Q\n' >"$F/notes-private"
@@ -1214,6 +1215,7 @@ t "merge-when-green: without required_checks it warns that one check may not be 
 
 # ---------------------------------------------------------------- release: recovery
 fx rel2
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 touch "$STUB_DIR/release-create-fails"
 t "release: a failed release entry says the tag is on origin and how to recover" 1 "the tag v0.1.0 is on origin but" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
@@ -1592,6 +1594,7 @@ fx otherpr
 mkpr feat/o1 "docs: add o1" "Row: none, a chore"; O=$PR; mark
 sh "$tools/land.sh" "$O" "$H" >/dev/null 2>&1
 printf 'Notes.\n\nRollback: undo it.\n' >"$F/notes-ok"
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # a test of the rows a release marks
 for a in "AB11 github.com/other/thing/pull/$O." "AB12 github.com/Demo/App/pull/$O." "AB13 github.com/demo/app/pull/${O}7." "AB14 github.com/demo/app-cloud/pull/$O." "AB15 github.com/demo/app/pull/$O"; do
   printf '| %s | g | P1 | S | o | - | none | Done (2026-12-02): https://%s |\n' "${a%% *}" "${a#* }" >>"$F/notes/gaps.md"
 done
@@ -1932,6 +1935,131 @@ t "land: with ci none it lands and reads no run on main" 0 "LANDED $V" sh "$tool
 present "land: it says main has no CI to read" "main: no CI (products.app.ci is none)"
 printf '| `products.app.ci` | None |\n' >>"$KIT_ORG"
 t "land: a ci value other than none stops the tool" 1 "products.app.ci is none or not set, not None" landdry
+
+# ---------------------------------------------------------------- the walk: a head that releases or deploys needs a recorded walk
+# wpr <branch> <file> <text>: a pull request opened straight on the stand-in, whose one commit writes the text to the
+# file; sets V, VH, RVC and H. wready: one ready review on it, with the lines given after the verdict.
+wpr() {
+  git checkout -q -b "$1" origin/main; mkdir -p "$(dirname "$2")"; printf '%s\n' "$3" >"$2"
+  git add "$2"; git commit -q -m "docs: change $2"; git push -q origin "$1"
+  printf 'Row: AB01\n' >"$F/wbody"
+  url=$("$KIT_GH" pr create -R demo/app -H "$1" -B main -t "docs: change $2" -F "$F/wbody")
+  V=${url##*/}; VH=$(sha .); RVC=$VH; H=$VH; mark; git checkout -q main
+}
+wready() { norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "${1-Read.}")"; }
+walkline() { printf 'Walk: install, first run, update, uninstall; edge cases: empty, huge, offline, all passed on %s' "$1"; }
+fx walk
+printf '# Changelog\n\n## Unreleased\n\n- A change.\n\n## v0.1.0 - 2026-12-01\n\n- First.\n' >CHANGELOG.md
+git add CHANGELOG.md; git commit -q -m "docs: changelog"; git push -q origin main
+printf '| `products.app.deploy_paths` | `^deploy/`, `^site/wrangler\\.toml$` |\n' >>"$KIT_ORG"
+# A head that triggers none: a small docs change passes without a walk.
+wpr docs/plain notes.txt "plain"; wready
+t "land: a head that neither releases nor deploys needs no walk" 0 "would squash-merge" landdry
+# Trigger one: a release branch.
+wpr release/v0-2-0 notes2.txt "release"; wready
+t "land: a ready review without a walk on a release branch is held" 1 'a ready verdict without a line "Walk: <the flows walked and the edge cases> on <head sha>"' landdry
+present "land: it names the release branch as the reason" "its branch release/v0-2-0 is a release branch"
+wready "$(walkline "$VH")"
+t "land: with the walk recorded on this head the release branch passes" 0 "would squash-merge" landdry
+wready "$(walkline "$(git rev-parse origin/main)")"
+t "land: a walk recorded on another head does not count" 1 'a ready verdict without a line "Walk:' landdry
+wready "- $(walkline "$VH")"
+t "land: a walk as a list item does not count" 1 'a ready verdict without a line "Walk:' landdry
+wready "$(printf 'Walk: on %s' "$VH")"
+t "land: a walk that names nothing before the head does not count" 1 'a ready verdict without a line "Walk:' landdry
+# Trigger two: a change of a version heading of CHANGELOG.md.
+sed 's/^## Unreleased$/## v0.2.0 - 2026-12-07/' CHANGELOG.md >"$F/cl-release"
+wpr docs/cl-release CHANGELOG.md "$(cat "$F/cl-release")"; wready
+t "land: a ready review without a walk on a change of a CHANGELOG.md version heading is held" 1 'a ready verdict without a line "Walk:' landdry
+present "land: it names the changelog as the reason" "it changes a version heading of CHANGELOG.md"
+wready "$(walkline "$VH")"
+t "land: with the walk the changelog release passes" 0 "would squash-merge" landdry
+sed 's/^- A change\.$/- A change.\n- Another change./' CHANGELOG.md >"$F/cl-entry"
+wpr docs/cl-entry CHANGELOG.md "$(cat "$F/cl-entry")"; wready
+t "land: a new entry under Unreleased in CHANGELOG.md needs no walk" 0 "would squash-merge" landdry
+wpr docs/cl-big CHANGELOG.md "$(cat "$F/cl-entry")"; wready; : >"$STUB_DIR/files-no-patch"
+t "land: a CHANGELOG.md whose patch GitHub does not give needs a walk" 1 "a patch GitHub does not give" landdry
+rm "${STUB_DIR:?}/files-no-patch"
+# Trigger three: a path of products.<name>.deploy_paths.
+wpr docs/deploy deploy/app.conf "port 80"; wready
+t "land: a ready review without a walk on a deploy path is held" 1 'a ready verdict without a line "Walk:' landdry
+present "land: it names the deploy path" "it touches deploy/app.conf (products.app.deploy_paths)"
+wready "$(walkline "$VH")"
+t "land: with the walk the deploy change passes" 0 "would squash-merge" landdry
+wpr docs/wrangler site/wrangler.toml "name = x"; wready
+t "land: the second pattern of deploy_paths is read too" 1 "it touches site/wrangler.toml" landdry
+wpr docs/deploy-near site/wrangler.toml.bak "name = x"; wready
+t "land: a path the patterns do not match needs no walk" 0 "would squash-merge" landdry
+# The settings and the reads.
+wpr docs/deploy2 deploy/b.conf "port 81"; wready
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+t "land: require_walk no turns the walk check off" 0 "would squash-merge" landdry
+printf '| `products.app.require_walk` | maybe |\n' >>"$KIT_ORG"
+t "land: require_walk other than yes or no stops the tool" 1 "products.app.require_walk is yes or no, not maybe" landdry
+printf '| `products.app.require_walk` | yes |\n' >>"$KIT_ORG"
+: >"$STUB_DIR/pr-files-fail"
+t "land: files that cannot be read for the walk check are a refusal" 1 "cannot read the files of the pull request" landdry
+rm "${STUB_DIR:?}/pr-files-fail"
+mkdir -p "$STUB_DIR/pr-view-empty"; : >"$STUB_DIR/pr-view-empty/headRefName"
+t "land: a branch that cannot be read for the walk check is a refusal" 1 "cannot read the branch of the pull request" landdry
+rm "${STUB_DIR:?}/pr-view-empty/headRefName"
+printf '| `products.app.deploy_paths` | `^deploy/(` |\n' >>"$KIT_ORG"
+t "land: a deploy_paths pattern grep cannot read stops the tool" 1 "products.app.deploy_paths is not a valid pattern" landdry
+printf '| `products.app.deploy_paths` | `^deploy/` |\n' >>"$KIT_ORG"
+# post-review.sh holds a ready review to the same rule before it posts it.
+printf 'Verdict: ready\n\nRead.\n' >"$F/rvnowalk"
+t "post-review: a ready review without a walk on a head that deploys is refused before it is posted" 1 "Walk: <the flows walked and the edge cases> on $VH" sh "$tools/post-review.sh" "$V" "$F/rvnowalk"
+printf 'Verdict: ready\n\nRead.\n\n%s\n' "$(walkline "$VH")" >"$F/rvwalk"
+t "post-review: with the walk it is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalk"
+printf 'Verdict: not ready\n\nNo walk yet.\n' >"$F/rvwalknot"
+t "post-review: a not ready review needs no walk" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalknot"
+
+# ---------------------------------------------------------------- the walk, round two: no review at all, more heading forms, the tag
+# A head that releases needs a ready review with the walk also where require_review is no.
+fx walknoreview
+mkpr release/rn "docs: add rn" "Row: AB01"; V=$PR; VH=$H; RVC=$H; mark
+t "land: with require_review no a release head with no review is refused" 1 "its branch release/rn is a release branch: a ready review records the walk" landdry
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "land: with a ready review that records the walk it passes" 0 "would squash-merge" landdry
+# Other common forms of a version heading, and a changelog below the top folder.
+fx walkheads
+printf '# Changelog\n\n## Unreleased\n\n- A change.\n' >CHANGELOG.md; mkdir -p pkg; cp CHANGELOG.md pkg/CHANGELOG.md
+git add CHANGELOG.md pkg/CHANGELOG.md; git commit -q -m "docs: changelogs"; git push -q origin main
+for h in '## Version 0.3.0' '### 1.2.0' '## [1.2.3] - 2026-12-22' '## v1.2.3' '## 1.2.3 - 2026-12-22' '## [v1.2.3]'; do
+  sed "s/^## Unreleased\$/$h/" CHANGELOG.md >"$F/cl-form"
+  wpr "docs/form-$(printf '%s' "$h" | tr -c 'a-z0-9' '-')" CHANGELOG.md "$(cat "$F/cl-form")"; wready
+  t "land: the changelog heading \"$h\" is a version heading" 1 "it changes a version heading of CHANGELOG.md" landdry
+done
+sed 's/^## Unreleased$/## v0.3.0/' pkg/CHANGELOG.md >"$F/cl-pkg"
+wpr docs/pkg pkg/CHANGELOG.md "$(cat "$F/cl-pkg")"; wready
+t "land: a version heading of a CHANGELOG.md below the top folder counts" 1 "it changes a version heading of pkg/CHANGELOG.md" landdry
+sed 's/^## Unreleased$/## Notes 2026/' CHANGELOG.md >"$F/cl-notver"
+wpr docs/notver CHANGELOG.md "$(cat "$F/cl-notver")"; wready
+t "land: a heading that names no version is no release" 0 "would squash-merge" landdry
+# release.sh: the tagged head needs a ready review that recorded the walk on the head of its pull request.
+fx relwalk
+mkdir -p "$STUB_DIR/perm"; echo read >"$STUB_DIR/perm/stranger"
+printf 'Notes.\n\nRollback: undo it.\n' >"$F/notes-ok"
+mkpr feat/rw "docs: add rw" "Row: AB01"; V=$PR; VH=$H; RVC=$H; mark
+sh "$tools/land.sh" "$V" "$VH" --no-main-run >/dev/null 2>&1
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-parse main)"
+t "release: a head whose pull request has no review with the walk is not tagged" 1 "no ready review of pull request #$V records the walk on its head $VH" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv maintainer COMMENTED "$(printf 'Verdict: not ready\n\n%s' "$(walkline "$VH")")"
+t "release: a not ready review with the walk does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv stranger COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "release: a ready review with the walk by a login without write access does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$(git rev-parse origin/main)")")"
+t "release: a walk recorded on another commit does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "release: with a ready review that records the walk on the head the tag is made" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.require_walk` | maybe |\n' >>"$KIT_ORG"
+t "release: require_walk other than yes or no stops the tool" 1 "products.app.require_walk is yes or no, not maybe" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.require_walk` | yes |\n' >>"$KIT_ORG"
+git pull -q origin main; git commit -q --allow-empty -m "docs: straight to main"; git push -q origin main
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
+t "release: a head pushed straight to main is not tagged" 1 "is no squash merge of a pull request" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+t "release: require_walk no tags it" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
