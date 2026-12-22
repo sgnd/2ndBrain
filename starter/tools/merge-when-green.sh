@@ -14,7 +14,9 @@
 # a change whose reader said "not ready".
 # A read of GitHub that fails or answers empty is said as such ("could not read ...: try again"), never taken for a fact:
 # the checks are read again, three reads in all, KIT_WAIT seconds apart, before it gives up; "no checks" is said only
-# when gh answers that the head has none ("no checks reported", after the same three reads).
+# when gh answers that the head has none ("no checks reported", after the same three reads). After the merge call GitHub
+# may not have the state or the merge commit yet: a read of either that fails or answers empty is read again, three
+# reads in all, KIT_READ_WAIT seconds apart (default 5), before exit 3.
 # products.<name>.ci = none (a product without CI): it refuses, because no check is no green. land.sh calls it with
 # --no-ci after it has read the local gate a ready review records on this head; the base, draft and head checks still run.
 # --no-ci without that setting is a usage error.
@@ -106,10 +108,21 @@ if [ "$neutral" = yes ]; then
 else
   kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
 fi
-# After the merge call a read that fails or answers empty is no answer: exit 3, the change may be merged.
-state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state) || state=
+# read_after <field> <filter>: a field read after the merge call. One that fails or answers empty is read again (GitHub
+# may not have it yet), three reads in all; it prints the last answer, empty when none came.
+read_after() {
+  _n=0
+  while :; do
+    _v=$(kit_gh pr view "$pr" -R "$R" --json "$1" -q "$2") || _v=
+    _n=$((_n + 1))
+    if [ -n "$_v" ] || [ "$_n" -ge 3 ]; then printf '%s\n' "$_v"; return 0; fi
+    sleep "${KIT_READ_WAIT:-5}"
+  done
+}
+# After the merge call a read that still fails or answers empty is no answer: exit 3, the change may be merged.
+state=$(read_after state .state)
 [ -n "$state" ] || { echo "$kit_name: could not read the state of pull request $pr after the merge call: check it on GitHub, it may be merged" >&2; exit 3; }
 [ "$state" = MERGED ] || die "pull request $pr is $state after the merge call: not merged"
-mc=$(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid) || mc=
+mc=$(read_after mergeCommit .mergeCommit.oid)
 [ -n "$mc" ] || { echo "$kit_name: pull request $pr is merged, but could not read the merge commit of pull request $pr: check it on GitHub" >&2; exit 3; }
 echo "MERGED $mc"

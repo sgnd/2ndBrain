@@ -12,7 +12,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-tools.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
-export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
+export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_READ_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
 export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
@@ -1870,6 +1870,16 @@ fx stateread3
 mkpr feat/st3 "docs: add st3" "Row: AB01"; L=$PR; LH=$H; mark
 mkdir -p "$STUB_DIR/pr-view-empty"; : >"$STUB_DIR/pr-view-empty/mergeCommit"
 t "merge-when-green: a merge commit that cannot be read after the merge says so and exits 3" 3 "could not read the merge commit of pull request $L" sh "$tools/merge-when-green.sh" "$L" "$LH"
+# GitHub may not have the state or the merge commit yet right after the merge call: an empty answer is read again.
+fx readlate
+mkpr feat/rl "docs: add rl" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-empty-once"; : >"$STUB_DIR/pr-view-empty-once/mergeCommit"
+t "land: a merge commit that reads empty once after the merge is read again, and the change lands" 0 "LANDED $L" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+present "land: and the plan follows it" "row AB01: done"
+fx readlate2
+mkpr feat/rl2 "docs: add rl2" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-empty-once"; : >"$STUB_DIR/pr-view-empty-once/state"
+t "merge-when-green: a state that reads empty once after the merge is read again" 0 "MERGED" sh "$tools/merge-when-green.sh" "$L" "$LH"
 
 # ---------------------------------------------------------------- the review gate: a review land would not count, a new head ship refuses, a product without CI
 # post-review.sh holds a ready review to the rule land.sh holds it to, before it posts it.
