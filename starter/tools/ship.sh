@@ -18,6 +18,8 @@
 #   - with products.<name>.require_skills_line = yes, a text without a line "Skills read: <names>" (the check of
 #     land.sh, skills_check in lib.sh), so a pull request that land.sh would hold is not opened;
 #   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate).
+# Run it again on a branch whose pull request is open (after a commit pushed for a review fix): it checks the new head,
+# pushes, opens no second pull request, and posts a record for the new head, which land.sh needs.
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
 # "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.
@@ -116,6 +118,8 @@ if [ -z "$pr" ]; then
   # shellcheck disable=SC2086  # $draft is empty or one flag
   kit_gh pr create -R "$R" -H "$cur" -B "$b" -t "$title" -F "$body" $draft >/dev/null
   pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')
+else
+  say "pull request #$pr is open already: a new ship record for $sha (its title and text stay as they are)"
 fi
 kit_gh pr comment "$pr" -R "$R" -b "kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist part=$partlist none=$hasnone issues=${issues# }" >/dev/null
 echo "SHIPPED $R#$pr at $sha for:$named"

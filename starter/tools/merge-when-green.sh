@@ -16,7 +16,8 @@
 # the checks are read again, three reads in all, KIT_WAIT seconds apart, before it gives up; "no checks" is said only
 # when gh answers that the head has none ("no checks reported", after the same three reads).
 # It never uses --admin, never turns a check off, never force pushes.
-# The last line is "MERGED <merge commit>" or the reason for no merge. Exit: 0 merged, 1 not, 2 usage error.
+# The last line is "MERGED <merge commit>" or the reason for no merge. Exit: 0 merged, 1 not, 2 usage error, 3 the merge
+# call ran but its state or merge commit could not be read (it may be merged: check it).
 set -eu
 . "$(dirname "$0")/lib.sh"
 pr=; sha=
@@ -93,6 +94,10 @@ if [ "$neutral" = yes ]; then
 else
   kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
 fi
-state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state)
+# After the merge call a read that fails or answers empty is no answer: exit 3, the change may be merged.
+state=$(kit_gh pr view "$pr" -R "$R" --json state -q .state) || state=
+[ -n "$state" ] || { echo "$kit_name: could not read the state of pull request $pr after the merge call: check it on GitHub, it may be merged" >&2; exit 3; }
 [ "$state" = MERGED ] || die "pull request $pr is $state after the merge call: not merged"
-echo "MERGED $(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid)"
+mc=$(kit_gh pr view "$pr" -R "$R" --json mergeCommit -q .mergeCommit.oid) || mc=
+[ -n "$mc" ] || { echo "$kit_name: pull request $pr is merged, but could not read the merge commit of pull request $pr: check it on GitHub" >&2; exit 3; }
+echo "MERGED $mc"

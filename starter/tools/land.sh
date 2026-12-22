@@ -14,7 +14,8 @@
 #     repository, is still trusted: the kit does not protect against its own maintainer.
 # Steps, each one a refusal when it fails (an answer of GitHub that cannot be read is a refusal too):
 #   1. The ship record for this head, or a review on this head (a pull request opened by hand has no record: it
-#      lands only with a review, and then the plan is not updated).
+#      lands only with a review, and then the plan is not updated). A record for an earlier head only (a commit
+#      pushed after ship) is a refusal that says to run ship.sh again on the branch: it posts a record for the new head.
 #   2. Review: every change needs a review posted on this head (post-review.sh) that opens the gate, by the logged-in
 #      user or by a login with write access to the repository (on a public repository any account can post a review,
 #      so others do not count), whatever the reason none is there: a review that was never posted, a post that was
@@ -53,9 +54,10 @@
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
 #      --no-main-run skips this, for a repository whose CI does not run on the default branch. Without it, a
 #      repository with no CI run on the default branch makes land.sh wait KIT_TRIES reads of KIT_WAIT seconds.
-# Last line: "LANDED <pr> <merge commit> main: <runs>" or "NOT LANDED <pr>: <why>".
+# Last line: "LANDED <pr> <merge commit> main: <runs>", "NOT LANDED <pr>: <why>" or "NOT KNOWN <pr>: <why>" (the merge
+# call ran but its result could not be read: check the pull request, then run land.sh again to update the plan).
 # It never uses --admin and never force pushes. Exit: 0 landed and main green, 1 not landed or main red,
-# 2 usage error, 3 landed but an issue or a row could not be updated.
+# 2 usage error, 3 landed but an issue or a row could not be updated, 4 not known whether it merged.
 set -eu
 . "$(dirname "$0")/lib.sh"
 pr=; sha=; main_run=1
@@ -77,6 +79,12 @@ kit_gh pr view "$pr" -R "$R" --json comments -q '.comments[] | [.author.login, (
   no "cannot read the comments of the pull request"
 rec=$(awk -F'\t' -v me="$me" -v h="$sha" '$1 == me && index($2, "kit-ship: head=" h " ") == 1 { l = $2 } END { print l }' "$T/comments")
 kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/prbody" || no "cannot read the text of the pull request"
+# A record for an earlier head only: a commit was pushed after ship. Landing now would leave the plan by hand, so ship.sh
+# runs again (all its checks on the new head) and posts a record for this head on the same pull request.
+if [ -z "$rec" ]; then
+  prev=$(awk -F'\t' -v me="$me" '$1 == me && index($2, "kit-ship: head=") == 1 { l = $2 } END { print l }' "$T/comments" | sed -n 's/^kit-ship: head=\([0-9a-f]*\) .*/\1/p')
+  [ -z "$prev" ] || no "the ship record is for an earlier head ($prev), not $sha: run ship.sh again on the branch of the pull request (it checks the new head and posts a record for it, without a second pull request), then land.sh"
+fi
 rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
 if [ -n "$rec" ]; then
   rec_body=$(printf '%s\n' "$rec" | sed -n 's/.* body=\([^ ]*\).*/\1/p')
@@ -90,7 +98,7 @@ if [ -n "$rec" ]; then
   fi
 fi
 
-# 2. The review gate, decided by size and paths.
+# 2. The review gate: a ready review on this head (with require_review no, only where size or paths ask for one).
 lines=0
 for k in additions deletions; do
   c=$(kit_gh pr view "$pr" -R "$R" --json "$k" -q ".$k") || c=
@@ -192,7 +200,11 @@ fi
 
 # 3. Merge at this exact head. One read of the checks: they were green above, and a new wait would miss a new verdict.
 if [ "$dry" = 1 ]; then printf '%s\n' "$green"; exit 0; fi
-out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || no "$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')"
+mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" 2>&1) || mrc=$?
+why=$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')
+# 3 from merge-when-green.sh: the merge call ran, but what it did cannot be read. The change may be merged.
+if [ "$mrc" = 3 ]; then echo "NOT KNOWN $pr: $why"; exit 4; fi
+[ "$mrc" = 0 ] || no "$why"
 m=$(printf '%s\n' "$out" | tail -1 | sed -n 's/^MERGED //p')
 
 # 4. On the default branch.
@@ -201,7 +213,7 @@ git merge-base --is-ancestor "$m" "origin/$b" || no "merged as $m, but that comm
 
 # 5. The plan follows the merge, as the ship record says.
 rc=0
-url=$(kit_gh pr view "$pr" -R "$R" --json url -q .url); short=$(printf %s "$m" | cut -c1-8)
+url="https://github.com/$R/pull/$pr"; short=$(printf %s "$m" | cut -c1-8)
 ids=$rec_rows
 if [ -z "$rec" ]; then
   echo "no ship record: the plan is not updated: close the issues and mark the rows by hand"; rc=3
@@ -209,7 +221,7 @@ fi
 # The issues the text closes now: the record bounds what is closed, the text can only take an issue out.
 body_issues "$T/prbody" "$R" closing >"$T/closes"
 : >"$T/rows"
-if [ -n "$rec_issues$rec_rows" ]; then rows >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
+if [ -n "$rec_issues$rec_rows" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
 for i in $rec_issues; do
   if [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ]; then echo "issue $i: in another repository, not closed"; rc=3; continue; fi
   grep -qixF -e "$i" "$T/closes" || { echo "issue $i: the text no longer closes it, not closed"; continue; }

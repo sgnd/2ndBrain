@@ -1819,5 +1819,57 @@ norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read: review-c
 printf 'Row: AB01\n\n- Skills read: `review-code`\n' >"$STUB_DIR/pr/$V/body"
 t "land: a text whose only Skills read line is a list item is held" 1 'no line "Skills read: <names>"' landdry
 
+# ---------------------------------------------------------------- the fix round: a read after the merge, a new head after ship
+# A columns setting that cannot be read, met after the merge: land still says LANDED and that the list cannot be read.
+fx badcols
+mkpr feat/bc "docs: add bc" "Row: AB01"; L=$PR; LH=$H; mark
+printf '| `products.app.columns` | x |\n' >>"$KIT_ORG"
+t "land: a list that cannot be read after the merge is said so, and the landing is still reported" 3 "LANDED $L" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+present "land: it says the list cannot be read" "the list cannot be read: no row is marked"
+# An empty Skills read line followed by text on a later line names nothing, in a review as in a text.
+fx skillsblank
+printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
+mkpr feat/sb "docs: add sb" "$(printf 'Row: AB01\n\nSkills read: waza')"; V=$PR; VH=$H; RVC=$H; mark
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nSkills read:\n\nnothing loaded')"
+t "land: a review whose Skills read line is empty, with text on a later line, is held" 1 'a ready verdict without a line' landdry
+printf 'Row: AB01\n\nSkills read:\n\nnothing loaded\n' >"$STUB_DIR/pr/$V/body"
+t "land: a text whose Skills read line is empty, with text on a later line, is held" 1 'no line "Skills read: <names>"' landdry
+# A commit pushed after ship: land asks for ship.sh again, ship.sh posts a record for the new head on the same pull request.
+fx newhead
+t "land: a row with an issue, for a head pushed after ship" 0 - sh "$tools/issue-for-row.sh" AB02
+git checkout -q -b feat/nh origin/main; echo a >nh.txt; git add nh.txt; git commit -q -m "docs: add nh"
+printf 'Closes #1\n' >"$F/body-nh"
+sh "$tools/ship.sh" "docs: add nh" "$F/body-nh" >/dev/null 2>&1
+echo b >>nh.txt; git commit -q -am "docs: fix nh"; git push -q origin feat/nh
+L=2; LH=$(sha .); H=$LH; RVC=$LH; V=$L; VH=$LH; mark
+printf 'Verdict: ready\n\nRead.\n' >"$F/rvnh"; sh "$tools/post-review.sh" "$L" "$F/rvnh" >/dev/null
+printf '| `products.app.require_review` | yes |\n' >>"$KIT_ORG"
+t "land: a head pushed after ship, with a record for an earlier head, is refused before the merge" 1 "NOT LANDED $L: the ship record is for an earlier head" sh "$tools/land.sh" "$L" "$LH"
+present "land: it names the command that posts a record for this head" "run ship.sh again on the branch"
+t "land: nothing was merged without a record for the head" 0 "OPEN" cat "$STUB_DIR/pr/$L/state"
+t "ship: again on a branch with an open pull request posts a new record and says so" 0 "pull request #$L is open already: a new ship record for $LH" sh "$tools/ship.sh" "docs: add nh" "$F/body-nh"
+present "ship: and opens no second pull request" "SHIPPED demo/app#$L"
+t "land: with the new record the change lands and closes the issue" 0 "issue demo/app#1: closed by land" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+present "land: and marks the row" "row AB02: done"
+git checkout -q main
+# A read of the state after the merge call that fails or answers empty is said so, with its own exit code.
+fx stateread
+mkpr feat/st "docs: add st" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-fails"; : >"$STUB_DIR/pr-view-fails/state"
+t "merge-when-green: a failed read of the state after the merge says so and exits 3" 3 "could not read the state of pull request $L after the merge call" sh "$tools/merge-when-green.sh" "$L" "$LH"
+absent "merge-when-green: it does not say not merged" "not merged"
+t "merge-when-green: the merge went through" 0 "MERGED" cat "$STUB_DIR/pr/$L/state"
+fx stateread2
+mkpr feat/st2 "docs: add st2" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-empty"; : >"$STUB_DIR/pr-view-empty/state"
+t "land: an empty read of the state after the merge is NOT KNOWN, exit 4, never NOT LANDED" 4 "NOT KNOWN $L: could not read the state of pull request $L after the merge call" sh "$tools/land.sh" "$L" "$LH"
+absent "land: it does not say NOT LANDED" "NOT LANDED"
+rm "${STUB_DIR:?}/pr-view-empty/state"
+t "land: run again once the state reads, it updates the plan" 0 "row AB01: done" sh "$tools/land.sh" "$L" "$LH" --no-main-run
+fx stateread3
+mkpr feat/st3 "docs: add st3" "Row: AB01"; L=$PR; LH=$H; mark
+mkdir -p "$STUB_DIR/pr-view-empty"; : >"$STUB_DIR/pr-view-empty/mergeCommit"
+t "merge-when-green: a merge commit that cannot be read after the merge says so and exits 3" 3 "could not read the merge commit of pull request $L" sh "$tools/merge-when-green.sh" "$L" "$LH"
+
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
