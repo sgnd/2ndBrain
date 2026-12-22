@@ -516,6 +516,7 @@ t "land: no sha is a usage error" 2 "usage:" sh "$tools/land.sh" "$L"
 
 # ---------------------------------------------------------------- release
 fx rel
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 printf '## v0.1.0\n\n- A thing.\n' >"$F/notes-norollback"
 printf '## v0.1.0\n\nRollback: no.\n\nSecret Project Q\n' >"$F/notes-private"
@@ -1214,6 +1215,7 @@ t "merge-when-green: without required_checks it warns that one check may not be 
 
 # ---------------------------------------------------------------- release: recovery
 fx rel2
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 touch "$STUB_DIR/release-create-fails"
 t "release: a failed release entry says the tag is on origin and how to recover" 1 "the tag v0.1.0 is on origin but" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
@@ -1592,6 +1594,7 @@ fx otherpr
 mkpr feat/o1 "docs: add o1" "Row: none, a chore"; O=$PR; mark
 sh "$tools/land.sh" "$O" "$H" >/dev/null 2>&1
 printf 'Notes.\n\nRollback: undo it.\n' >"$F/notes-ok"
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # a test of the rows a release marks
 for a in "AB11 github.com/other/thing/pull/$O." "AB12 github.com/Demo/App/pull/$O." "AB13 github.com/demo/app/pull/${O}7." "AB14 github.com/demo/app-cloud/pull/$O." "AB15 github.com/demo/app/pull/$O"; do
   printf '| %s | g | P1 | S | o | - | none | Done (2026-12-02): https://%s |\n' "${a%% *}" "${a#* }" >>"$F/notes/gaps.md"
 done
@@ -2010,6 +2013,53 @@ printf 'Verdict: ready\n\nRead.\n\n%s\n' "$(walkline "$VH")" >"$F/rvwalk"
 t "post-review: with the walk it is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalk"
 printf 'Verdict: not ready\n\nNo walk yet.\n' >"$F/rvwalknot"
 t "post-review: a not ready review needs no walk" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalknot"
+
+# ---------------------------------------------------------------- the walk, round two: no review at all, more heading forms, the tag
+# A head that releases needs a ready review with the walk also where require_review is no.
+fx walknoreview
+mkpr release/rn "docs: add rn" "Row: AB01"; V=$PR; VH=$H; RVC=$H; mark
+t "land: with require_review no a release head with no review is refused" 1 "its branch release/rn is a release branch: a ready review records the walk" landdry
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "land: with a ready review that records the walk it passes" 0 "would squash-merge" landdry
+# Other common forms of a version heading, and a changelog below the top folder.
+fx walkheads
+printf '# Changelog\n\n## Unreleased\n\n- A change.\n' >CHANGELOG.md; mkdir -p pkg; cp CHANGELOG.md pkg/CHANGELOG.md
+git add CHANGELOG.md pkg/CHANGELOG.md; git commit -q -m "docs: changelogs"; git push -q origin main
+for h in '## Version 0.3.0' '### 1.2.0' '## [1.2.3] - 2026-12-22' '## v1.2.3' '## 1.2.3 - 2026-12-22' '## [v1.2.3]'; do
+  sed "s/^## Unreleased\$/$h/" CHANGELOG.md >"$F/cl-form"
+  wpr "docs/form-$(printf '%s' "$h" | tr -c 'a-z0-9' '-')" CHANGELOG.md "$(cat "$F/cl-form")"; wready
+  t "land: the changelog heading \"$h\" is a version heading" 1 "it changes a version heading of CHANGELOG.md" landdry
+done
+sed 's/^## Unreleased$/## v0.3.0/' pkg/CHANGELOG.md >"$F/cl-pkg"
+wpr docs/pkg pkg/CHANGELOG.md "$(cat "$F/cl-pkg")"; wready
+t "land: a version heading of a CHANGELOG.md below the top folder counts" 1 "it changes a version heading of pkg/CHANGELOG.md" landdry
+sed 's/^## Unreleased$/## Notes 2026/' CHANGELOG.md >"$F/cl-notver"
+wpr docs/notver CHANGELOG.md "$(cat "$F/cl-notver")"; wready
+t "land: a heading that names no version is no release" 0 "would squash-merge" landdry
+# release.sh: the tagged head needs a ready review that recorded the walk on the head of its pull request.
+fx relwalk
+mkdir -p "$STUB_DIR/perm"; echo read >"$STUB_DIR/perm/stranger"
+printf 'Notes.\n\nRollback: undo it.\n' >"$F/notes-ok"
+mkpr feat/rw "docs: add rw" "Row: AB01"; V=$PR; VH=$H; RVC=$H; mark
+sh "$tools/land.sh" "$V" "$VH" --no-main-run >/dev/null 2>&1
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-parse main)"
+t "release: a head whose pull request has no review with the walk is not tagged" 1 "no ready review of pull request #$V records the walk on its head $VH" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv maintainer COMMENTED "$(printf 'Verdict: not ready\n\n%s' "$(walkline "$VH")")"
+t "release: a not ready review with the walk does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv stranger COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "release: a ready review with the walk by a login without write access does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$(git rev-parse origin/main)")")"
+t "release: a walk recorded on another commit does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
+t "release: with a ready review that records the walk on the head the tag is made" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.require_walk` | maybe |\n' >>"$KIT_ORG"
+t "release: require_walk other than yes or no stops the tool" 1 "products.app.require_walk is yes or no, not maybe" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.require_walk` | yes |\n' >>"$KIT_ORG"
+git pull -q origin main; git commit -q --allow-empty -m "docs: straight to main"; git push -q origin main
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
+t "release: a head pushed straight to main is not tagged" 1 "is no squash merge of a pull request" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+t "release: require_walk no tags it" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 
 echo "tools: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

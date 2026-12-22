@@ -404,13 +404,18 @@ deploys needs a walk, recorded in its review:
   A line for another head, a list item, or one that names nothing before `on` does not count. A reader who finds no
   walk on such a head gives a medium finding.
 
-`land.sh` holds a `Verdict: ready` review without that line, and `post-review.sh` refuses to post one, when the head:
+`land.sh` holds such a head until a `Verdict: ready` review with that line is on it, whatever `require_review` says, and
+`post-review.sh` refuses to post a ready review without the line, when the head:
 
 | Trigger | How the tools see it |
 |---|---|
 | is a release branch | the branch of the pull request starts with `release/` |
-| releases a version | its patch of `CHANGELOG.md` adds or takes away a version heading (`## v1.2.0`, `## 1.2.0`, `## [1.2.0]`); a new entry under `## Unreleased` is no release. When GitHub gives no patch for the file, it counts as one |
+| releases a version | its patch of a `CHANGELOG.md`, at the top or in a folder, adds or takes away a version heading: `##` or `###`, then a version, as in `## v1.2.0`, `### 1.2.0 - 2026-12-22`, `## [1.2.0]` or `## Version 1.2.0`. A new entry under `## Unreleased` is no release; a heading only edited (its date fixed) counts as one. When GitHub gives no patch for the file, it counts as one. Another form of release (a date heading, a file of another name) is covered by a `release/` branch or by `deploy_paths` |
 | deploys | it touches a path that matches a pattern of `products.<name>.deploy_paths` (patterns for `grep -E`, separated by commas, such as `^deploy/, ^wrangler\.toml$`) |
+
+`release.sh` asks the same of the tagged commit: it must be the squash merge of a pull request (`(#n)` at the end of its
+subject) whose head has a `Verdict: ready` review with the `Walk:` line on that head, by you or a login with write
+access. A head pushed straight to the default branch is not tagged.
 
 Small fixes and docs pass without it. `products.<name>.require_walk` is `yes` by default; `no` turns the check off for
 a product. Another value, a pattern `grep -E` cannot read, or a branch or files list that cannot be read stop the

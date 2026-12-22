@@ -276,8 +276,9 @@ walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[[:alnum:]
 
 # walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the
 # recorded walk of every real user flow and the edge-case list, because the head releases or deploys: a branch
-# release/..., a change of a version heading of CHANGELOG.md (a line "## v1.2.0", "## 1.2.0" or "## [1.2.0]" added or
-# taken away; a CHANGELOG.md whose patch GitHub does not give counts as one), or a path that matches a pattern of
+# release/..., a change of a version heading of a CHANGELOG.md at any depth (a line "## v1.2.0", "### 1.2.0 - <date>",
+# "## [1.2.0]" or "## Version 1.2.0", in any letter case, added or taken away; a CHANGELOG.md whose patch GitHub does
+# not give counts as one; a heading only edited, such as its date, counts too), or a path that matches a pattern of
 # products.<name>.deploy_paths (patterns for grep -E, separated by commas). Prints the reason, or nothing when the head
 # needs no walk or products.<name>.require_walk is no (default yes), and returns 0. A read that fails or a setting that
 # cannot be read prints the reason and returns 1: the caller stops, never skips the check.
@@ -293,13 +294,15 @@ walk_needed() {
   # GitHub gives no patch (a large or binary diff), "-" else.
   # shellcheck disable=SC2016  # a jq filter, not a shell text
   if ! kit_gh api "repos/$_r/pulls/$1/files?per_page=100" --paginate -q '.[] | [.filename,
-      (if .patch == null then "nopatch" elif (.patch | test("(^|\n)[-+]##[[:blank:]]+\\[?v?[0-9]+\\.[0-9]+")) then "heading" else "-" end)] | @tsv' >"$_wt/files" 2>/dev/null; then
+      (if .patch == null then "nopatch" elif (.patch | test("(^|\n)[-+]###?[[:blank:]]+\\[?(version[[:blank:]]+)?v?[0-9]+\\.[0-9]+"; "i")) then "heading" else "-" end)] | @tsv' >"$_wt/files" 2>/dev/null; then
     rm -rf "$_wt"; echo "cannot read the files of the pull request $1 for the walk check"; return 1
   fi
-  _cl=$(awk -F'\t' '$1 == "CHANGELOG.md" { print $2; exit }' "$_wt/files")
+  # The first changelog with a heading, else the first without a patch: "heading <file>" or "nopatch <file>".
+  _cl=$(awk -F'\t' '$1 ~ /(^|\/)CHANGELOG\.md$/ { if ($2 == "heading" && h == "") h = $1; if ($2 == "nopatch" && n == "") n = $1 }
+    END { if (h != "") print "heading " h; else if (n != "") print "nopatch " n }' "$_wt/files")
   case $_cl in
-    heading) rm -rf "$_wt"; echo "it changes a version heading of CHANGELOG.md"; return 0 ;;
-    nopatch) rm -rf "$_wt"; echo "it changes CHANGELOG.md with a patch GitHub does not give, so a version heading may change"; return 0 ;;
+    heading*) rm -rf "$_wt"; echo "it changes a version heading of ${_cl#heading }"; return 0 ;;
+    nopatch*) rm -rf "$_wt"; echo "it changes ${_cl#nopatch } with a patch GitHub does not give, so a version heading may change"; return 0 ;;
   esac
   _dp=$(pkey deploy_paths "") || { rm -rf "$_wt"; return 1; }
   if [ -n "$_dp" ]; then

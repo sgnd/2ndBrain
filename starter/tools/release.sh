@@ -10,6 +10,9 @@
 #   - in a public repository, notes that hold private text (the privacy gate);
 #   - a head of origin/<default branch> whose CI runs are not all finished and green (a green pull request run
 #     is not enough).
+#   - with products.<name>.require_walk yes (the default), a head of origin/<default branch> that is no squash merge of
+#     a pull request, or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
+#     every real user flow and the edge-case list), by you or a login with write access.
 # With assets, it writes checksums.txt (SHA-256) and attaches it with them. The assets are the files you name, from
 # your disk: nothing ties them to the tagged commit, so build them from that commit first.
 # If the entry cannot be written after the tag was pushed, the tool says so and how to recover (a tag without an
@@ -49,6 +52,30 @@ runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$target" --json name,stat
 printf '%s\n' "$runs" | tr ' ' '\n' | sed '/^$/d' | grep -vqE ':completed:(success|skipped|neutral)$' &&
   die "CI on $b at $target is not all finished and green: $runs"
 for f in $assets; do [ -f "$f" ] || die "no asset $f"; done
+# The walk: with products.<name>.require_walk yes (the default) the tagged commit is the squash merge of a pull request
+# ("(#n)" at the end of its subject, the merge commit GitHub names for it) whose head has a review that starts with
+# "Verdict: ready" and records the walk on that head ("Walk: <the flows walked and the edge cases> on <head sha>"), by
+# you or by a login with write access.
+rw=$(pkey require_walk yes)
+case $rw in yes|no) ;; *) die "products.$(product).require_walk is yes or no, not $rw" ;; esac
+if [ "$rw" = yes ]; then
+  wn=$(git log -1 --format=%s "$target" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p')
+  [ -n "$wn" ] || die "the head of $b ($target) is no squash merge of a pull request (no \"(#n)\" at the end of its subject), so no recorded walk can be read: release a head that land.sh merged, or set products.$(product).require_walk to no"
+  wm=$(kit_gh pr view "$wn" -R "$R" --json mergeCommit -q .mergeCommit.oid) || wm=
+  [ "$wm" = "$target" ] || die "pull request #$wn is not merged as $target (GitHub says: ${wm:-nothing}): no recorded walk can be read"
+  wh=$(kit_gh pr view "$wn" -R "$R" --json headRefOid -q .headRefOid) || wh=
+  printf '%s' "$wh" | grep -qE '^[0-9a-f]{40}([0-9a-f]{24})?$' || die "cannot read the head of pull request #$wn: no recorded walk can be read"
+  # shellcheck disable=SC2016  # a jq filter, not a shell text
+  wl=$(kit_gh api "repos/$R/pulls/$wn/reviews?per_page=100" --paginate -q '.[] | select(.commit_id == "'"$wh"'")
+    | select((.body // "") | gsub("\r"; "") | (split("\n") | map(select(test("[^ ]"))) | .[0] // "" | test("^verdict: *ready$"; "i"))
+      and test("(^|\n)'"$(walk_line_re "$wh")"'"; "i")) | .user.login') || die "cannot read the reviews of pull request #$wn"
+  me=$(kit_login); ok=
+  for l in $wl; do
+    if [ "$l" = "$me" ]; then ok=1; break; fi
+    case $(kit_gh api "repos/$R/collaborators/$l/permission" -q .permission 2>/dev/null) in admin|maintain|write) ok=1; break ;; esac
+  done
+  [ -n "$ok" ] || die "no ready review of pull request #$wn records the walk on its head $wh: post one with a line \"Walk: <the flows walked and the edge cases> on $wh\" (post-review.sh), or set products.$(product).require_walk to no"
+fi
 if [ "$dry" = 1 ]; then echo "dry-run: would tag $v at $target and write its release entry with${assets:- no} assets"; exit 0; fi
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-release.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM

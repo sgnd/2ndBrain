@@ -49,7 +49,8 @@
 #      CHANGELOG.md, a path of products.<name>.deploy_paths) needs, in every ready review, a line of its own
 #      "Walk: <the flows walked and the edge cases> on <full head sha>": the recorded walk of every real user flow and
 #      the edge-case list, with their results. products.<name>.require_walk = no (default yes) turns this off; another
-#      value, a deploy_paths that is no valid pattern, or files or a branch that cannot be read stop the tool.
+#      value, a deploy_paths that is no valid pattern, or files or a branch that cannot be read stop the tool. Such a
+#      head needs a ready review whatever require_review says.
 #   3. merge-when-green.sh: every check on the head passed; with ci = none no check is read (--no-ci, after step 2).
 #      The wait for them comes before the reviews are read; a check that runs again after that is a refusal, not a
 #      second wait. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
@@ -213,6 +214,7 @@ need=
 [ "$nfiles" -lt 100 ] || need="100 or more files (the list GitHub returns may be cut short)"
 [ "$require" != yes ] || need="products.$(product).require_review is yes"
 [ "$ci" != none ] || need="products.$(product).ci is none: a ready review records the local gate"
+[ -z "$walk" ] || need="$walk: a ready review records the walk"
 if [ "$counted" = 0 ]; then
   if [ -n "$need" ]; then
     if [ "$any" != 0 ]; then no "$need: it needs a review by someone other than the author of the pull request on $sha"; fi
