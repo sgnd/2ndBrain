@@ -120,7 +120,7 @@ Rollback: <exact command or step to go back to the previous version>. <What stay
 
 Every entry ends with one `Rollback:` line, also a patch release and also when going back is simple: the release page is built from this entry, and `sync-check.sh` reports a release whose notes have no `Rollback:` line. Where data does not allow going back (a migration that cannot be reversed), the line says so and names the restore from backup instead.
 
-The date is the date of the tag, read from the clock when you tag. The version matches the tag exactly (`versioning-and-tags.md`).
+The date is the UTC day of the tag (`versioning-and-tags.md`). The version matches the tag exactly (`versioning-and-tags.md`).
 
 ## 7. Store and announcement text
 
