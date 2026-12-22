@@ -94,6 +94,7 @@ Use as a prompt for what to verify, not a form to tick. Remove lines that do not
 **Documentation** (`write-docs`)
 
 - [ ] README, API docs, upgrade notes and changelog match the code.
+- [ ] Every page that shows the product's commands (product site, docs site, store text) matches the release: section 9, step 8.
 - [ ] Decision records exist for significant choices made in this release.
 
 ## 4. Rollout
@@ -202,6 +203,7 @@ A tool that people download has no health endpoint to watch. The proof is the fi
 5. **Install instructions** give the download, the checksum step and the move into place. Do not make `curl ... | sh` the default answer: it runs code that nobody read.
 6. **Package managers and update channels** (a formula, a package registry, a self-update feed) are published only where the project already uses them, and a publish is done only when the person asked for that publish.
 7. **Rollback for a binary** cannot reach machines that already installed it. Keep the previous release downloadable, state the faulty version and the safe version in the notes, and ship a fixed patch version. Do not delete or replace a published asset that people may have pinned. Withdrawing a version from a registry (yank, retract) is done only when the request names it; say in one line which version and what consumers will then see. It is never done unasked.
+8. **The pages that show the commands move with the release.** When a release adds, renames or removes a command or a flag, or changes what a command prints, every page that shows it (the product site, the docs site, store text) is checked against the released binary in the same release cycle, not after. Best is a test in the site's repository that reads the commands on its pages and compares them with the command table of the binary (`<tool> help` or a list the CLI exports), and fails on a command the binary does not have. Where the site pins the version it shows or downloads, the pin moves to the new release in the same cycle. A page that shows a command the released tool no longer has is a release defect: visitors copy it and it fails.
 
-For the report: version, the files with their checksums, the platforms verified and not verified, signed or not.
+For the report: version, the files with their checksums, the platforms verified and not verified, signed or not, and the pages checked for commands.
 
