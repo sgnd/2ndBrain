@@ -28,8 +28,9 @@
 # `gh: HTTP 502` when it is empty). Both run the tool's own -q filter with jq. lag (any file): GitHub is slow to show a
 # write; right after a `pr create`, a `pr review` or a `release create` the next read of it answers as before the write
 # (`pr list --head` nothing, the reviews without the new one, `release view` exits 1).
-# links (lines "<check name><tab><link>": with --json holding link, `pr checks` prints "<link><tab><state><tab><name>" for
-# each line of checks/<sha>), jobs/<id> (the JSON `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the
+# links (lines "<check name><tab><link>": with --json holding link, `pr checks` prints "<state><tab><name><tab><link>" for
+# each line of checks/<sha>, the link empty when the file has none for that name), comment-fails (any file: `pr comment`
+# exits 1), jobs/<id> (the JSON `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the
 # tool's -q filter with jq; no file: HTTP 404).
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
@@ -120,7 +121,8 @@ case $cmd in
       files) git --git-dir="$G" diff --name-only "main...$h" ;;
       headRefName) cat "$p/head" ;;
     esac ;;
-  "pr comment") printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
+  "pr comment") [ ! -e "$D/comment-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
   "pr checks")
     if [ -s "$D/checks-fail" ]; then
@@ -131,7 +133,7 @@ case $cmd in
     if [ -s "$c" ]; then
       case $json in
         *link*) while IFS= read -r l; do
-            printf '%s\t%s\t%s\n' "$(N=${l#* } awk -F'\t' '$1 == ENVIRON["N"] { print $2; exit }' "$D/links" 2>/dev/null || true)" "${l%% *}" "${l#* }"
+            printf '%s\t%s\t%s\n' "${l%% *}" "${l#* }" "$(N=${l#* } awk -F'\t' '$1 == ENVIRON["N"] { print $2; exit }' "$D/links" 2>/dev/null || true)"
           done <"$c" ;;
         *) cat "$c" ;;
       esac

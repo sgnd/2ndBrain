@@ -1302,6 +1302,14 @@ rm "${STUB_DIR:?}/protection-fails"; printf 'gh: HTTP 502\n' >"$STUB_DIR/protect
 printf 'SUCCESS test\nSUCCESS extra\n' >"$STUB_DIR/checks/$GH"
 t "merge-when-green: a 403 for the rules does not excuse a failed read of branch protection" 1 "could not read the branch protection of main (gh: HTTP 502)" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
 rm "${STUB_DIR:?}/rules-fails" "${STUB_DIR:?}/protection-fails"
+# Any other 403 stops the merge with its own reason: a rate limit, or a token without the right to read the rules.
+printf 'gh: API rate limit exceeded for user ID 1. (HTTP 403)\n' >"$STUB_DIR/rules-fails"
+t "merge-when-green: a 403 for a rate limit stops the merge" 1 "GitHub answered 403 for the rules of main: a rate limit (gh: API rate limit exceeded for user ID 1. (HTTP 403)): try again later. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+printf 'gh: Resource not accessible by personal access token (HTTP 403)\n' >"$STUB_DIR/rules-fails"
+t "merge-when-green: a 403 for a token without the right stops the merge" 1 "could not read the rules of main: GitHub answered 403 (gh: Resource not accessible by personal access token (HTTP 403)): give the token the right to read it. No merge" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/rules-fails"; printf 'gh: Resource not accessible by personal access token (HTTP 403)\n' >"$STUB_DIR/protection-fails"
+t "merge-when-green: a 403 for branch protection that is not the plan answer stops the merge" 1 "could not read the branch protection of main: GitHub answered 403" sh "$tools/merge-when-green.sh" "$G" "$GH" --dry-run
+rm "${STUB_DIR:?}/protection-fails"
 
 # --without-check "<name>=<reason>": a check that is not required and never got a runner (cancelled, or queued with no
 # runner and no step) passes only when the caller names it; the tool says so, and posts it on the pull request.
@@ -1328,6 +1336,13 @@ t "merge-when-green: --without-check with an empty name is a usage error" 2 "usa
 t "merge-when-green: --without-check with no value is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check
 t "merge-when-green: naming a required check is refused" 1 '"test" is a required check' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "test=flaky"
 t "merge-when-green: naming a check that is not on the head is refused" 1 '"windows" is not a check on' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner" --without-check "windows=no runner"
+# Only the exact name: a part of it, another letter case or other spaces are another name, refused at the first read.
+for nm in "mac" "Mac build" "mac build " " mac build" "mac  build" "build"; do
+  t "merge-when-green: \"$nm\" is not the name \"mac build\"" 1 "\"$nm\" is not a check on $WPH" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "$nm=no runner"
+done
+: >"$STUB_DIR/calls"
+t "merge-when-green: a name that is not a check is refused at the first read, without the wait" 1 '"mac" is not a check on' env KIT_TRIES=50 sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac=no runner"
+t "merge-when-green: one read of the checks, not fifty" 0 - sh -c "[ \$(grep -c '^pr checks' '$STUB_DIR/calls') = 1 ]"
 job "mac build" "$WPH" queued "" 3 "mac-1" 0
 t "merge-when-green: a queued check that has a runner is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
 job "mac build" "$WPH" queued "" null "" 2
@@ -1343,6 +1358,8 @@ printf 'mac build\thttps://github.com/other/app/actions/runs/5/job/77\n' >"$STUB
 t "merge-when-green: a link to a job of another repository is no proof" 1 "its link is not a job of demo/app" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
 printf 'mac build\thttps://ci.example.com/build/77\n' >"$STUB_DIR/links"
 t "merge-when-green: a check that is not a job of GitHub Actions is refused" 1 "its link is not a job of demo/app" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
+printf 'test\thttps://github.com/demo/app/actions/runs/5/job/78\n' >"$STUB_DIR/links"
+t "merge-when-green: a check with no link is refused, and the refusal says so" 1 'cannot show that "mac build" never got a runner: its link is not a job of demo/app (no link)' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
 printf 'mac build\thttps://github.com/demo/app/actions/runs/5/job/77\n' >"$STUB_DIR/links"
 rm "${STUB_DIR:?}/jobs/77"
 t "merge-when-green: a job that cannot be read is no proof" 1 "could not read the job of" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
@@ -1363,6 +1380,10 @@ printf '[]\n' >"$STUB_DIR/rules"
 printf 'SUCCESS test\nQUEUED mac build\n' >"$STUB_DIR/checks/$WPH"
 t "merge-when-green: with no required check a named check that never got a runner passes too" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"
 printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
+touch "$STUB_DIR/comment-fails"
+t "merge-when-green: a comment that cannot be posted stops the merge" 1 "could not post the checks passed without on pull request $WP: no merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --without-check "mac build=no macOS runner today"
+t "merge-when-green: nothing was merged when the comment failed" 0 "OPEN" cat "$STUB_DIR/pr/$WP/state"
+rm "${STUB_DIR:?}/comment-fails"
 t "land: without the name the check holds the landing" 1 "NOT LANDED $WP: checks still running" sh "$tools/land.sh" "$WP" "$WPH" --no-main-run
 t "land: --without-check without a reason is refused before the merge" 1 "usage:" sh "$tools/land.sh" "$WP" "$WPH" --no-main-run --without-check "mac build"
 t "land: --without-check with no value is a usage error" 2 "usage:" sh "$tools/land.sh" "$WP" "$WPH" --without-check

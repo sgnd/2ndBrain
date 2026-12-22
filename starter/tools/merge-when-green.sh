@@ -9,9 +9,10 @@
 #   1. the required checks GitHub names for the base: the required_status_checks of the rules of the branch
 #      (api repos/<owner>/<repo>/rules/branches/<base>, every page) and of classic branch protection, where the
 #      repository has it. Required workflows and code scanning rules are not read, nor the app a required check must
-#      come from: GitHub still enforces them at the merge call, which then fails and says so. An answer 403 to either
-#      read (a private repository on a free plan has no rules to read) is "no rules known", and the tool says so; any
-#      other read that fails stops the merge;
+#      come from: GitHub still enforces them at the merge call, which then fails and says so. The answer 403 that
+#      GitHub gives a private repository on a plan without rules ("Upgrade to GitHub Pro or make this repository
+#      public") is "no rules known", and the tool says so; any other read that fails stops the merge, a 403 for a rate
+#      limit or for a token without the right included, each with its own reason;
 #   2. when GitHub names none, products.<name>.required_checks (names separated by commas; a name may hold spaces, for
 #      example "checks / starter");
 #   3. with neither, no check is required, and at least products.<name>.min_checks (default 1) must pass, because a pull
@@ -21,7 +22,8 @@
 # removed?".
 # --without-check "<name>=<reason>" (may be given more than once) passes one check that is not required and never got a
 # runner: it is cancelled or queued, and its link is a GitHub Actions job of this repository, for this head and this
-# name, with no runner and no step. The tool prints each such check, and before the merge call it posts a comment on
+# name, with no runner and no step. The name must be the check's name exactly; a name that is not a check on the head is
+# refused at the first read of the checks. The tool prints each such check, and before the merge call it posts a comment on
 # the pull request that names the head, each check and its reason (public on a public repository). Naming a required
 # check, a check that is not on the head or a check in any other state is a refusal.
 # It refuses: a short sha; a base that is not the default branch; a draft; a head that moved away from <sha>; no checks.
@@ -101,8 +103,9 @@ draft=$(field isDraft)
 [ "$draft" = false ] || die "still a draft: no merge"
 # gh_names <label> <path> <filter>: the check names one read of GitHub gives, every page of it, one per line, in $names.
 # Each page starts with a marker line, so an empty answer is told apart from a page with no name. Branch protection
-# that is not there is no failure; an answer 403 (no rules on the plan of the repository) is no rules known, noted in
-# $no403. Any other read that fails (also on a later page) or answers nothing stops the tool.
+# that is not there is no failure; the answer 403 of a plan without rules is no rules known, noted in $no403. Any other
+# read that fails (also on a later page) or answers nothing stops the tool: a 403 for a rate limit, a 403 for a token
+# without the right, and every other answer, each with its reason.
 no403=; mark=kit-page-read
 gh_names() {
   _rc=0; _out=$(kit_gh api "$2" --paginate -q "\"$mark\", ($3)" 2>"$T/err") || _rc=$?
@@ -111,8 +114,12 @@ gh_names() {
   fi
   names=
   if grep -q 'Branch not protected' "$T/err"; then return 0; fi
-  if grep -q '(HTTP 403)' "$T/err" && ! grep -qi 'rate limit' "$T/err"; then no403="${no403:+$no403 and }for $1"; return 0; fi
   _e=$(head -1 "$T/err" | cut -c1-120); [ -n "$_e" ] || _e="an empty answer"
+  if grep -q '(HTTP 403)' "$T/err"; then
+    if grep -qi 'rate limit' "$T/err"; then die "GitHub answered 403 for $1: a rate limit ($_e): try again later. No merge"; fi
+    if grep -qiE 'upgrade to github pro|make this repository public' "$T/err"; then no403="${no403:+$no403 and }for $1"; return 0; fi
+    die "could not read $1: GitHub answered 403 ($_e): give the token the right to read it. No merge"
+  fi
   die "could not read $1 ($_e): try again. No merge"
 }
 # The required checks: from GitHub, else from products.<name>.required_checks, else none.
@@ -157,6 +164,10 @@ while :; do
   [ "$noci" = 0 ] || break
   read_checks
   [ -n "$states" ] || die "no checks on $sha: no merge"
+  if [ -s "$T/wo" ]; then
+    absent=$(printf '%s\n' "$states" | awk 'NR == FNR { s = $0; sub(/^[A-Z_]+ /, "", s); h[s] = 1; next } !($0 in h) { print; exit }' - "$T/wo")
+    [ -z "$absent" ] || die "\"$absent\" is not a check on $sha: no merge"
+  fi
   missing=$(req_names | while IFS= read -r c; do
     printf '%s\n' "$states" | awk -v c="$c" '{ s = $0; sub(/^[A-Z_]+ /, "", s); if (s == c) f = 1 } END { exit !f }' || { printf '%s\n' "$c"; break; }
   done)
@@ -183,15 +194,16 @@ if [ "$noci" = 1 ]; then
   passed="no CI: the local gate of the review"
 else
   if [ -s "$T/wo" ]; then
-    # Each named check: every line of it is cancelled or queued, and its link is a job of GitHub Actions in this
+    # Each named check, by its exact name: every line of it is cancelled or queued, and its link is a job of GitHub Actions in this
     # repository, for this head and this name, that is queued or was cancelled with no runner and no step.
-    _rc=0; kit_gh pr checks "$pr" -R "$R" --json name,state,link -q '.[] | "\(.link)\t\(.state)\t\(.name)"' >"$T/links" 2>"$T/err" || _rc=$?
+    _rc=0; kit_gh pr checks "$pr" -R "$R" --json name,state,link -q '.[] | "\(.state)\t\(.name)\t\(.link)"' >"$T/links" 2>"$T/err" || _rc=$?
     case $_rc in 0|8) ;; *) die "could not read the links of the checks of $sha ($(head -1 "$T/err" | cut -c1-120)): try again. No merge" ;; esac
     lr=$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')
     while IFS=$tab read -r n why; do
-      N=$n awk -F'\t' '$3 == ENVIRON["N"]' "$T/links" >"$T/one"
+      N=$n awk -F'\t' '$2 == ENVIRON["N"]' "$T/links" >"$T/one"
       [ -s "$T/one" ] || die "\"$n\" is not a check on $sha: no merge"
-      while IFS=$tab read -r link st _; do
+      # The link comes last: tab is a blank for read, so an empty first field would shift the others.
+      while IFS=$tab read -r st _ link; do
         case $st in CANCELLED|QUEUED) ;;
           *) die "\"$n\" is $st on $sha: --without-check passes only a check that is cancelled or queued and never got a runner. No merge" ;; esac
         job=$(printf '%s\n' "$link" | sed -n 's#^https://github\.com/\([^/]*/[^/]*\)/actions/runs/[0-9][0-9]*/job/\([0-9][0-9]*\)\(?.*\)\{0,1\}$#\1 \2#p')
