@@ -21,7 +21,7 @@
 # row and it is still missing, the tool stops: "required check <name> never ran on <head>: was the job renamed or
 # removed?".
 # --without-check "<name>=<reason>" (may be given more than once) passes one check that is not required and never got a
-# runner: it is cancelled, queued, or failed because no runner took its job, and its link is a GitHub Actions job of this
+# runner: it is cancelled, queued, or failed with no runner and no step, and its link is a GitHub Actions job of this
 # repository, for this head and this name, with no runner and no step (without_job in lib.sh). The name must be the check's name exactly; a name that is not a check on the head is
 # refused at the first read of the checks. The tool prints each such check, and before the merge call it posts a comment on
 # the pull request that names the head, each check and its reason (public on a public repository). Naming a required

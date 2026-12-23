@@ -131,8 +131,8 @@ You run the tools by path, from inside your product repository. The kit is never
      stops it. A required check that never reports (its job was renamed or removed) stops the merge as soon as no
      other check runs on two reads in a row: "required check <name> never ran on <head>: was the job renamed or
      removed?".
-   - A check that is not required and never got a runner (cancelled, queued, or failed because no runner took its job
-     ("The job was not acquired by Runner"), each with no runner and no step) holds the
+   - A check that is not required and never got a runner (cancelled, queued, or failed, each with no runner and no
+     step, as a job no runner took is) holds the
      merge too, until you name it: `land.sh <PR> <sha> --without-check "<exact name>=<reason>"` (once per check; the
      name exactly as the check shows it, letter case and spaces included). The tool proves it from the check's GitHub
      Actions job (this repository, this head, this name, no runner, no step) and refuses a required check, a check
@@ -196,7 +196,7 @@ You run the tools by path, from inside your product repository. The kit is never
    names the version for one run. It tags only the right commit:
    - the head of the default branch on origin right now, as a full 40-character sha (a fetch that left an older copy
      of the branch here is refused);
-   - newer than the commit of the newest tag: no tag goes backwards;
+   - no tag on origin holds it already, whatever the version of that tag says: no tag goes backwards;
    - no tag of that name made by hand in your checkout;
    - and right before the push the new tag is read back: a tag that names another commit is deleted, nothing is pushed.
 
@@ -213,7 +213,8 @@ You run the tools by path, from inside your product repository. The kit is never
    the packages: the tool reads the asset list (and names a checksum file when there is one), writes your notes and the
    title (the tag) into the draft and publishes it. Either way it then reads back: published (no draft), titled with
    the tag, with assets and a `Rollback:` line in its notes. A draft without assets is not published. When no release
-   comes in time the tool says "tag pushed, release not published yet" and exits 3. When the release is out, run
+   comes in time the tool says "tag pushed, release not published yet" and exits 3. A draft that comes later is published
+   with `sh $KIT/tools/release.sh v0.1.0 notes.md --finish`. When the release is out, run
    `sh $KIT/tools/release.sh v0.1.0 --finish`: it reads the release back and marks the rows. The same `--finish` follows
    an entry written by hand after a failed write.
 
@@ -505,7 +506,8 @@ sh tools/check-deploy.sh <tag> --live-file <file> [--rollback]
   run again), a newer one passes, and one on another line of history passes with a note.
 - `--rollback` puts an older release live on purpose. In GitHub Actions it counts only in a run started by hand
   (`workflow_dispatch`), never in one a push or a tag started.
-- It needs the whole history: check out with `fetch-depth: 0`.
+- It needs the whole history: check out with `fetch-depth: 0`. Check out the tag itself (`ref:`), so a run started by
+  hand deploys the tag it checked, not the head of the branch it was started on.
 
 The steps of a workflow, as a sketch (the address and the deploy command are yours):
 
@@ -522,7 +524,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@<full commit sha> # pinned
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ inputs.tag || github.ref }}", fetch-depth: 0, persist-credentials: false }
       - name: No deploy backwards
         env:
           TAG: ${{ inputs.tag || github.ref_name }}

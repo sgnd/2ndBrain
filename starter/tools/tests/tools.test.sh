@@ -600,7 +600,8 @@ t "release: the slipped tag is not here either" 1 - git rev-parse -q --verify re
 t "release: a tag push that times out after it took place counts as pushed" 0 "RELEASED v0.2.0" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
 t "release: the tag was pushed once" 0 "1" sh -c "grep -c 'refs/tags/v0.2.0' '$STUB_DIR/git-pushes'"
 newhead two; : >"$STUB_DIR/git-push-fails"
-t "release: a tag push that fails every time stops the tool with the way back" 1 "the tag v0.3.0 could not be pushed (three tries, each read back): tag v0.3.0 was NOT created on origin. Delete it here (git tag -d v0.3.0)" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+t "release: a tag push that fails every time stops the tool with the way back" 1 "the tag v0.3.0 could not be pushed (three tries, each read back). Delete it here (git tag -d v0.3.0)" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+present "release: it ends with what origin shows" "tag v0.3.0 was NOT created on origin"
 rm "${STUB_DIR:?}/git-push-fails"
 t "release: the push was tried three times" 0 "3" sh -c "grep -c 'refs/tags/v0.3.0' '$STUB_DIR/git-pushes'"
 git tag -d v0.3.0 >/dev/null
@@ -619,11 +620,52 @@ t "release: the entry was written once" 0 "1" calls "release create v0.3.0"
 newhead three; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
 t "release: an entry that fails every time names the command and --finish" 1 "gh release create v0.4.0 -R demo/app --title v0.4.0 --notes-file $F/notes-ok --verify-tag, then sh $tools/release.sh v0.4.0 --finish" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
 rm "${STUB_DIR:?}/write-fails/release-create"
+present "release: a failed entry ends with what origin shows" "tag v0.4.0 exists on origin at"
 t "release: the entry was tried three times" 0 "3" calls "release create v0.4.0"
 "$KIT_GH" release create v0.4.0 -R demo/app --title v0.4.0 --notes-file "$F/notes-ok" --verify-tag
 t "release: --finish reads back the entry written by hand" 0 "RELEASED v0.4.0" sh "$tools/release.sh" v0.4.0 --finish
 t "release: --finish of a tag origin does not have is refused" 1 "the tag v0.9.0 is not on origin" sh "$tools/release.sh" v0.9.0 --finish
-t "release: --finish with a notes file is a usage error" 2 "usage:" sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --finish
+t "release: --finish with an asset file is a usage error" 2 "usage:" sh "$tools/release.sh" v0.4.0 "$F/notes-ok" "$F/notes-ok" --finish
+
+
+# ---------------------------------------------------------------- release: versions that do not follow the history
+# A tag with a lower version on a later commit still holds an older commit: that commit is not tagged again.
+fx relorder
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+git tag -a v0.3.1 -m v0.3.1; git push -q origin v0.3.1
+newhead between; mid=$(git rev-parse HEAD)
+newhead later; git tag -a v0.0.38 -m v0.0.38; git push -q origin v0.0.38
+git --git-dir="$STUB_BARE" update-ref refs/heads/main "$mid"
+t "release: a commit a tag of a lower version holds already is not tagged" 1 "$mid is the commit of v0.0.38 or an older one: no tag goes backwards" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+t "release: nothing was tagged there" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.4.0
+# ---------------------------------------------------------------- release: an entry left half written
+fx relpartial
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"; echo linux >"$F/app-linux"; echo mac >"$F/app-mac"
+mkdir -p "$STUB_DIR/write-partial"; : >"$STUB_DIR/write-partial/release-create"
+t "release: a create that left a draft without a file is not reported released" 1 "the release entry of v0.1.0 is not complete (draft: true, title: v0.1.0, missing: checksums.txt)" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$F/app-linux" "$F/app-mac"
+absent "release: no RELEASED line" "RELEASED"
+present "release: it names the commands that finish it" "gh release upload v0.1.0 -R demo/app checksums.txt --clobber"
+present "release: and the publish" "gh release edit v0.1.0 -R demo/app --title v0.1.0 --draft=false; then sh $tools/release.sh v0.1.0 --finish"
+t "release: the last line is what origin shows" 0 "tag v0.1.0 exists on origin at" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
+t "release: the create was not made again" 0 "1" calls "release create v0.1.0"
+
+# ---------------------------------------------------------------- release: rows of tags whose versions do not follow the history
+fx relorderrows
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf '| AB03 | Third gap | P1 | S | o | - | none | Open (2026-12-01) |\n| AB04 | Fourth gap | P1 | S | o | - | none | Open (2026-12-01) |\n' >>"$F/notes/gaps.md"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+tagmain() { git fetch -q origin; git tag -a "$1" -m "$1" origin/main; git push -q origin "$1"; }
+mkpr feat/oa "docs: add oa" "Row: AB01"; mark; sh "$tools/land.sh" "$PR" "$H" --no-main-run >/dev/null 2>&1; tagmain v0.1.0
+mkpr feat/ob "docs: add ob" "Row: AB02"; mark; sh "$tools/land.sh" "$PR" "$H" --no-main-run >/dev/null 2>&1; tagmain v0.3.1
+mkpr feat/oc "docs: add oc" "Row: AB03"; mark; sh "$tools/land.sh" "$PR" "$H" --no-main-run >/dev/null 2>&1; tagmain v0.0.13
+mkpr feat/od "docs: add od" "Row: AB04"; mark; sh "$tools/land.sh" "$PR" "$H" --no-main-run >/dev/null 2>&1
+t "release: a release after tags whose versions went back" 0 "RELEASED v0.4.0" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+present "release: the row of the first tag gets that tag, not the lowest version" "row AB01: released in v0.1.0"
+present "release: the row of the second tag gets that tag" "row AB02: released in v0.3.1"
+present "release: the row of the later, lower version gets it" "row AB03: released in v0.0.13"
+present "release: the new work gets the new tag" "row AB04: released in v0.4.0"
 
 # ---------------------------------------------------------------- release: notes from a changelog
 fx relcl
@@ -666,12 +708,17 @@ t "release: its notes are the notes given" 0 "Rollback: install the version befo
 t "release: its title is the tag" 0 "v0.3.0" cat "$STUB_DIR/release/v0.3.0/title"
 t "release: it created no release" 0 "0" calls "release create"
 newhead four; pending v0.4.0 v0.4.0 true '' 0
-t "release: a draft with no assets is not published" 1 "the draft release of v0.4.0 has no assets: the workflow attaches them. Nothing was published" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+t "release: a draft with no assets is not published" 1 "the draft release of v0.4.0 has no assets: the workflow attaches them. No release was published" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+t "release: the last line of that stop is what origin shows" 0 "tag v0.4.0 exists on origin at" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
 t "release: it stays a draft" 0 "true" cat "$STUB_DIR/release/v0.4.0/draft"
 t "release: --finish waits for a draft someone else publishes" 3 "the release of v0.4.0 is still a draft after 3 reads" sh "$tools/release.sh" v0.4.0 --finish
-rm -r "${STUB_DIR:?}/release/v0.4.0"
+present "release: it names the command that publishes the draft with the notes" "published with your notes by: sh $tools/release.sh v0.4.0 <notes file> --finish"
+present "release: a stop after the push ends with what origin shows" "tag v0.4.0 exists on origin at"
+echo app >"$STUB_DIR/release/v0.4.0/app-linux"
+t "release: --finish with the notes publishes a draft that came late" 0 "RELEASED v0.4.0" sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --finish
+t "release: that draft is published" 0 "false" cat "$STUB_DIR/release/v0.4.0/draft"
 newhead five; pending v0.5.0 v0.5.0 true '' 0 app-linux; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-edit"
-t "release: a draft that cannot be published names the command" 1 "Publish it by hand: gh release edit v0.5.0 -R demo/app --title v0.5.0 --notes-file $F/notes-ok --draft=false" sh "$tools/release.sh" v0.5.0 "$F/notes-ok"
+t "release: a draft that cannot be published names the command" 1 "or by hand: gh release edit v0.5.0 -R demo/app --title v0.5.0 --notes-file $F/notes-ok --draft=false" sh "$tools/release.sh" v0.5.0 "$F/notes-ok"
 rm "${STUB_DIR:?}/write-fails/release-edit"
 rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 "Release 0.3.0" false 'Notes.\n\nRollback: install v0.2.0.' 0 app-linux
 t "release: a release whose title is not the tag alone is refused" 1 "is titled \"Release 0.3.0\", not the tag alone" sh "$tools/release.sh" v0.3.0 --finish
@@ -738,6 +785,12 @@ rm "${STUB_DIR:?}/rules"
 runjob 77 "lint" failure 3 runner-1
 t "release: another job that ran and failed in the same run is refused" 1 'the job "lint" of the run 77 is failure. No tag' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
 t "release: a job that ran a step is never passed without" 1 '"lint" got a runner or ran a step' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner" --without-check "lint=flaky"
+rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" failure 0
+printf 'CI:completed:success:76\nMac:completed:failure:77\nDeploy:completed:startup_failure:78\n' >"$STUB_DIR/runs/$M"; echo '{"jobs":[]}' >"$STUB_DIR/runjobs/78"
+t "release: a run that failed at start-up with no jobs is refused, though another job is named" 1 "the run 78 (Deploy) is startup_failure and no job of it is named: no tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+printf 'CI:completed:success:76\nMac:completed:failure:77\n' >"$STUB_DIR/runs/$M"
+t "release: a named job that failed with no runner and no step passes" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+absent "release: it does not state the merge rule of min_checks" "at least 1 must pass"
 rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" cancelled 0
 t "release: tags with a cancelled job that never got a runner, and the RELEASED line names it" 0 'RELEASED v0.1.0; without: "mac build" (no macOS runner today)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build=no macOS runner today"
 present "release: it said so before the tag" 'passes without the check "mac build", which never got a runner: no macOS runner today'
@@ -1617,7 +1670,7 @@ printf 'SUCCESS test\nCANCELLED mac build\n' >"$STUB_DIR/checks/$WPH"; job "mac 
 t "merge-when-green: named, a cancelled check that never got a runner passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=cancelled before a runner took it"
 job "mac build" "$WPH" completed cancelled 5 "mac-1" 4
 t "merge-when-green: a cancelled check that had a runner is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=cancelled"
-# A job no runner took ("The job was not acquired by Runner") fails with no runner and no step.
+# A job no runner took fails with no runner and no step.
 printf 'SUCCESS test\nFAILURE mac build\n' >"$STUB_DIR/checks/$WPH"; job "mac build" "$WPH" completed failure 0 "" 0
 t "merge-when-green: named, a failed check that no runner took passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=not acquired by a runner"
 job "mac build" "$WPH" completed failure 5 "mac-1" 3
@@ -1653,7 +1706,8 @@ fx rel2
 printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
-t "release: a failed release entry says the tag is on origin and how to recover" 1 "tag v0.1.0 exists on origin at $(git rev-parse HEAD), but the release entry failed" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: a failed release entry says the tag is on origin and how to recover" 1 "the release entry failed (three tries, each read back)" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+present "release: it ends with what origin shows of the tag" "tag v0.1.0 exists on origin at $(git rev-parse HEAD)"
 present "release: it names the command to write the entry by hand" "gh release create v0.1.0"
 
 # ---------------------------------------------------------------- columns: a list with other cells
@@ -2484,6 +2538,8 @@ t "post-review: a walk line that starts with a path is posted" 0 "REVIEWED" sh "
 printf 'Verdict: ready\n\nRead.\n\n## Walk: install and update, all passed on %s\n' "$VH" >"$F/rvheading"
 t "post-review: a walk line written as a heading is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvheading"
 printf 'Verdict: ready\n\nRead.\n\n1. Walk: install, all passed on %s\n' "$VH" >"$F/rvnumber"
+printf 'Verdict: ready\n\nRead.\n\n* Walk: install, all passed on %s\n' "$VH" >"$F/rvstar"
+t "post-review: a walk line after a list mark * is refused as a list item" 1 'its "Walk:" line is a list item' sh "$tools/post-review.sh" "$V" "$F/rvstar"
 printf 'Verdict: ready\n\nRead.\n\n#Walk: install, all passed on %s\n' "$VH" >"$F/rvnoblank"
 t "post-review: a heading mark with no blank after it is refused, and it says why" 1 'its "Walk:" line has a heading mark the walk does not take' sh "$tools/post-review.sh" "$V" "$F/rvnoblank"
 t "post-review: a numbered walk line is refused, and it says the form that counts" 1 "The form that counts is a line of its own: Walk: <the flows walked and the edge cases> on $VH" sh "$tools/post-review.sh" "$V" "$F/rvnumber"

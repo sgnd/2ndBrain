@@ -524,7 +524,7 @@ mutate mark-row.sh 'open) label=Open ;;' 'open) label="Part done" ;;' "a note on
 # A release tag names the right commit; the workflow may write the entry; writes that fail or time out; the walk line.
 mutate release.sh "|| die \"cannot read the commit of origin" "|| : \"cannot read the commit of origin" "an empty commit of the default branch is not refused with its reason"
 mutate release.sh '[ "$target" = "$live" ] || die' 'true || die' "a copy of main older than main on origin is tagged"
-mutate release.sh 'if git merge-base --is-ancestor "$target" "$pc"; then die' 'if false; then die' "a tag goes backwards"
+mutate release.sh '[ -z "$held" ] || die' 'true || die' "a tag goes backwards"
 mutate release.sh 'if [ "$got" != "$target" ]; then' 'if false; then' "a tag that names another commit is pushed"
 mutate release.sh 'if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then' 'if false; then' "a tag made by hand here is not noticed"
 mutate release.sh 'write_sure pushed git push' 'git push' "a tag push that timed out after it took place stops the release"
@@ -561,8 +561,8 @@ mutate lib.sh 'then echo empty' 'then echo walk' "post-review.sh posts a walk th
 mutate release.sh '[ -n "$why" ] || why=' 'true || why=' "release.sh does not say why the walk of a ready review does not count"
 mutate release.sh '$2 == "done" && tolower($4) !~ /^[*_ ]*released/ {' '$2 == "done" {' "a row marked released is marked again"
 mutate release.sh 'mark-row.sh" "$id" released "$tag."' 'mark-row.sh" "$id" released "$v."' "a row that shipped in an earlier tag is marked with the new one"
-mutate release.sh "sed '/^\$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)" "sed '/^\$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1)" "a row whose pull requests span two tags gets the first tag"
-mutate release.sh 'if [ -z "$c" ]; then tag=; break; fi' 'if [ -z "$c" ]; then continue; fi' "a row with a pull request that is not merged is marked"
+mutate release.sh 'comm -12 "$T/cands" "$T/these" >"$T/both"' 'cat "$T/these" >"$T/both"' "a row whose pull requests span two tags gets the tag of its last pull request only"
+mutate release.sh 'if [ -z "$c" ]; then : >"$T/cands"; break; fi' 'if [ -z "$c" ]; then continue; fi' "a row with a pull request that is not merged is marked"
 mutate release.sh 'else echo "tag $v was NOT created on origin"' 'else echo "tag $v exists on origin"' "a tag that is not on origin is said to be there"
 mutate release.sh '  echo "RELEASED $v${wol:+; without: $wol}"' '  echo "RELEASED $v${wol:+; without: $wol}"; return' "a release does not end with what origin shows of the tag"
 
@@ -574,13 +574,21 @@ mutate release.sh '[ -z "$absent" ] || die' 'true || die' "release.sh takes a na
 mutate release.sh 'RELEASED $v${wol:+; without: $wol}' 'RELEASED $v' "the RELEASED line does not name the checks passed without"
 mutate lib.sh 'CANCELLED/completed/cancelled|FAILURE/completed/failure)' 'CANCELLED/completed/cancelled)' "a job no runner took that failed is not passed when named"
 mutate merge-when-green.sh 'case $st in CANCELLED|QUEUED|FAILURE) ;;' 'case $st in CANCELLED|QUEUED) ;;' "merge-when-green.sh refuses a named check that failed because no runner took it"
-mutate lib.sh '"(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:[*_' '"[[:blank:]*_]*walk[*_]*:[*_' "a walk line written as a heading does not count"
+mutate lib.sh '"(#{1,3}[[:blank:]]+)?[[:blank:]]*([*_]{1,2})?walk[*_]*:[*_' '"[[:blank:]]*([*_]{1,2})?walk[*_]*:[*_' "a walk line written as a heading does not count"
 mutate lib.sh 'then echo heading' 'then echo none' "post-review.sh does not say that the heading mark is the reason"
 mutate lib.sh '. The form that counts is a line of its own' '. Write it as a line' "a refused walk line does not say the form that counts"
 mutate release.sh 'write_sure published kit_gh release edit' ': published kit_gh release edit' "a draft of the workflow is not published"
 mutate release.sh '[ -n "$_as" ] || die "the draft release' 'true || die "the draft release' "a draft with no assets is published"
 mutate release.sh 'if [ "$_d" = true ] && [ "${2:-}" = publish ]; then' 'if [ "$_d" = true ]; then' "--finish publishes a draft with no notes of its own"
 mutate release.sh '--title "$v" --notes-file "$nf" --draft=false' '--notes-file "$nf" --draft=false' "a draft keeps the title of the workflow"
+mutate release.sh '[ "$np" -gt 0 ] || die' 'true || die' "a red run with no named job passes once another job is named"
+mutate release.sh 'if [ "$isd" != false ] || [ "$ttl" != "$v" ] || [ -n "$missing" ]; then' 'if false; then' "a release entry left half written is reported released"
+mutate release.sh '[ -z "$assets" ] || grep -qxF checksums.txt "$T/have" ||' 'true ||' "a release entry without checksums.txt counts as complete"
+mutate release.sh '[ "$_min" = 0 ] || printf' 'true || printf' "a row gets the lowest version that holds it, not the first tag by history"
+mutate release.sh 'pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish' 'pub=' "--finish with the notes does not publish a draft of the workflow"
+mutate release.sh 'said_stops() { die() { echo "$kit_name: $*" >&2; tag_said; exit 1; }; }' 'said_stops() { :; }' "a stop after the push does not end with what origin shows"
+mutate lib.sh '[[:blank:]]*([*_]{1,2})?walk[*_]*:[*_\`' '[[:blank:]*_]*walk[*_]*:[*_\`' "a walk line after a list mark * counts"
+mutate lib.sh 'elif [ "${3:-}" = tag ]; then' 'elif false; then' "release.sh states the merge rule of min_checks"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

@@ -1,7 +1,8 @@
 #!/bin/sh
 # release.sh: tags the default branch and has its release entry written, then marks the released rows.
 # Usage: sh release.sh <vX.Y.Z> <notes file> [<asset file> ...] [--dry-run]
-#        sh release.sh <vX.Y.Z> --finish   (the tag is on origin: reads its release back and marks the rows)
+#        sh release.sh <vX.Y.Z> [<notes file>] --finish   (the tag is on origin: reads its release back and marks the rows;
+#        with release_entry workflow and a notes file it also publishes a draft the workflow left, as the first run does)
 #   Run it in a checkout of the repository; it refuses when origin is another GitHub repository than the product's.
 # It refuses:
 #   - a version that is not vX.Y.Z, that exists already, or that is not above the newest vX.Y.Z tag;
@@ -13,14 +14,15 @@
 #   - in a public repository, notes that hold private text (the privacy gate);
 #   - a commit to tag that is not the right one. It is the head of origin/<default branch> after a fetch, and it must be
 #     a full 40-character sha, be the head of <default branch> on origin right now (git ls-remote: a fetch that did not
-#     update origin/<default branch> leaves an older one), and not be the commit of the newest vX.Y.Z tag or an older
-#     one (no tag goes backwards);
+#     update origin/<default branch> leaves an older one), and no vX.Y.Z tag on origin may hold it already, whatever its
+#     version (no tag goes backwards);
 #   - a tag of that name in this checkout that origin does not have (a tag made by hand): look at it and delete it first;
 #   - a head of origin/<default branch> whose CI runs are not all finished and green (a green pull request run
 #     is not enough). --without-check "<name>=<reason>" (more than once allowed) passes a job of a finished run that is
 #     not required and never got a runner, with the rules of land.sh (without_job in lib.sh): no runner, no step, and
-#     queued, cancelled or failed because no runner took it. A required check, a name that is no such job, a job that ran
-#     a step, and every other job that is not green are refused. Each one is said, and the RELEASED line names it.
+#     queued, cancelled or failed with no runner and no step. A required check, a name that is no such job, a job that ran
+#     a step, every other job that is not green, and a run that is not green with no job of it named (a run that failed
+#     at start-up lists no job) are refused. Each one is said, and the RELEASED line names it.
 #   - with products.<name>.require_walk yes (the default), a head of origin/<default branch> that is no squash merge of
 #     a pull request, that holds other changes than the head of that pull request (its tree differs: main moved before
 #     the merge), or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
@@ -29,7 +31,9 @@
 # Right before the push the new tag is read back: when it does not name that commit it is deleted and nothing is pushed.
 # Who writes the release entry: products.<name>.release_entry, tool (the default) or workflow.
 #   tool: release.sh writes it, titled with the tag alone. With assets, it writes checksums.txt (SHA-256) and attaches it
-#     with them. The assets are the files you name, from your disk: nothing ties them to the tagged commit, so build
+#     with them. Then it reads it back published (no draft), titled with the tag, with every named file and checksums.txt:
+#     a create that stopped half way (a draft, a missing file) is not made again; the tool stops with the commands that
+#     finish it. The assets are the files you name, from your disk: nothing ties them to the tagged commit, so build
 #     them from that commit first.
 #   workflow: the repository's own release workflow writes it when the tag arrives (it signs, attests and attaches the
 #     assets), so release.sh names no asset files and never creates a release. After the push it reads the release up to
@@ -38,7 +42,8 @@
 #     when there is one), writes the notes and the title (the tag) into the draft and publishes it. Then it checks that
 #     the release is published, that its title is the tag, that it has assets and that its notes hold a line
 #     "Rollback:". No release in time: it says "tag pushed, release not published yet" with the command to finish later
-#     (--finish), and exits 3. --finish waits for a draft to be published by someone else; it writes no notes.
+#     (--finish), and exits 3. --finish with the notes file publishes such a draft; without notes it waits for someone to
+#     publish it. Once the tag is pushed, every stop ends with what origin shows of the tag.
 # --finish reads back a release written later (by the workflow, or by hand after a failed write): published, titled with
 # the tag, a line "Rollback:" in its notes, and with workflow its assets; then it marks the rows.
 # After the push, and as the last line of every run that pushed or finished, the tool says what origin shows, read back:
@@ -57,7 +62,7 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]..., or sh release.sh <vX.Y.Z> --finish'
+usage='usage: sh release.sh <vX.Y.Z> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]..., or sh release.sh <vX.Y.Z> [<notes file>] --finish'
 v=; notes=; assets=; finish=; next=; kit_stop="No tag"
 for a in "$@"; do
   if [ -n "$next" ]; then next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue; fi
@@ -65,14 +70,14 @@ for a in "$@"; do
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
 [ -z "$next" ] || { echo "$usage" >&2; exit 2; }
-if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$notes" ] && [ "$dry" = 0 ] && [ -z "$wo" ]; } || { echo "$usage" >&2; exit 2; }
+if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets" ] && [ "$dry" = 0 ] && [ -z "$wo" ]; } || { echo "$usage" >&2; exit 2; }
 else [ -n "$notes" ] || { echo "$usage" >&2; exit 2; }; fi
 printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "the version is vX.Y.Z, not $v"
 mode=$(pkey release_entry tool)
 case $mode in tool|workflow) ;; *) die "products.$(product).release_entry is tool or workflow, not $mode" ;; esac
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-release.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 nf=$T/notes; shown=$notes
-if [ -z "$finish" ]; then
+if [ -n "$notes" ]; then
   [ -s "$notes" ] || die "the notes file $notes is empty"
   case $(basename "$notes" | tr '[:upper:]' '[:lower:]') in
     changelog.md)
@@ -90,7 +95,7 @@ if [ -z "$finish" ]; then
 fi
 R=$(repo); b=$(branch)
 need_origin
-[ -n "$finish" ] || [ "$(visibility)" != public ] || private_check "$nf"
+[ -z "$notes" ] || [ "$(visibility)" != public ] || private_check "$nf"
 git fetch -q --tags origin
 tags=$(git ls-remote --tags origin | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -t. -k1.2,1n -k2,2n -k3,3n)
 
@@ -103,11 +108,15 @@ tag_said() {
   if [ -n "$_tc" ]; then echo "tag $v exists on origin at $_tc"; else echo "tag $v was NOT created on origin"; fi
 }
 
+# said_stops: from here on (the tag is pushed, or --finish reads a tag on origin) every stop ends with tag_said, so the
+# last line of the run is what origin shows of the tag.
+said_stops() { die() { echo "$kit_name: $*" >&2; tag_said; exit 1; }; }
+
 # check_release <need assets> [publish]: the release of $v is published, titled with the tag, has a line "Rollback:" in
 # its notes, and, when asked, assets. It waits for the release of the workflow: KIT_TRIES reads, KIT_WAIT seconds apart.
 # With "publish" (a run with notes) a draft the workflow left is finished here: its assets are read back (it must have
 # some), then the notes ($nf) and the title (the tag) are written into it and it is published (write_sure in lib.sh).
-# Without it (--finish) a draft is waited for until someone publishes it.
+# Without it (--finish without notes) a draft is waited for until someone publishes it.
 check_release() {
   _n=0
   while :; do
@@ -115,19 +124,21 @@ check_release() {
     if [ "$_d" = false ]; then break; fi
     if [ "$_d" = true ] && [ "${2:-}" = publish ]; then
       _as=$(gh_read -e release view "$v" -R "$R" --json assets -q '.assets[].name') || die "cannot read the assets of the draft release of $v"
-      [ -n "$_as" ] || die "the draft release of $v has no assets: the workflow attaches them. Nothing was published"
+      [ -n "$_as" ] || die "the draft release of $v has no assets: the workflow attaches them. No release was published"
       _cs=$(printf '%s\n' "$_as" | grep -iE 'checksum|sha256' | head -1 || true)
       say "draft release of $v by the workflow, with $(printf '%s\n' "$_as" | grep -c .) assets: $(printf '%s\n' "$_as" | paste -sd, - | sed 's/,/, /g')${_cs:+ (checksums: $_cs)}"
       published() { [ "$(kit_gh release view "$v" -R "$R" --json isDraft -q .isDraft 2>/dev/null)" = false ]; }
       write_sure published kit_gh release edit "$v" -R "$R" --title "$v" --notes-file "$nf" --draft=false >/dev/null ||
-        die "the draft release of $v could not be published (three tries, each read back): $(tag_said). Publish it by hand: gh release edit $v -R $R --title $v --notes-file $shown --draft=false, then sh $kit_dir/release.sh $v --finish"
+        die "the draft release of $v could not be published (three tries, each read back). Publish it with your notes: sh $kit_dir/release.sh $v $shown --finish, or by hand: gh release edit $v -R $R --title $v --notes-file $shown --draft=false, then sh $kit_dir/release.sh $v --finish"
       say "notes written into the draft release of $v, and published"
       break
     fi
     _n=$((_n + 1))
     if [ "$_n" -ge "${KIT_TRIES:-120}" ]; then
       _what="no release of $v"; [ "$_d" != true ] || _what="the release of $v is still a draft"
-      echo "$kit_name: tag pushed, release not published yet: $_what after $_n reads. When it is published, finish with: sh $kit_dir/release.sh $v --finish" >&2
+      _how="When it is published, finish with: sh $kit_dir/release.sh $v --finish"
+      [ "$mode" != workflow ] || _how="$_how. A draft the workflow left is published with your notes by: sh $kit_dir/release.sh $v <notes file> --finish"
+      echo "$kit_name: tag pushed, release not published yet: $_what after $_n reads. $_how" >&2
       tag_said
       exit 3
     fi
@@ -143,9 +154,23 @@ check_release() {
   fi
 }
 
+# first_tag <file of tags>: the first of these tags by history: one whose commit no other one's commit comes before
+# (the lowest version only between such tags). Versions need not follow the history.
+first_tag() {
+  while IFS= read -r _t; do
+    _tc=$(git rev-parse "$_t^{commit}" </dev/null); _min=1
+    while IFS= read -r _u; do
+      [ "$_u" != "$_t" ] || continue
+      _uc=$(git rev-parse "$_u^{commit}" </dev/null)
+      if [ "$_uc" != "$_tc" ] && git merge-base --is-ancestor "$_uc" "$_tc" </dev/null; then _min=0; break; fi
+    done <"$1"
+    [ "$_min" = 0 ] || printf '%s\n' "$_t"
+  done <"$1" | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1
+}
+
 # mark_rows: each done row that is not marked released yet and names pull requests of this repository is marked with the
-# first vX.Y.Z tag that holds the squash merge ("(#n)" at the end of its subject) of every one of them: this tag for work
-# it brings, an earlier tag for work that shipped before and was never marked. A row with a pull request that is not
+# first vX.Y.Z tag by history (first_tag) that holds the squash merge ("(#n)" at the end of its subject) of every one of
+# them: this tag for work it brings, an earlier tag for work that shipped before and was never marked. A row with a pull request that is not
 # merged into the tagged commit is left as it is. Each row is marked once, and a row marked released is not marked again,
 # so a second run changes nothing.
 mark_rows() {
@@ -155,15 +180,17 @@ mark_rows() {
       while (match(s, "github[.]com/" r "/pull/[0-9]+")) { u = substr(s, RSTART, RLENGTH); sub(/.*\//, "", u); out = out " " u; s = substr(s, RSTART + RLENGTH) }
       if (out != "") print $1 out }' >"$T/done"
   while read -r id nums; do
-    tag=
+    # $T/cands: the tags that hold every pull request of the row so far.
+    k=0
     for n in $nums; do
       c=$(awk -v n="$n" 'index($0, "(#" n ")") && substr($0, length($0) - length(n) - 2) == "(#" n ")" { print $1; exit }' "$T/log")
-      if [ -z "$c" ]; then tag=; break; fi
-      first=$(git tag -l --contains "$c" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1)
-      [ -n "$first" ] || { tag=; break; }
-      tag=$(printf '%s\n%s\n' "$tag" "$first" | sed '/^$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)
+      if [ -z "$c" ]; then : >"$T/cands"; break; fi
+      git tag -l --contains "$c" </dev/null | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort >"$T/these" || true
+      if [ "$k" = 0 ]; then cp "$T/these" "$T/cands"; else comm -12 "$T/cands" "$T/these" >"$T/both"; mv "$T/both" "$T/cands"; fi
+      k=1
     done
-    [ -n "$tag" ] || continue
+    [ -s "$T/cands" ] || continue
+    tag=$(first_tag "$T/cands")
     sh "$kit_dir/mark-row.sh" "$id" released "$tag." </dev/null >/dev/null && echo "row $id: released in $tag"
   done <"$T/done"
   echo "RELEASED $v${wol:+; without: $wol}"
@@ -175,9 +202,10 @@ if [ -n "$finish" ]; then
   printf '%s\n' "$tags" | grep -qx "$v" || die "the tag $v is not on origin: release it first (sh release.sh $v <notes file>)"
   target=$(git rev-parse -q --verify "refs/tags/$v^{commit}" 2>/dev/null) || target=
   printf '%s' "$target" | grep -qE '^[0-9a-f]{40}$' || die "cannot read the commit of the tag $v"
-  prev=$(printf '%s\n' "$tags" | sed '/^$/d' | awk -v v="$v" '$0 == v { exit } { p = $0 } END { print p }')
+  said_stops
   need=no; [ "$mode" != workflow ] || need=yes
-  check_release "$need"
+  pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish
+  check_release "$need" $pub
   echo "tag $v at $target, release entry read back"
   mark_rows; exit 0
 fi
@@ -196,11 +224,11 @@ target=$(git rev-parse -q --verify "refs/remotes/origin/$b^{commit}" 2>/dev/null
 printf '%s' "$target" | grep -qE '^[0-9a-f]{40}$' || die "cannot read the commit of origin/$b as a full 40-character sha (got: ${target:-nothing}): no tag"
 live=$(git ls-remote origin "refs/heads/$b" | awk -v r="refs/heads/$b" '$2 == r { print $1 }') || live=
 [ "$target" = "$live" ] || die "origin/$b here is $target, but $b on origin is ${live:-not readable}: the fetch did not bring the newest $b (see git config remote.origin.fetch), or $b moved meanwhile. Fetch it, then run again. No tag"
-if [ -n "$prev" ]; then
-  pc=$(git rev-parse -q --verify "refs/tags/$prev^{commit}" 2>/dev/null) || pc=
-  [ -n "$pc" ] || die "cannot read the commit of the newest tag $prev: no tag"
-  if git merge-base --is-ancestor "$target" "$pc"; then die "$target is the commit of $prev or an older one: no tag goes backwards. No tag"; fi
-fi
+# No tag goes backwards: no vX.Y.Z tag on origin may hold the commit already (be it, or come after it in history),
+# whatever its version says.
+printf '%s\n' "$tags" | sed '/^$/d' >"$T/tags"
+held=$(git tag -l --contains "$target" | grep -xF -f "$T/tags" | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1 || true)
+[ -z "$held" ] || die "$target is the commit of $held or an older one: no tag goes backwards. No tag"
 if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
   die "a tag $v is in this checkout, but not on origin (made by hand?): look at it (git show $v), delete it (git tag -d $v), then run again"
 fi
@@ -213,7 +241,7 @@ bad=$(printf '%s\n' "$runs" | tr ' ' '\n' | sed '/^$/d' | grep -vE ':completed:(
 wol=
 if [ -n "$bad" ]; then
   [ -n "$wo" ] || die "CI on $b at $target is not all finished and green: $runs"
-  required_checks "$b"
+  required_checks "$b" 0 tag
   r=$(without_required)
   [ -z "$r" ] || die "\"$r\" is a required check: --without-check passes only a check that is not required. No tag"
   : >"$T/seen"
@@ -221,6 +249,7 @@ if [ -n "$bad" ]; then
     case $line in *:completed:*) ;; *) die "CI on $b at $target is not all finished: $runs" ;; esac
     id=${line##*:}
     case $id in ''|*[!0-9]*) die "cannot read the id of the run $line: no tag" ;; esac
+    np=0
     gh_read -e api "repos/$R/actions/runs/$id/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/jobs" ||
       die "could not read the jobs of the run $id: try again. No tag"
     while IFS= read -r line2; do
@@ -233,8 +262,11 @@ if [ -n "$bad" ]; then
       whynot=$(without_job "$jn" "$st" "$j" "$target" "$jid") || die "$whynot. No tag"
       printf '%s\n' "$jn" >>"$T/seen"
       say "passes without the check \"$jn\", which never got a runner: $why"
-      wol="$wol${wol:+, }\"$jn\" ($why)"
+      wol="$wol${wol:+, }\"$jn\" ($why)"; np=$((np + 1))
     done <"$T/jobs"
+    # A run that is not green passes only for a job of it that was named and proved: one with no such job (a run that
+    # failed at start-up lists no job) is red.
+    [ "$np" -gt 0 ] || die "the run $id (${line%%:*}) is $(printf '%s' "$line" | cut -d: -f3) and no job of it is named: no tag"
   done
   absent=$(printf '%s' "$wo" | cut -f1 | grep -vxF -f "$T/seen" | head -1 || true)
   [ -z "$absent" ] || die "\"$absent\" is no job of a run on $b at $target that is not green: no tag"
@@ -301,8 +333,9 @@ fi
 tagobj=$(git rev-parse "refs/tags/$v")
 pushed() { [ "$(git ls-remote origin "refs/tags/$v" | awk -v r="refs/tags/$v" '$2 == r { print $1 }')" = "$tagobj" ]; }
 # What the push prints is not read: the tag on origin, read back, decides and is said (tag_said).
+said_stops
 write_sure pushed git push -q origin "refs/tags/$v" ||
-  die "the tag $v could not be pushed (three tries, each read back): $(tag_said). Delete it here (git tag -d $v) and run release.sh again"
+  die "the tag $v could not be pushed (three tries, each read back). Delete it here (git tag -d $v) and run release.sh again"
 tag_said
 if [ "$mode" = workflow ]; then
   check_release yes publish
@@ -311,8 +344,20 @@ else
   entry() { kit_gh release view "$v" -R "$R" --json tagName -q .tagName 2>/dev/null | grep -qx "$v"; }
   # shellcheck disable=SC2086  # the asset list is words on purpose
   write_sure entry kit_gh release create "$v" -R "$R" --title "$v" --notes-file "$nf" --verify-tag $files >/dev/null ||
-    die "$(tag_said), but the release entry failed (three tries, each read back). Write the entry by hand: gh release create $v -R $R --title $v --notes-file $shown --verify-tag$assets$( [ -z "$assets" ] || echo " <checksums.txt>"), then sh $kit_dir/release.sh $v --finish to mark the rows. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
+    die "the release entry failed (three tries, each read back). Write the entry by hand: gh release create $v -R $R --title $v --notes-file $shown --verify-tag$assets$( [ -z "$assets" ] || echo " <checksums.txt>"), then sh $kit_dir/release.sh $v --finish to mark the rows. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
   read_again entry || die "the release entry of $v cannot be read back"
+  # The entry may exist and still be half written (a create that stopped during the uploads leaves a draft): it is read
+  # back published, titled with the tag, with every named file and checksums.txt. One that is not is not made again.
+  isd=$(gh_read release view "$v" -R "$R" --json isDraft -q .isDraft) || isd=
+  ttl=$(gh_read release view "$v" -R "$R" --json name -q .name) || ttl=
+  gh_read -e release view "$v" -R "$R" --json assets -q '.assets[].name' >"$T/have" || : >"$T/have"
+  missing=
+  for f in $assets; do grep -qxF "$(basename "$f")" "$T/have" || missing="$missing $f"; done
+  [ -z "$assets" ] || grep -qxF checksums.txt "$T/have" || missing="$missing checksums.txt"
+  if [ "$isd" != false ] || [ "$ttl" != "$v" ] || [ -n "$missing" ]; then
+    [ ! -s "$T/checksums.txt" ] || { echo "checksums.txt of this release:" >&2; cat "$T/checksums.txt" >&2; }
+    die "the release entry of $v is not complete (draft: ${isd:-not readable}, title: ${ttl:-not readable}, missing:${missing:- nothing}): it is not written again. Finish it by hand:${missing:+ gh release upload $v -R $R$missing --clobber (checksums.txt holds the lines above);} gh release edit $v -R $R --title $v --draft=false; then sh $kit_dir/release.sh $v --finish"
+  fi
   echo "tag $v at $target, release entry written$( [ -z "$assets" ] || echo ", with checksums.txt")"
 fi
 mark_rows

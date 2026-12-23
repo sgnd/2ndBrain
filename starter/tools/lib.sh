@@ -95,9 +95,10 @@ gh_names() {
   fi
   die "could not read $1 ($_e): try again. $kit_stop"
 }
-# required_checks <branch> [<no CI: 1>]: the required checks of the branch in $reqs, one name a line: those GitHub names
-# (the rules and the classic branch protection), else products.<name>.required_checks (names separated by commas, which
-# may hold spaces), else none. It says where they come from. With a second word 1 (no CI) GitHub is not read.
+# required_checks <branch> [<no CI: 1>] [tag]: the required checks of the branch in $reqs, one name a line: those GitHub
+# names (the rules and the classic branch protection), else products.<name>.required_checks (names separated by commas,
+# which may hold spaces), else none. It says where they come from. With a second word 1 (no CI) GitHub is not read. With
+# a third word "tag" (release.sh) it leaves out the rule of a merge about min_checks, which a tag does not apply.
 required_checks() {
   reqs=$(printf '%s\n' "$(pkey required_checks "")" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d')
   if [ "${2:-0}" = 0 ]; then
@@ -116,6 +117,8 @@ required_checks() {
       [ -z "$no403" ] || say "$why"
     elif [ -n "$reqs" ]; then
       say "required checks from products.$(product).required_checks, because $why: $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
+    elif [ "${3:-}" = tag ]; then
+      say "no check is required, because $why and products.$(product).required_checks is not set"
     else
       say "no check is required, because $why and products.$(product).required_checks is not set: every check decides, and at least $(pkey min_checks 1) must pass"
     fi
@@ -150,8 +153,8 @@ job_fields='[(.name // "-"), (.head_sha // "-"), (.status // "-"), (.conclusion 
 
 # without_job <name> <state> <job line> <sha> <job id>: the proof that a check named with --without-check never got a
 # runner, for merge-when-green.sh (and so land.sh) and release.sh alike. The job (a line of job_fields) is the job of
-# that name on that sha, has no runner and no step, and is queued, cancelled, or failed because no runner took it
-# ("The job was not acquired by Runner"); <state> is the state of the check (QUEUED, CANCELLED or FAILURE) and must
+# that name on that sha, has no runner and no step, and is queued, cancelled, or failed with no runner and no step (as a
+# job no runner took does; the code cannot see the cause); <state> is the state of the check (QUEUED, CANCELLED or FAILURE) and must
 # agree with it. Prints nothing and returns 0 when it holds, else prints why and returns 1. A job that ran a step and
 # failed is never passed.
 without_job() {
@@ -417,18 +420,19 @@ review_check() {
 
 # walk_line_re <sha>: a line "Walk: <the flows walked and the edge cases> on <sha>", for grep -E and for the jq of gh
 # alike, read without letter case and without its start of line (each caller anchors it), with the same marks as
-# skills_line_re. A heading mark of one to three "#" and a blank may stand before it ("## Walk: ..."); a list item or a
+# skills_line_re, except that only one or two "*" or "_" right before "Walk" are bold or italic marks: "* Walk:" is a
+# list item. A heading mark of one to three "#" and a blank may stand before it ("## Walk: ..."); a list item or a
 # quoted line does not count. It names something before "on <sha>": any character that is no blank and no mark, so a
 # line may start with a path ("Walk: /en/privacy at 1440 px ... on <sha>"). The sha is the full head sha, checked by the
 # caller.
-walk_line_re() { printf '%s' "(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*[[:blank:]]on[[:blank:]]+$1"; }
+walk_line_re() { printf '%s' "(#{1,3}[[:blank:]]+)?[[:blank:]]*([*_]{1,2})?walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*[[:blank:]]on[[:blank:]]+$1"; }
 
 # Why a review does not record the walk on <sha>, as a code, so that a refusal says why: walk_code <file> <sha> reads a
 # file (post-review.sh), walk_code_jq <sha> is the same test in jq on .body of a review (land.sh, release.sh), and
 # walk_reason <code> <sha> is the sentence, which ends with the form that counts. The codes: walk (it counts), none (no
 # line "Walk:"), list (the line is a list item), quoted (the line is quoted), heading (more than three "#", or no blank after them),
 # empty (it names nothing before "on <sha>"), head (it does not end in "on <sha>": another head, a short sha, or none).
-walk_label_re='(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:'
+walk_label_re='(#{1,3}[[:blank:]]+)?[[:blank:]]*([*_]{1,2})?walk[*_]*:'
 walk_code() {
   if grep -qiE "^$(walk_line_re "$2")" "$1"; then echo walk
   elif grep -qiE "^$walk_label_re.*[[:blank:]]on[[:blank:]]+$2" "$1"; then echo empty

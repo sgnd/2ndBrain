@@ -35,7 +35,8 @@
 # the tool's -q filter with jq; no file: HTTP 404). runs/<commit> lines are "<name>:<status>:<conclusion>[:<run id>]".
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
-# fails once as on a time-out, with no answer; the file goes), where <write> is
+# fails once as on a time-out, with no answer; the file goes), and write-partial/release-create (a create that stores
+# the release as a draft with every file but the last, then fails; the file goes), where <write> is
 # issue-create, issue-close, pr-create, pr-comment, pr-review, pr-merge, release-create or release-edit.
 # Releases: release/<tag>/ holds notes, title (default the tag), draft (default false) and the asset files; `release view`
 # answers tagName and body as text and every other field through the tool's -q filter with jq (name, isDraft, body,
@@ -231,6 +232,12 @@ case $cmd in
     v=$1; shift
     wfail release-create
     git --git-dir="$G" rev-parse -q --verify "refs/tags/$v" >/dev/null || { echo "tag $v not found" >&2; exit 1; }
+    if [ -e "$D/write-partial/release-create" ]; then
+      rm "${D:?}/write-partial/release-create"; mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"
+      printf '%s\n' "$title" >"$D/release/$v/title"; echo true >"$D/release/$v/draft"; k=0
+      for f in "$@"; do k=$((k + 1)); [ "$k" -lt $# ] || break; cp "$f" "${D:?}/release/$v/"; done
+      echo "gh: upload timed out" >&2; exit 1
+    fi
     mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"; printf '%s\n' "$title" >"$D/release/$v/title"
     for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done; wrote; wtimeout release-create ;;
   "release view")
