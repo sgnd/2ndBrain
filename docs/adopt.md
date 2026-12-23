@@ -131,7 +131,8 @@ You run the tools by path, from inside your product repository. The kit is never
      stops it. A required check that never reports (its job was renamed or removed) stops the merge as soon as no
      other check runs on two reads in a row: "required check <name> never ran on <head>: was the job renamed or
      removed?".
-   - A check that is not required and never got a runner (cancelled, or queued with no runner and no step) holds the
+   - A check that is not required and never got a runner (cancelled, queued, or failed, each with no runner and no
+     step, as a job no runner took is) holds the
      merge too, until you name it: `land.sh <PR> <sha> --without-check "<exact name>=<reason>"` (once per check; the
      name exactly as the check shows it, letter case and spaces included). The tool proves it from the check's GitHub
      Actions job (this repository, this head, this name, no runner, no step) and refuses a required check, a check
@@ -153,7 +154,13 @@ You run the tools by path, from inside your product repository. The kit is never
      earlier head, and says so. When `ship.sh` refuses the new head: [When ship.sh refuses a new head](#when-shipsh-refuses-a-new-head).
    - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
      apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
-     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`. Each single read
+     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`.
+   - A write that fails or times out may have taken place all the same. So every write of the tools (the push and the
+     pull request and ship record of `ship.sh`, the review of `post-review.sh`, the comment and the merge call of
+     `merge-when-green.sh`, the issue closes of `land.sh`, the issue of `issue-for-row.sh`, the tag push and the release
+     entry of `release.sh`) is first read back: one that took place is not made again. One that did not is made again,
+     three times in all, `KIT_WRITE_WAIT` seconds apart (default 5), and then the tool prints the command that finishes
+     it by hand. Each single read
      of the pull request in `land.sh` and `merge-when-green.sh` (its base, draft state, head, state, title, text,
      files, author, reviews) that fails or answers empty is made again the same way before the tool says it cannot
      read it. When `merge-when-green.sh` still cannot read
@@ -183,10 +190,45 @@ You run the tools by path, from inside your product repository. The kit is never
      same head that starts with `Verdict: ready`. `land.sh` waits for the checks first and reads the reviews after that,
      right before the merge. Two words of one reader in the same second are ordered by their review id; when that is missing, a hold among them wins. `merge-when-green.sh` called by itself reads no review.
 9. **Release.** Write notes with a line `Rollback: <how to undo this release>`, then
-   `sh $KIT/tools/release.sh v0.1.0 notes.md`. The tool refuses a red or unfinished CI run on the default branch, a
-   version below the newest tag and, for v1.0.0 and up, a missing yes: `KIT_MAJOR_YES=v1.0.0` names the version for
-   one run. Assets come from your disk: build them from the tagged commit first. If the release entry cannot be
-   written after the tag was pushed, the tool says how to write it by hand or take the tag back.
+   `sh $KIT/tools/release.sh v0.1.0 notes.md`. Notes that are a `CHANGELOG.md` are the part of that version, from its
+   heading to the next one, and that part needs the `Rollback:` line. The tool refuses a red or unfinished CI run on
+   the default branch, a version below the newest tag and, for v1.0.0 and up, a missing yes: `KIT_MAJOR_YES=v1.0.0`
+   names the version for one run. It tags only the right commit:
+   - the head of the default branch on origin right now, as a full 40-character sha (a fetch that left an older copy
+     of the branch here is refused);
+   - no tag on origin holds it already, whatever the version of that tag says: no tag goes backwards;
+   - no tag of that name made by hand in your checkout;
+   - and right before the push the new tag is read back: a tag that names another commit is deleted, nothing is pushed.
+
+   After the push, and as the last line of the run, it says what origin shows, read back: `tag v0.1.0 exists on origin
+   at <commit>` or `tag v0.1.0 was NOT created on origin`. What the push prints is not what decides: a tag ruleset whose
+   bypass lets you through still prints the rule it bypassed (`remote: ... Cannot create ref due to creations being
+   restricted`).
+
+   Who writes the release entry is `products.<name>.release_entry`. With `tool` (the default) `release.sh` writes it.
+   Assets come from your disk: build them from the tagged commit first. With `workflow` your repository's release
+   workflow writes it when the tag arrives (it signs, attests and attaches the assets), and `release.sh` names no asset
+   files and never creates a release. It pushes the tag and waits for the release (`KIT_TRIES` reads, `KIT_WAIT`
+   seconds apart). A workflow that publishes the release: the tool reads it back. A workflow that leaves a draft with
+   the packages: the tool reads the asset list (and names a checksum file when there is one), writes your notes and the
+   title (the tag) into the draft and publishes it. Either way it then reads back: published (no draft), titled with
+   the tag, with assets and a `Rollback:` line in its notes. A draft without assets is not published. When no release
+   comes in time the tool says "tag pushed, release not published yet" and exits 3. A draft that comes later is published
+   with `sh $KIT/tools/release.sh v0.1.0 notes.md --finish`. When the release is out, run
+   `sh $KIT/tools/release.sh v0.1.0 --finish`: it reads the release back and marks the rows. The same `--finish` follows
+   an entry written by hand after a failed write.
+
+   Then the rows: each done row that is not marked released yet gets the first tag that holds the squash merges of all
+   its pull requests, the new tag or an earlier one for work that shipped before and was never marked. A row whose pull
+   request is not merged stays as it is. Each row is marked once, and a second run changes nothing.
+
+   A job of a run on the default branch that never got a runner makes its run fail, and so stops the tag. Name it the
+   way you name it for `land.sh`: `release.sh v0.1.0 notes.md --without-check "<exact name>=<reason>"`. The same rules
+   hold (the same code in `lib.sh`): a required check, a name that is no job of a run that is not green, and a job that
+   ran a step are refused, and every other job that is not green still stops the tag. The tool says each check it
+   passes without, and the RELEASED line names them with their reasons.
+
+   A deploy that runs on the tag checks it too: [A deploy never goes backwards](#a-deploy-never-goes-backwards).
 10. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
    number from before, so old pull requests are not asked for a row. Releases you made before: set
@@ -420,8 +462,12 @@ deploys needs a walk, recorded in its review:
   Walk: <the flows walked and the edge cases, with their results> on <full head sha>
   ```
 
-  A line for another head, a list item, or one that names nothing before `on` does not count. A reader who finds no
-  walk on such a head gives a medium finding.
+  After `Walk:` any character that is no blank counts as the start, so the line may start with a path
+  (`Walk: /en/privacy and /id/privacy at 1440 and 390 px, ... on <sha>`). It may be written as a heading: `#`, `##` or
+  `###` and a blank before `Walk:`. A line for another head or a short sha, a list item (`-`, `*`, `+` or a number), a
+  quoted line, a heading mark of more than three `#` or with no blank after it, or a line that names nothing before
+  `on` does not count; the refusal says which of these it is and the form that counts. A reader who finds no walk on
+  such a head gives a medium finding.
 
 `land.sh` holds such a head until a `Verdict: ready` review with that line is on it, whatever `require_review` says, and
 `post-review.sh` refuses to post a ready review without the line, when the head:
@@ -441,3 +487,51 @@ default branch into the pull request, walk it again and land it.
 Small fixes and docs pass without it. `products.<name>.require_walk` is `yes` by default; `no` turns the check off for
 a product. Another value, a pattern `grep -E` cannot read, or a branch or files list that cannot be read stop the
 tools, so a typing mistake never removes the check.
+
+## A deploy never goes backwards
+
+A deploy that runs when a tag arrives can put an older release live: a tag made by hand on a stale commit, or a
+workflow run again for an old tag. `starter/tools/check-deploy.sh` refuses that. It needs only `git`, so copy it into
+your repository and run it in the deploy workflow before the deploy step:
+
+```sh
+sh tools/check-deploy.sh <tag> <live commit | none> [--rollback]
+sh tools/check-deploy.sh <tag> --live-file <file> [--rollback]
+```
+
+- The live commit is the full sha your last deploy put live. Let the deploy write it to a file it serves (such as
+  `/version.txt`), read it back before the next deploy, and pass it, or pass the file with `--live-file`. `none` means
+  nothing was deployed yet. A file that is missing or empty is refused, never taken for `none`.
+- It refuses a tag whose commit is older than the live commit (an ancestor of it). The same commit passes (a deploy
+  run again), a newer one passes, and one on another line of history passes with a note.
+- `--rollback` puts an older release live on purpose. In GitHub Actions it counts only in a run started by hand
+  (`workflow_dispatch`), never in one a push or a tag started.
+- It needs the whole history: check out with `fetch-depth: 0`. Check out the tag itself (`ref:`), so a run started by
+  hand deploys the tag it checked, not the head of the branch it was started on.
+
+The steps of a workflow, as a sketch (the address and the deploy command are yours):
+
+```yaml
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag: { required: true }
+      rollback: { type: boolean, default: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full commit sha> # pinned
+        with: { ref: "${{ inputs.tag || github.ref }}", fetch-depth: 0, persist-credentials: false }
+      - name: No deploy backwards
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          ROLLBACK: ${{ inputs.rollback && '--rollback' || '' }}
+        run: |
+          curl -fsS https://example.com/version.txt >live.txt
+          sh tools/check-deploy.sh "$TAG" --live-file live.txt $ROLLBACK
+      - name: Deploy
+        run: <your deploy, which writes the deployed commit to version.txt>
+```

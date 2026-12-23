@@ -24,6 +24,9 @@
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
 # "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.
+# The push, the new pull request and the ship record are writes: one that fails or times out is read back first (the
+# branch on origin, the pull request of the branch, your comments with that record) and made again only when it did not
+# take place, three times in all (write_sure in lib.sh); then the tool says how to finish by hand.
 # The new pull request is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh): GitHub may
 # not list it at once. It never force pushes. Needs: git, gh. Exit: 0 pushed and opened, 1 refused or failed, 2 usage error.
 set -eu
@@ -114,15 +117,21 @@ why=$(skills_check "$body") || die "$why"
 if [ "$(visibility)" = public ]; then private_check "$body"; private_names "$title" "$cur"; fi
 sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request in $R for:$named"; exit 0; fi
-git push -q -u origin "$cur"
+# Each write that fails is read back first and made again only when it did not take place (write_sure in lib.sh).
+on_origin() { [ "$(git ls-remote origin "refs/heads/$cur" | awk -v r="refs/heads/$cur" '$2 == r { print $1 }')" = "$sha" ]; }
+write_sure on_origin git push -q -u origin "$cur" ||
+  die "could not push $cur (three tries, each read back): push it by hand (git push -u origin $cur), then run ship.sh again"
+new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') || pr=; [ -n "$pr" ]; }
 pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')
 if [ -z "$pr" ]; then
   # shellcheck disable=SC2086  # $draft is empty or one flag
-  kit_gh pr create -R "$R" -H "$cur" -B "$b" -t "$title" -F "$body" $draft >/dev/null
-  new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') || pr=; [ -n "$pr" ]; }
+  write_sure new_pr kit_gh pr create -R "$R" -H "$cur" -B "$b" -t "$title" -F "$body" $draft >/dev/null ||
+    die "could not open the pull request for $cur (three tries, each read back): open it by hand (gh pr create -R $R -H $cur -B $b -t \"$title\" -F $body), then run ship.sh again for the ship record"
   read_again new_pr || die "opened a pull request for $cur, but GitHub does not list it: check it on GitHub, then run ship.sh again for the ship record"
 else
   say "pull request #$pr is open already: a new ship record for $sha (its title and text stay as they are)"
 fi
-kit_gh pr comment "$pr" -R "$R" -b "kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist part=$partlist none=$hasnone issues=${issues# }" >/dev/null
+record="kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist part=$partlist none=$hasnone issues=${issues# }"
+comment_sure "$pr" "$record" >/dev/null ||
+  die "pull request #$pr is open, but its ship record could not be posted (three tries, each read back): run ship.sh again on $cur"
 echo "SHIPPED $R#$pr at $sha for:$named"

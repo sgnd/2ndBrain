@@ -50,7 +50,9 @@
 #      "Walk: <the flows walked and the edge cases> on <full head sha>": the recorded walk of every real user flow and
 #      the edge-case list, with their results. products.<name>.require_walk = no (default yes) turns this off; another
 #      value, a deploy_paths that is no valid pattern, or files or a branch that cannot be read stop the tool. Such a
-#      head needs a ready review whatever require_review says.
+#      head needs a ready review whatever require_review says. A ready review held for its walk says why its "Walk:"
+#      line does not count, and the form that does (walk_reason in lib.sh): none, a list item, quoted, a heading mark of
+#      more than three "#" or with no blank after it, nothing named, or not on this head. "#", "##" or "###" and a blank may stand before "Walk:".
 #   3. merge-when-green.sh: every check on the head passed, and every required check is there; with ci = none no check is
 #      read (--no-ci, after step 2). --without-check goes to it as given: it passes a check that is not required and never
 #      got a runner, posts that on the pull request before the merge, and the LANDED line names each such check and its
@@ -60,7 +62,8 @@
 #      with an empty body (for a public repository whose pull request text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
 #   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
-#      changed to "Refs #n" after ship takes the issue out, a text never adds one. The rows of the record, and the
+#      changed to "Refs #n" after ship takes the issue out, a text never adds one. A close that fails is read back
+#      first and made again, three times in all (write_sure in lib.sh); then land.sh prints the command. The rows of the record, and the
 #      rows that link those issues (by any of the issues in their links), are marked done with the pull request
 #      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
@@ -144,8 +147,8 @@ green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci "$@" 2>&1
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
 # starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and
-# names something, and "walk" when one starts with "Walk:", names something and then "on <this head>" (the sha is a
-# full one: merge-when-green.sh refused any other above).
+# names something, and the walk code: "walk" when a line starts with "Walk:", names something and then "on <this head>"
+# (the sha is a full one: merge-when-green.sh refused any other above), else why not (walk_code_jq in lib.sh).
 # shellcheck disable=SC2016  # a jq filter, not a shell text
 gh_read -e api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(.commit_id // "-"), (.state // "-"), (.submitted_at // "~"), (.user.login // "ghost"),
   ([((.body // "") | gsub("[\r\t]"; " ") | split("\n")[] | select(test("[^ ]"))), ""][0]),
@@ -153,7 +156,7 @@ gh_read -e api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | [(
   (.id // "-" | tostring),
   (if (.body // "") | test("(^|\n)'"$skills_line_re"'"; "i") then "skills" else "-" end),
   (if (.body // "") | test("(^|\n)'"$(gate_line_re "$sha")"'"; "i") then "gate" else "-" end),
-  (if (.body // "") | test("(^|\n)'"$(walk_line_re "$sha")"'"; "i") then "walk" else "-" end)] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
+  ('"$(walk_code_jq "$sha")"')] | @tsv' >"$T/reviews" || no "cannot read the reviews of the pull request"
 awk -F'\t' 'NF != 10 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~ /^[A-Z_]+$/ || $4 !~ /^[^ ]+$/ { exit 1 }' "$T/reviews" || no "cannot read the reviews of the pull request: an answer of another form"
 # The newest word of each login on this head: login, word (ready or hold), the reason. "none" lines only count
 # the comments that are no word.
@@ -166,7 +169,9 @@ if [ "$skills_line" = yes ] && case $author in *'[bot]') false ;; *) true ;; esa
 fi
 # A head that releases or deploys needs a recorded walk in every ready review (walk_needed in lib.sh, post-review.sh too).
 walk=$(walk_needed "$pr" "$sha") || no "$walk"
-LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(product)" -v wk="$walk" '
+LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(product)" -v wk="$walk" \
+  -v wnone="$(walk_reason none "$sha")" -v wlist="$(walk_reason list "$sha")" -v wquoted="$(walk_reason quoted "$sha")" \
+  -v wempty="$(walk_reason empty "$sha")" -v whead="$(walk_reason head "$sha")" -v wheading="$(walk_reason heading "$sha")" '
   function verdict(l, speaks,   quoted) {
     l = tolower(l); quoted = (l ~ /^[^a-z]*>/); sub(/^[^a-z]+/, "", l); gsub(/[*_`#]/, "", l); gsub(/ +/, " ", l); sub(/^ /, "", l); sub(/ $/, "", l)
     if (quoted || l !~ /^verdict ?:/) return speaks == "speaks" ? "hold\ta text that speaks of a verdict or \"not ready\" without a verdict line land.sh can read" : ""
@@ -186,7 +191,10 @@ LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(produc
     if (w == "") { none++; next }
     if (sk == "yes" && w ~ /^ready/ && $8 != "skills") w = "hold\ta ready verdict without a line \"Skills read: <names>\""
     if (ci == "none" && w ~ /^ready/ && $9 != "gate") w = "hold\ta ready verdict without a line \"Local gate: passed on <head sha>: <commands>\" (products." pk ".ci is none)"
-    if (wk != "" && w ~ /^ready/ && $10 != "walk") w = "hold\ta ready verdict without a line \"Walk: <the flows walked and the edge cases> on <head sha>\" (" wk ")"
+    if (wk != "" && w ~ /^ready/ && $10 != "walk") {
+      wy = ($10 == "list") ? wlist : ($10 == "quoted") ? wquoted : ($10 == "heading") ? wheading : ($10 == "empty") ? wempty : ($10 == "head") ? whead : wnone
+      w = "hold\ta ready verdict without a line \"Walk: <the flows walked and the edge cases> on <head sha>\" (" wk "): " wy
+    }
     # Newest by time, then by review id (GitHub ids rise with time). With no id there is no sure order: the hold wins.
     tie = ($4 in word) && $3 == at[$4] && ($7 == "-" || id[$4] == "-")
     if (!($4 in word) || $3 > at[$4] || ($3 == at[$4] && !tie && $7 + 0 > id[$4] + 0) || (tie && w ~ /^hold/)) { word[$4] = w; at[$4] = $3; id[$4] = $7 }
@@ -257,13 +265,17 @@ fi
 body_issues "$T/prbody" "$R" closing >"$T/closes"
 : >"$T/rows"
 if [ -n "$rec_issues$rec_rows" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
+# closed: the issue $i is closed, the read back of a close that failed (write_sure in lib.sh).
+# shellcheck disable=SC2329  # write_sure calls it
+closed() { [ "$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null)" = CLOSED ]; }
 for i in $rec_issues; do
   if [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ]; then echo "issue $i: in another repository, not closed"; rc=3; continue; fi
   grep -qixF -e "$i" "$T/closes" || { echo "issue $i: the text no longer closes it, not closed"; continue; }
   st=$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null || echo UNKNOWN)
   case $st in
     CLOSED) echo "issue $i: closed" ;;
-    OPEN) if kit_gh issue close "${i#*#}" -R "$R" -c "Closed by $url ($short)." >/dev/null 2>&1; then echo "issue $i: closed by land"; else echo "issue $i: NOT closed"; rc=3; fi ;;
+    OPEN) if write_sure closed kit_gh issue close "${i#*#}" -R "$R" -c "Closed by $url ($short)." >/dev/null 2>&1; then echo "issue $i: closed by land"
+      else echo "issue $i: NOT closed (three tries, each read back): close it by hand: gh issue close ${i#*#} -R $R -c \"Closed by $url ($short).\""; rc=3; fi ;;
     *) echo "issue $i: cannot be read"; rc=3 ;;
   esac
   # the rows that link the issue, among all the issues of their links (rows.awk prints them in its last field)

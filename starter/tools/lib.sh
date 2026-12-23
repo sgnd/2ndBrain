@@ -3,14 +3,16 @@
 # read by org.awk. No tool holds a name, an address or a repository of its own.
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
-# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120),
-# KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see read_again, default 5),
+# KIT_WAIT (seconds between two reads of a check, or of a release a workflow writes, default 30), KIT_TRIES (reads
+# before giving up, default 120), KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
+# read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
 
 kit_name=${0##*/}
 kit_dir=$(cd "$(dirname "$0")" && pwd)
 dry=0
+tab=$(printf '\t')
 
 die() { echo "$kit_name: $*" >&2; exit 1; }
 say() { echo "$kit_name: $*"; }
@@ -40,6 +42,131 @@ gh_read() {
   return "$_rc"
 }
 gh_once() { _gr=0; _go=$(kit_gh "$@") || _gr=$?; [ "$_gr" = 0 ] && { [ "$_ge" = 1 ] || [ -n "$_go" ]; }; }
+
+# write_sure <done command> <write command ...>: a write (to GitHub, or a push) that may fail or time out after it took
+# place. When the write fails, the done command first reads whether it happened after all (read_again: GitHub may not
+# show it at once), and only when it did not is the write made again: three writes in all, KIT_WRITE_WAIT seconds
+# apart (default 5). Returns 0 when the write took place, 1 when not: the caller then prints the command that finishes
+# it by hand. The done command reads only (kit_gh, git ls-remote), never gh_read, which shares the counter of read_again.
+write_sure() {
+  _wd=$1; shift; _wn=0
+  while :; do
+    "$@" && return 0
+    read_again "$_wd" && return 0
+    _wn=$((_wn + 1)); [ "$_wn" -lt 3 ] || return 1
+    sleep "${KIT_WRITE_WAIT:-5}"
+  done
+}
+
+# comment_sure <pr number> <text>: posts a comment of one line on a pull request of $R as write_sure does: a post that
+# fails is read back (your comments with exactly this text, counted before the post) before it is made again.
+comment_sure() {
+  _cp=$1; _ct=$2; _cm=$(kit_login) || return 1
+  _cb=$(comments_with "$_cp" "$_cm" "$_ct") || return 1
+  write_sure comment_there kit_gh pr comment "$_cp" -R "$R" -b "$_ct"
+}
+comment_there() { _cn=$(comments_with "$_cp" "$_cm" "$_ct") || return 1; [ "$_cn" -gt "$_cb" ]; }
+# comments_with <pr number> <login> <text>: how many comments of that login on the pull request read exactly so.
+comments_with() {
+  _co=$(kit_gh pr view "$1" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv') || return 1
+  printf '%s\n' "$_co" | KIT_TEXT=$3 awk -F'\t' -v me="$2" '$1 == me && $2 == ENVIRON["KIT_TEXT"] { n++ } END { print n + 0 }'
+}
+
+# The checks GitHub must see pass. Each read that fails stops the tool, its reason ending in $kit_stop (default "No
+# merge"; release.sh says "No tag").
+kit_stop="No merge"; kit_mark=kit-page-read; no403=
+# gh_names <label> <path> <filter>: the check names one read of GitHub gives, every page of it, one per line, in $names.
+# Each page starts with a marker line, so an empty answer is told apart from a page with no name. Branch protection
+# that is not there is no failure; the answer 403 of a plan without rules is no rules known, noted in $no403. Any other
+# read that fails (also on a later page) or answers nothing stops the tool: a 403 for a rate limit, a 403 for a token
+# without the right, and every other answer, each with its reason.
+gh_names() {
+  _rc=0; _out=$(kit_gh api "$2" --paginate -q "\"$kit_mark\", ($3)" 2>"$T/err") || _rc=$?
+  if [ "$_rc" = 0 ] && [ "$(printf '%s\n' "$_out" | head -1)" = "$kit_mark" ]; then
+    names=$(printf '%s\n' "$_out" | grep -vxF "$kit_mark" || true); return 0
+  fi
+  names=
+  if grep -q 'Branch not protected' "$T/err"; then return 0; fi
+  _e=$(head -1 "$T/err" | cut -c1-120); [ -n "$_e" ] || _e="an empty answer"
+  if grep -q '(HTTP 403)' "$T/err"; then
+    if grep -qi 'rate limit' "$T/err"; then die "GitHub answered 403 for $1: a rate limit ($_e): try again later. $kit_stop"; fi
+    if grep -qiE 'upgrade to github pro|make this repository public' "$T/err"; then no403="${no403:+$no403 and }for $1"; return 0; fi
+    die "could not read $1: GitHub answered 403 ($_e): give the token the right to read it. $kit_stop"
+  fi
+  die "could not read $1 ($_e): try again. $kit_stop"
+}
+# required_checks <branch> [<no CI: 1>] [tag]: the required checks of the branch in $reqs, one name a line: those GitHub
+# names (the rules and the classic branch protection), else products.<name>.required_checks (names separated by commas,
+# which may hold spaces), else none. It says where they come from. With a second word 1 (no CI) GitHub is not read. With
+# a third word "tag" (release.sh) it leaves out the rule of a merge about min_checks, which a tag does not apply.
+required_checks() {
+  reqs=$(printf '%s\n' "$(pkey required_checks "")" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d')
+  if [ "${2:-0}" = 0 ]; then
+    gh_names "the rules of $1" "repos/$R/rules/branches/$1?per_page=100" '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context'
+    rnames=$names
+    gh_names "the branch protection of $1" "repos/$R/branches/$1/protection/required_status_checks" '.contexts[]?, .checks[]?.context'
+    pnames=$names
+    gnames=$(printf '%s\n%s\n' "$rnames" "$pnames" | sed '/^$/d' | sort -u)
+    why="GitHub names no required check for $1"
+    [ -z "$no403" ] || why="GitHub answered 403 $no403 (no rules to read on the plan of this repository)"
+    if [ -n "$gnames" ]; then
+      if [ -n "$rnames" ] && [ -n "$pnames" ]; then from="the rules and the branch protection of $1"
+      elif [ -n "$rnames" ]; then from="the rules of $1"; else from="the branch protection of $1"; fi
+      reqs=$gnames
+      say "required checks from GitHub ($from): $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
+      [ -z "$no403" ] || say "$why"
+    elif [ -n "$reqs" ]; then
+      say "required checks from products.$(product).required_checks, because $why: $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
+    elif [ "${3:-}" = tag ]; then
+      say "no check is required, because $why and products.$(product).required_checks is not set"
+    else
+      say "no check is required, because $why and products.$(product).required_checks is not set: every check decides, and at least $(pkey min_checks 1) must pass"
+    fi
+  fi
+}
+
+# without_add <value>: one --without-check value "<name>=<reason>" added to $wo, one "<name><tab><reason>" a line.
+# Returns 1 for a name or reason that is empty or holds a tab or a line break: the caller says how to use it.
+wo=
+without_add() {
+  case $1 in *"$tab"*|*"
+"*) return 1 ;; *=*) ;; *) return 1 ;; esac
+  _an=${1%%=*}; _ar=${1#*=}
+  { [ -n "$_an" ] && [ -n "$_ar" ]; } || return 1
+  wo="$wo$_an$tab$_ar
+"
+}
+
+# without_required: the first check named with --without-check that is a required check ($reqs), or nothing. Such a
+# check is never passed without.
+without_required() {
+  printf '%s' "$wo" | cut -f1 | while IFS= read -r _n; do
+    if printf '%s\n' "$reqs" | grep -qxF -e "$_n"; then printf '%s\n' "$_n"; break; fi
+  done
+}
+
+# job_fields: the jq filter that gives one job of GitHub Actions as the line without_job reads: name, head sha, status,
+# conclusion, runner id, runner name and the number of steps, tab separated, "-" for an empty field.
+# shellcheck disable=SC2034  # read by the tools that source this file
+job_fields='[(.name // "-"), (.head_sha // "-"), (.status // "-"), (.conclusion // "-"), ((.runner_id // 0) | tostring),
+  (if (.runner_name // "") == "" then "-" else .runner_name end), ((.steps // []) | length | tostring)] | @tsv'
+
+# without_job <name> <state> <job line> <sha> <job id>: the proof that a check named with --without-check never got a
+# runner, for merge-when-green.sh (and so land.sh) and release.sh alike. The job (a line of job_fields) is the job of
+# that name on that sha, has no runner and no step, and is queued, cancelled, or failed with no runner and no step (as a
+# job no runner took does; the code cannot see the cause); <state> is the state of the check (QUEUED, CANCELLED or FAILURE) and must
+# agree with it. Prints nothing and returns 0 when it holds, else prints why and returns 1. A job that ran a step and
+# failed is never passed.
+without_job() {
+  IFS=$tab read -r _jn _jh _js _jc _jrid _jrn _jst <<EOF
+$3
+EOF
+  { [ "$_jn" = "$1" ] && [ "$_jh" = "$4" ]; } || { echo "job $5 is not the job of \"$1\" on $4 (it is \"$_jn\" on $_jh)"; return 1; }
+  { [ "$_jrid" = 0 ] && [ "$_jrn" = - ] && [ "$_jst" = 0 ]; } || {
+    echo "\"$1\" got a runner or ran a step (job $5: runner $_jrn, $_jst steps): --without-check passes only a check that never got a runner"; return 1; }
+  case $2/$_js/$_jc in QUEUED/queued/-|CANCELLED/completed/cancelled|FAILURE/completed/failure) return 0 ;; esac
+  echo "\"$1\" is $2, but its job $5 is $_js (conclusion $_jc)"; return 1
+}
 
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.
 run() { if [ "$dry" = 1 ]; then echo "dry-run: $*"; else "$@"; fi; }
@@ -293,8 +420,49 @@ review_check() {
 
 # walk_line_re <sha>: a line "Walk: <the flows walked and the edge cases> on <sha>", for grep -E and for the jq of gh
 # alike, read without letter case and without its start of line (each caller anchors it), with the same marks as
-# skills_line_re. It names something before "on <sha>", and the sha is the full head sha, checked by the caller.
-walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[[:alnum:]].*[[:blank:]]on[[:blank:]]+$1"; }
+# skills_line_re, except that only one or two "*" or "_" right before "Walk" are bold or italic marks: "* Walk:" is a
+# list item. A heading mark of one to three "#" and a blank may stand before it ("## Walk: ..."); a list item or a
+# quoted line does not count. It names something before "on <sha>": any character that is no blank and no mark, so a
+# line may start with a path ("Walk: /en/privacy at 1440 px ... on <sha>"). The sha is the full head sha, checked by the
+# caller.
+walk_line_re() { printf '%s' "(#{1,3}[[:blank:]]+)?[[:blank:]]*([*_]{1,2})?walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*[[:blank:]]on[[:blank:]]+$1"; }
+
+# Why a review does not record the walk on <sha>, as a code, so that a refusal says why: walk_code <file> <sha> reads a
+# file (post-review.sh), walk_code_jq <sha> is the same test in jq on .body of a review (land.sh, release.sh), and
+# walk_reason <code> <sha> is the sentence, which ends with the form that counts. The codes: walk (it counts), none (no
+# line "Walk:"), list (the line is a list item), quoted (the line is quoted), heading (more than three "#", or no blank after them),
+# empty (it names nothing before "on <sha>"), head (it does not end in "on <sha>": another head, a short sha, or none).
+walk_label_re='(#{1,3}[[:blank:]]+)?[[:blank:]]*([*_]{1,2})?walk[*_]*:'
+walk_code() {
+  if grep -qiE "^$(walk_line_re "$2")" "$1"; then echo walk
+  elif grep -qiE "^$walk_label_re.*[[:blank:]]on[[:blank:]]+$2" "$1"; then echo empty
+  elif grep -qiE "^$walk_label_re" "$1"; then echo head
+  elif grep -qiE '^[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]].*walk[*_]*:' "$1"; then echo list
+  elif grep -qiE '^[[:blank:]]*>.*walk[*_]*:' "$1"; then echo quoted
+  elif grep -qiE '^[[:blank:]]*#+[[:blank:]]*[*_]*walk[*_]*:' "$1"; then echo heading
+  else echo none; fi
+}
+# shellcheck disable=SC2016  # a jq filter, not a shell text
+walk_code_jq() {
+  printf '%s' '((.body // "") | gsub("\r"; "")) as $b | if ($b | test("(^|\n)'"$(walk_line_re "$1")"'"; "i")) then "walk"
+    elif ($b | test("(^|\n)'"$walk_label_re"'[^\n]*[[:blank:]]on[[:blank:]]+'"$1"'"; "i")) then "empty"
+    elif ($b | test("(^|\n)'"$walk_label_re"'"; "i")) then "head"
+    elif ($b | test("(^|\n)[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]][^\n]*walk[*_]*:"; "i")) then "list"
+    elif ($b | test("(^|\n)[[:blank:]]*>[^\n]*walk[*_]*:"; "i")) then "quoted"
+    elif ($b | test("(^|\n)[[:blank:]]*#+[[:blank:]]*[*_]*walk[*_]*:"; "i")) then "heading" else "none" end'
+}
+walk_reason() {
+  case $1 in
+    walk) echo "its \"Walk:\" line counts"; return 0 ;;
+    none) _wr="it has no line \"Walk:\"" ;;
+    list) _wr="its \"Walk:\" line is a list item" ;;
+    quoted) _wr="its \"Walk:\" line is quoted" ;;
+    heading) _wr="its \"Walk:\" line has a heading mark the walk does not take (more than three \"#\", or no blank after them)" ;;
+    empty) _wr="its \"Walk:\" line names nothing before \"on $2\"" ;;
+    *) _wr="its \"Walk:\" line does not end in \"on $2\" (another head, a short sha, or none)" ;;
+  esac
+  echo "$_wr. The form that counts is a line of its own: Walk: <the flows walked and the edge cases> on $2 (the full head sha; \"#\", \"##\" or \"###\" and a blank may stand before it, a list mark or a quote may not)"
+}
 
 # walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the
 # recorded walk of every real user flow and the edge-case list, because the head releases or deploys: a branch
