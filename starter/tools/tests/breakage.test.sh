@@ -563,6 +563,8 @@ mutate release.sh '$2 == "done" && tolower($4) !~ /^[*_ ]*released/ {' '$2 == "d
 mutate release.sh 'mark-row.sh" "$id" released "$tag."' 'mark-row.sh" "$id" released "$v."' "a row that shipped in an earlier tag is marked with the new one"
 mutate release.sh "sed '/^\$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)" "sed '/^\$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1)" "a row whose pull requests span two tags gets the first tag"
 mutate release.sh 'if [ -z "$c" ]; then tag=; break; fi' 'if [ -z "$c" ]; then continue; fi' "a row with a pull request that is not merged is marked"
+mutate release.sh 'else echo "tag $v was NOT created on origin"' 'else echo "tag $v exists on origin"' "a tag that is not on origin is said to be there"
+mutate release.sh '  echo "RELEASED $v"' '  echo "RELEASED $v"; return' "a release does not end with what origin shows of the tag"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

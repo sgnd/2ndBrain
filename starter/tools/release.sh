@@ -35,6 +35,9 @@
 #     "tag pushed, release not published yet" with the command to finish later (--finish), and exits 3.
 # --finish reads back a release written later (by the workflow, or by hand after a failed write): published, titled with
 # the tag, a line "Rollback:" in its notes, and with workflow its assets; then it marks the rows.
+# After the push, and as the last line of every run that pushed or finished, the tool says what origin shows, read back:
+# "tag <v> exists on origin at <commit>" or "tag <v> was NOT created on origin". What the push itself prints ("remote:
+# ..." lines of a ruleset) is not what decides.
 # Writes (the tag push, the release entry) that fail are read back first: one that took place after all is not made
 # again; otherwise it is made again, three times in all (write_sure in lib.sh), and then the tool says how to finish by
 # hand (a tag without an entry is also what sync-check.sh reports as tag-without-release).
@@ -83,6 +86,15 @@ need_origin
 git fetch -q --tags origin
 tags=$(git ls-remote --tags origin | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -t. -k1.2,1n -k2,2n -k3,3n)
 
+# tag_said: what origin says of the tag $v, read back now: "tag <v> exists on origin at <commit>" or "tag <v> was NOT
+# created on origin". A push prints what the remote says ("remote: ..."), which can sound like a refusal when it is not
+# (a ruleset whose bypass lets the push through still prints the rule it bypassed); this line is the answer.
+tag_said() {
+  _tc=$(git ls-remote origin "refs/tags/$v" "refs/tags/$v^{}" 2>/dev/null |
+    awk -v t="refs/tags/$v" '$2 == t "^{}" { p = $1 } $2 == t { o = $1 } END { print (p != "" ? p : o) }') || _tc=
+  if [ -n "$_tc" ]; then echo "tag $v exists on origin at $_tc"; else echo "tag $v was NOT created on origin"; fi
+}
+
 # check_release <need assets>: the release of $v is published, titled with the tag, has a line "Rollback:" in its notes,
 # and, when asked, assets. It waits for it to be published (a workflow writes it): KIT_TRIES reads, KIT_WAIT seconds apart.
 check_release() {
@@ -91,6 +103,7 @@ check_release() {
     _n=$((_n + 1))
     if [ "$_n" -ge "${KIT_TRIES:-120}" ]; then
       echo "$kit_name: tag pushed, release not published yet: no published release of $v after $_n reads. When it is published, finish with: sh $kit_dir/release.sh $v --finish" >&2
+      tag_said
       exit 3
     fi
     sleep "${KIT_WAIT:-30}"
@@ -129,6 +142,7 @@ mark_rows() {
     sh "$kit_dir/mark-row.sh" "$id" released "$tag." </dev/null >/dev/null && echo "row $id: released in $tag"
   done <"$T/done"
   echo "RELEASED $v"
+  tag_said
 }
 
 if [ -n "$finish" ]; then
@@ -230,8 +244,10 @@ if [ "$got" != "$target" ]; then
 fi
 tagobj=$(git rev-parse "refs/tags/$v")
 pushed() { [ "$(git ls-remote origin "refs/tags/$v" | awk -v r="refs/tags/$v" '$2 == r { print $1 }')" = "$tagobj" ]; }
+# What the push prints is not read: the tag on origin, read back, decides and is said (tag_said).
 write_sure pushed git push -q origin "refs/tags/$v" ||
-  die "the tag $v could not be pushed (three tries, each read back): origin does not have it. Delete it here (git tag -d $v) and run release.sh again"
+  die "the tag $v could not be pushed (three tries, each read back): $(tag_said). Delete it here (git tag -d $v) and run release.sh again"
+tag_said
 if [ "$mode" = workflow ]; then
   check_release yes
   echo "tag $v at $target, release entry of the workflow read back"
@@ -239,7 +255,7 @@ else
   entry() { kit_gh release view "$v" -R "$R" --json tagName -q .tagName 2>/dev/null | grep -qx "$v"; }
   # shellcheck disable=SC2086  # the asset list is words on purpose
   write_sure entry kit_gh release create "$v" -R "$R" --title "$v" --notes-file "$nf" --verify-tag $files >/dev/null ||
-    die "the tag $v is on origin but the release entry failed (three tries, each read back). Write the entry by hand: gh release create $v -R $R --title $v --notes-file $shown --verify-tag$assets$( [ -z "$assets" ] || echo " <checksums.txt>"), then sh $kit_dir/release.sh $v --finish to mark the rows. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
+    die "$(tag_said), but the release entry failed (three tries, each read back). Write the entry by hand: gh release create $v -R $R --title $v --notes-file $shown --verify-tag$assets$( [ -z "$assets" ] || echo " <checksums.txt>"), then sh $kit_dir/release.sh $v --finish to mark the rows. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
   read_again entry || die "the release entry of $v cannot be read back"
   echo "tag $v at $target, release entry written$( [ -z "$assets" ] || echo ", with checksums.txt")"
 fi

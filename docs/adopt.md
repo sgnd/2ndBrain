@@ -199,6 +199,11 @@ You run the tools by path, from inside your product repository. The kit is never
    - no tag of that name made by hand in your checkout;
    - and right before the push the new tag is read back: a tag that names another commit is deleted, nothing is pushed.
 
+   After the push, and as the last line of the run, it says what origin shows, read back: `tag v0.1.0 exists on origin
+   at <commit>` or `tag v0.1.0 was NOT created on origin`. What the push prints is not what decides: a tag ruleset whose
+   bypass lets you through still prints the rule it bypassed (`remote: ... Cannot create ref due to creations being
+   restricted`).
+
    Who writes the release entry is `products.<name>.release_entry`. With `tool` (the default) `release.sh` writes it.
    Assets come from your disk: build them from the tagged commit first. With `workflow` your repository's release
    workflow writes it when the tag arrives (it signs, attests and attaches the assets), and `release.sh` names no asset

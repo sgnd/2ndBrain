@@ -600,10 +600,19 @@ t "release: the slipped tag is not here either" 1 - git rev-parse -q --verify re
 t "release: a tag push that times out after it took place counts as pushed" 0 "RELEASED v0.2.0" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
 t "release: the tag was pushed once" 0 "1" sh -c "grep -c 'refs/tags/v0.2.0' '$STUB_DIR/git-pushes'"
 newhead two; : >"$STUB_DIR/git-push-fails"
-t "release: a tag push that fails every time stops the tool with the way back" 1 "the tag v0.3.0 could not be pushed (three tries, each read back): origin does not have it. Delete it here (git tag -d v0.3.0)" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+t "release: a tag push that fails every time stops the tool with the way back" 1 "the tag v0.3.0 could not be pushed (three tries, each read back): tag v0.3.0 was NOT created on origin. Delete it here (git tag -d v0.3.0)" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
 rm "${STUB_DIR:?}/git-push-fails"
 t "release: the push was tried three times" 0 "3" sh -c "grep -c 'refs/tags/v0.3.0' '$STUB_DIR/git-pushes'"
 git tag -d v0.3.0 >/dev/null
+# A push that prints the rule of a ruleset: what origin shows decides, and the tool says it.
+printf 'remote: Cannot create ref due to creations being restricted\n' >"$STUB_DIR/git-push-says"; : >"$STUB_DIR/git-push-fails"
+t "release: a push that prints the ruleset line and fails says the tag was not created" 1 "tag v0.2.1 was NOT created on origin" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.2.1 "$F/notes-ok"
+rm "${STUB_DIR:?}/git-push-fails"; git tag -d v0.2.1 >/dev/null
+t "release: a push that prints the ruleset line and passes says where the tag is on origin" 0 "tag v0.2.1 exists on origin at $(git rev-parse HEAD)" env PATH="$GS:$PATH" sh "$tools/release.sh" v0.2.1 "$F/notes-ok"
+present "release: the line of the remote was there" "Cannot create ref due to creations being restricted"
+t "release: the last line is what origin shows" 0 "tag v0.2.1 exists on origin at" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
+rm "${STUB_DIR:?}/git-push-says"
+newhead three-b
 mkdir -p "$STUB_DIR/write-timeout"; : >"$STUB_DIR/write-timeout/release-create"
 t "release: an entry that times out after it was written counts as written" 0 "RELEASED v0.3.0" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
 t "release: the entry was written once" 0 "1" calls "release create v0.3.0"
@@ -687,7 +696,7 @@ absent "release: a row with one pull request not merged is not marked, though an
 t "release: the list holds the earlier tag for the row that shipped in it" 0 "Released (2026-12-07): v0.1.0. Earlier: Done" sh -c "grep '^| AB03 ' '$F/notes/gaps.md'"
 t "release: a row with three pull requests of the release is marked once" 0 "1" sh -c "grep '^| AB06 ' '$F/notes/gaps.md' | grep -o 'Released (' | grep -c ."
 t "release: the row of the first release still has one mark" 0 "1" sh -c "grep '^| AB01 ' '$F/notes/gaps.md' | grep -o 'Released (' | grep -c ."
-cp "$F/notes/gaps.md" "$F/gaps-before"
+cp "$F/notes/gaps.md" "${F:?}/gaps-before"
 t "release: a second run of the same release" 0 "RELEASED v0.2.0" sh "$tools/release.sh" v0.2.0 --finish
 t "release: changes nothing in the list" 0 - cmp -s "$F/gaps-before" "$F/notes/gaps.md"
 
@@ -1597,7 +1606,7 @@ fx rel2
 printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
-t "release: a failed release entry says the tag is on origin and how to recover" 1 "the tag v0.1.0 is on origin but" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: a failed release entry says the tag is on origin and how to recover" 1 "tag v0.1.0 exists on origin at $(git rev-parse HEAD), but the release entry failed" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 present "release: it names the command to write the entry by hand" "gh release create v0.1.0"
 
 # ---------------------------------------------------------------- columns: a list with other cells
