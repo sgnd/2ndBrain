@@ -659,6 +659,38 @@ t "release: a release of the workflow without a Rollback line is refused" 1 "the
 printf '| `products.app.release_entry` | both |\n' >>"$KIT_ORG"
 t "release: release_entry other than tool or workflow stops the tool" 1 "products.app.release_entry is tool or workflow, not both" sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --dry-run
 
+# ---------------------------------------------------------------- release: the rows a release marks
+# A row is marked with the first tag that holds the squash merges of all its pull requests, once; a second run changes
+# nothing. donerow <ID> <status text>: a done row added by hand.
+donerow() { printf '| %s | g | P1 | S | o | - | none | Done (2026-12-02): %s |\n' "$1" "$2" >>"$F/notes/gaps.md"; }
+prurl() { printf 'https://github.com/demo/app/pull/%s' "$1"; }
+fx relrows
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+mkpr feat/ra "docs: add ra" "Row: AB01"; A=$PR; mark; sh "$tools/land.sh" "$A" "$H" --no-main-run >/dev/null 2>&1
+t "release: the first release marks the row of its pull request" 0 "row AB01: released in v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+donerow AB03 "$(prurl "$A")."
+mkpr feat/rb "docs: add rb" "Row: AB02"; B=$PR; mark; sh "$tools/land.sh" "$B" "$H" --no-main-run >/dev/null 2>&1
+mkpr feat/rc "docs: add rc" "Row: none, a part"; C=$PR; mark; sh "$tools/land.sh" "$C" "$H" --no-main-run >/dev/null 2>&1
+mkpr feat/rd "docs: add rd" "Row: none, a part"; D=$PR; mark; sh "$tools/land.sh" "$D" "$H" --no-main-run >/dev/null 2>&1
+donerow AB04 "$(prurl "$B"). Earlier: Part done: $(prurl "$A")."
+donerow AB06 "$(prurl "$B"), $(prurl "$C") and $(prurl "$D")."
+donerow AB07 "$(prurl 999)."
+donerow AB08 "$(prurl "$B"). Earlier: Part done: $(prurl 999)."
+t "release: the second release" 0 "RELEASED v0.2.0" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+present "release: a row of this release is marked with it" "row AB02: released in v0.2.0"
+present "release: a done row that shipped in an earlier tag gets that tag, not the new one" "row AB03: released in v0.1.0"
+present "release: a row whose pull requests span two tags gets the tag that holds the last of them" "row AB04: released in v0.2.0"
+absent "release: a row marked released before is not marked again" "row AB01"
+absent "release: a row whose pull request is not merged is not marked" "row AB07"
+absent "release: a row with one pull request not merged is not marked, though another one is" "row AB08"
+t "release: the list holds the earlier tag for the row that shipped in it" 0 "Released (2026-12-07): v0.1.0. Earlier: Done" sh -c "grep '^| AB03 ' '$F/notes/gaps.md'"
+t "release: a row with three pull requests of the release is marked once" 0 "1" sh -c "grep '^| AB06 ' '$F/notes/gaps.md' | grep -o 'Released (' | grep -c ."
+t "release: the row of the first release still has one mark" 0 "1" sh -c "grep '^| AB01 ' '$F/notes/gaps.md' | grep -o 'Released (' | grep -c ."
+cp "$F/notes/gaps.md" "$F/gaps-before"
+t "release: a second run of the same release" 0 "RELEASED v0.2.0" sh "$tools/release.sh" v0.2.0 --finish
+t "release: changes nothing in the list" 0 - cmp -s "$F/gaps-before" "$F/notes/gaps.md"
+
 # ---------------------------------------------------------------- check-deploy: a deploy never goes backwards
 fx deploy
 git tag -a v0.1.0 -m v0.1.0; c1=$(git rev-parse HEAD)

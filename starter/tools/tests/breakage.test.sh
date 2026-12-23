@@ -111,7 +111,7 @@ mutate land.sh 'kit_gh issue close' 'kit_gh issue view' "an issue the text close
 mutate release.sh "grep -qE '^Rollback: *[^ ]' \"\$nf\" ||" 'true ||' "notes without a Rollback line are accepted"
 mutate release.sh 'grep -vqE' 'grep -qE' "red CI on main does not stop a tag"
 mutate release.sh '[ -n "$runs" ] || die' 'true || die' "no CI run does not stop a tag"
-mutate release.sh 'sh "$kit_dir/mark-row.sh" "$id" released "$v."' 'true' "released rows are not marked"
+mutate release.sh 'sh "$kit_dir/mark-row.sh" "$id" released "$tag."' 'true' "released rows are not marked"
 mutate sync-check.sh 'echo "$line: NOT IN SYNC ($total)"; exit 1' 'echo "$line: NOT IN SYNC ($total)"; exit 0' "a mismatch exits 0"
 mutate sync-check.sh 'tag-without-release\t%s\tno release entry' 'tag-without-release-x\t%s\tno release entry' "a tag without a release entry is not reported"
 mutate sync-check.sh 'cant "cannot read the list"' 'true' "an unreadable list is called in sync"
@@ -247,9 +247,9 @@ mutate land.sh '[ "$g" -lt 2 ] || no' 'true || no' "a review_paths that is no va
 mutate land.sh 'grep -E -e "$paths"' 'grep -E "$paths"' "a review_paths that starts with a hyphen is an option"
 mutate land.sh '[ "$marked" = 1 ] || echo' 'echo' "land says nothing to mark after it marked the row of the issue"
 mutate post-review.sh 'got=$(kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate' 'got=$(kit_gh api "repos/$R/pulls/$pr/reviews"' "post-review reads back the first page of reviews only"
-mutate release.sh '"github[.]com/" r "/pull/" n' '"/pull/" n' "a row of another repository is marked released"
-mutate release.sh 'tolower($4) ~' '$4 ~' "release.sh compares the repository with its letter case"
-mutate release.sh '"([^0-9]|$)") { print $1 }' '"") { print $1 }' "a longer pull request number counts as this one"
+mutate release.sh '"github[.]com/" r "/pull/[0-9]+"' '"/pull/[0-9]+"' "a row of another repository is marked released"
+mutate release.sh 's = tolower($4); out' 's = $4; out' "release.sh compares the repository with its letter case"
+mutate release.sh 'r "/pull/[0-9]+")' 'r "/pull/[0-9]")' "a longer pull request number counts as this one"
 mutate sync-check.sh '"github[.]com/" rr "/pull/" pr' '"/pull/" pr' "a pull request of another repository counts as this one"
 mutate sync-check.sh 'tolower(stat[id]) !~ ("github' 'stat[id] !~ ("github' "sync-check.sh compares the repository with its letter case"
 mutate sync-check.sh 'gsub(/[.]/, "[.]", rr)' 'rr = rr' "a dot in the repository name is any character"
@@ -559,6 +559,10 @@ mutate lib.sh 'then echo list' 'then echo none' "post-review.sh does not say tha
 mutate lib.sh 'then "list"' 'then "none"' "land.sh does not say that the walk line is a list item"
 mutate lib.sh 'then echo empty' 'then echo walk' "post-review.sh posts a walk that names nothing"
 mutate release.sh '[ -n "$why" ] || why=' 'true || why=' "release.sh does not say why the walk of a ready review does not count"
+mutate release.sh '$2 == "done" && tolower($4) !~ /^[*_ ]*released/ {' '$2 == "done" {' "a row marked released is marked again"
+mutate release.sh 'mark-row.sh" "$id" released "$tag."' 'mark-row.sh" "$id" released "$v."' "a row that shipped in an earlier tag is marked with the new one"
+mutate release.sh "sed '/^\$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)" "sed '/^\$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1)" "a row whose pull requests span two tags gets the first tag"
+mutate release.sh 'if [ -z "$c" ]; then tag=; break; fi' 'if [ -z "$c" ]; then continue; fi' "a row with a pull request that is not merged is marked"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

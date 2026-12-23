@@ -38,8 +38,11 @@
 # Writes (the tag push, the release entry) that fail are read back first: one that took place after all is not made
 # again; otherwise it is made again, three times in all (write_sure in lib.sh), and then the tool says how to finish by
 # hand (a tag without an entry is also what sync-check.sh reports as tag-without-release).
-# Then each row marked done with a pull request of this repository that this release brings is marked "Released" (the
-# address is compared with its owner and repository, in any letter case: a shared list holds rows of other repositories).
+# Then each done row that is not marked released yet and names pull requests of this repository (the address is compared
+# with its owner and repository, in any letter case: a shared list holds rows of other repositories) is marked "Released"
+# with the first vX.Y.Z tag that holds the squash merges of all of them: this tag, or an earlier one for work that shipped
+# before and was never marked. A row whose pull request is not in the tagged commit stays as it is. Each row is marked
+# once, and a second run changes nothing.
 # The release entry is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh).
 # Needs: git, gh, sha256sum or shasum. Exit: 0 released, 1 refused or failed, 2 usage error, 3 tag pushed, the release
 # not published yet.
@@ -102,16 +105,29 @@ check_release() {
   fi
 }
 
-# mark_rows: the rows this release brings, pull requests merged since the previous tag ("(#n)" in the squash subjects),
-# are marked released.
+# mark_rows: each done row that is not marked released yet and names pull requests of this repository is marked with the
+# first vX.Y.Z tag that holds the squash merge ("(#n)" at the end of its subject) of every one of them: this tag for work
+# it brings, an earlier tag for work that shipped before and was never marked. A row with a pull request that is not
+# merged into the tagged commit is left as it is. Each row is marked once, and a row marked released is not marked again,
+# so a second run changes nothing.
 mark_rows() {
-  range=$target; [ -z "$prev" ] || range="$prev..$target"
-  for n in $(git log --format=%s "$range" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p'); do
-    for id in $(rows | awk -F'\t' -v n="$n" -v R="$R" 'BEGIN { r = tolower(R); gsub(/[.]/, "[.]", r) }
-      $2 == "done" && tolower($4) ~ ("github[.]com/" r "/pull/" n "([^0-9]|$)") { print $1 }'); do
-      sh "$kit_dir/mark-row.sh" "$id" released "$v." >/dev/null && echo "row $id: released in $v"
+  git log --format='%H %s' "$target" >"$T/log"
+  rows | awk -F'\t' -v R="$R" 'BEGIN { r = tolower(R); gsub(/[.]/, "[.]", r) }
+    $2 == "done" && tolower($4) !~ /^[*_ ]*released/ { s = tolower($4); out = ""
+      while (match(s, "github[.]com/" r "/pull/[0-9]+")) { u = substr(s, RSTART, RLENGTH); sub(/.*\//, "", u); out = out " " u; s = substr(s, RSTART + RLENGTH) }
+      if (out != "") print $1 out }' >"$T/done"
+  while read -r id nums; do
+    tag=
+    for n in $nums; do
+      c=$(awk -v n="$n" 'index($0, "(#" n ")") && substr($0, length($0) - length(n) - 2) == "(#" n ")" { print $1; exit }' "$T/log")
+      if [ -z "$c" ]; then tag=; break; fi
+      first=$(git tag -l --contains "$c" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1)
+      [ -n "$first" ] || { tag=; break; }
+      tag=$(printf '%s\n%s\n' "$tag" "$first" | sed '/^$/d' | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)
     done
-  done
+    [ -n "$tag" ] || continue
+    sh "$kit_dir/mark-row.sh" "$id" released "$tag." </dev/null >/dev/null && echo "row $id: released in $tag"
+  done <"$T/done"
   echo "RELEASED $v"
 }
 

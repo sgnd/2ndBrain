@@ -208,6 +208,10 @@ You run the tools by path, from inside your product repository. The kit is never
    `sh $KIT/tools/release.sh v0.1.0 --finish`: it reads the release back and marks the rows. The same `--finish` follows
    an entry written by hand after a failed write.
 
+   Then the rows: each done row that is not marked released yet gets the first tag that holds the squash merges of all
+   its pull requests, the new tag or an earlier one for work that shipped before and was never marked. A row whose pull
+   request is not merged stays as it is. Each row is marked once, and a second run changes nothing.
+
    A deploy that runs on the tag checks it too: [A deploy never goes backwards](#a-deploy-never-goes-backwards).
 10. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
