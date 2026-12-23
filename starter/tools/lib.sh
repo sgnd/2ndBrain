@@ -417,22 +417,25 @@ review_check() {
 
 # walk_line_re <sha>: a line "Walk: <the flows walked and the edge cases> on <sha>", for grep -E and for the jq of gh
 # alike, read without letter case and without its start of line (each caller anchors it), with the same marks as
-# skills_line_re. It names something before "on <sha>": any character that is no blank and no mark, so a line may start
-# with a path ("Walk: /en/privacy at 1440 px ... on <sha>"). The sha is the full head sha, checked by the caller.
-walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*[[:blank:]]on[[:blank:]]+$1"; }
+# skills_line_re. A heading mark of one to three "#" and a blank may stand before it ("## Walk: ..."); a list item or a
+# quoted line does not count. It names something before "on <sha>": any character that is no blank and no mark, so a
+# line may start with a path ("Walk: /en/privacy at 1440 px ... on <sha>"). The sha is the full head sha, checked by the
+# caller.
+walk_line_re() { printf '%s' "(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*[[:blank:]]on[[:blank:]]+$1"; }
 
 # Why a review does not record the walk on <sha>, as a code, so that a refusal says why: walk_code <file> <sha> reads a
 # file (post-review.sh), walk_code_jq <sha> is the same test in jq on .body of a review (land.sh, release.sh), and
-# walk_reason <code> <sha> is the sentence. The codes: walk (it counts), none (no line "Walk:"), list (the line is a list
-# item), quoted (the line is quoted), empty (it names nothing before "on <sha>"), head (it does not end in "on <sha>":
-# another head, a short sha, or none).
-walk_label_re='[[:blank:]*_]*walk[*_]*:'
+# walk_reason <code> <sha> is the sentence, which ends with the form that counts. The codes: walk (it counts), none (no
+# line "Walk:"), list (the line is a list item), quoted (the line is quoted), heading (more than three "#", or no blank after them),
+# empty (it names nothing before "on <sha>"), head (it does not end in "on <sha>": another head, a short sha, or none).
+walk_label_re='(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:'
 walk_code() {
   if grep -qiE "^$(walk_line_re "$2")" "$1"; then echo walk
   elif grep -qiE "^$walk_label_re.*[[:blank:]]on[[:blank:]]+$2" "$1"; then echo empty
   elif grep -qiE "^$walk_label_re" "$1"; then echo head
   elif grep -qiE '^[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]].*walk[*_]*:' "$1"; then echo list
   elif grep -qiE '^[[:blank:]]*>.*walk[*_]*:' "$1"; then echo quoted
+  elif grep -qiE '^[[:blank:]]*#+[[:blank:]]*[*_]*walk[*_]*:' "$1"; then echo heading
   else echo none; fi
 }
 # shellcheck disable=SC2016  # a jq filter, not a shell text
@@ -441,17 +444,20 @@ walk_code_jq() {
     elif ($b | test("(^|\n)'"$walk_label_re"'[^\n]*[[:blank:]]on[[:blank:]]+'"$1"'"; "i")) then "empty"
     elif ($b | test("(^|\n)'"$walk_label_re"'"; "i")) then "head"
     elif ($b | test("(^|\n)[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]][^\n]*walk[*_]*:"; "i")) then "list"
-    elif ($b | test("(^|\n)[[:blank:]]*>[^\n]*walk[*_]*:"; "i")) then "quoted" else "none" end'
+    elif ($b | test("(^|\n)[[:blank:]]*>[^\n]*walk[*_]*:"; "i")) then "quoted"
+    elif ($b | test("(^|\n)[[:blank:]]*#+[[:blank:]]*[*_]*walk[*_]*:"; "i")) then "heading" else "none" end'
 }
 walk_reason() {
   case $1 in
-    none) echo "it has no line \"Walk:\"" ;;
-    list) echo "its \"Walk:\" line is a list item: write it as a line of its own" ;;
-    quoted) echo "its \"Walk:\" line is quoted: write it as a line of its own" ;;
-    empty) echo "its \"Walk:\" line names nothing before \"on $2\": name the flows walked and the edge cases" ;;
-    head) echo "its \"Walk:\" line does not end in \"on $2\" (another head, a short sha, or none): the walk is recorded on the full head sha" ;;
-    *) echo "its \"Walk:\" line counts" ;;
+    walk) echo "its \"Walk:\" line counts"; return 0 ;;
+    none) _wr="it has no line \"Walk:\"" ;;
+    list) _wr="its \"Walk:\" line is a list item" ;;
+    quoted) _wr="its \"Walk:\" line is quoted" ;;
+    heading) _wr="its \"Walk:\" line has a heading mark the walk does not take (more than three \"#\", or no blank after them)" ;;
+    empty) _wr="its \"Walk:\" line names nothing before \"on $2\"" ;;
+    *) _wr="its \"Walk:\" line does not end in \"on $2\" (another head, a short sha, or none)" ;;
   esac
+  echo "$_wr. The form that counts is a line of its own: Walk: <the flows walked and the edge cases> on $2 (the full head sha; \"#\", \"##\" or \"###\" and a blank may stand before it, a list mark or a quote may not)"
 }
 
 # walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the

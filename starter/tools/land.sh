@@ -51,7 +51,8 @@
 #      the edge-case list, with their results. products.<name>.require_walk = no (default yes) turns this off; another
 #      value, a deploy_paths that is no valid pattern, or files or a branch that cannot be read stop the tool. Such a
 #      head needs a ready review whatever require_review says. A ready review held for its walk says why its "Walk:"
-#      line does not count (walk_reason in lib.sh): none, a list item, quoted, nothing named, or not on this head.
+#      line does not count, and the form that does (walk_reason in lib.sh): none, a list item, quoted, a heading mark of
+#      more than three "#" or with no blank after it, nothing named, or not on this head. "#", "##" or "###" and a blank may stand before "Walk:".
 #   3. merge-when-green.sh: every check on the head passed, and every required check is there; with ci = none no check is
 #      read (--no-ci, after step 2). --without-check goes to it as given: it passes a check that is not required and never
 #      got a runner, posts that on the pull request before the merge, and the LANDED line names each such check and its
@@ -170,7 +171,7 @@ fi
 walk=$(walk_needed "$pr" "$sha") || no "$walk"
 LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(product)" -v wk="$walk" \
   -v wnone="$(walk_reason none "$sha")" -v wlist="$(walk_reason list "$sha")" -v wquoted="$(walk_reason quoted "$sha")" \
-  -v wempty="$(walk_reason empty "$sha")" -v whead="$(walk_reason head "$sha")" '
+  -v wempty="$(walk_reason empty "$sha")" -v whead="$(walk_reason head "$sha")" -v wheading="$(walk_reason heading "$sha")" '
   function verdict(l, speaks,   quoted) {
     l = tolower(l); quoted = (l ~ /^[^a-z]*>/); sub(/^[^a-z]+/, "", l); gsub(/[*_`#]/, "", l); gsub(/ +/, " ", l); sub(/^ /, "", l); sub(/ $/, "", l)
     if (quoted || l !~ /^verdict ?:/) return speaks == "speaks" ? "hold\ta text that speaks of a verdict or \"not ready\" without a verdict line land.sh can read" : ""
@@ -191,7 +192,7 @@ LC_ALL=C awk -F'\t' -v h="$sha" -v sk="$skills_line" -v ci="$ci" -v pk="$(produc
     if (sk == "yes" && w ~ /^ready/ && $8 != "skills") w = "hold\ta ready verdict without a line \"Skills read: <names>\""
     if (ci == "none" && w ~ /^ready/ && $9 != "gate") w = "hold\ta ready verdict without a line \"Local gate: passed on <head sha>: <commands>\" (products." pk ".ci is none)"
     if (wk != "" && w ~ /^ready/ && $10 != "walk") {
-      wy = ($10 == "list") ? wlist : ($10 == "quoted") ? wquoted : ($10 == "empty") ? wempty : ($10 == "head") ? whead : wnone
+      wy = ($10 == "list") ? wlist : ($10 == "quoted") ? wquoted : ($10 == "heading") ? wheading : ($10 == "empty") ? wempty : ($10 == "head") ? whead : wnone
       w = "hold\ta ready verdict without a line \"Walk: <the flows walked and the edge cases> on <head sha>\" (" wk "): " wy
     }
     # Newest by time, then by review id (GitHub ids rise with time). With no id there is no sure order: the hold wins.

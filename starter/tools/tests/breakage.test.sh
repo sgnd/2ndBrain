@@ -574,6 +574,9 @@ mutate release.sh '[ -z "$absent" ] || die' 'true || die' "release.sh takes a na
 mutate release.sh 'RELEASED $v${wol:+; without: $wol}' 'RELEASED $v' "the RELEASED line does not name the checks passed without"
 mutate lib.sh 'CANCELLED/completed/cancelled|FAILURE/completed/failure)' 'CANCELLED/completed/cancelled)' "a job no runner took that failed is not passed when named"
 mutate merge-when-green.sh 'case $st in CANCELLED|QUEUED|FAILURE) ;;' 'case $st in CANCELLED|QUEUED) ;;' "merge-when-green.sh refuses a named check that failed because no runner took it"
+mutate lib.sh '"(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:[*_' '"[[:blank:]*_]*walk[*_]*:[*_' "a walk line written as a heading does not count"
+mutate lib.sh 'then echo heading' 'then echo none' "post-review.sh does not say that the heading mark is the reason"
+mutate lib.sh '. The form that counts is a line of its own' '. Write it as a line' "a refused walk line does not say the form that counts"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

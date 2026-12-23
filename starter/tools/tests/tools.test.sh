@@ -2411,6 +2411,11 @@ t "land: a walk that names nothing before the head does not count" 1 'a ready ve
 present "land: it says the walk line names nothing" "its \"Walk:\" line names nothing before \"on $VH\""
 wready "$(printf 'Walk: /en/privacy and /id/privacy at 1440 and 390 px, light and dark, all passed on %s' "$VH")"
 t "land: a walk line that starts with a path counts" 0 "would squash-merge" landdry
+wready "$(printf '## Walk: install, update; edge cases: empty, offline, all passed on %s' "$VH")"
+t "land: a walk line written as a heading counts" 0 "would squash-merge" landdry
+wready "$(printf '#### Walk: install, all passed on %s' "$VH")"
+t "land: a walk line under four heading marks is held, and it says why" 1 'its "Walk:" line has a heading mark the walk does not take' landdry
+present "land: it says the form that counts" "The form that counts is a line of its own: Walk: <the flows walked and the edge cases> on $VH"
 # Trigger two: a change of a version heading of CHANGELOG.md.
 sed 's/^## Unreleased$/## v0.2.0 - 2026-12-07/' CHANGELOG.md >"$F/cl-release"
 wpr docs/cl-release CHANGELOG.md "$(cat "$F/cl-release")"; wready
@@ -2462,6 +2467,12 @@ printf 'Verdict: ready\n\nRead.\n\n- %s\n' "$(walkline "$VH")" >"$F/rvlist"
 t "post-review: a walk as a list item is refused, and it says why" 1 "line is a list item" sh "$tools/post-review.sh" "$V" "$F/rvlist"
 printf 'Verdict: ready\n\nRead.\n\nWalk: /en/privacy and /id/privacy at 1440 px, all passed on %s\n' "$VH" >"$F/rvpath"
 t "post-review: a walk line that starts with a path is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvpath"
+printf 'Verdict: ready\n\nRead.\n\n## Walk: install and update, all passed on %s\n' "$VH" >"$F/rvheading"
+t "post-review: a walk line written as a heading is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvheading"
+printf 'Verdict: ready\n\nRead.\n\n1. Walk: install, all passed on %s\n' "$VH" >"$F/rvnumber"
+printf 'Verdict: ready\n\nRead.\n\n#Walk: install, all passed on %s\n' "$VH" >"$F/rvnoblank"
+t "post-review: a heading mark with no blank after it is refused, and it says why" 1 'its "Walk:" line has a heading mark the walk does not take' sh "$tools/post-review.sh" "$V" "$F/rvnoblank"
+t "post-review: a numbered walk line is refused, and it says the form that counts" 1 "The form that counts is a line of its own: Walk: <the flows walked and the edge cases> on $VH" sh "$tools/post-review.sh" "$V" "$F/rvnumber"
 printf 'Verdict: ready\n\nRead.\n\n%s\n' "$(walkline "$VH")" >"$F/rvwalk"
 t "post-review: with the walk it is posted" 0 "REVIEWED" sh "$tools/post-review.sh" "$V" "$F/rvwalk"
 printf 'Verdict: not ready\n\nNo walk yet.\n' >"$F/rvwalknot"
@@ -2511,6 +2522,8 @@ t "release: a walk recorded on another commit does not count" 1 "no ready review
 present "release: it says why the walk of that review does not count" "(the ready review of maintainer: its \"Walk:\" line does not end in \"on $VH\""
 rv maintainer COMMENTED "$(printf 'Verdict: ready\n\nWalk: /en/privacy at 1440 px, all passed on %s' "$VH")"
 t "release: a walk line that starts with a path counts" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+norv; rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n### Walk: install, all passed on %s' "$VH")"
+t "release: a walk line written as a heading counts" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
 t "release: with a ready review that records the walk on the head the tag is made" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 # A squash merge that holds more than the walked head: main moved after the branch was made.

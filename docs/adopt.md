@@ -459,9 +459,11 @@ deploys needs a walk, recorded in its review:
   ```
 
   After `Walk:` any character that is no blank counts as the start, so the line may start with a path
-  (`Walk: /en/privacy and /id/privacy at 1440 and 390 px, ... on <sha>`). A line for another head or a short sha, a
-  list item, a quoted line, or one that names nothing before `on` does not count, and the refusal says which of these
-  it is. A reader who finds no walk on such a head gives a medium finding.
+  (`Walk: /en/privacy and /id/privacy at 1440 and 390 px, ... on <sha>`). It may be written as a heading: `#`, `##` or
+  `###` and a blank before `Walk:`. A line for another head or a short sha, a list item (`-`, `*`, `+` or a number), a
+  quoted line, a heading mark of more than three `#` or with no blank after it, or a line that names nothing before
+  `on` does not count; the refusal says which of these it is and the form that counts. A reader who finds no walk on
+  such a head gives a medium finding.
 
 `land.sh` holds such a head until a `Verdict: ready` review with that line is on it, whatever `require_review` says, and
 `post-review.sh` refuses to post a ready review without the line, when the head:

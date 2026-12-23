@@ -13,7 +13,8 @@
 # not count is refused with the reason and the fix, so it never sits on the pull request. On a head that releases or
 # deploys (walk_needed in lib.sh) a ready review needs a line of its own "Walk: <the flows walked and the edge cases> on
 # <head sha>" too: the recorded walk of every real user flow and the edge-case list, with their results.
-# When the walk is missing the refusal says why the "Walk:" line does not count (walk_reason in lib.sh).
+# When the walk is missing the refusal says why the "Walk:" line does not count and the form that does (walk_reason in
+# lib.sh); "#", "##" or "###" and a blank may stand before "Walk:".
 # A post that fails or times out is read back first (your reviews on the head, counted before the post): one that took
 # place after all is not posted again; otherwise it is posted again, three times in all (write_sure in lib.sh), and then
 # the tool prints the command that posts it by hand.
@@ -41,7 +42,7 @@ if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
   if [ -n "$walk" ]; then
     code=$(walk_code "$f" "$sha")
     [ "$code" = walk ] ||
-      die "land.sh counts a ready review of this head only with a recorded walk, because $walk, and $(walk_reason "$code" "$sha"). Write the flows walked and the edge cases, with their results, as a line of its own: Walk: <the flows walked and the edge cases> on $sha: nothing posted"
+      die "land.sh counts a ready review of this head only with a recorded walk, because $walk, and $(walk_reason "$code" "$sha") Nothing posted"
   fi
 fi
 author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
