@@ -21,8 +21,8 @@
 # row and it is still missing, the tool stops: "required check <name> never ran on <head>: was the job renamed or
 # removed?".
 # --without-check "<name>=<reason>" (may be given more than once) passes one check that is not required and never got a
-# runner: it is cancelled or queued, and its link is a GitHub Actions job of this repository, for this head and this
-# name, with no runner and no step. The name must be the check's name exactly; a name that is not a check on the head is
+# runner: it is cancelled, queued, or failed because no runner took its job, and its link is a GitHub Actions job of this
+# repository, for this head and this name, with no runner and no step (without_job in lib.sh). The name must be the check's name exactly; a name that is not a check on the head is
 # refused at the first read of the checks. The tool prints each such check, and before the merge call it posts a comment on
 # the pull request that names the head, each check and its reason (public on a public repository). Naming a required
 # check, a check that is not on the head or a check in any other state is a refusal.
@@ -48,25 +48,17 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 usage='usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run] [--no-ci] [--without-check "<name>=<reason>"]...'
-tab=$(printf '\t'); nl='
-'
-# wo: the checks named with --without-check, one "<name><tab><reason>" a line. A name or reason that is empty or holds a
-# tab or a line break is a usage error.
-pr=; sha=; noci=0; wo=; next=
+# wo: the checks named with --without-check (without_add in lib.sh).
+pr=; sha=; noci=0; next=
 for a in "$@"; do
-  if [ -n "$next" ]; then
-    next=; n=${a%%=*}; r=${a#*=}
-    case $a in *"$tab"*|*"$nl"*) n= ;; *=*) ;; *) n= ;; esac
-    { [ -n "$n" ] && [ -n "$r" ]; } || { echo "$usage" >&2; exit 2; }
-    wo="$wo$n$tab$r$nl"; continue
-  fi
+  if [ -n "$next" ]; then next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue; fi
   case $a in --dry-run) dry=1 ;; --no-ci) noci=1 ;; --without-check) next=1 ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$pr" ]; then pr=$a; else sha=$a; fi ;; esac
 done
 { [ -z "$next" ] && [ -n "$sha" ]; } || { echo "$usage" >&2; exit 2; }
 need_number "$pr"
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "give the full 40-character head sha, not $sha"
-R=$(repo); b=$(branch); min=$(pkey min_checks 1); required=$(pkey required_checks ""); neutral=$(pkey neutral_squash no)
+R=$(repo); b=$(branch); min=$(pkey min_checks 1); neutral=$(pkey neutral_squash no)
 case $neutral in yes|no) ;; *) die "products.$(product).neutral_squash is \"$neutral\": write yes or no" ;; esac
 ci=$(ci_mode) || die "$ci"
 if [ "$ci" = none ] && [ "$noci" = 0 ]; then die "products.$(product).ci is none: no check can be green, so land.sh merges it after it has read the local gate of a ready review. No merge"; fi
@@ -103,53 +95,11 @@ base=$(field baseRefName)
 [ "$base" = "$b" ] || die "the base is $base, not $b: no merge"
 draft=$(field isDraft)
 [ "$draft" = false ] || die "still a draft: no merge"
-# gh_names <label> <path> <filter>: the check names one read of GitHub gives, every page of it, one per line, in $names.
-# Each page starts with a marker line, so an empty answer is told apart from a page with no name. Branch protection
-# that is not there is no failure; the answer 403 of a plan without rules is no rules known, noted in $no403. Any other
-# read that fails (also on a later page) or answers nothing stops the tool: a 403 for a rate limit, a 403 for a token
-# without the right, and every other answer, each with its reason.
-no403=; mark=kit-page-read
-gh_names() {
-  _rc=0; _out=$(kit_gh api "$2" --paginate -q "\"$mark\", ($3)" 2>"$T/err") || _rc=$?
-  if [ "$_rc" = 0 ] && [ "$(printf '%s\n' "$_out" | head -1)" = "$mark" ]; then
-    names=$(printf '%s\n' "$_out" | grep -vxF "$mark" || true); return 0
-  fi
-  names=
-  if grep -q 'Branch not protected' "$T/err"; then return 0; fi
-  _e=$(head -1 "$T/err" | cut -c1-120); [ -n "$_e" ] || _e="an empty answer"
-  if grep -q '(HTTP 403)' "$T/err"; then
-    if grep -qi 'rate limit' "$T/err"; then die "GitHub answered 403 for $1: a rate limit ($_e): try again later. No merge"; fi
-    if grep -qiE 'upgrade to github pro|make this repository public' "$T/err"; then no403="${no403:+$no403 and }for $1"; return 0; fi
-    die "could not read $1: GitHub answered 403 ($_e): give the token the right to read it. No merge"
-  fi
-  die "could not read $1 ($_e): try again. No merge"
-}
-# The required checks: from GitHub, else from products.<name>.required_checks, else none.
-# reqs: one required check name per line (names in required_checks are separated by commas and may hold spaces).
-reqs=$(printf '%s\n' "$required" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d')
-if [ "$noci" = 0 ]; then
-  gh_names "the rules of $b" "repos/$R/rules/branches/$b?per_page=100" '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context'
-  rnames=$names
-  gh_names "the branch protection of $b" "repos/$R/branches/$b/protection/required_status_checks" '.contexts[]?, .checks[]?.context'
-  pnames=$names
-  gnames=$(printf '%s\n%s\n' "$rnames" "$pnames" | sed '/^$/d' | sort -u)
-  why="GitHub names no required check for $b"
-  [ -z "$no403" ] || why="GitHub answered 403 $no403 (no rules to read on the plan of this repository)"
-  if [ -n "$gnames" ]; then
-    if [ -n "$rnames" ] && [ -n "$pnames" ]; then from="the rules and the branch protection of $b"
-    elif [ -n "$rnames" ]; then from="the rules of $b"; else from="the branch protection of $b"; fi
-    reqs=$gnames
-    say "required checks from GitHub ($from): $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
-    [ -z "$no403" ] || say "$why"
-  elif [ -n "$reqs" ]; then
-    say "required checks from products.$(product).required_checks, because $why: $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
-  else
-    say "no check is required, because $why and products.$(product).required_checks is not set: every check decides, and at least $min must pass"
-  fi
-fi
+# The required checks of the base (required_checks in lib.sh): $reqs, one name a line.
+required_checks "$b" "$noci"
 req_names() { printf '%s\n' "$reqs" | sed '/^$/d'; }
 if [ -s "$T/wo" ]; then
-  r=$(req_names | grep -xF -f "$T/wo" | head -1 || true)
+  r=$(without_required)
   [ -z "$r" ] || die "\"$r\" is a required check: --without-check passes only a check that is not required. No merge"
 fi
 # live: the lines of $states, without the checks named with --without-check (those are proved below).
@@ -206,23 +156,15 @@ else
       [ -s "$T/one" ] || die "\"$n\" is not a check on $sha: no merge"
       # The link comes last: tab is a blank for read, so an empty first field would shift the others.
       while IFS=$tab read -r st _ link; do
-        case $st in CANCELLED|QUEUED) ;;
-          *) die "\"$n\" is $st on $sha: --without-check passes only a check that is cancelled or queued and never got a runner. No merge" ;; esac
+        case $st in CANCELLED|QUEUED|FAILURE) ;;
+          *) die "\"$n\" is $st on $sha: --without-check passes only a check that is cancelled, queued or failed and never got a runner. No merge" ;; esac
         job=$(printf '%s\n' "$link" | sed -n 's#^https://github\.com/\([^/]*/[^/]*\)/actions/runs/[0-9][0-9]*/job/\([0-9][0-9]*\)\(?.*\)\{0,1\}$#\1 \2#p')
         { [ -n "$job" ] && [ "$(printf '%s' "${job% *}" | tr '[:upper:]' '[:lower:]')" = "$lr" ]; } ||
           die "cannot show that \"$n\" never got a runner: its link is not a job of $R (${link:-no link}). No merge"
         id=${job#* }
-        j=$(gh_read api "repos/$R/actions/jobs/$id" -q '[(.name // "-"), (.head_sha // "-"), (.status // "-"), (.conclusion // "-"),
-          ((.runner_id // 0) | tostring), (if (.runner_name // "") == "" then "-" else .runner_name end), ((.steps // []) | length | tostring)] | @tsv' </dev/null) ||
+        j=$(gh_read api "repos/$R/actions/jobs/$id" -q "$job_fields" </dev/null) ||
           die "could not read the job of \"$n\" (repos/$R/actions/jobs/$id): try again. No merge"
-        IFS=$tab read -r jn jh js jc jrid jrn jst <<EOF
-$j
-EOF
-        { [ "$jn" = "$n" ] && [ "$jh" = "$sha" ]; } || die "job $id is not the job of \"$n\" on $sha (it is \"$jn\" on $jh): no merge"
-        { [ "$jrid" = 0 ] && [ "$jrn" = - ] && [ "$jst" = 0 ]; } ||
-          die "\"$n\" got a runner or ran a step (job $id: runner $jrn, $jst steps): --without-check passes only a check that never got a runner. No merge"
-        case $st/$js/$jc in QUEUED/queued/-|CANCELLED/completed/cancelled) ;;
-          *) die "\"$n\" is $st, but its job $id is $js (conclusion $jc): no merge" ;; esac
+        whynot=$(without_job "$n" "$st" "$j" "$sha" "$id") || die "$whynot: no merge"
         was=$st
       done <"$T/one"
       say "passes without the check \"$n\", which never got a runner: $why"

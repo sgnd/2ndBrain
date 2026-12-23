@@ -131,7 +131,8 @@ You run the tools by path, from inside your product repository. The kit is never
      stops it. A required check that never reports (its job was renamed or removed) stops the merge as soon as no
      other check runs on two reads in a row: "required check <name> never ran on <head>: was the job renamed or
      removed?".
-   - A check that is not required and never got a runner (cancelled, or queued with no runner and no step) holds the
+   - A check that is not required and never got a runner (cancelled, queued, or failed because no runner took its job
+     ("The job was not acquired by Runner"), each with no runner and no step) holds the
      merge too, until you name it: `land.sh <PR> <sha> --without-check "<exact name>=<reason>"` (once per check; the
      name exactly as the check shows it, letter case and spaces included). The tool proves it from the check's GitHub
      Actions job (this repository, this head, this name, no runner, no step) and refuses a required check, a check
@@ -216,6 +217,12 @@ You run the tools by path, from inside your product repository. The kit is never
    Then the rows: each done row that is not marked released yet gets the first tag that holds the squash merges of all
    its pull requests, the new tag or an earlier one for work that shipped before and was never marked. A row whose pull
    request is not merged stays as it is. Each row is marked once, and a second run changes nothing.
+
+   A job of a run on the default branch that never got a runner makes its run fail, and so stops the tag. Name it the
+   way you name it for `land.sh`: `release.sh v0.1.0 notes.md --without-check "<exact name>=<reason>"`. The same rules
+   hold (the same code in `lib.sh`): a required check, a name that is no job of a run that is not green, and a job that
+   ran a step are refused, and every other job that is not green still stops the tag. The tool says each check it
+   passes without, and the RELEASED line names them with their reasons.
 
    A deploy that runs on the tag checks it too: [A deploy never goes backwards](#a-deploy-never-goes-backwards).
 10. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it

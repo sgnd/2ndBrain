@@ -12,6 +12,7 @@
 kit_name=${0##*/}
 kit_dir=$(cd "$(dirname "$0")" && pwd)
 dry=0
+tab=$(printf '\t')
 
 die() { echo "$kit_name: $*" >&2; exit 1; }
 say() { echo "$kit_name: $*"; }
@@ -69,6 +70,99 @@ comment_there() { _cn=$(comments_with "$_cp" "$_cm" "$_ct") || return 1; [ "$_cn
 comments_with() {
   _co=$(kit_gh pr view "$1" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv') || return 1
   printf '%s\n' "$_co" | KIT_TEXT=$3 awk -F'\t' -v me="$2" '$1 == me && $2 == ENVIRON["KIT_TEXT"] { n++ } END { print n + 0 }'
+}
+
+# The checks GitHub must see pass. Each read that fails stops the tool, its reason ending in $kit_stop (default "No
+# merge"; release.sh says "No tag").
+kit_stop="No merge"; kit_mark=kit-page-read; no403=
+# gh_names <label> <path> <filter>: the check names one read of GitHub gives, every page of it, one per line, in $names.
+# Each page starts with a marker line, so an empty answer is told apart from a page with no name. Branch protection
+# that is not there is no failure; the answer 403 of a plan without rules is no rules known, noted in $no403. Any other
+# read that fails (also on a later page) or answers nothing stops the tool: a 403 for a rate limit, a 403 for a token
+# without the right, and every other answer, each with its reason.
+gh_names() {
+  _rc=0; _out=$(kit_gh api "$2" --paginate -q "\"$kit_mark\", ($3)" 2>"$T/err") || _rc=$?
+  if [ "$_rc" = 0 ] && [ "$(printf '%s\n' "$_out" | head -1)" = "$kit_mark" ]; then
+    names=$(printf '%s\n' "$_out" | grep -vxF "$kit_mark" || true); return 0
+  fi
+  names=
+  if grep -q 'Branch not protected' "$T/err"; then return 0; fi
+  _e=$(head -1 "$T/err" | cut -c1-120); [ -n "$_e" ] || _e="an empty answer"
+  if grep -q '(HTTP 403)' "$T/err"; then
+    if grep -qi 'rate limit' "$T/err"; then die "GitHub answered 403 for $1: a rate limit ($_e): try again later. $kit_stop"; fi
+    if grep -qiE 'upgrade to github pro|make this repository public' "$T/err"; then no403="${no403:+$no403 and }for $1"; return 0; fi
+    die "could not read $1: GitHub answered 403 ($_e): give the token the right to read it. $kit_stop"
+  fi
+  die "could not read $1 ($_e): try again. $kit_stop"
+}
+# required_checks <branch> [<no CI: 1>]: the required checks of the branch in $reqs, one name a line: those GitHub names
+# (the rules and the classic branch protection), else products.<name>.required_checks (names separated by commas, which
+# may hold spaces), else none. It says where they come from. With a second word 1 (no CI) GitHub is not read.
+required_checks() {
+  reqs=$(printf '%s\n' "$(pkey required_checks "")" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d')
+  if [ "${2:-0}" = 0 ]; then
+    gh_names "the rules of $1" "repos/$R/rules/branches/$1?per_page=100" '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context'
+    rnames=$names
+    gh_names "the branch protection of $1" "repos/$R/branches/$1/protection/required_status_checks" '.contexts[]?, .checks[]?.context'
+    pnames=$names
+    gnames=$(printf '%s\n%s\n' "$rnames" "$pnames" | sed '/^$/d' | sort -u)
+    why="GitHub names no required check for $1"
+    [ -z "$no403" ] || why="GitHub answered 403 $no403 (no rules to read on the plan of this repository)"
+    if [ -n "$gnames" ]; then
+      if [ -n "$rnames" ] && [ -n "$pnames" ]; then from="the rules and the branch protection of $1"
+      elif [ -n "$rnames" ]; then from="the rules of $1"; else from="the branch protection of $1"; fi
+      reqs=$gnames
+      say "required checks from GitHub ($from): $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
+      [ -z "$no403" ] || say "$why"
+    elif [ -n "$reqs" ]; then
+      say "required checks from products.$(product).required_checks, because $why: $(printf '%s\n' "$reqs" | paste -sd, - | sed 's/,/, /g')"
+    else
+      say "no check is required, because $why and products.$(product).required_checks is not set: every check decides, and at least $(pkey min_checks 1) must pass"
+    fi
+  fi
+}
+
+# without_add <value>: one --without-check value "<name>=<reason>" added to $wo, one "<name><tab><reason>" a line.
+# Returns 1 for a name or reason that is empty or holds a tab or a line break: the caller says how to use it.
+wo=
+without_add() {
+  case $1 in *"$tab"*|*"
+"*) return 1 ;; *=*) ;; *) return 1 ;; esac
+  _an=${1%%=*}; _ar=${1#*=}
+  { [ -n "$_an" ] && [ -n "$_ar" ]; } || return 1
+  wo="$wo$_an$tab$_ar
+"
+}
+
+# without_required: the first check named with --without-check that is a required check ($reqs), or nothing. Such a
+# check is never passed without.
+without_required() {
+  printf '%s' "$wo" | cut -f1 | while IFS= read -r _n; do
+    if printf '%s\n' "$reqs" | grep -qxF -e "$_n"; then printf '%s\n' "$_n"; break; fi
+  done
+}
+
+# job_fields: the jq filter that gives one job of GitHub Actions as the line without_job reads: name, head sha, status,
+# conclusion, runner id, runner name and the number of steps, tab separated, "-" for an empty field.
+# shellcheck disable=SC2034  # read by the tools that source this file
+job_fields='[(.name // "-"), (.head_sha // "-"), (.status // "-"), (.conclusion // "-"), ((.runner_id // 0) | tostring),
+  (if (.runner_name // "") == "" then "-" else .runner_name end), ((.steps // []) | length | tostring)] | @tsv'
+
+# without_job <name> <state> <job line> <sha> <job id>: the proof that a check named with --without-check never got a
+# runner, for merge-when-green.sh (and so land.sh) and release.sh alike. The job (a line of job_fields) is the job of
+# that name on that sha, has no runner and no step, and is queued, cancelled, or failed because no runner took it
+# ("The job was not acquired by Runner"); <state> is the state of the check (QUEUED, CANCELLED or FAILURE) and must
+# agree with it. Prints nothing and returns 0 when it holds, else prints why and returns 1. A job that ran a step and
+# failed is never passed.
+without_job() {
+  IFS=$tab read -r _jn _jh _js _jc _jrid _jrn _jst <<EOF
+$3
+EOF
+  { [ "$_jn" = "$1" ] && [ "$_jh" = "$4" ]; } || { echo "job $5 is not the job of \"$1\" on $4 (it is \"$_jn\" on $_jh)"; return 1; }
+  { [ "$_jrid" = 0 ] && [ "$_jrn" = - ] && [ "$_jst" = 0 ]; } || {
+    echo "\"$1\" got a runner or ran a step (job $5: runner $_jrn, $_jst steps): --without-check passes only a check that never got a runner"; return 1; }
+  case $2/$_js/$_jc in QUEUED/queued/-|CANCELLED/completed/cancelled|FAILURE/completed/failure) return 0 ;; esac
+  echo "\"$1\" is $2, but its job $5 is $_js (conclusion $_jc)"; return 1
 }
 
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.

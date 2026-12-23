@@ -31,6 +31,8 @@
 # links (lines "<check name><tab><link>": with --json holding link, `pr checks` prints "<state><tab><name><tab><link>" for
 # each line of checks/<sha>, the link empty when the file has none for that name), jobs/<id> (the JSON
 # `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the tool's -q filter with jq; no file: HTTP 404).
+# runjobs/<run id> (the JSON `api repos/<owner>/<repo>/actions/runs/<run id>/jobs` answers, {"jobs": [...]}, run through
+# the tool's -q filter with jq; no file: HTTP 404). runs/<commit> lines are "<name>:<status>:<conclusion>[:<run id>]".
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
 # fails once as on a time-out, with no answer; the file goes), where <write> is
@@ -197,6 +199,9 @@ case $cmd in
     [ ! -e "$D/protection-fails" ] || { cat "$D/protection-fails" >&2; [ -s "$D/protection-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
     [ -e "$D/protection" ] || { echo '{"message":"Branch not protected","status":"404"}'; echo "gh: Branch not protected (HTTP 404)" >&2; exit 1; }
     jq -r "$q" "$D/protection" ;;
+  "api repos/"*/actions/runs/*/jobs*) j=${cmd#*/actions/runs/}; j=${j%%/*}
+    [ -f "$D/runjobs/$j" ] || { echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+    jq -r "$q" "$D/runjobs/$j" ;;
   "api repos/"*/actions/jobs/*) j=${cmd##*/}
     [ -f "$D/jobs/$j" ] || { echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
     jq -r "$q" "$D/jobs/$j" ;;

@@ -700,6 +700,34 @@ cp "$F/notes/gaps.md" "${F:?}/gaps-before"
 t "release: a second run of the same release" 0 "RELEASED v0.2.0" sh "$tools/release.sh" v0.2.0 --finish
 t "release: changes nothing in the list" 0 - cmp -s "$F/gaps-before" "$F/notes/gaps.md"
 
+# ---------------------------------------------------------------- release: a job that never got a runner
+# runjob <run id> <name> <conclusion> <steps> [<runner>]: one more job of that run on the head of main.
+runjob() {
+  f="$STUB_DIR/runjobs/$1"; mkdir -p "$STUB_DIR/runjobs"; [ -f "$f" ] || echo '{"jobs":[]}' >"$f"
+  jq --arg n "$2" --arg c "$3" --argjson s "$4" --arg r "${5:-}" --arg h "$(git --git-dir="$STUB_BARE" rev-parse main)" --argjson i "$(( $(jq '.jobs | length' "$f") + 900 ))" \
+    '.jobs += [{id: $i, name: $n, head_sha: $h, status: "completed", conclusion: $c, runner_id: (if $r == "" then 0 else 7 end), runner_name: $r, steps: [range($s) | {name: "step"}]}]' "$f" >"${f:?}.new" && mv "${f:?}.new" "${f:?}"
+}
+fx relrunner
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+M=$(git --git-dir="$STUB_BARE" rev-parse main)
+printf 'CI:completed:success:76\nMac:completed:failure:77\n' >"$STUB_DIR/runs/$M"
+runjob 77 "mac build" failure 0
+t "release: a run that failed only for a job that never got a runner still stops the tag without the name" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: --without-check passes a job that never got a runner" 0 'passes without the check "mac build", which never got a runner: no macOS runner today' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no macOS runner today"
+t "release: --without-check without a reason is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build"
+t "release: --without-check with --finish is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 --finish --without-check "mac build=x"
+t "release: a name that is no job of a run that is not green is refused" 1 '"linux" is no job of a run on main' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner" --without-check "linux=no runner"
+printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"mac build"}]}}]\n' >"$STUB_DIR/rules"
+t "release: a required check is never passed without" 1 '"mac build" is a required check: --without-check passes only a check that is not required. No tag' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+rm "${STUB_DIR:?}/rules"
+runjob 77 "lint" failure 3 runner-1
+t "release: another job that ran and failed in the same run is refused" 1 'the job "lint" of the run 77 is failure. No tag' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+t "release: a job that ran a step is never passed without" 1 '"lint" got a runner or ran a step' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner" --without-check "lint=flaky"
+rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" cancelled 0
+t "release: tags with a cancelled job that never got a runner, and the RELEASED line names it" 0 'RELEASED v0.1.0; without: "mac build" (no macOS runner today)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build=no macOS runner today"
+present "release: it said so before the tag" 'passes without the check "mac build", which never got a runner: no macOS runner today'
+
 # ---------------------------------------------------------------- check-deploy: a deploy never goes backwards
 fx deploy
 git tag -a v0.1.0 -m v0.1.0; c1=$(git rev-parse HEAD)
@@ -1575,6 +1603,11 @@ printf 'SUCCESS test\nCANCELLED mac build\n' >"$STUB_DIR/checks/$WPH"; job "mac 
 t "merge-when-green: named, a cancelled check that never got a runner passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=cancelled before a runner took it"
 job "mac build" "$WPH" completed cancelled 5 "mac-1" 4
 t "merge-when-green: a cancelled check that had a runner is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=cancelled"
+# A job no runner took ("The job was not acquired by Runner") fails with no runner and no step.
+printf 'SUCCESS test\nFAILURE mac build\n' >"$STUB_DIR/checks/$WPH"; job "mac build" "$WPH" completed failure 0 "" 0
+t "merge-when-green: named, a failed check that no runner took passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=not acquired by a runner"
+job "mac build" "$WPH" completed failure 5 "mac-1" 3
+t "merge-when-green: a failed check that ran steps is refused" 1 '"mac build" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=flaky"
 for s in FAILURE SUCCESS IN_PROGRESS; do
   printf 'SUCCESS test\n%s mac build\n' "$s" >"$STUB_DIR/checks/$WPH"; job "mac build" "$WPH" queued "" null "" 0
   t "merge-when-green: naming a $s check is refused" 1 "\"mac build\" is $s" sh "$tools/merge-when-green.sh" "$WP" "$WPH" --dry-run --without-check "mac build=no runner"

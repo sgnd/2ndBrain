@@ -17,7 +17,10 @@
 #     one (no tag goes backwards);
 #   - a tag of that name in this checkout that origin does not have (a tag made by hand): look at it and delete it first;
 #   - a head of origin/<default branch> whose CI runs are not all finished and green (a green pull request run
-#     is not enough).
+#     is not enough). --without-check "<name>=<reason>" (more than once allowed) passes a job of a finished run that is
+#     not required and never got a runner, with the rules of land.sh (without_job in lib.sh): no runner, no step, and
+#     queued, cancelled or failed because no runner took it. A required check, a name that is no such job, a job that ran
+#     a step, and every other job that is not green are refused. Each one is said, and the RELEASED line names it.
 #   - with products.<name>.require_walk yes (the default), a head of origin/<default branch> that is no squash merge of
 #     a pull request, that holds other changes than the head of that pull request (its tree differs: main moved before
 #     the merge), or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
@@ -51,13 +54,15 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z> <notes file> [<asset> ...] [--dry-run], or sh release.sh <vX.Y.Z> --finish'
-v=; notes=; assets=; finish=
+usage='usage: sh release.sh <vX.Y.Z> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]..., or sh release.sh <vX.Y.Z> --finish'
+v=; notes=; assets=; finish=; next=; kit_stop="No tag"
 for a in "$@"; do
-  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; -*) echo "$usage" >&2; exit 2 ;;
+  if [ -n "$next" ]; then next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue; fi
+  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=1 ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
-if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$notes" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }
+[ -z "$next" ] || { echo "$usage" >&2; exit 2; }
+if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$notes" ] && [ "$dry" = 0 ] && [ -z "$wo" ]; } || { echo "$usage" >&2; exit 2; }
 else [ -n "$notes" ] || { echo "$usage" >&2; exit 2; }; fi
 printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || die "the version is vX.Y.Z, not $v"
 mode=$(pkey release_entry tool)
@@ -141,7 +146,7 @@ mark_rows() {
     [ -n "$tag" ] || continue
     sh "$kit_dir/mark-row.sh" "$id" released "$tag." </dev/null >/dev/null && echo "row $id: released in $tag"
   done <"$T/done"
-  echo "RELEASED $v"
+  echo "RELEASED $v${wol:+; without: $wol}"
   tag_said
 }
 
@@ -179,10 +184,41 @@ fi
 if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
   die "a tag $v is in this checkout, but not on origin (made by hand?): look at it (git show $v), delete it (git tag -d $v), then run again"
 fi
-runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$target" --json name,status,conclusion -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion)"' | tr '\n' ' ')
+runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$target" --json name,status,conclusion,databaseId -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion):\(.databaseId)"' | tr '\n' ' ')
 [ -n "$runs" ] || die "no CI run on $b at $target: no tag"
-printf '%s\n' "$runs" | tr ' ' '\n' | sed '/^$/d' | grep -vqE ':completed:(success|skipped|neutral)$' &&
-  die "CI on $b at $target is not all finished and green: $runs"
+bad=$(printf '%s\n' "$runs" | tr ' ' '\n' | sed '/^$/d' | grep -vE ':completed:(success|skipped|neutral)(:[0-9]*)?$' || true)
+# --without-check "<name>=<reason>": a run that is finished and not green only for jobs named so, each of which never got
+# a runner (without_job in lib.sh, the rules merge-when-green.sh and land.sh apply), does not stop the tag. A required
+# check, a name that is no job of these runs, a job that ran a step, and any other job that is not green are refused.
+wol=
+if [ -n "$bad" ]; then
+  [ -n "$wo" ] || die "CI on $b at $target is not all finished and green: $runs"
+  required_checks "$b"
+  r=$(without_required)
+  [ -z "$r" ] || die "\"$r\" is a required check: --without-check passes only a check that is not required. No tag"
+  : >"$T/seen"
+  for line in $bad; do
+    case $line in *:completed:*) ;; *) die "CI on $b at $target is not all finished: $runs" ;; esac
+    id=${line##*:}
+    case $id in ''|*[!0-9]*) die "cannot read the id of the run $line: no tag" ;; esac
+    gh_read -e api "repos/$R/actions/runs/$id/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/jobs" ||
+      die "could not read the jobs of the run $id: try again. No tag"
+    while IFS= read -r line2; do
+      jid=${line2%%"$tab"*}; j=${line2#*"$tab"}; jn=${j%%"$tab"*}
+      jc=$(printf '%s\n' "$j" | cut -f4)
+      case $jc in success|skipped|neutral) continue ;; esac
+      why=$(printf '%s' "$wo" | N=$jn awk -F'\t' '$1 == ENVIRON["N"] { print $2; exit }')
+      [ -n "$why" ] || die "CI on $b at $target is not green: the job \"$jn\" of the run $id is $jc. No tag"
+      st=$(printf '%s' "$jc" | tr '[:lower:]' '[:upper:]')
+      whynot=$(without_job "$jn" "$st" "$j" "$target" "$jid") || die "$whynot. No tag"
+      printf '%s\n' "$jn" >>"$T/seen"
+      say "passes without the check \"$jn\", which never got a runner: $why"
+      wol="$wol${wol:+, }\"$jn\" ($why)"
+    done <"$T/jobs"
+  done
+  absent=$(printf '%s' "$wo" | cut -f1 | grep -vxF -f "$T/seen" | head -1 || true)
+  [ -z "$absent" ] || die "\"$absent\" is no job of a run on $b at $target that is not green: no tag"
+fi
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
 for f in $assets; do [ -f "$f" ] || die "no asset $f"; done
 # The walk: with products.<name>.require_walk yes (the default) the tagged commit is the squash merge of a pull request
