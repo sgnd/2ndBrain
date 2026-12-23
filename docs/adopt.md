@@ -243,9 +243,16 @@ You run the tools by path, from inside your product repository. The kit is never
 
    A job of a run on the default branch that never got a runner makes its run fail, and so stops the tag. Name it the
    way you name it for `land.sh`: `release.sh v0.1.0 notes.md --without-check "<exact name>=<reason>"`. The same rules
-   hold (the same code in `lib.sh`): a required check, a name that is no job of a run that is not green, and a job that
-   ran a step are refused, and every other job that is not green still stops the tag. The tool says each check it
-   passes without, and the RELEASED line names them with their reasons.
+   hold (the same code in `lib.sh`): a required check is refused, and so is a job that got a runner or ran a step, also
+   one cancelled after that. Every other job that is not green still stops the tag. A name that is no job of CI on the
+   head is refused with the list of its jobs, so a typo never passes, and so is a job that passed there. With
+   `release_entry` `workflow` the same name may be a job of a run of the tag, which only exists after the push, so
+   there the tool says such a name with the jobs of the head and keeps it for the runs of the tag. In a public
+   repository a reason that holds private text is refused. The tool says each check it passes without, the RELEASED
+   line names them with their reasons, and the notes it writes get a line of their own right before the `Rollback:`
+   line: `Not run: "<name>" (<reason>)`, several separated by commas. Your notes file is not changed. With
+   `release_entry` `workflow` the line goes into a draft the tool publishes with your notes; a release the workflow
+   published itself keeps its own notes, and only the RELEASED line names the check.
 
    A deploy that runs on the tag checks it too: [A deploy never goes backwards](#a-deploy-never-goes-backwards).
 10. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
