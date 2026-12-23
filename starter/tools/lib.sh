@@ -3,8 +3,9 @@
 # read by org.awk. No tool holds a name, an address or a repository of its own.
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
-# KIT_WAIT (seconds between two reads of a check, default 30), KIT_TRIES (reads before giving up, default 120),
-# KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see read_again, default 5),
+# KIT_WAIT (seconds between two reads of a check, or of a release a workflow writes, default 30), KIT_TRIES (reads
+# before giving up, default 120), KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
+# read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
 
@@ -40,6 +41,35 @@ gh_read() {
   return "$_rc"
 }
 gh_once() { _gr=0; _go=$(kit_gh "$@") || _gr=$?; [ "$_gr" = 0 ] && { [ "$_ge" = 1 ] || [ -n "$_go" ]; }; }
+
+# write_sure <done command> <write command ...>: a write (to GitHub, or a push) that may fail or time out after it took
+# place. When the write fails, the done command first reads whether it happened after all (read_again: GitHub may not
+# show it at once), and only when it did not is the write made again: three writes in all, KIT_WRITE_WAIT seconds
+# apart (default 5). Returns 0 when the write took place, 1 when not: the caller then prints the command that finishes
+# it by hand. The done command reads only (kit_gh, git ls-remote), never gh_read, which shares the counter of read_again.
+write_sure() {
+  _wd=$1; shift; _wn=0
+  while :; do
+    "$@" && return 0
+    read_again "$_wd" && return 0
+    _wn=$((_wn + 1)); [ "$_wn" -lt 3 ] || return 1
+    sleep "${KIT_WRITE_WAIT:-5}"
+  done
+}
+
+# comment_sure <pr number> <text>: posts a comment of one line on a pull request of $R as write_sure does: a post that
+# fails is read back (your comments with exactly this text, counted before the post) before it is made again.
+comment_sure() {
+  _cp=$1; _ct=$2; _cm=$(kit_login) || return 1
+  _cb=$(comments_with "$_cp" "$_cm" "$_ct") || return 1
+  write_sure comment_there kit_gh pr comment "$_cp" -R "$R" -b "$_ct"
+}
+comment_there() { _cn=$(comments_with "$_cp" "$_cm" "$_ct") || return 1; [ "$_cn" -gt "$_cb" ]; }
+# comments_with <pr number> <login> <text>: how many comments of that login on the pull request read exactly so.
+comments_with() {
+  _co=$(kit_gh pr view "$1" -R "$R" --json comments -q '.comments[] | [.author.login, (.body | gsub("[\r\n\t]+"; " "))] | @tsv') || return 1
+  printf '%s\n' "$_co" | KIT_TEXT=$3 awk -F'\t' -v me="$2" '$1 == me && $2 == ENVIRON["KIT_TEXT"] { n++ } END { print n + 0 }'
+}
 
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.
 run() { if [ "$dry" = 1 ]; then echo "dry-run: $*"; else "$@"; fi; }
@@ -293,8 +323,42 @@ review_check() {
 
 # walk_line_re <sha>: a line "Walk: <the flows walked and the edge cases> on <sha>", for grep -E and for the jq of gh
 # alike, read without letter case and without its start of line (each caller anchors it), with the same marks as
-# skills_line_re. It names something before "on <sha>", and the sha is the full head sha, checked by the caller.
-walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[[:alnum:]].*[[:blank:]]on[[:blank:]]+$1"; }
+# skills_line_re. It names something before "on <sha>": any character that is no blank and no mark, so a line may start
+# with a path ("Walk: /en/privacy at 1440 px ... on <sha>"). The sha is the full head sha, checked by the caller.
+walk_line_re() { printf '%s' "[[:blank:]*_]*walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*[[:blank:]]on[[:blank:]]+$1"; }
+
+# Why a review does not record the walk on <sha>, as a code, so that a refusal says why: walk_code <file> <sha> reads a
+# file (post-review.sh), walk_code_jq <sha> is the same test in jq on .body of a review (land.sh, release.sh), and
+# walk_reason <code> <sha> is the sentence. The codes: walk (it counts), none (no line "Walk:"), list (the line is a list
+# item), quoted (the line is quoted), empty (it names nothing before "on <sha>"), head (it does not end in "on <sha>":
+# another head, a short sha, or none).
+walk_label_re='[[:blank:]*_]*walk[*_]*:'
+walk_code() {
+  if grep -qiE "^$(walk_line_re "$2")" "$1"; then echo walk
+  elif grep -qiE "^$walk_label_re.*[[:blank:]]on[[:blank:]]+$2" "$1"; then echo empty
+  elif grep -qiE "^$walk_label_re" "$1"; then echo head
+  elif grep -qiE '^[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]].*walk[*_]*:' "$1"; then echo list
+  elif grep -qiE '^[[:blank:]]*>.*walk[*_]*:' "$1"; then echo quoted
+  else echo none; fi
+}
+# shellcheck disable=SC2016  # a jq filter, not a shell text
+walk_code_jq() {
+  printf '%s' '((.body // "") | gsub("\r"; "")) as $b | if ($b | test("(^|\n)'"$(walk_line_re "$1")"'"; "i")) then "walk"
+    elif ($b | test("(^|\n)'"$walk_label_re"'[^\n]*[[:blank:]]on[[:blank:]]+'"$1"'"; "i")) then "empty"
+    elif ($b | test("(^|\n)'"$walk_label_re"'"; "i")) then "head"
+    elif ($b | test("(^|\n)[[:blank:]]*([-+*]|[0-9]+[.)])[[:blank:]][^\n]*walk[*_]*:"; "i")) then "list"
+    elif ($b | test("(^|\n)[[:blank:]]*>[^\n]*walk[*_]*:"; "i")) then "quoted" else "none" end'
+}
+walk_reason() {
+  case $1 in
+    none) echo "it has no line \"Walk:\"" ;;
+    list) echo "its \"Walk:\" line is a list item: write it as a line of its own" ;;
+    quoted) echo "its \"Walk:\" line is quoted: write it as a line of its own" ;;
+    empty) echo "its \"Walk:\" line names nothing before \"on $2\": name the flows walked and the edge cases" ;;
+    head) echo "its \"Walk:\" line does not end in \"on $2\" (another head, a short sha, or none): the walk is recorded on the full head sha" ;;
+    *) echo "its \"Walk:\" line counts" ;;
+  esac
+}
 
 # walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the
 # recorded walk of every real user flow and the edge-case list, because the head releases or deploys: a branch

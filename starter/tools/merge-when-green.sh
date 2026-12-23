@@ -36,7 +36,9 @@
 # the checks are read again, three reads in all, KIT_WAIT seconds apart, before it gives up; "no checks" is said only
 # when gh answers that the head has none ("no checks reported", after the same three reads). After the merge call GitHub
 # may not have the state or the merge commit yet: a read of either that fails or answers empty is read again, three
-# reads in all, KIT_READ_WAIT seconds apart (default 5), before exit 3.
+# reads in all, KIT_READ_WAIT seconds apart (default 5), before exit 3. The comment that names the checks passed without,
+# and the merge call, are writes: one that fails is read back first and made again only when it did not take place,
+# three times in all (write_sure in lib.sh).
 # products.<name>.ci = none (a product without CI): it refuses, because no check is no green. land.sh calls it with
 # --no-ci after it has read the local gate a ready review records on this head; the base, draft and head checks still run.
 # --no-ci without that setting, or with --without-check, is a usage error.
@@ -239,14 +241,16 @@ fi
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($passed)"; exit 0; fi
 # The record of the checks passed without comes before the merge call, so no merge happens without it.
 if [ -n "$without" ]; then
-  kit_gh pr comment "$pr" -R "$R" -b "merge-when-green: merging $sha without the checks that are not required and never got a runner: $without" >/dev/null 2>&1 ||
-    die "could not post the checks passed without on pull request $pr: no merge"
+  comment_sure "$pr" "merge-when-green: merging $sha without the checks that are not required and never got a runner: $without" >/dev/null 2>&1 ||
+    die "could not post the checks passed without on pull request $pr (three tries, each read back): no merge"
 fi
+# A merge call that fails is read back (the state) before it is made again, three calls in all (write_sure in lib.sh).
+merged() { [ "$(kit_gh pr view "$pr" -R "$R" --json state -q .state 2>/dev/null)" = MERGED ]; }
 if [ "$neutral" = yes ]; then
   ttl=$(field title)
-  kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" --subject "$ttl (#$pr)" --body "" >/dev/null 2>&1 || true
+  write_sure merged kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" --subject "$ttl (#$pr)" --body "" >/dev/null 2>&1 || true
 else
-  kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
+  write_sure merged kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
 fi
 # The state and the merge commit after the merge call: GitHub may not have them yet, so a read that fails or answers
 # empty is read again (gh_read). One that still has no answer is no answer: exit 3, the change may be merged.

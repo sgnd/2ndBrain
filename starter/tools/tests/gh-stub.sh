@@ -9,7 +9,7 @@
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
-# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), perm-fails (any file: no permission can be read), reviews-fail (the number of the page of reviews that cannot be read, or offline: no answer at all), checks-then-review (a review that is added right after the first read of the checks), checks-next (what the checks say from the second read on), pr-view-fails/<field> (`pr view --json <field>` exits 1), login (who the stub is logged in as, default maintainer), release-create-fails (any file),
+# exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), perm-fails (any file: no permission can be read), reviews-fail (the number of the page of reviews that cannot be read, or offline: no answer at all), checks-then-review (a review that is added right after the first read of the checks), checks-next (what the checks say from the second read on), pr-view-fails/<field> (`pr view --json <field>` exits 1), login (who the stub is logged in as, default maintainer),
 # pr/<n>/created (the creation time `pr list --state open` prints, default: when the stub made the pull request),
 # pr/<n>/commits (one commit date per line, oldest first: the `api graphql` query `commits(last: 1)` prints the last one,
 # `commits(first: 1)` the first), checks-fail (one line per read of the checks, before the real answer: "empty" answers
@@ -29,9 +29,16 @@
 # write; right after a `pr create`, a `pr review` or a `release create` the next read of it answers as before the write
 # (`pr list --head` nothing, the reviews without the new one, `release view` exits 1).
 # links (lines "<check name><tab><link>": with --json holding link, `pr checks` prints "<state><tab><name><tab><link>" for
-# each line of checks/<sha>, the link empty when the file has none for that name), comment-fails (any file: `pr comment`
-# exits 1), jobs/<id> (the JSON `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the
-# tool's -q filter with jq; no file: HTTP 404).
+# each line of checks/<sha>, the link empty when the file has none for that name), jobs/<id> (the JSON
+# `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the tool's -q filter with jq; no file: HTTP 404).
+# Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
+# fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
+# fails once as on a time-out, with no answer; the file goes), where <write> is
+# issue-create, issue-close, pr-create, pr-comment, pr-review, pr-merge or release-create.
+# Releases: release/<tag>/ holds notes, title (default the tag), draft (default false) and the asset files; `release view`
+# answers tagName and body as text and every other field through the tool's -q filter with jq (name, isDraft, body,
+# assets). release-pending/<tag>/ is a release a workflow writes: it becomes release/<tag>/ at the read of `release view`
+# after release-pending-reads (a number, default 0) reads that find nothing.
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -65,6 +72,13 @@ while [ $# -gt 0 ]; do
 done
 # shellcheck disable=SC2086  # positional words on purpose
 set -- $pos
+# wfail <write>: the knobs write-fails/<write> and write-fails-once/<write> fail that write before it is made. wtimeout <write>: the knob
+# write-timeout/<write> fails it once after it was made, as a time-out does, and goes.
+wfail() {
+  [ ! -e "$D/write-fails/$1" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+  [ ! -e "$D/write-fails-once/$1" ] || { rm "${D:?}/write-fails-once/$1"; echo "gh: HTTP 502" >&2; exit 1; }
+}
+wtimeout() { [ ! -e "$D/write-timeout/$1" ] || { rm "${D:?}/write-timeout/$1"; echo "gh: Post \"https://api.github.com/graphql\": context deadline exceeded" >&2; exit 1; }; }
 # wrote: a write just happened; with the knob lag the next read of it is stale.
 wrote() { [ ! -e "$D/lag" ] || : >"$D/lagging"; }
 # stale: true once, for the first read after a write under lag.
@@ -77,19 +91,23 @@ case $cmd in
     [ ! -e "$D/repo-view-fails" ] || { echo "gh: HTTP 401" >&2; exit 1; }
     case $json in visibility) cat "$D/visibility" 2>/dev/null || echo PUBLIC ;; defaultBranchRef) echo main ;; nameWithOwner) echo "$STUB_REPO" ;; esac ;;
   "issue create")
+    wfail issue-create
     n=$(num); mkdir -p "$D/issue/$n"; echo OPEN >"$D/issue/$n/state"; printf '%s\n' "$title" >"$D/issue/$n/title"
+    wtimeout issue-create
     echo "https://github.com/$R/issues/$n" ;;
   "issue view")
     r=$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')
     if [ -z "$r" ] || [ "$r" = "$(printf '%s' "$STUB_REPO" | tr '[:upper:]' '[:lower:]')" ]; then cat "$D/issue/$1/state"
     else cat "$D/other/$r/$1" 2>/dev/null || { echo "gh: Could not resolve to an issue with the number of $1." >&2; exit 1; }; fi ;;
-  "issue close") echo CLOSED >"$D/issue/$1/state" ;;
+  "issue close") wfail issue-close; echo CLOSED >"$D/issue/$1/state"; wtimeout issue-close ;;
   "issue list")
     for d in "$D"/issue/*; do [ -d "$d" ] || continue; printf '%s\t%s\t%s\n' "${d##*/}" "$(cat "$d/state")" "$(cat "$d/title")"; done ;;
   "pr create")
+    wfail pr-create
     n=$(num); p="$D/pr/$n"; mkdir -p "$p"
     echo "$head" >"$p/head"; echo "$base" >"$p/base"; printf '%s\n' "$title" >"$p/title"; cp "$bodyf" "${p:?}/body"
     echo "$draft" >"$p/draft"; echo OPEN >"$p/state"; : >"$p/reviews"; login >"$p/author"; date -u +%Y-%m-%dT%H:%M:%SZ >"$p/created"; wrote
+    wtimeout pr-create
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
@@ -121,8 +139,8 @@ case $cmd in
       files) git --git-dir="$G" diff --name-only "main...$h" ;;
       headRefName) cat "$p/head" ;;
     esac ;;
-  "pr comment") [ ! -e "$D/comment-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
-    printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments" ;;
+  "pr comment") wfail pr-comment
+    printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments"; wtimeout pr-comment ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
   "pr checks")
     if [ -s "$D/checks-fail" ]; then
@@ -142,10 +160,11 @@ case $cmd in
     if [ -e "$D/checks-then-review" ]; then cat "$D/checks-then-review" >>"$D/pr/$1/reviews"; rm "${D:?}/checks-then-review"; fi
     if [ -e "$D/checks-next" ]; then mv "${D:?}/checks-next" "${c:?}"; fi
     exit "$rc" ;;
-  "pr review") if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; 
+  "pr review") wfail pr-review; if [ -f "$D/review-commit" ]; then c=$(cat "$D/review-commit"); else c=$(headsha "$1"); fi; 
     jq -nc --arg c "$c" --arg l "$(login)" --rawfile b "$bodyf" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson i "$(num)" \
-      '{id: $i, user: {login: $l}, body: $b, state: "COMMENTED", submitted_at: $t, commit_id: $c}' >>"$D/pr/$1/reviews"; wrote ;;
+      '{id: $i, user: {login: $l}, body: $b, state: "COMMENTED", submitted_at: $t, commit_id: $c}' >>"$D/pr/$1/reviews"; wrote; wtimeout pr-review ;;
   "pr merge")
+    wfail pr-merge
     p="$D/pr/$1"; h=$(headsha "$1")
     [ "$sha" = "$h" ] || { echo "head moved" >&2; exit 1; }
     w=$(mktemp -d "${TMPDIR:-/tmp}/stub-merge.XXXXXX") || exit 1; [ -n "$w" ] && [ -d "$w" ] || exit 1
@@ -155,7 +174,8 @@ case $cmd in
       git push -q origin HEAD:main )
     m=$(git --git-dir="$G" rev-parse refs/heads/main); rm -rf "${w:?}"
     echo "$h" >"$p/headsha"; echo MERGED >"$p/state"; echo "$m" >"$p/merge"
-    cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m" ;;
+    cat "$D/main-run" 2>/dev/null >"$D/runs/$m" || echo "CI:completed:success" >"$D/runs/$m"
+    wtimeout pr-merge ;;
   "api user") login ;;
   "api graphql")
     [ ! -e "$D/pr-commits-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
@@ -203,13 +223,24 @@ case $cmd in
   "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;
   "release create")
     v=$1; shift
-    [ ! -e "$D/release-create-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    wfail release-create
     git --git-dir="$G" rev-parse -q --verify "refs/tags/$v" >/dev/null || { echo "tag $v not found" >&2; exit 1; }
-    mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"
-    for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done; wrote ;;
+    mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"; printf '%s\n' "$title" >"$D/release/$v/title"
+    for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done; wrote; wtimeout release-create ;;
   "release view")
-    [ -d "$D/release/$1" ] && ! stale || exit 1
-    case $json in tagName) echo "$1" ;; body) cat "$D/release/$1/notes" ;; esac ;;
+    if [ ! -d "$D/release/$1" ] && [ -d "$D/release-pending/$1" ]; then
+      left=$(cat "$D/release-pending-reads" 2>/dev/null || echo 0)
+      if [ "$left" -le 0 ]; then mv "${D:?}/release-pending/$1" "${D:?}/release/$1"; else echo $((left - 1)) >"$D/release-pending-reads"; fi
+    fi
+    if [ ! -d "$D/release/$1" ] || stale; then echo "release not found" >&2; exit 1; fi
+    r="$D/release/$1"
+    case $json in
+      tagName) echo "$1" ;;
+      body) cat "$r/notes" ;;
+      *) a=0; for f in "$r"/*; do case ${f##*/} in notes|title|draft) ;; *) [ ! -e "$f" ] || a=$((a + 1)) ;; esac; done
+        jq -n --arg n "$(cat "$r/title" 2>/dev/null || echo "$1")" --argjson d "$(cat "$r/draft" 2>/dev/null || echo false)" \
+          --rawfile b "$r/notes" --argjson a "$a" '{name: $n, isDraft: $d, body: $b, assets: [range($a) | {name: "asset"}]}' | jq -r "$q" ;;
+    esac ;;
   "release list") for d in "$D"/release/*; do [ -d "$d" ] && echo "${d##*/}"; done; true ;;
   *) echo "gh-stub: no stand-in for: $cmd" >&2; exit 1 ;;
 esac

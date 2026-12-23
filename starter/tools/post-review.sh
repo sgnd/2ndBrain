@@ -13,6 +13,10 @@
 # not count is refused with the reason and the fix, so it never sits on the pull request. On a head that releases or
 # deploys (walk_needed in lib.sh) a ready review needs a line of its own "Walk: <the flows walked and the edge cases> on
 # <head sha>" too: the recorded walk of every real user flow and the edge-case list, with their results.
+# When the walk is missing the refusal says why the "Walk:" line does not count (walk_reason in lib.sh).
+# A post that fails or times out is read back first (your reviews on the head, counted before the post): one that took
+# place after all is not posted again; otherwise it is posted again, three times in all (write_sure in lib.sh), and then
+# the tool prints the command that posts it by hand.
 # The review is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh): GitHub may not show
 # it at once. Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
 set -eu
@@ -34,15 +38,28 @@ printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "could not read the head o
 why=$(review_check "$f" "$sha") || die "$why: nothing posted"
 if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
   walk=$(walk_needed "$pr" "$sha") || die "$walk: nothing posted"
-  [ -z "$walk" ] || grep -qiE "^$(walk_line_re "$sha")" "$f" ||
-    die "land.sh counts a ready review of this head only with a recorded walk, because $walk: write the flows walked and the edge cases, with their results, as a line of its own: Walk: <the flows walked and the edge cases> on $sha: nothing posted"
+  if [ -n "$walk" ]; then
+    code=$(walk_code "$f" "$sha")
+    [ "$code" = walk ] ||
+      die "land.sh counts a ready review of this head only with a recorded walk, because $walk, and $(walk_reason "$code" "$sha"). Write the flows walked and the edge cases, with their results, as a line of its own: Walk: <the flows walked and the edge cases> on $sha: nothing posted"
+  fi
 fi
 author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
-if [ "$(kit_login)" = "$author" ]; then
+me=$(kit_login)
+if [ "$me" = "$author" ]; then
   say "NOTE: you are the author of this pull request: this review records the read, but the kit cannot prove it is independent. GitHub does not let an author approve; with one account the same person wrote and read the change"
 fi
 if [ "$dry" = 1 ]; then echo "dry-run: would post $(wc -c <"$f" | tr -d ' ') characters on $R#$pr (head $sha)"; exit 0; fi
-kit_gh pr review "$pr" -R "$R" --comment --body-file "$f" >/dev/null
+# mine: how many reviews of yours are on the head. A post that fails is read back: one more than before means it took
+# place after all, and it is not posted twice (write_sure in lib.sh).
+mine() {
+  _o=$(kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | select(.commit_id == "'"$sha"'" and .user.login == "'"$me"'") | .id') || return 1
+  printf '%s\n' "$_o" | grep -c '[0-9]' || true
+}
+before=$(mine) || die "cannot read the reviews of pull request $pr: nothing posted"
+posted() { _m=$(mine) || return 1; [ "$_m" -gt "$before" ]; }
+write_sure posted kit_gh pr review "$pr" -R "$R" --comment --body-file "$f" >/dev/null ||
+  die "the review could not be posted (three tries, each read back): post it by hand: gh pr review $pr -R $R --comment --body-file $f"
 last_review() {
   got=$(kit_gh api "repos/$R/pulls/$pr/reviews?per_page=100" --paginate -q '.[] | "\(.commit_id) \(.user.login)"' | tail -1 | cut -d' ' -f1) || got=
   [ "$got" = "$sha" ]
