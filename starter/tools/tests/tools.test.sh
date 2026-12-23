@@ -556,6 +556,7 @@ rm "${STUB_DIR:?}/lag"
 t "release: the tag is on the remote" 0 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
 t "release: checksums.txt names the asset with its SHA-256" 0 "app-linux" cat "$STUB_DIR/release/v0.1.0/checksums.txt"
 t "release: the title is the tag alone" 0 "--title v0.1.0" grep -- "release create" "$STUB_DIR/calls"
+t "release: notes with no check passed without get no Not run line" 0 - cmp -s "$F/notes-ok" "$STUB_DIR/release/v0.1.0/notes"
 t "release: the same tag again" 1 "exists already" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 t "release: a version below the newest tag" 1 "is not above the newest tag" sh "$tools/release.sh" v0.0.9 "$F/notes-ok"
 
@@ -883,12 +884,25 @@ printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
 printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
 M=$(git --git-dir="$STUB_BARE" rev-parse main)
 printf 'CI:completed:success:76\nMac:completed:failure:77\n' >"$STUB_DIR/runs/$M"
-runjob 77 "mac build" failure 0
+runjob 77 "mac build" failure 0; runjob 76 "test" success 3 runner-1
 t "release: a run that failed only for a job that never got a runner still stops the tag without the name" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 t "release: --without-check passes a job that never got a runner" 0 'passes without the check "mac build", which never got a runner: no macOS runner today' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no macOS runner today"
 t "release: --without-check without a reason is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build"
 t "release: --without-check with --finish is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 --finish --without-check "mac build=x"
-t "release: a name that is no job of a run that is not green is refused" 1 '"linux" is no job of a run on main' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner" --without-check "linux=no runner"
+t "release: a name that is no job of CI on main is refused, a typo too" 1 "\"linux\" is no job of CI on main at $M (jobs: test, mac build): check the name. No tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner" --without-check "linux=no runner"
+t "release: a named job that passed on main is refused" 1 "\"test\" passed on main at $M (success): --without-check names only a check that did not run. Leave it out. No tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner" --without-check "test=flaky"
+t "release: a reason with private text is refused before anything is read of CI" 1 "private text" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=Secret Project Q"
+t "release: the dry run says the line the notes get" 0 'dry-run: the notes written get the line: Not run: "mac build" (no runner)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" cancelled 2 runner-1
+t "release: a named job that was cancelled after it ran steps is refused" 1 '"mac build" got a runner or ran a step (job 900: runner runner-1, 2 steps)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" failure 0
+printf 'CI:completed:success:76\n' >"$STUB_DIR/runs/$M"
+t "release: on a green main a name that is no job is refused, never left aside" 1 "\"mac build\" is no job of CI on main at $M (jobs: test): check the name. No tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+t "release: on a green main a named job that passed is refused" 1 "\"test\" passed on main at $M (success)" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "test=flaky"
+runjob 76 "flaky" failure 0
+t "release: a named job that is not green only in a run that ended green is refused" 1 "\"flaky\" is not green only in a run on main at $M that ended green, so it holds no tag: leave it out. No tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "flaky=allowed to fail"
+rm "${STUB_DIR:?}/runjobs/76"; runjob 76 "test" success 3 runner-1
+printf 'CI:completed:success:76\nMac:completed:failure:77\n' >"$STUB_DIR/runs/$M"
 printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"mac build"}]}}]\n' >"$STUB_DIR/rules"
 t "release: a required check is never passed without" 1 '"mac build" is a required check: --without-check passes only a check that is not required. No tag' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
 rm "${STUB_DIR:?}/rules"
@@ -904,6 +918,9 @@ absent "release: it does not state the merge rule of min_checks" "at least 1 mus
 rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" cancelled 0
 t "release: tags with a cancelled job that never got a runner, and the RELEASED line names it" 0 'RELEASED v0.1.0; without: "mac build" (no macOS runner today)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build=no macOS runner today"
 present "release: it said so before the tag" 'passes without the check "mac build", which never got a runner: no macOS runner today'
+t "release: the release notes name the check not run and its reason" 0 'Not run: "mac build" (no macOS runner today)' cat "$STUB_DIR/release/v0.1.0/notes"
+t "release: that line is a paragraph of its own right before the Rollback line, which stays last" 0 - sh -c "printf 'Notes.\n\nNot run: \"mac build\" (no macOS runner today)\n\nRollback: install the version before.\n' | cmp -s - '$STUB_DIR/release/v0.1.0/notes'"
+t "release: the notes file itself is not changed" 0 - sh -c "printf 'Notes.\n\nRollback: install the version before.\n' | cmp -s - '$F/notes-ok'"
 
 # ---------------------------------------------------------------- release: the runs of the tag, read late, red or without a runner
 # runsof <file> <id:name:status:conclusion> ...: the workflow runs of a tag as `run list` answers them.
@@ -945,9 +962,13 @@ t "release: a run of the tag with a job that never got a runner stops the tool w
 t "release: --finish with the name passes it and publishes the draft" 0 'RELEASED v0.4.0; without: "mac build" (no macOS runner)' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --finish --without-check "mac build=no macOS runner"
 present "release: it says so" 'passed without: "mac build" (no macOS runner)'
 t "release: that draft is published" 0 "false" cat "$STUB_DIR/release/v0.4.0/draft"
+t "release: with the notes, which name the job of the tag not run" 0 'Not run: "mac build" (no macOS runner)' cat "$STUB_DIR/release/v0.4.0/notes"
 newhead ranstep; wfdraft release v0.5.0 true ''
 runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 51:Lint:completed:failure; runjob 51 lint failure 3 runner-1
+printf 'CI:completed:success:60\n' >"$STUB_DIR/runs/$(git rev-parse HEAD)"; runjob 60 test success 3 runner-1
+t "release: with workflow a named job that passed on the head is said and kept for the runs of the tag" 0 "\"test\" passed on main at $(git rev-parse HEAD) (success): it is kept for the runs of the tag v0.5.0" sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --dry-run --without-check "test=flaky"
 t "release: a named job of a run of the tag that ran a step is refused" 1 '"lint" got a runner or ran a step' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --without-check "lint=flaky"
+present "release: with workflow a name that is no job on the head is said and kept for the runs of the tag" "\"lint\" is no job of CI on main at $(git rev-parse HEAD) (jobs: test): it is kept for the runs of the tag v0.5.0"
 t "release: and its draft is not edited" 0 "0" calls "release edit v0.5.0 -R"
 runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 52:Deploy:completed:startup_failure; echo '{"jobs":[]}' >"$STUB_DIR/runjobs/52"
 t "release: a run of the tag with no job named is refused, though a name is given" 1 'the workflow run "Deploy" of v0.5.0 ended startup_failure: https://github.com/demo/app/actions/runs/52 (no job of it is named)' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --finish --without-check "lint=flaky"
