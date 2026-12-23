@@ -653,12 +653,26 @@ t "release: waits for the release of the workflow and reads it back" 0 "release 
 present "release: and marks the rows" "RELEASED v0.1.0"
 t "release: with release_entry workflow the tool writes no entry" 0 "0" calls "release create"
 newhead two; pending v0.2.0 v0.2.0 false 'Notes.\n\nRollback: install v0.1.0.' 9 app-linux
-t "release: a release not published in time says the tag is pushed and how to finish" 3 "tag pushed, release not published yet: no published release of v0.2.0 after 3 reads. When it is published, finish with: sh $tools/release.sh v0.2.0 --finish" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+t "release: a release not published in time says the tag is pushed and how to finish" 3 "tag pushed, release not published yet: no release of v0.2.0 after 3 reads. When it is published, finish with: sh $tools/release.sh v0.2.0 --finish" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
 t "release: the tag is on origin" 0 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.2.0
 echo 0 >"$STUB_DIR/release-pending-reads"
 t "release: --finish reads it back once it is published" 0 "RELEASED v0.2.0" sh "$tools/release.sh" v0.2.0 --finish
-newhead three; pending v0.3.0 v0.3.0 true 'Notes.\n\nRollback: install v0.2.0.' 0 app-linux
-t "release: a draft is not published" 3 "release not published yet" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+# A workflow that leaves a draft with the assets: release.sh writes the notes and the title into it and publishes it.
+newhead three; pending v0.3.0 "Draft of the workflow" true '' 0 app-linux; echo sums >"$STUB_DIR/release-pending/v0.3.0/checksums.txt"
+t "release: a draft of the workflow gets the notes and is published" 0 "RELEASED v0.3.0" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+present "release: it names the assets of the draft and the checksum file" "with 2 assets: app-linux, checksums.txt (checksums: checksums.txt)"
+t "release: the draft is published" 0 "false" cat "$STUB_DIR/release/v0.3.0/draft"
+t "release: its notes are the notes given" 0 "Rollback: install the version before." cat "$STUB_DIR/release/v0.3.0/notes"
+t "release: its title is the tag" 0 "v0.3.0" cat "$STUB_DIR/release/v0.3.0/title"
+t "release: it created no release" 0 "0" calls "release create"
+newhead four; pending v0.4.0 v0.4.0 true '' 0
+t "release: a draft with no assets is not published" 1 "the draft release of v0.4.0 has no assets: the workflow attaches them. Nothing was published" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+t "release: it stays a draft" 0 "true" cat "$STUB_DIR/release/v0.4.0/draft"
+t "release: --finish waits for a draft someone else publishes" 3 "the release of v0.4.0 is still a draft after 3 reads" sh "$tools/release.sh" v0.4.0 --finish
+rm -r "${STUB_DIR:?}/release/v0.4.0"
+newhead five; pending v0.5.0 v0.5.0 true '' 0 app-linux; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-edit"
+t "release: a draft that cannot be published names the command" 1 "Publish it by hand: gh release edit v0.5.0 -R demo/app --title v0.5.0 --notes-file $F/notes-ok --draft=false" sh "$tools/release.sh" v0.5.0 "$F/notes-ok"
+rm "${STUB_DIR:?}/write-fails/release-edit"
 rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 "Release 0.3.0" false 'Notes.\n\nRollback: install v0.2.0.' 0 app-linux
 t "release: a release whose title is not the tag alone is refused" 1 "is titled \"Release 0.3.0\", not the tag alone" sh "$tools/release.sh" v0.3.0 --finish
 rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 v0.3.0 false 'Notes.\n\nRollback: install v0.2.0.' 0
@@ -666,7 +680,7 @@ t "release: a release of the workflow with no assets is refused" 1 "the release 
 rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 v0.3.0 false 'Notes only.' 0 app-linux
 t "release: a release of the workflow without a Rollback line is refused" 1 "the notes of the release of v0.3.0 have no line 'Rollback:" sh "$tools/release.sh" v0.3.0 --finish
 printf '| `products.app.release_entry` | both |\n' >>"$KIT_ORG"
-t "release: release_entry other than tool or workflow stops the tool" 1 "products.app.release_entry is tool or workflow, not both" sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --dry-run
+t "release: release_entry other than tool or workflow stops the tool" 1 "products.app.release_entry is tool or workflow, not both" sh "$tools/release.sh" v0.6.0 "$F/notes-ok" --dry-run
 
 # ---------------------------------------------------------------- release: the rows a release marks
 # A row is marked with the first tag that holds the squash merges of all its pull requests, once; a second run changes

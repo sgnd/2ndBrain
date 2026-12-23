@@ -208,9 +208,12 @@ You run the tools by path, from inside your product repository. The kit is never
    Who writes the release entry is `products.<name>.release_entry`. With `tool` (the default) `release.sh` writes it.
    Assets come from your disk: build them from the tagged commit first. With `workflow` your repository's release
    workflow writes it when the tag arrives (it signs, attests and attaches the assets), and `release.sh` names no asset
-   files. It pushes the tag, waits for the release (`KIT_TRIES` reads, `KIT_WAIT` seconds apart), and reads it back:
-   published (no draft), titled with the tag, with assets and a `Rollback:` line in its notes. When it is not published
-   in time the tool says "tag pushed, release not published yet" and exits 3. When the release is out, run
+   files and never creates a release. It pushes the tag and waits for the release (`KIT_TRIES` reads, `KIT_WAIT`
+   seconds apart). A workflow that publishes the release: the tool reads it back. A workflow that leaves a draft with
+   the packages: the tool reads the asset list (and names a checksum file when there is one), writes your notes and the
+   title (the tag) into the draft and publishes it. Either way it then reads back: published (no draft), titled with
+   the tag, with assets and a `Rollback:` line in its notes. A draft without assets is not published. When no release
+   comes in time the tool says "tag pushed, release not published yet" and exits 3. When the release is out, run
    `sh $KIT/tools/release.sh v0.1.0 --finish`: it reads the release back and marks the rows. The same `--finish` follows
    an entry written by hand after a failed write.
 

@@ -32,10 +32,13 @@
 #     with them. The assets are the files you name, from your disk: nothing ties them to the tagged commit, so build
 #     them from that commit first.
 #   workflow: the repository's own release workflow writes it when the tag arrives (it signs, attests and attaches the
-#     assets), so release.sh names no asset files and writes no entry. After the push it reads the release up to
-#     KIT_TRIES times, KIT_WAIT seconds apart (default 120 and 30), until it is published (no draft), then checks that its
-#     title is the tag, that it has assets and that its notes hold a line "Rollback:". Not published in time: it says
-#     "tag pushed, release not published yet" with the command to finish later (--finish), and exits 3.
+#     assets), so release.sh names no asset files and never creates a release. After the push it reads the release up to
+#     KIT_TRIES times, KIT_WAIT seconds apart (default 120 and 30). A workflow that publishes the release: it is read
+#     back. A workflow that leaves a draft with the assets: release.sh reads the asset list (and names a checksum file
+#     when there is one), writes the notes and the title (the tag) into the draft and publishes it. Then it checks that
+#     the release is published, that its title is the tag, that it has assets and that its notes hold a line
+#     "Rollback:". No release in time: it says "tag pushed, release not published yet" with the command to finish later
+#     (--finish), and exits 3. --finish waits for a draft to be published by someone else; it writes no notes.
 # --finish reads back a release written later (by the workflow, or by hand after a failed write): published, titled with
 # the tag, a line "Rollback:" in its notes, and with workflow its assets; then it marks the rows.
 # After the push, and as the last line of every run that pushed or finished, the tool says what origin shows, read back:
@@ -100,14 +103,31 @@ tag_said() {
   if [ -n "$_tc" ]; then echo "tag $v exists on origin at $_tc"; else echo "tag $v was NOT created on origin"; fi
 }
 
-# check_release <need assets>: the release of $v is published, titled with the tag, has a line "Rollback:" in its notes,
-# and, when asked, assets. It waits for it to be published (a workflow writes it): KIT_TRIES reads, KIT_WAIT seconds apart.
+# check_release <need assets> [publish]: the release of $v is published, titled with the tag, has a line "Rollback:" in
+# its notes, and, when asked, assets. It waits for the release of the workflow: KIT_TRIES reads, KIT_WAIT seconds apart.
+# With "publish" (a run with notes) a draft the workflow left is finished here: its assets are read back (it must have
+# some), then the notes ($nf) and the title (the tag) are written into it and it is published (write_sure in lib.sh).
+# Without it (--finish) a draft is waited for until someone publishes it.
 check_release() {
   _n=0
-  until [ "$(kit_gh release view "$v" -R "$R" --json isDraft -q .isDraft 2>/dev/null)" = false ]; do
+  while :; do
+    _d=$(kit_gh release view "$v" -R "$R" --json isDraft -q .isDraft 2>/dev/null) || _d=
+    if [ "$_d" = false ]; then break; fi
+    if [ "$_d" = true ] && [ "${2:-}" = publish ]; then
+      _as=$(gh_read -e release view "$v" -R "$R" --json assets -q '.assets[].name') || die "cannot read the assets of the draft release of $v"
+      [ -n "$_as" ] || die "the draft release of $v has no assets: the workflow attaches them. Nothing was published"
+      _cs=$(printf '%s\n' "$_as" | grep -iE 'checksum|sha256' | head -1 || true)
+      say "draft release of $v by the workflow, with $(printf '%s\n' "$_as" | grep -c .) assets: $(printf '%s\n' "$_as" | paste -sd, - | sed 's/,/, /g')${_cs:+ (checksums: $_cs)}"
+      published() { [ "$(kit_gh release view "$v" -R "$R" --json isDraft -q .isDraft 2>/dev/null)" = false ]; }
+      write_sure published kit_gh release edit "$v" -R "$R" --title "$v" --notes-file "$nf" --draft=false >/dev/null ||
+        die "the draft release of $v could not be published (three tries, each read back): $(tag_said). Publish it by hand: gh release edit $v -R $R --title $v --notes-file $shown --draft=false, then sh $kit_dir/release.sh $v --finish"
+      say "notes written into the draft release of $v, and published"
+      break
+    fi
     _n=$((_n + 1))
     if [ "$_n" -ge "${KIT_TRIES:-120}" ]; then
-      echo "$kit_name: tag pushed, release not published yet: no published release of $v after $_n reads. When it is published, finish with: sh $kit_dir/release.sh $v --finish" >&2
+      _what="no release of $v"; [ "$_d" != true ] || _what="the release of $v is still a draft"
+      echo "$kit_name: tag pushed, release not published yet: $_what after $_n reads. When it is published, finish with: sh $kit_dir/release.sh $v --finish" >&2
       tag_said
       exit 3
     fi
@@ -285,7 +305,7 @@ write_sure pushed git push -q origin "refs/tags/$v" ||
   die "the tag $v could not be pushed (three tries, each read back): $(tag_said). Delete it here (git tag -d $v) and run release.sh again"
 tag_said
 if [ "$mode" = workflow ]; then
-  check_release yes
+  check_release yes publish
   echo "tag $v at $target, release entry of the workflow read back"
 else
   entry() { kit_gh release view "$v" -R "$R" --json tagName -q .tagName 2>/dev/null | grep -qx "$v"; }

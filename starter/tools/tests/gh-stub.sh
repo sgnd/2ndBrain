@@ -36,17 +36,17 @@
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
 # fails once as on a time-out, with no answer; the file goes), where <write> is
-# issue-create, issue-close, pr-create, pr-comment, pr-review, pr-merge or release-create.
+# issue-create, issue-close, pr-create, pr-comment, pr-review, pr-merge, release-create or release-edit.
 # Releases: release/<tag>/ holds notes, title (default the tag), draft (default false) and the asset files; `release view`
 # answers tagName and body as text and every other field through the tool's -q filter with jq (name, isDraft, body,
-# assets). release-pending/<tag>/ is a release a workflow writes: it becomes release/<tag>/ at the read of `release view`
+# assets by their file names). `release edit` takes --notes-file, --title and --draft=<true|false>. release-pending/<tag>/ is a release a workflow writes: it becomes release/<tag>/ at the read of `release view`
 # after release-pending-reads (a number, default 0) reads that find nothing.
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first
+limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first; rdraft=
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
@@ -66,6 +66,7 @@ while [ $# -gt 0 ]; do
     --match-head-commit) sha=$2; shift 2 ;;
     --commit) commit=$2; shift 2 ;;
     --notes-file) notes=$2; shift 2 ;;
+    --draft=*) rdraft=${1#--draft=}; shift ;;
     -d) draft=true; shift ;;
     --paginate) pages=all; shift ;;
     --comment|--squash|--verify-tag) shift ;;
@@ -242,10 +243,16 @@ case $cmd in
     case $json in
       tagName) echo "$1" ;;
       body) cat "$r/notes" ;;
-      *) a=0; for f in "$r"/*; do case ${f##*/} in notes|title|draft) ;; *) [ ! -e "$f" ] || a=$((a + 1)) ;; esac; done
+      *) a=; for f in "$r"/*; do case ${f##*/} in notes|title|draft) ;; *) [ ! -e "$f" ] || a="$a${f##*/}
+" ;; esac; done
         jq -n --arg n "$(cat "$r/title" 2>/dev/null || echo "$1")" --argjson d "$(cat "$r/draft" 2>/dev/null || echo false)" \
-          --rawfile b "$r/notes" --argjson a "$a" '{name: $n, isDraft: $d, body: $b, assets: [range($a) | {name: "asset"}]}' | jq -r "$q" ;;
+          --rawfile b "$r/notes" --arg a "$a" '{name: $n, isDraft: $d, body: $b, assets: ($a | split("\n") | map(select(length > 0) | {name: .}))}' | jq -r "$q" ;;
     esac ;;
+  "release edit")
+    wfail release-edit
+    r="$D/release/$1"; [ -d "$r" ] || { echo "release not found" >&2; exit 1; }
+    [ -z "$notes" ] || cp "$notes" "${r:?}/notes"; [ -z "$title" ] || printf '%s\n' "$title" >"$r/title"; [ -z "$rdraft" ] || echo "$rdraft" >"$r/draft"
+    wtimeout release-edit ;;
   "release list") for d in "$D"/release/*; do [ -d "$d" ] && echo "${d##*/}"; done; true ;;
   *) echo "gh-stub: no stand-in for: $cmd" >&2; exit 1 ;;
 esac

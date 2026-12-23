@@ -577,6 +577,10 @@ mutate merge-when-green.sh 'case $st in CANCELLED|QUEUED|FAILURE) ;;' 'case $st 
 mutate lib.sh '"(#{1,3}[[:blank:]]+)?[[:blank:]*_]*walk[*_]*:[*_' '"[[:blank:]*_]*walk[*_]*:[*_' "a walk line written as a heading does not count"
 mutate lib.sh 'then echo heading' 'then echo none' "post-review.sh does not say that the heading mark is the reason"
 mutate lib.sh '. The form that counts is a line of its own' '. Write it as a line' "a refused walk line does not say the form that counts"
+mutate release.sh 'write_sure published kit_gh release edit' ': published kit_gh release edit' "a draft of the workflow is not published"
+mutate release.sh '[ -n "$_as" ] || die "the draft release' 'true || die "the draft release' "a draft with no assets is published"
+mutate release.sh 'if [ "$_d" = true ] && [ "${2:-}" = publish ]; then' 'if [ "$_d" = true ]; then' "--finish publishes a draft with no notes of its own"
+mutate release.sh '--title "$v" --notes-file "$nf" --draft=false' '--notes-file "$nf" --draft=false' "a draft keeps the title of the workflow"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do
