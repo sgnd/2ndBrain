@@ -680,11 +680,21 @@ t "release: the notes written hold the part of the version, its lower headings t
 t "release: the notes written stop at the next version" 1 - grep -q "One" "$STUB_DIR/release/v0.2.0/notes"
 
 # ---------------------------------------------------------------- release: the workflow writes the entry
-# pending <tag> <title> <draft> <notes> <reads> [asset]: the release a workflow will have written after <reads> reads.
+# tagrun <file> <status> <conclusion> <run id>: the workflow run of a tag as `run list` answers it, written to
+# tagruns/<tag> (now) or tagruns-next/<tag> (once the run ended).
+tagrun() {
+  mkdir -p "${1%/*}"
+  jq -nc --arg s "$2" --arg c "$3" --argjson i "$4" '[{databaseId: $i, name: "Release", status: $s, conclusion: $c, url: ("https://github.com/demo/app/actions/runs/" + ($i | tostring))}]' >"$1"
+}
+# pending <tag> <title> <draft> <notes> <reads> [asset]: the release a workflow will have written after <reads> reads,
+# by a run of the tag that ended green.
 pending() {
   d="$STUB_DIR/release-pending/$1"; mkdir -p "$d"; printf '%s\n' "$2" >"$d/title"; echo "$3" >"$d/draft"; printf '%b\n' "$4" >"$d/notes"
   [ -z "${6:-}" ] || echo bin >"$d/$6"; echo "$5" >"$STUB_DIR/release-pending-reads"
+  tagrun "$STUB_DIR/tagruns/$1" completed success 500
 }
+# wfdraft <folder> <tag> <draft> <notes>: a release of the workflow with one asset, in release/ or release-next/.
+wfdraft() { d="$STUB_DIR/$1/$2"; mkdir -p "$d"; echo "$2" >"$d/title"; echo "$3" >"$d/draft"; printf '%b\n' "$4" >"$d/notes"; echo bin >"$d/app-linux"; }
 fx relwf
 printf '| `products.app.require_walk` | no |\n| `products.app.release_entry` | workflow |\n' >>"$KIT_ORG"
 printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"; echo bin >"$F/app-linux"
@@ -726,8 +736,107 @@ rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 v0.3.0 false 'Notes.\n\nRol
 t "release: a release of the workflow with no assets is refused" 1 "the release of v0.3.0 has no assets" sh "$tools/release.sh" v0.3.0 --finish
 rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 v0.3.0 false 'Notes only.' 0 app-linux
 t "release: a release of the workflow without a Rollback line is refused" 1 "the notes of the release of v0.3.0 have no line 'Rollback:" sh "$tools/release.sh" v0.3.0 --finish
+# The release workflow run of the tag decides when the release is looked at: a run still going leaves its draft alone,
+# a run that failed stops the tool, and a draft the run published itself is read back, not published again.
+newhead six; wfdraft release v0.6.0 true ''; tagrun "$STUB_DIR/tagruns/v0.6.0" in_progress "" 601
+t "release: a run of the tag still going leaves its draft alone" 3 "tag pushed, release not published yet: the workflow run 601 of v0.6.0 is in_progress (https://github.com/demo/app/actions/runs/601) after 3 reads" sh "$tools/release.sh" v0.6.0 "$F/notes-ok"
+present "release: it names the command that finishes it" "published with your notes by: sh $tools/release.sh v0.6.0 <notes file> --finish"
+t "release: the draft of a run still going stays a draft" 0 "true" cat "$STUB_DIR/release/v0.6.0/draft"
+t "release: the draft of a run still going is not edited" 0 "0" calls "release edit v0.6.0"
+t "release: --finish waits for the run too" 3 "the workflow run 601 of v0.6.0 is in_progress (https://github.com/demo/app/actions/runs/601) after 3 reads" sh "$tools/release.sh" v0.6.0 "$F/notes-ok" --finish
+t "release: still not edited" 0 "0" calls "release edit v0.6.0"
+newhead seven; wfdraft release v0.7.0 true ''; tagrun "$STUB_DIR/tagruns/v0.7.0" completed failure 701
+t "release: a run of the tag that failed stops the tool with its link" 1 'the workflow run "Release" of v0.7.0 ended failure: https://github.com/demo/app/actions/runs/701' sh "$tools/release.sh" v0.7.0 "$F/notes-ok"
+t "release: the last line of that stop is what origin shows" 0 "tag v0.7.0 exists on origin at" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
+t "release: the draft of a failed run stays a draft" 0 "true" cat "$STUB_DIR/release/v0.7.0/draft"
+t "release: the draft of a failed run is not edited" 0 "0" calls "release edit v0.7.0"
+newhead eight; wfdraft release v0.8.0 true ''; tagrun "$STUB_DIR/tagruns/v0.8.0" in_progress "" 801; mkdir -p "$STUB_DIR/tagruns-reads"; echo 1 >"$STUB_DIR/tagruns-reads/v0.8.0"
+tagrun "$STUB_DIR/tagruns-next/v0.8.0" completed success 801; wfdraft release-next v0.8.0 false 'Notes of the workflow.\n\nRollback: install v0.7.0.'
+t "release: a draft the run publishes itself after a while is read back" 0 "release entry of the workflow read back" sh "$tools/release.sh" v0.8.0 "$F/notes-ok"
+present "release: and the rows are marked" "RELEASED v0.8.0"
+t "release: the draft the run published is not edited" 0 "0" calls "release edit v0.8.0"
+t "release: its notes are those of the workflow" 0 "Notes of the workflow." cat "$STUB_DIR/release/v0.8.0/notes"
+newhead nine; wfdraft release v0.9.0 true ''; tagrun "$STUB_DIR/tagruns/v0.9.0" completed success 901
+t "release: a draft that stays after a green run is finished with the notes" 0 "notes written into the draft release of v0.9.0, and published" sh "$tools/release.sh" v0.9.0 "$F/notes-ok"
+t "release: that draft is published with the notes" 0 "Rollback: install the version before." cat "$STUB_DIR/release/v0.9.0/notes"
+newhead ten
+t "release: no run of the tag in time says so" 3 "tag pushed, release not published yet: no workflow run of the tag v0.10.0 after 3 reads" sh "$tools/release.sh" v0.10.0 "$F/notes-ok"
 printf '| `products.app.release_entry` | both |\n' >>"$KIT_ORG"
 t "release: release_entry other than tool or workflow stops the tool" 1 "products.app.release_entry is tool or workflow, not both" sh "$tools/release.sh" v0.6.0 "$F/notes-ok" --dry-run
+
+# ---------------------------------------------------------------- release: prereleases
+# vX.Y.Z-rc.N and vX.Y.Z-beta.N: every check of a release, above every tag of the same X.Y.Z and below vX.Y.Z, created
+# as a prerelease that is not Latest, and no row marked.
+fx relpre
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"; printf 'Rollback: no.\n\nSecret Project Q\n' >"$F/notes-private"
+mkpr feat/pa "docs: add pa" "Row: AB01"; A=$PR; mark; sh "$tools/land.sh" "$A" "$H" --no-main-run >/dev/null 2>&1
+t "release: a prerelease that is not rc or beta is refused" 1 "the version is vX.Y.Z, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease, not v0.1.0-alpha.1" sh "$tools/release.sh" v0.1.0-alpha.1 "$F/notes-ok"
+t "release: an rc is tagged and created as a prerelease" 0 "RELEASED v0.1.0-rc.1, a prerelease: no row is marked" sh "$tools/release.sh" v0.1.0-rc.1 "$F/notes-ok"
+absent "release: a prerelease marks no row" "row AB01"
+t "release: the tag of the prerelease is on origin" 0 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0-rc.1
+t "release: it is created with --prerelease" 0 "--prerelease" grep -- "release create v0.1.0-rc.1" "$STUB_DIR/calls"
+t "release: it is a prerelease" 0 "true" cat "$STUB_DIR/release/v0.1.0-rc.1/prerelease"
+t "release: it is not Latest" 1 - test -e "$STUB_DIR/latest"
+t "release: the row stays done" 1 - grep -q '^| AB01 .*Released' "$F/notes/gaps.md"
+t "release: the same prerelease again" 1 "the tag v0.1.0-rc.1 exists already" sh "$tools/release.sh" v0.1.0-rc.1 "$F/notes-ok"
+t "release: a beta after an rc of the same version is refused" 1 "v0.1.0-beta.1 is not above the newest tag v0.1.0-rc.1" sh "$tools/release.sh" v0.1.0-beta.1 "$F/notes-ok"
+t "release: a second rc on the commit of the first is refused" 1 "is the commit of v0.1.0-rc.1 or an older one" sh "$tools/release.sh" v0.1.0-rc.2 "$F/notes-ok"
+t "release: the release may tag the commit of its rc, and marks the row" 0 "row AB01: released in v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: the release is Latest" 0 "v0.1.0" cat "$STUB_DIR/latest"
+t "release: no prerelease after its release" 1 "v0.1.0-rc.3 is a prerelease of v0.1.0, which is released already: no prerelease after its release" sh "$tools/release.sh" v0.1.0-rc.3 "$F/notes-ok"
+t "release: a prerelease below the newest release is refused" 1 "v0.0.9-rc.1 is not above the newest tag v0.1.0" sh "$tools/release.sh" v0.0.9-rc.1 "$F/notes-ok"
+printf '| AB03 | g | P1 | S | o | - | none | Done (2026-12-02): https://github.com/demo/app/pull/%s. |\n' "$A" >>"$F/notes/gaps.md"
+mkpr feat/pb "docs: add pb" "Row: AB02"; B=$PR; mark; sh "$tools/land.sh" "$B" "$H" --no-main-run >/dev/null 2>&1
+t "release: a beta of the next version" 0 "RELEASED v0.2.0-beta.1, a prerelease: no row is marked" sh "$tools/release.sh" v0.2.0-beta.1 "$F/notes-ok"
+absent "release: no row of its own pull request" "row AB02"
+absent "release: and no row of an earlier release either" "row AB03"
+t "release: the Latest release stays" 0 "v0.1.0" cat "$STUB_DIR/latest"
+git fetch -q origin; git reset -q --hard origin/main
+newhead pre-rc
+t "release: an rc after a beta" 0 "RELEASED v0.2.0-rc.1, a prerelease" sh "$tools/release.sh" v0.2.0-rc.1 "$F/notes-ok"
+newhead pre-rel
+t "release: the release after its prereleases marks the rows" 0 "row AB02: released in v0.2.0" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+present "release: also the row of the earlier release" "row AB03: released in v0.1.0"
+newhead pre-major
+t "release: a prerelease of a major needs the person's yes" 1 "KIT_MAJOR_YES=v1.0.0-rc.1" sh "$tools/release.sh" v1.0.0-rc.1 "$F/notes-ok"
+t "release: the yes for the release is not the yes for its prerelease" 1 "major release" env KIT_MAJOR_YES=v1.0.0 sh "$tools/release.sh" v1.0.0-rc.1 "$F/notes-ok" --dry-run
+t "release: the yes that names the prerelease" 0 "would tag v1.0.0-rc.1 at $(git rev-parse HEAD) and write its release entry, a prerelease, with no assets" env KIT_MAJOR_YES=v1.0.0-rc.1 sh "$tools/release.sh" v1.0.0-rc.1 "$F/notes-ok" --dry-run
+echo "CI:completed:failure" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
+t "release: a prerelease on a red CI run is refused" 1 "not all finished and green" sh "$tools/release.sh" v0.3.0-rc.1 "$F/notes-ok"
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
+t "release: private text in the notes of a prerelease is refused" 1 "private text" sh "$tools/release.sh" v0.3.0-rc.1 "$F/notes-private"
+sed -i.bak '/products.app.require_walk/d' "$KIT_ORG"
+t "release: a prerelease needs the walk too" 1 "is no squash merge of a pull request" sh "$tools/release.sh" v0.3.0-rc.1 "$F/notes-ok"
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+t "release: nothing was tagged by the refusals" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.3.0-rc.1
+# Releases written by hand, read back by --finish: a prerelease must be marked so and not be Latest, a release not so.
+git tag -a v0.3.0-rc.1 -m v0.3.0-rc.1; git push -q origin v0.3.0-rc.1
+"$KIT_GH" release create v0.3.0-rc.1 -R demo/app --title v0.3.0-rc.1 --notes-file "$F/notes-ok" --verify-tag
+t "release: a prerelease written as a release is refused" 1 "the release of v0.3.0-rc.1 is not marked prerelease: mark it (gh release edit v0.3.0-rc.1 -R demo/app --prerelease)" sh "$tools/release.sh" v0.3.0-rc.1 --finish
+echo true >"$STUB_DIR/release/v0.3.0-rc.1/prerelease"
+t "release: a prerelease that is Latest is refused" 1 "the release of v0.3.0-rc.1 is marked Latest: a prerelease is never Latest" sh "$tools/release.sh" v0.3.0-rc.1 --finish
+echo v0.2.0 >"$STUB_DIR/latest"
+t "release: a prerelease marked so and not Latest is read back" 0 "RELEASED v0.3.0-rc.1, a prerelease" sh "$tools/release.sh" v0.3.0-rc.1 --finish
+git tag -a v0.3.0 -m v0.3.0; git push -q origin v0.3.0
+"$KIT_GH" release create v0.3.0 -R demo/app --title v0.3.0 --notes-file "$F/notes-ok" --verify-tag --prerelease
+t "release: a release marked prerelease is refused" 1 "the release of v0.3.0 is marked prerelease, but v0.3.0 is a release" sh "$tools/release.sh" v0.3.0 --finish
+# With the workflow: a draft is published only when the workflow marked it as its tag says, and read back so.
+fx relprewf
+printf '| `products.app.require_walk` | no |\n| `products.app.release_entry` | workflow |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+newhead wf-rc1; wfdraft release v0.1.0-rc.1 true ''; echo true >"$STUB_DIR/release/v0.1.0-rc.1/prerelease"; tagrun "$STUB_DIR/tagruns/v0.1.0-rc.1" completed success 1001
+t "release: a prerelease draft of the workflow is published with the notes" 0 "RELEASED v0.1.0-rc.1, a prerelease: no row is marked" sh "$tools/release.sh" v0.1.0-rc.1 "$F/notes-ok"
+t "release: that draft is published" 0 "false" cat "$STUB_DIR/release/v0.1.0-rc.1/draft"
+t "release: and is not Latest" 1 - test -e "$STUB_DIR/latest"
+newhead wf-rc2; wfdraft release v0.1.0-rc.2 true ''; tagrun "$STUB_DIR/tagruns/v0.1.0-rc.2" completed success 1002
+t "release: a draft of a prerelease the workflow did not mark is not published" 1 "the draft release of v0.1.0-rc.2 is not marked prerelease: published, it would be the Latest release" sh "$tools/release.sh" v0.1.0-rc.2 "$F/notes-ok"
+t "release: it is not edited" 0 "0" calls "release edit v0.1.0-rc.2"
+newhead wf-rc3; wfdraft release v0.1.0-rc.3 false 'Notes.\n\nRollback: install v0.0.0.'; tagrun "$STUB_DIR/tagruns/v0.1.0-rc.3" completed success 1003
+t "release: a prerelease the workflow published unmarked is refused" 1 "the release of v0.1.0-rc.3 is not marked prerelease" sh "$tools/release.sh" v0.1.0-rc.3 "$F/notes-ok"
+newhead wf-rel; wfdraft release v0.1.0 true ''; echo true >"$STUB_DIR/release/v0.1.0/prerelease"; tagrun "$STUB_DIR/tagruns/v0.1.0" completed success 1004
+t "release: a draft of a release the workflow marked prerelease is not published" 1 "the draft release of v0.1.0 is marked prerelease, but v0.1.0 is a release" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: that one is not edited either" 0 "0" calls "release edit v0.1.0 -R"
 
 # ---------------------------------------------------------------- release: the rows a release marks
 # A row is marked with the first tag that holds the squash merges of all its pull requests, once; a second run changes
