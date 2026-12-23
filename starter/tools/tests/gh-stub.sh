@@ -38,23 +38,32 @@
 # fails once as on a time-out, with no answer; the file goes), and write-partial/release-create (a create that stores
 # the release as a draft with every file but the last, then fails; the file goes), where <write> is
 # issue-create, issue-close, pr-create, pr-comment, pr-review, pr-merge, release-create or release-edit.
-# Releases: release/<tag>/ holds notes, title (default the tag), draft (default false) and the asset files; `release view`
-# answers tagName and body as text and every other field through the tool's -q filter with jq (name, isDraft, body,
-# assets by their file names). `release edit` takes --notes-file, --title and --draft=<true|false>. release-pending/<tag>/ is a release a workflow writes: it becomes release/<tag>/ at the read of `release view`
-# after release-pending-reads (a number, default 0) reads that find nothing.
+# Releases: release/<tag>/ holds notes, title (default the tag), draft (default false), prerelease (default false) and
+# the asset files; `release view` answers tagName and body as text and every other field through the tool's -q filter
+# with jq (name, isDraft, isPrerelease, body, assets by their file names). `release create` takes --prerelease. The file
+# latest names the tag GitHub calls Latest: a create without --prerelease writes it, as does a `release edit
+# --draft=false` of a release that is no prerelease, as GitHub does; `release list --json` answers tagName, isDraft,
+# isPrerelease and isLatest through the tool's -q filter. `release edit` takes --notes-file, --title and
+# --draft=<true|false>. release-pending/<tag>/ is a release a workflow writes: it becomes release/<tag>/ at the read of
+# `release view` after release-pending-reads (a number, default 0) reads that find nothing.
+# Runs of a tag: `run list --branch <tag>` answers tagruns/<tag> (a JSON array of runs with databaseId, name, status,
+# conclusion and url) through the tool's -q filter. After tagruns-reads/<tag> reads (a number, default 0) it answers
+# tagruns-next/<tag> instead, when there is one, and release-next/<tag>/ (when there is one) replaces release/<tag>/
+# at that read: the release workflow ended, and what it last did to the release shows. Without tagruns/<tag> the
+# runs are runs/<commit>.
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first; rdraft=
+limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first; rdraft=; br=; pre=false
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
     --json) json=$2; shift 2 ;;
     -q) q=$2; shift 2 ;;
     --limit) limit=$2; shift 2 ;;
-    --branch) shift 2 ;;
+    --branch) br=$2; shift 2 ;;
     -f) case $2 in query=*) gq=${2#query=} ;; esac; shift 2 ;;
     -t|--title) title=$2; shift 2 ;;
     -F|--body-file) bodyf=$2; shift 2 ;;
@@ -68,6 +77,7 @@ while [ $# -gt 0 ]; do
     --commit) commit=$2; shift 2 ;;
     --notes-file) notes=$2; shift 2 ;;
     --draft=*) rdraft=${1#--draft=}; shift ;;
+    --prerelease) pre=true; shift ;;
     -d) draft=true; shift ;;
     --paginate) pages=all; shift ;;
     --comment|--squash|--verify-tag) shift ;;
@@ -227,7 +237,16 @@ case $cmd in
       [ "$pages" = all ] && [ $((page * per)) -lt "$total" ] || break
       page=$((page + 1))
     done ;;
-  "run list") cat "$D/runs/$commit" 2>/dev/null || true ;;
+  "run list")
+    if [ -n "$br" ] && [ -f "$D/tagruns/$br" ]; then
+      left=$(cat "$D/tagruns-reads/$br" 2>/dev/null || echo 0)
+      if [ "$left" -gt 0 ]; then echo $((left - 1)) >"$D/tagruns-reads/$br"
+      elif [ -f "$D/tagruns-next/$br" ]; then
+        mv "${D:?}/tagruns-next/$br" "${D:?}/tagruns/$br"
+        if [ -d "$D/release-next/$br" ]; then rm -rf "${D:?}/release/$br"; mkdir -p "$D/release"; mv "${D:?}/release-next/$br" "${D:?}/release/$br"; fi
+      fi
+      jq -r "$q" "$D/tagruns/$br"
+    else cat "$D/runs/$commit" 2>/dev/null || true; fi ;;
   "release create")
     v=$1; shift
     wfail release-create
@@ -238,7 +257,8 @@ case $cmd in
       for f in "$@"; do k=$((k + 1)); [ "$k" -lt $# ] || break; cp "$f" "${D:?}/release/$v/"; done
       echo "gh: upload timed out" >&2; exit 1
     fi
-    mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"; printf '%s\n' "$title" >"$D/release/$v/title"
+    mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"; printf '%s\n' "$title" >"$D/release/$v/title"; echo "$pre" >"$D/release/$v/prerelease"
+    [ "$pre" = true ] || echo "$v" >"$D/latest"
     for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done; wrote; wtimeout release-create ;;
   "release view")
     if [ ! -d "$D/release/$1" ] && [ -d "$D/release-pending/$1" ]; then
@@ -250,16 +270,22 @@ case $cmd in
     case $json in
       tagName) echo "$1" ;;
       body) cat "$r/notes" ;;
-      *) a=; for f in "$r"/*; do case ${f##*/} in notes|title|draft) ;; *) [ ! -e "$f" ] || a="$a${f##*/}
+      *) a=; for f in "$r"/*; do case ${f##*/} in notes|title|draft|prerelease) ;; *) [ ! -e "$f" ] || a="$a${f##*/}
 " ;; esac; done
         jq -n --arg n "$(cat "$r/title" 2>/dev/null || echo "$1")" --argjson d "$(cat "$r/draft" 2>/dev/null || echo false)" \
-          --rawfile b "$r/notes" --arg a "$a" '{name: $n, isDraft: $d, body: $b, assets: ($a | split("\n") | map(select(length > 0) | {name: .}))}' | jq -r "$q" ;;
+          --argjson p "$(cat "$r/prerelease" 2>/dev/null || echo false)" --rawfile b "$r/notes" --arg a "$a" \
+          '{name: $n, isDraft: $d, isPrerelease: $p, body: $b, assets: ($a | split("\n") | map(select(length > 0) | {name: .}))}' | jq -r "$q" ;;
     esac ;;
   "release edit")
     wfail release-edit
     r="$D/release/$1"; [ -d "$r" ] || { echo "release not found" >&2; exit 1; }
     [ -z "$notes" ] || cp "$notes" "${r:?}/notes"; [ -z "$title" ] || printf '%s\n' "$title" >"$r/title"; [ -z "$rdraft" ] || echo "$rdraft" >"$r/draft"
+    if [ "$rdraft" = false ] && [ "$(cat "$r/prerelease" 2>/dev/null || echo false)" != true ]; then echo "$1" >"$D/latest"; fi
     wtimeout release-edit ;;
-  "release list") for d in "$D"/release/*; do [ -d "$d" ] && echo "${d##*/}"; done; true ;;
+  "release list")
+    for d in "$D"/release/*; do [ -d "$d" ] || continue
+      jq -nc --arg t "${d##*/}" --argjson d "$(cat "$d/draft" 2>/dev/null || echo false)" --argjson p "$(cat "$d/prerelease" 2>/dev/null || echo false)" \
+        --arg l "$(cat "$D/latest" 2>/dev/null || true)" '{tagName: $t, isDraft: $d, isPrerelease: $p, isLatest: ($t == $l)}'
+    done | jq -rs "$q" ;;
   *) echo "gh-stub: no stand-in for: $cmd" >&2; exit 1 ;;
 esac

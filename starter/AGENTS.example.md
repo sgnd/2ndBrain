@@ -92,7 +92,7 @@ Every change follows the same chain. The tools in `{{org.kit_dir}}/tools/` do th
 | Push and open the pull request | `sh {{org.kit_dir}}/tools/ship.sh "<title>" <text file>` | a dirty tree, a branch behind main, a text that names no row, a row ID in public text when `public_ids` is no |
 | Post the review | `sh {{org.kit_dir}}/tools/post-review.sh <PR> <review file>` | a file without a verdict line, private text |
 | Merge on green checks | `sh {{org.kit_dir}}/tools/land.sh <PR> <full head sha>` | no review where one is needed, a reader who said not ready, a red or missing check, a moved head |
-| Release | `sh {{org.kit_dir}}/tools/release.sh <vX.Y.Z> <notes file>` | notes without a rollback line, red CI on main, a major version without a yes |
+| Release | `sh {{org.kit_dir}}/tools/release.sh <vX.Y.Z> <notes file>`, a prerelease `<vX.Y.Z-rc.N>` or `<vX.Y.Z-beta.N>` | notes without a rollback line, red CI on main, a major version without a yes |
 | Check that all of it agrees | `sh {{org.kit_dir}}/tools/sync-check.sh` | nothing: it reports every mismatch |
 
 Run `sh {{org.kit_dir}}/tools/sync-check.sh` after every merge and before every release. Fix each line it prints.
