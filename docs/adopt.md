@@ -210,8 +210,13 @@ You run the tools by path, from inside your product repository. The kit is never
    workflow writes it when the tag arrives (it signs, attests and attaches the assets), and `release.sh` names no asset
    files and never creates a release. It pushes the tag and first waits until every workflow run of the tag has
    completed: a workflow may upload a draft, check it against its build and publish it itself, and the tool does not
-   touch the draft while the run goes. A run that did not end green stops the tool with its link, and the release is
-   left as it is. Then it looks at the release. A workflow that published it: the tool reads it back. A workflow that
+   touch the draft while the run goes. Every workflow the tag starts counts, not only the release workflow, and the runs
+   are read again right before a draft is published, so a run GitHub lists late is waited for too. A run that did not
+   end green stops the tool with its link while the release is a draft or not there, and the release is left as it is.
+   So a workflow that runs on every push and fails, or a run that a concurrency group cancelled, holds such a release:
+   run it again, or name a job of it that never got a runner with `--without-check "<job>=<reason>"` (the rules of
+   `land.sh`; `--finish` takes it too). When the release is published already, such a run does not hold it: the tool
+   says what the run was, reads the release back and names the run in the RELEASED line. Then it looks at the release. A workflow that published it: the tool reads it back. A workflow that
    left a draft with the packages: the tool reads the asset list (and names a checksum file when there is one), writes
    your notes and the title (the tag) into the draft and publishes it. Either way it then reads back: published (no
    draft), titled with the tag, with assets and a `Rollback:` line in its notes. A draft without assets is not
@@ -226,8 +231,8 @@ You run the tools by path, from inside your product repository. The kit is never
    its pull requests, the new tag or an earlier one for work that shipped before and was never marked. A row whose pull
    request is not merged stays as it is. Each row is marked once, and a second run changes nothing.
 
-   A prerelease is `sh $KIT/tools/release.sh v0.2.0-rc.1 notes.md` (or `-beta.1`). It goes through every check of a
-   release: CI on the head, the walk, the commit checks, the privacy gate on the notes, and `KIT_MAJOR_YES` naming that
+   A prerelease is `sh $KIT/tools/release.sh v0.2.0-rc.1 notes.md` (or `-beta.1`; the number has no leading zero).
+   It goes through every check of a release: CI on the head, the walk, the commit checks, the privacy gate on the notes, and `KIT_MAJOR_YES` naming that
    prerelease when it starts a new major. Its version must be above every tag of the same `X.Y.Z` (`rc.2` after `rc.1`,
    a beta before any rc) and below `vX.Y.Z` itself: once `v0.2.0` is tagged, no prerelease of it follows. A prerelease
    may not tag a commit that a tag holds already, but the release may tag the commit of its last rc. With `tool` the

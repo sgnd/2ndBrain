@@ -772,6 +772,7 @@ printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
 printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"; printf 'Rollback: no.\n\nSecret Project Q\n' >"$F/notes-private"
 mkpr feat/pa "docs: add pa" "Row: AB01"; A=$PR; mark; sh "$tools/land.sh" "$A" "$H" --no-main-run >/dev/null 2>&1
 t "release: a prerelease that is not rc or beta is refused" 1 "the version is vX.Y.Z, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease, not v0.1.0-alpha.1" sh "$tools/release.sh" v0.1.0-alpha.1 "$F/notes-ok"
+t "release: a prerelease number with a leading zero is refused" 1 "the version is vX.Y.Z, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease, not v0.1.0-rc.01" sh "$tools/release.sh" v0.1.0-rc.01 "$F/notes-ok"
 t "release: an rc is tagged and created as a prerelease" 0 "RELEASED v0.1.0-rc.1, a prerelease: no row is marked" sh "$tools/release.sh" v0.1.0-rc.1 "$F/notes-ok"
 absent "release: a prerelease marks no row" "row AB01"
 t "release: the tag of the prerelease is on origin" 0 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0-rc.1
@@ -903,6 +904,53 @@ absent "release: it does not state the merge rule of min_checks" "at least 1 mus
 rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" cancelled 0
 t "release: tags with a cancelled job that never got a runner, and the RELEASED line names it" 0 'RELEASED v0.1.0; without: "mac build" (no macOS runner today)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build=no macOS runner today"
 present "release: it said so before the tag" 'passes without the check "mac build", which never got a runner: no macOS runner today'
+
+# ---------------------------------------------------------------- release: the runs of the tag, read late, red or without a runner
+# runsof <file> <id:name:status:conclusion> ...: the workflow runs of a tag as `run list` answers them.
+runsof() {
+  f=$1; shift; mkdir -p "${f%/*}"
+  for r in "$@"; do
+    printf '%s\n' "$r" | awk -F: '{ printf "{\"databaseId\": %s, \"name\": \"%s\", \"status\": \"%s\", \"conclusion\": \"%s\", \"url\": \"https://github.com/demo/app/actions/runs/%s\"}\n", $1, $2, $3, $4, $1 }'
+  done | jq -s . >"$f"
+}
+fx relwfruns
+printf '| `products.app.require_walk` | no |\n| `products.app.release_entry` | workflow |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+# A run that GitHub lists only after the first read, all green: its draft waits for it.
+newhead late; wfdraft release v0.1.0 true ''; runsof "$STUB_DIR/tagruns/v0.1.0" 10:Lint:completed:success
+mkdir -p "$STUB_DIR/tagruns-reads"; echo 1 >"$STUB_DIR/tagruns-reads/v0.1.0"
+runsof "$STUB_DIR/tagruns-next/v0.1.0" 10:Lint:completed:success 11:Release:in_progress:
+t "release: a run listed after the first green read is waited for before the draft is touched" 3 "the workflow run 11 of v0.1.0 is in_progress (https://github.com/demo/app/actions/runs/11) after 3 reads" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: the draft of that run stays a draft" 0 "true" cat "$STUB_DIR/release/v0.1.0/draft"
+t "release: and is not edited" 0 "0" calls "release edit v0.1.0 -R"
+runsof "$STUB_DIR/tagruns/v0.1.0" 10:Lint:completed:success 11:Release:completed:success
+t "release: once that run ended green, --finish publishes the draft" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --finish
+# A run that is not green: the release that is published already is read back, and the run is named.
+newhead redpub; wfdraft release v0.2.0 false 'Notes.\n\nRollback: install v0.1.0.'
+runsof "$STUB_DIR/tagruns/v0.2.0" 20:Release:completed:success 21:Docs:completed:cancelled
+t "release: a cancelled run of the tag does not hold a release that is published" 0 'RELEASED v0.2.0; run of the tag not green: "Docs" cancelled (https://github.com/demo/app/actions/runs/21)' sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+present "release: it says what the run was" 'the workflow run "Docs" of v0.2.0 ended cancelled (https://github.com/demo/app/actions/runs/21), but the release is published: it is read back'
+t "release: the published release is not edited" 0 "0" calls "release edit v0.2.0 -R"
+# The same with a draft: the tool stops and leaves the draft as it is.
+newhead reddraft; wfdraft release v0.3.0 true ''
+runsof "$STUB_DIR/tagruns/v0.3.0" 30:Release:completed:success 31:Docs:completed:failure
+t "release: a red run of the tag stops the tool while the release is a draft" 1 'the workflow run "Docs" of v0.3.0 ended failure: https://github.com/demo/app/actions/runs/31. The release is a draft and was not touched' sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+present "release: it names --without-check for a job that never got a runner" '--without-check "<job>=<reason>"'
+t "release: that draft stays a draft" 0 "true" cat "$STUB_DIR/release/v0.3.0/draft"
+t "release: and is not edited" 0 "0" calls "release edit v0.3.0 -R"
+# A run whose job never got a runner: named with --without-check, as for land.sh, also in --finish.
+newhead norunner; wfdraft release v0.4.0 true ''
+runsof "$STUB_DIR/tagruns/v0.4.0" 40:Release:completed:success 41:Mac:completed:cancelled; runjob 41 "mac build" cancelled 0
+t "release: a run of the tag with a job that never got a runner stops the tool without the name" 1 'the workflow run "Mac" of v0.4.0 ended cancelled' sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+t "release: --finish with the name passes it and publishes the draft" 0 'RELEASED v0.4.0; without: "mac build" (no macOS runner)' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --finish --without-check "mac build=no macOS runner"
+present "release: it says so" 'passed without: "mac build" (no macOS runner)'
+t "release: that draft is published" 0 "false" cat "$STUB_DIR/release/v0.4.0/draft"
+newhead ranstep; wfdraft release v0.5.0 true ''
+runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 51:Lint:completed:failure; runjob 51 lint failure 3 runner-1
+t "release: a named job of a run of the tag that ran a step is refused" 1 '"lint" got a runner or ran a step' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --without-check "lint=flaky"
+t "release: and its draft is not edited" 0 "0" calls "release edit v0.5.0 -R"
+runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 52:Deploy:completed:startup_failure; echo '{"jobs":[]}' >"$STUB_DIR/runjobs/52"
+t "release: a run of the tag with no job named is refused, though a name is given" 1 'the workflow run "Deploy" of v0.5.0 ended startup_failure: https://github.com/demo/app/actions/runs/52 (no job of it is named)' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --finish --without-check "lint=flaky"
 
 # ---------------------------------------------------------------- check-deploy: a deploy never goes backwards
 fx deploy
