@@ -546,6 +546,17 @@ echo "CI:completed:failure" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
 t "release: a red CI run means no tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 printf 'CI:completed:success\nAudit:completed:failure\n' >"$STUB_DIR/runs/$(git rev-parse origin/main)"
 t "release: one red run among green ones means no tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+# A scheduled run and one started by hand on the head are said and left out; a run of any other event counts.
+H0=$(git rev-parse origin/main)
+printf 'CI:completed:success:1\nEvidence:completed:failure:2:schedule\nBy-hand:in_progress::3:workflow_dispatch\n' >"$STUB_DIR/runs/$H0"
+t "release: a scheduled run that failed and a run by hand still going hold no tag" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it says the runs it left out" "left out of CI on main at $H0, as a schedule or a person started them: Evidence (schedule, failure, run 2), By-hand (workflow_dispatch, in_progress, run 3)"
+printf 'CI:completed:success:1\nChained:completed:failure:4:workflow_run\n' >"$STUB_DIR/runs/$H0"
+t "release: a red run of another event, such as workflow_run, holds the tag" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf 'CI:completed:failure:1\nEvidence:completed:success:2:schedule\n' >"$STUB_DIR/runs/$H0"
+t "release: a green scheduled run does not pass a red run of a push" 1 "not all finished and green" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf 'Evidence:completed:success:2:schedule\n' >"$STUB_DIR/runs/$H0"
+t "release: a head with only scheduled runs has no CI run" 1 "no CI run on main at $H0 but scheduled runs and runs started by hand: no tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
 t "release: a dry run tags nothing" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: the dry run made no tag" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
@@ -840,6 +851,40 @@ newhead wf-rel; wfdraft release v0.1.0 true ''; echo true >"$STUB_DIR/release/v0
 t "release: a draft of a release the workflow marked prerelease is not published" 1 "the draft release of v0.1.0 is marked prerelease, but v0.1.0 is a release" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 t "release: that one is not edited either" 0 "0" calls "release edit v0.1.0 -R"
 
+# ---------------------------------------------------------------- release: a release is the Latest release
+# Install scripts download the Latest release: a release that no release tag is above is read back Latest.
+fx rellatest
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+: >"$STUB_DIR/latest-keep"
+t "release: a release GitHub did not make Latest is refused" 1 "the release of v0.1.0 is not the Latest release, though no published release is above it: install scripts download the Latest release. Mark it (gh release edit v0.1.0 -R demo/app --latest), then sh $tools/release.sh v0.1.0 --finish" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+absent "release: no RELEASED line" "RELEASED"
+echo v0.1.0 >"$STUB_DIR/latest"
+t "release: once it is Latest, --finish reads it back" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 --finish
+rm "${STUB_DIR:?}/latest-keep"; newhead two
+t "release: a new release becomes Latest and is read back so" 0 "RELEASED v0.2.0" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+t "release: an older release is not Latest, and is read back" 0 "the release of v0.1.0 is not the Latest release, as the release v0.2.0 is above it" sh "$tools/release.sh" v0.1.0 --finish
+present "release: and is read back" "RELEASED v0.1.0"
+echo v0.1.0 >"$STUB_DIR/latest"
+t "release: an older release that took Latest from a newer one is refused" 1 "the release of v0.1.0 is the Latest release, though the release v0.2.0 is above it: install scripts would download the older one. Mark v0.2.0 Latest (gh release edit v0.2.0 -R demo/app --latest)" sh "$tools/release.sh" v0.1.0 --finish
+echo v0.2.0 >"$STUB_DIR/latest"
+# The same for a release the workflow publishes: GitHub makes it Latest unless it was published with make_latest false.
+printf '| `products.app.release_entry` | workflow |\n' >>"$KIT_ORG"
+newhead three; : >"$STUB_DIR/latest-keep"; pending v0.3.0 v0.3.0 false 'Notes.\n\nRollback: install v0.2.0.' 0 app-linux
+t "release: a release the workflow published that GitHub did not make Latest is refused" 1 "the release of v0.3.0 is not the Latest release, though no published release is above it" sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+rm "${STUB_DIR:?}/latest-keep"; newhead four; pending v0.4.0 v0.4.0 false 'Notes.\n\nRollback: install v0.3.0.' 0 app-linux
+t "release: a release the workflow published becomes Latest and is read back" 0 "RELEASED v0.4.0" sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+# The read of the change: a higher tag whose release is not out yet (none, or a draft) does not count. v0.5.0 is
+# finished after v0.6.0 was tagged; its release is the newest published one, so it is rightly Latest.
+newhead five; git tag -a v0.5.0 -m v0.5.0; git push -q origin v0.5.0
+newhead six; git tag -a v0.6.0 -m v0.6.0; git push -q origin v0.6.0
+wfdraft release v0.5.0 true ''; tagrun "$STUB_DIR/tagruns/v0.5.0" completed success 551
+t "release: an older release finished after a higher tag with no release is Latest, and is read back" 0 "RELEASED v0.5.0" sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --finish
+t "release: it is Latest" 0 "v0.5.0" cat "$STUB_DIR/latest"
+wfdraft release v0.6.0 true ''
+t "release: a higher tag whose release is a draft does not count either" 0 "RELEASED v0.5.0" sh "$tools/release.sh" v0.5.0 --finish
+absent "release: it is not refused as Latest" "though the release"
+
 # ---------------------------------------------------------------- release: the rows a release marks
 # A row is marked with the first tag that holds the squash merges of all its pull requests, once; a second run changes
 # nothing. donerow <ID> <status text>: a done row added by hand.
@@ -962,7 +1007,7 @@ present "release: it names --without-check for a job that never got a runner" '-
 t "release: that draft stays a draft" 0 "true" cat "$STUB_DIR/release/v0.3.0/draft"
 t "release: and is not edited" 0 "0" calls "release edit v0.3.0 -R"
 # A run whose job never got a runner: named with --without-check, as for land.sh, also in --finish.
-newhead norunner; wfdraft release v0.4.0 true ''
+newhead norunner; wfdraft release v0.4.0 true ''; printf 'CI:completed:success:42\n' >"$STUB_DIR/runs/$(git rev-parse HEAD)"; runjob 42 test success 3 runner-1
 runsof "$STUB_DIR/tagruns/v0.4.0" 40:Release:completed:success 41:Mac:completed:cancelled; runjob 41 "mac build" cancelled 0
 t "release: a run of the tag with a job that never got a runner stops the tool without the name, with no rerun left" 1 'the workflow run "Mac" of v0.4.0 ended cancelled: https://github.com/demo/app/actions/runs/41. Its jobs "mac build" never got a runner, and it was run again 0 times, the limit (--reruns 0)' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --reruns 0
 t "release: --finish with the name passes it and publishes the draft" 0 'RELEASED v0.4.0; without: "mac build" (no macOS runner)' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --finish --without-check "mac build=no macOS runner"
@@ -1064,6 +1109,39 @@ t "release: a job that never got a runner on the head and on the tag is one chec
 absent "release: not two" '"mac build" (no runner), "mac build"'
 t "release: and one in the Not run line, a paragraph of its own also after a line of text" 0 - sh -c "printf 'Notes.\n\nNot run: \"mac build\" (no runner)\n\nRollback: install the version before.\n' | cmp -s - '$STUB_DIR/release/v0.11.0/notes'"
 t "release: a run that passes with --without-check is not run again" 0 "0" calls "run rerun 95"
+# The command that finishes later carries every --without-check given, quoted for the shell: without them --finish
+# publishes the notes without their Not run line.
+newhead w2; H=$(git rev-parse HEAD); printf 'CI:completed:success:120\nMac:completed:cancelled:121\n' >"$STUB_DIR/runs/$H"
+runjob 120 test success 3 runner-1; runjob 121 "mac build" cancelled 0
+runsof "$STUB_DIR/tagruns/v0.13.0" 122:Release:in_progress:; wfdraft release v0.13.0 true ''
+t "release: a stop at the read limit names --finish with every --without-check given" 3 "When it is published, finish with: sh $tools/release.sh v0.13.0 --finish --without-check 'mac build=no runner, it'\\''s arm64'" sh "$tools/release.sh" v0.13.0 "$F/notes-ok" --without-check "mac build=no runner, it's arm64"
+fin=$(printf '%s\n' "$OUT" | sed -n 's/.*published with your notes by: //p' | head -1)
+present "release: and the one that publishes the draft with the notes" "sh $tools/release.sh v0.13.0 <notes file> --finish --without-check 'mac build"
+runsof "$STUB_DIR/tagruns/v0.13.0" 122:Release:completed:success
+t "release: that command, run as printed, writes the Not run line of a check of the head into the draft" 0 "RELEASED v0.13.0; without: \"mac build\" (no runner, it's arm64)" sh -c "${fin%% <notes file> *} \"\$1\" ${fin#* <notes file> }" sh "$F/notes-ok"
+t "release: the notes published hold the line" 0 "Not run: \"mac build\" (no runner, it's arm64)" cat "$STUB_DIR/release/v0.13.0/notes"
+newhead w3; H=$(git rev-parse HEAD); printf 'CI:completed:success:130\nMac:completed:cancelled:131\n' >"$STUB_DIR/runs/$H"
+runjob 130 test success 3 runner-1; runjob 131 "mac build" cancelled 0
+runsof "$STUB_DIR/tagruns/v0.14.0" 132:Release:completed:cancelled; smokerun 132 cancelled 0
+t "release: the stop at the rerun limit names --finish with every --without-check and the rerun settings given" 1 "then finish with: sh $tools/release.sh v0.14.0 [<notes file>] --finish --without-check 'mac build=no runner' --reruns 0 --rerun-wait 600" sh "$tools/release.sh" v0.14.0 "$F/notes-ok" --without-check "mac build=no runner" --reruns 0
+# A named job that the release needs: its run passes, the jobs after it were skipped, and no draft comes. The tool says
+# at the start that such a name is kept for the runs of the tag, and stops as soon as every run of the tag has ended.
+newhead w4; H=$(git rev-parse HEAD); printf 'CI:completed:success:140\n' >"$STUB_DIR/runs/$H"; runjob 140 test success 3 runner-1
+runsof "$STUB_DIR/tagruns/v0.15.0" 141:Release:completed:cancelled; smokerun 141 cancelled 0
+t "release: a named job the release needs stops the tool at the end of the wait with the reason" 1 'no release of v0.15.0 came on 3 reads in a row, 0 seconds apart, while every workflow run of the tag had ended: the run "Release" (https://github.com/demo/app/actions/runs/141) passed only with --without-check "smoke mac", and its jobs "release" were skipped (gh run rerun 141 -R demo/app --failed runs it again)' sh "$tools/release.sh" v0.15.0 "$F/notes-ok" --without-check "smoke mac=no runner" --without-check "lint=no runner"
+present "release: it said at the start that such a name is kept for the runs of the tag" "it is kept for the runs of the tag v0.15.0. Name no job the release job needs"
+present "release: it says which run passed only so" "141 Release (cancelled, passed with --without-check)"
+present "release: its --finish keeps every name given" "then finish with: sh $tools/release.sh v0.15.0 [<notes file>] --finish --without-check 'smoke mac=no runner' --without-check 'lint=no runner'"
+t "release: that run was not run again" 0 "0" calls "run rerun 141"
+t "release: with a longer wait it stops once that held on 10 reads in a row" 1 "no release of v0.15.0 came on 10 reads in a row" env KIT_TRIES=20 sh "$tools/release.sh" v0.15.0 "$F/notes-ok" --finish --without-check "smoke mac=no runner"
+# The read of the change: a job skipped by its own if: and a draft GitHub lists one read late. The tool waits for it.
+newhead w6; H=$(git rev-parse HEAD); printf 'CI:completed:success:170\n' >"$STUB_DIR/runs/$H"; runjob 170 test success 3 runner-1
+runsof "$STUB_DIR/tagruns/v0.15.1" 171:Release:completed:cancelled; runjob 171 build success 3 runner-1; runjob 171 "smoke mac" cancelled 0; runjob 171 preview skipped 0
+d="$STUB_DIR/release-pending/v0.15.1"; mkdir -p "$d"; echo v0.15.1 >"$d/title"; echo true >"$d/draft"; : >"$d/notes"; echo bin >"$d/app-linux"; echo 2 >"$STUB_DIR/release-pending-reads"
+t "release: a draft listed late after a run that passed with --without-check and has a job skipped by its if: is published" 0 'RELEASED v0.15.1; without: "smoke mac" (no runner)' sh "$tools/release.sh" v0.15.1 "$F/notes-ok" --without-check "smoke mac=no runner"
+newhead w5; H=$(git rev-parse HEAD); printf 'CI:completed:success:150\n' >"$STUB_DIR/runs/$H"; runjob 150 test success 3 runner-1
+runsof "$STUB_DIR/tagruns/v0.16.0" 151:Release:completed:cancelled; smokerun 151 cancelled 0; wfdraft release v0.16.0 true ''
+t "release: a named job whose run still left a draft does not stop the tool" 0 'RELEASED v0.16.0; without: "smoke mac" (no runner)' sh "$tools/release.sh" v0.16.0 "$F/notes-ok" --without-check "smoke mac=no runner"
 printf '| `products.app.release_entry` | tool |\n' >>"$KIT_ORG"
 t "release: --reruns with release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.12.0 "$F/notes-ok" --dry-run --reruns 2
 t "release: --rerun-wait with release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.12.0 "$F/notes-ok" --dry-run --rerun-wait 5

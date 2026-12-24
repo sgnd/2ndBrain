@@ -32,7 +32,8 @@
 # each line of checks/<sha>, the link empty when the file has none for that name), jobs/<id> (the JSON
 # `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the tool's -q filter with jq; no file: HTTP 404).
 # runjobs/<run id> (the JSON `api repos/<owner>/<repo>/actions/runs/<run id>/jobs` answers, {"jobs": [...]}, run through
-# the tool's -q filter with jq; no file: HTTP 404). runs/<commit> lines are "<name>:<status>:<conclusion>[:<run id>]".
+# the tool's -q filter with jq; no file: HTTP 404). runs/<commit> lines are "<name>:<status>:<conclusion>[:<run id>[:<event>]]",
+# printed as they are; when --json holds event, each line ends with its event (default push), the form release.sh asks.
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
 # fails once as on a time-out, with no answer; the file goes), and write-partial/release-create (a create that stores
@@ -42,7 +43,9 @@
 # the asset files; `release view` answers tagName and body as text and every other field through the tool's -q filter
 # with jq (name, isDraft, isPrerelease, body, assets by their file names). `release create` takes --prerelease. The file
 # latest names the tag GitHub calls Latest: a create without --prerelease writes it, as does a `release edit
-# --draft=false` of a release that is no prerelease, as GitHub does; `release list --json` answers tagName, isDraft,
+# --draft=false` of a release that is no prerelease, as GitHub does; so does a published release that is no prerelease
+# and that a workflow (or a test) put in release/, at the next `release list`; with latest-keep (any file) none of them
+# does, as for a release made with make_latest false; `release list --json` answers tagName, isDraft,
 # isPrerelease and isLatest through the tool's -q filter. `release edit` takes --notes-file, --title and
 # --draft=<true|false>. release-pending/<tag>/ is a release a workflow writes: it becomes release/<tag>/ at the read of
 # `release view` after release-pending-reads (a number, default 0) reads that find nothing.
@@ -101,6 +104,16 @@ wtimeout() { [ ! -e "$D/write-timeout/$1" ] || { rm "${D:?}/write-timeout/$1"; e
 wrote() { [ ! -e "$D/lag" ] || : >"$D/lagging"; }
 # stale: true once, for the first read after a write under lag.
 stale() { [ -e "$D/lagging" ] && rm "${D:?}/lagging"; }
+# seen <tag>: the stub has made that release Latest or not; newlatest: a release published since, that is no prerelease,
+# becomes Latest (unless latest-keep), as GitHub makes a newly published release Latest.
+seen() { mkdir -p "$D/latest-seen"; : >"$D/latest-seen/$1"; }
+newlatest() {
+  for d in "$D"/release/*; do
+    [ -d "$d" ] && [ ! -e "$D/latest-seen/${d##*/}" ] || continue
+    [ "$(cat "$d/draft" 2>/dev/null || echo false)" = false ] && [ "$(cat "$d/prerelease" 2>/dev/null || echo false)" != true ] || continue
+    seen "${d##*/}"; [ -e "$D/latest-keep" ] || echo "${d##*/}" >"$D/latest"
+  done
+}
 num() { n=$(cat "$D/next" 2>/dev/null || echo 1); echo $((n + 1)) >"$D/next"; echo "$n"; }
 login() { cat "$D/login" 2>/dev/null || echo maintainer; }
 headsha() { if [ -f "$D/pr/$1/headsha" ]; then cat "$D/pr/$1/headsha"; else git --git-dir="$G" rev-parse "refs/heads/$(cat "$D/pr/$1/head")"; fi; }
@@ -250,7 +263,12 @@ case $cmd in
         if [ -d "$D/release-next/$br" ]; then rm -rf "${D:?}/release/$br"; mkdir -p "$D/release"; mv "${D:?}/release-next/$br" "${D:?}/release/$br"; fi
       fi
       jq -r "$q" "$D/tagruns/$br"
-    else cat "$D/runs/$commit" 2>/dev/null || true; fi ;;
+    elif [ -f "$D/runs/$commit" ]; then
+      case $json in
+        *event*) awk -F: -v OFS=: '{ if (NF < 4) $4 = ""; if (NF < 5) $5 = "push"; print }' "$D/runs/$commit" ;;
+        *) cat "$D/runs/$commit" ;;
+      esac
+    fi ;;
   "run rerun")
     [ ! -e "$D/rerun-fails" ] || { echo "gh: HTTP 403" >&2; exit 1; }
     k=$(( $(cat "$D/rerun-count/$1" 2>/dev/null || echo 0) + 1 )); mkdir -p "$D/rerun-count"; echo "$k" >"$D/rerun-count/$1"
@@ -274,7 +292,7 @@ case $cmd in
       echo "gh: upload timed out" >&2; exit 1
     fi
     mkdir -p "$D/release/$v"; cp "$notes" "${D:?}/release/$v/notes"; printf '%s\n' "$title" >"$D/release/$v/title"; echo "$pre" >"$D/release/$v/prerelease"
-    [ "$pre" = true ] || echo "$v" >"$D/latest"
+    seen "$v"; [ "$pre" = true ] || [ -e "$D/latest-keep" ] || echo "$v" >"$D/latest"
     for f in "$@"; do cp "$f" "${D:?}/release/$v/"; done; wrote; wtimeout release-create ;;
   "release view")
     if [ ! -d "$D/release/$1" ] && [ -d "$D/release-pending/$1" ]; then
@@ -296,9 +314,11 @@ case $cmd in
     wfail release-edit
     r="$D/release/$1"; [ -d "$r" ] || { echo "release not found" >&2; exit 1; }
     [ -z "$notes" ] || cp "$notes" "${r:?}/notes"; [ -z "$title" ] || printf '%s\n' "$title" >"$r/title"; [ -z "$rdraft" ] || echo "$rdraft" >"$r/draft"
-    if [ "$rdraft" = false ] && [ "$(cat "$r/prerelease" 2>/dev/null || echo false)" != true ]; then echo "$1" >"$D/latest"; fi
+    if [ "$rdraft" = false ]; then seen "$1"; fi
+    if [ "$rdraft" = false ] && [ "$(cat "$r/prerelease" 2>/dev/null || echo false)" != true ] && [ ! -e "$D/latest-keep" ]; then echo "$1" >"$D/latest"; fi
     wtimeout release-edit ;;
   "release list")
+    newlatest
     for d in "$D"/release/*; do [ -d "$d" ] || continue
       jq -nc --arg t "${d##*/}" --argjson d "$(cat "$d/draft" 2>/dev/null || echo false)" --argjson p "$(cat "$d/prerelease" 2>/dev/null || echo false)" \
         --arg l "$(cat "$D/latest" 2>/dev/null || true)" '{tagName: $t, isDraft: $d, isPrerelease: $p, isLatest: ($t == $l)}'
