@@ -20,14 +20,18 @@
 #     version (no tag goes backwards);
 #   - a tag of that name in this checkout that origin does not have (a tag made by hand): look at it and delete it first;
 #   - a head of origin/<default branch> whose CI runs are not all finished and green (a green pull request run
-#     is not enough). --without-check "<name>=<reason>" (more than once allowed) passes a job of a finished run that is
+#     is not enough). A scheduled run and one started by hand (workflow_dispatch) on that commit are said with their
+#     event and left out, so they neither hold nor pass the tag; a run of every other event (push, workflow_run, ...)
+#     counts.
+#     --without-check "<name>=<reason>" (more than once allowed) passes a job of a finished run that is
 #     not required and never got a runner, with the rules of land.sh (without_job in lib.sh): no runner, no step, and
 #     queued, cancelled or failed with no runner and no step. Refused: a required check; a name that is no job of CI on
 #     the head (a typo; the refusal lists the jobs); a job that passed there; a job that got a runner or ran a step (also
 #     one cancelled after that); every other job that is not green; a run that is not green with no job of it named (a
 #     run that failed at start-up lists no job); in a public repository, a reason that holds private text. With
 #     release_entry workflow a name that is no job on the head, or a job that passed there, is said and kept for the
-#     runs of the tag (below), which exist only after the push. Each check
+#     runs of the tag (below), which exist only after the push; the tool says then that a job the release job needs
+#     must not be named (it would leave no draft), as it cannot know which jobs those are before the push. Each check
 #     passed without is said, the RELEASED line names it, and the notes written get a line 'Not run: "<name>"
 #     (<reason>)' right before their Rollback line (notes_not_run; the notes file you gave is not changed).
 #   - with products.<name>.require_walk yes (the default), a head of origin/<default branch> that is no squash merge of
@@ -50,9 +54,14 @@
 #     published, so a run GitHub lists late is waited for too. A run that did not end green (success, skipped or
 #     neutral) stops the tool with its link while the release is a draft or not there; that release is left as it is.
 #     A job of such a run that never got a runner passes when named with --without-check "<job>=<reason>", with the
-#     rules of land.sh (without_job in lib.sh); --finish takes it too, and a draft published with your notes gets its
-#     'Not run:' line. A name that is no job of a run of the tag, nor of CI on the head (with --finish: no job of a run
-#     of the tag), is a typo or a job that never came: the RELEASED line names it ('named, never seen: "<name>"').
+#     rules of land.sh (without_job in lib.sh); --finish takes it too, reads CI on the tagged commit for it the way the
+#     first run reads the head, and a draft published with your notes gets its 'Not run:' line, for a check of the head
+#     and of a run of the tag alike. A name that is no job of a run of the tag, nor of CI on the head, is a typo or a job
+#     that never came: the RELEASED line names it ('named, never seen: "<name>"'). A run that passes only so, while
+#     jobs of it were skipped, and no release while every run of the tag has ended: a named job may be one the release
+#     needs, so no draft comes. The runs are read again on each read of the release (a run or a draft GitHub lists
+#     late may still come); when that holds on 10 reads in a row, or still at the end of the wait, the tool stops
+#     (exit 1) with the run, its skipped jobs and the commands to run it again and to finish.
 #     Runs again: a run whose jobs that are not green were all cancelled on the tagged commit with no runner and no step
 #     (without_job; a hosted runner that is scarce never came, so the jobs that need it were skipped and no draft was
 #     made) is run again while the release is a draft or not there: gh run rerun <run> -R <repo> --failed, said with its
@@ -71,15 +80,18 @@
 #     release is published, that its title is the tag, that it has assets and that its notes hold a line "Rollback:".
 #     The waits for the run and the release share one limit: KIT_TRIES reads, KIT_WAIT seconds apart (default 120 and
 #     30). A run still going, no run, or no release in time: it says "tag pushed, release not published yet" with the
-#     command to finish later (--finish), and exits 3. --finish waits for the run the same way. Once the tag is pushed,
-#     every stop ends with what origin shows of the tag.
+#     command to finish later (--finish), and exits 3. --finish waits for the run the same way. Every --finish command
+#     the tool prints after the push carries each --without-check given (and --reruns and --rerun-wait when given),
+#     quoted for the shell. Once the tag is pushed, every stop ends with what origin shows of the tag.
 # Prereleases: vX.Y.Z-rc.N and vX.Y.Z-beta.N (N with no leading zero) go through every check of a release (CI on the
 # head, the walk, the commit checks, the privacy gate on the notes, KIT_MAJOR_YES for a new major). The version must be above every tag of the same
 # X.Y.Z (rc.2 after rc.1, beta before rc) and below vX.Y.Z itself: vX.Y.Z must not be tagged yet, nor a vX.Y.Z tag above
 # it. A prerelease may not tag a commit that any tag holds already; a release may tag the commit of its prereleases.
 # With tool the release is created as a prerelease; with workflow a draft is published only when the workflow marked it
 # prerelease. Either way it is read back marked prerelease and not Latest, and a release is read back not marked
-# prerelease. A prerelease marks no row: the rows wait for the release.
+# prerelease; when no published release (no prerelease) is above it, it is Latest, and when one is, it is not: install
+# scripts download the Latest release. A higher tag whose release is not out yet does not count. Either fault stops the tool with the command that marks the right release Latest. A
+# prerelease marks no row: the rows wait for the release.
 # --finish reads back a release written later (by the workflow, or by hand after a failed write): published, titled with
 # the tag, a line "Rollback:" in its notes, and with workflow its assets; then it marks the rows.
 # After the push, and as the last line of every run that pushed or finished, the tool says what origin shows, read back:
@@ -98,8 +110,11 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>] (--finish, --reruns and --rerun-wait: release_entry workflow)'
+usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check with --finish: release_entry workflow)'
 v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0
+# nott, nottl: how a stop of head_ci ends; wsk: the runs of the tag that passed only with --without-check while jobs of
+# them were skipped (run_passes).
+nott="No tag"; nottl="no tag"; wsk=
 for a in "$@"; do
   case $next in
     without) next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue ;;
@@ -126,7 +141,7 @@ printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.(0|[1-9][0-9]*
 vbase=${v%%-*}; pre=; [ "$vbase" = "$v" ] || pre=1
 mode=$(pkey release_entry tool)
 case $mode in tool|workflow) ;; *) die "products.$(product).release_entry is tool or workflow, not $mode" ;; esac
-# --finish reads no CI of the head: a --without-check there is for a run of the tag, which only a workflow has.
+# --finish publishes nothing of its own with release_entry tool, so a --without-check there would do nothing.
 [ -z "$finish" ] || [ -z "$wo" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 # Only a workflow has runs of the tag to run again.
 [ -z "$rset" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
@@ -192,11 +207,30 @@ tag_said() {
 # last line of the run is what origin shows of the tag.
 said_stops() { die() { echo "$kit_name: $*" >&2; tag_said; exit 1; }; }
 
+# shw <word>: the word as a shell reads it back: as it is, or in single quotes when it holds any other character.
+shw() {
+  case $1 in
+    ''|*[!A-Za-z0-9_./=:,@+-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# finish_cmd [<notes>]: the command that finishes this release later: release.sh --finish with <notes> (a placeholder
+# such as "<notes file>", or nothing), every --without-check given, and --reruns and --rerun-wait when given. Without
+# the pairs --finish would publish the notes without their Not run line.
+finish_cmd() {
+  printf 'sh %s/release.sh %s%s --finish' "$kit_dir" "$v" "${1:+ $1}"
+  printf '%s' "$wo" | while IFS=$tab read -r _fn _fr; do
+    printf ' --without-check %s' "$(shw "$_fn=$_fr")"
+  done
+  [ -z "$rset" ] || printf ' --reruns %s --rerun-wait %s' "$reruns" "$rerun_wait"
+}
+
 # not_yet <what>: the stop of a wait that ran out of reads (wait_run, check_release): the tag is pushed, the release is
 # not out yet, and the command that finishes it later.
 not_yet() {
-  _how="When it is published, finish with: sh $kit_dir/release.sh $v --finish"
-  [ "$mode" != workflow ] || _how="$_how. A draft the workflow left is published with your notes by: sh $kit_dir/release.sh $v <notes file> --finish"
+  _how="When it is published, finish with: $(finish_cmd)"
+  [ "$mode" != workflow ] || _how="$_how. A draft the workflow left is published with your notes by: $(finish_cmd '<notes file>')"
   echo "$kit_name: tag pushed, release not published yet: $1 after $_n reads. $_how" >&2
   tag_said
   exit 3
@@ -204,12 +238,12 @@ not_yet() {
 
 # runs_now: one read of the workflow runs of the tag $v. Sets _runs (a line per run: id, status, conclusion, link and
 # name, tab separated), _open (the first run not completed), _red (the first run that completed and is not green and
-# does not pass: run_passes) and _twol (the jobs passed without, a line each). Returns 0 when runs are listed,
-# all completed and none red; else 1.
+# does not pass: run_passes), _twol (the jobs passed without, a line each), and _wsk (run_passes). Returns 0
+# when runs are listed, all completed and none red; else 1.
 runs_now() {
   _runs=$(kit_gh run list -R "$R" --branch "$v" --json databaseId,name,status,conclusion,url \
     -q '.[] | "\(.databaseId)\t\(.status)\t\(.conclusion)\t\(.url)\t\(.name)"' 2>/dev/null) || _runs=
-  _open=; _red=; _twol=; _rwhy=
+  _open=; _red=; _twol=; _rwhy=; _wsk=
   [ -n "$_runs" ] || return 1
   _open=$(printf '%s\n' "$_runs" | awk -F'\t' '$2 != "completed"' | head -1)
   [ -z "$_open" ] || return 1
@@ -222,14 +256,16 @@ runs_now() {
 
 # run_passes <run line>: a run of the tag that is not green passes only when every job of it that is not green was named
 # with --without-check and never got a runner (without_job in lib.sh, the rules of land.sh), and it has such a job.
-# Adds those jobs to _twol; on a refusal _rwhy says why.
+# Adds those jobs to _twol; on a refusal _rwhy says why. When jobs of a run that passes were skipped (the jobs that need
+# a job that never got a runner, such as the one that makes the draft, or jobs skipped by their own if:), the run
+# goes into _wsk, said by check_release when no release comes.
 run_passes() {
   [ -n "$wo" ] || return 1
   _rid=$(printf '%s' "$1" | cut -f1)
   case $_rid in ''|*[!0-9]*) _rwhy="cannot read the id of the run"; return 1 ;; esac
   gh_read -e api "repos/$R/actions/runs/$_rid/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/tagjobs" ||
     { _rwhy="could not read its jobs"; return 1; }
-  _rnp=0
+  _rnp=0; _rnn=
   while IFS= read -r _jl; do
     _jid=${_jl%%"$tab"*}; _j=${_jl#*"$tab"}; _jn=${_j%%"$tab"*}; _jc=$(printf '%s\n' "$_j" | cut -f4)
     case $_jc in success|skipped|neutral) continue ;; esac
@@ -238,9 +274,12 @@ run_passes() {
     _st=$(printf '%s' "$_jc" | tr '[:lower:]' '[:upper:]')
     _rwhy=$(without_job "$_jn" "$_st" "$_j" "$target" "$_jid") || return 1
     _twol="$_twol\"$_jn\" ($_why)
-"; _rnp=$((_rnp + 1))
+"; _rnp=$((_rnp + 1)); _rnn="${_rnn:+$_rnn, }\"$_jn\""
   done <"$T/tagjobs"
   [ "$_rnp" -gt 0 ] || { _rwhy="no job of it is named"; return 1; }
+  _sk=$(awk -F'\t' '$5 == "skipped" { printf "%s\"%s\"", (n++ ? ", " : ""), $2 }' "$T/tagjobs")
+  [ -n "$_sk" ] || return 0
+  _wsk="${_wsk:+$_wsk; }the run \"$(printf '%s' "$1" | cut -f5)\" ($(printf '%s' "$1" | cut -f4)) passed only with --without-check $_rnn, and its jobs $_sk were skipped (gh run rerun $_rid -R $R --failed runs it again)"
 }
 
 # red_run: a run of the tag completed and is not green ($_red). While the release is a draft or not there, a run whose
@@ -258,10 +297,10 @@ red_run() {
   fi
   _what="not there"; [ "$_rd" != true ] || _what="a draft"
   if no_runner_run; then
-    [ "$_rr" -lt "$reruns" ] || die "the workflow run \"$_rn\" of $v ended $_rcn: $_ru. Its jobs $_rjn never got a runner, and it was run again $_rr times, the limit (--reruns $reruns). The release is $_what and was not touched. Run it again later (gh run rerun $(printf '%s' "$_red" | cut -f1) -R $R --failed), or name such a job with --without-check \"<job>=<reason>\" (the rules of land.sh); then finish with: sh $kit_dir/release.sh $v [<notes file>] --finish"
+    [ "$_rr" -lt "$reruns" ] || die "the workflow run \"$_rn\" of $v ended $_rcn: $_ru. Its jobs $_rjn never got a runner, and it was run again $_rr times, the limit (--reruns $reruns). The release is $_what and was not touched. Run it again later (gh run rerun $(printf '%s' "$_red" | cut -f1) -R $R --failed), or name such a job with --without-check \"<job>=<reason>\" (the rules of land.sh); then finish with: $(finish_cmd '[<notes file>]')"
     rerun_run; return 1
   fi
-  die "the workflow run \"$_rn\" of $v ended $_rcn: $_ru${_rwhy:+ ($_rwhy)}. The release is $_what and was not touched. Look at the run and run it again (gh run rerun $(printf '%s' "$_red" | cut -f1) -R $R), or name a job of it that never got a runner with --without-check \"<job>=<reason>\" (the rules of land.sh); then finish with: sh $kit_dir/release.sh $v [<notes file>] --finish"
+  die "the workflow run \"$_rn\" of $v ended $_rcn: $_ru${_rwhy:+ ($_rwhy)}. The release is $_what and was not touched. Look at the run and run it again (gh run rerun $(printf '%s' "$_red" | cut -f1) -R $R), or name a job of it that never got a runner with --without-check \"<job>=<reason>\" (the rules of land.sh); then finish with: $(finish_cmd '[<notes file>]')"
 }
 
 # no_runner_run: the run $_red ended not green only because jobs never got a runner: it has such a job, and every job
@@ -288,7 +327,7 @@ rerun_run() {
   _rr=$((_rr + 1))
   say "the workflow run \"$_rn\" of $v ended $_rcn ($_ru): its jobs $_rjn never got a runner. Run again, $_rr of $reruns: gh run rerun $_rid -R $R --failed; the runs are read again in $rerun_wait seconds"
   kit_gh run rerun "$_rid" -R "$R" --failed >/dev/null ||
-    die "the run $_rid of $v could not be run again. The release is $_what and was not touched. Run it again by hand (gh run rerun $_rid -R $R --failed), then finish with: sh $kit_dir/release.sh $v [<notes file>] --finish"
+    die "the run $_rid of $v could not be run again. The release is $_what and was not touched. Run it again by hand (gh run rerun $_rid -R $R --failed), then finish with: $(finish_cmd '[<notes file>]')"
   sleep "$rerun_wait"
 }
 
@@ -300,8 +339,9 @@ wait_run() {
   say "a run of the tag $v whose jobs never got a runner is run again up to $reruns times, $rerun_wait seconds apart (--reruns, --rerun-wait)"
   while :; do
     if runs_now; then
-      twol=$_twol
-      say "the workflow runs of $v ended green: $(printf '%s\n' "$_runs" | awk -F'\t' '{ printf "%s%s %s (%s)", (NR > 1 ? ", " : ""), $1, $5, $3 }')${twol:+; passed without: $(joined "$twol")}"
+      twol=$_twol; wsk=$_wsk
+      say "the workflow runs of $v ended green: $(printf '%s\n' "$_runs" | awk -F'\t' '{ g = ($3 == "success" || $3 == "skipped" || $3 == "neutral")
+        printf "%s%s %s (%s%s)", (NR > 1 ? ", " : ""), $1, $5, $3, (g ? "" : ", passed with --without-check") }')${twol:+; passed without: $(joined "$twol")}"
       return 0
     fi
     if [ -n "$_red" ]; then red_run || continue; return 0; fi
@@ -314,15 +354,32 @@ wait_run() {
   done
 }
 
+# no_draft: the stop of check_release when no release came while every run of the tag had ended and one passed only
+# with --without-check while jobs of it were skipped ($_wsk), on $_held reads in a row.
+no_draft() {
+  die "no release of $v came on $_held reads in a row, ${KIT_WAIT:-30} seconds apart, while every workflow run of the tag had ended: $_wsk. A job named with --without-check may be one the release needs before it makes the draft: name only a job the release does not need. Run it again once a runner can come, then finish with: $(finish_cmd '[<notes file>]')"
+}
+
 # check_release <need assets> [publish]: the release of $v is published, titled with the tag, has a line "Rollback:" in
 # its notes, and, when asked, assets. It waits for the release: KIT_TRIES reads in all, with those of wait_run, KIT_WAIT
 # seconds apart. With "publish" (a run with notes) a draft the workflow left is finished here: its assets are read back
 # (it must have some), then the notes ($nf) and the title (the tag) are written into it and it is published (write_sure
 # in lib.sh). Without it (--finish without notes) a draft is waited for until someone publishes it.
 check_release() {
+  _held=0
   while :; do
     _d=$(kit_gh release view "$v" -R "$R" --json isDraft -q .isDraft 2>/dev/null) || _d=
     if [ "$_d" = false ]; then break; fi
+    # No release, every run of the tag ended, and a run passed only with --without-check while jobs of it were skipped:
+    # a named job may be one the release needs, so no draft comes. A run or a draft GitHub lists late may still come,
+    # so the runs are read again on each read of the release, and the tool stops (no_draft) only when that has held on
+    # 10 reads in a row, KIT_WAIT seconds apart, or still holds at the end of the wait. Which jobs the release needs
+    # cannot be known before the push: the runs of the tag exist only after it.
+    _hold=
+    if [ -z "$_d" ] && [ -n "$wsk" ]; then
+      if runs_now && [ -n "$_wsk" ]; then _held=$((_held + 1)); _hold=1; else _held=0; fi
+      [ "$_held" -lt 10 ] || no_draft
+    fi
     _late=; _open=
     # The runs of the tag are read again right before a draft is touched: a run GitHub lists late (a release workflow
     # started after the checks of another one) is waited for too, and one that did not end green stops the tool.
@@ -347,12 +404,13 @@ check_release() {
       published() { [ "$(kit_gh release view "$v" -R "$R" --json isDraft -q .isDraft 2>/dev/null)" = false ]; }
       _nr=$(joined "$wol$twol"); notes_not_run "$_nr"
       write_sure published kit_gh release edit "$v" -R "$R" --title "$v" --notes-file "$nf" --draft=false >/dev/null ||
-        die "the draft release of $v could not be published (three tries, each read back). Publish it with your notes: sh $kit_dir/release.sh $v $shown --finish, or by hand: gh release edit $v -R $R --title $v --notes-file $shown --draft=false${_nr:+ (add the line \"Not run: $_nr\" before its Rollback line first)}, then sh $kit_dir/release.sh $v --finish"
+        die "the draft release of $v could not be published (three tries, each read back). Publish it with your notes: $(finish_cmd "$(shw "$notes")"), or by hand: gh release edit $v -R $R --title $v --notes-file $shown --draft=false${_nr:+ (add the line \"Not run: $_nr\" before its Rollback line first)}, then sh $kit_dir/release.sh $v --finish"
       say "notes written into the draft release of $v, and published"
       break
     fi
     _n=$((_n + 1))
     if [ "$_n" -ge "${KIT_TRIES:-120}" ]; then
+      [ -z "$_hold" ] || no_draft
       if [ -n "$_open" ]; then not_yet "the workflow run $(printf '%s' "$_open" | cut -f1) of $v is $(printf '%s' "$_open" | cut -f2) ($(printf '%s' "$_open" | cut -f4))"
       elif [ -n "$_late" ]; then not_yet "no workflow run of the tag $v"
       elif [ "$_d" = true ]; then not_yet "the release of $v is still a draft"; else not_yet "no release of $v"; fi
@@ -371,7 +429,9 @@ check_release() {
 }
 
 # check_kind: the release of $v is marked as its tag says. A prerelease is marked prerelease and is not Latest; a
-# release is not marked prerelease.
+# release is not marked prerelease, is Latest when no published release that is no prerelease is above it, and is not
+# Latest when one is: install scripts download the Latest release (releases/latest/download). A higher tag whose release
+# is not out yet (a draft, or none) does not count.
 check_kind() {
   _p=$(gh_read release view "$v" -R "$R" --json isPrerelease -q .isPrerelease) || die "cannot read whether the release of $v is a prerelease"
   if [ -n "$pre" ]; then
@@ -381,6 +441,19 @@ check_kind() {
     [ "$_l" = false ] || die "the release of $v is marked Latest: a prerelease is never Latest. Mark the release before it Latest (gh release edit <its tag> -R $R --latest), then sh $kit_dir/release.sh $v --finish"
   else
     [ "$_p" = false ] || die "the release of $v is marked prerelease, but $v is a release: gh release edit $v -R $R --prerelease=false, then sh $kit_dir/release.sh $v --finish"
+    # _hi: the highest of $v and the published releases that are no prerelease. A higher tag whose release is not out
+    # yet (a draft, or none) does not count: GitHub makes the newest published release Latest.
+    _rl=$(gh_read release list -R "$R" --limit 100 --json tagName,isLatest,isDraft,isPrerelease \
+      -q '.[] | "\(.tagName)\t\(.isLatest)\t\(.isDraft)\t\(.isPrerelease)"') ||
+      die "cannot read whether the release of $v is the Latest release"
+    _l=$(printf '%s\n' "$_rl" | awk -F'\t' -v t="$v" '$1 == t { print $2; exit }')
+    _hi=$({ printf '%s\n' "$v"; printf '%s\n' "$_rl" | awk -F'\t' '$3 == "false" && $4 == "false" { print $1 }' |
+      grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1)
+    if [ "$_hi" != "$v" ]; then
+      [ "$_l" != true ] || die "the release of $v is the Latest release, though the release $_hi is above it: install scripts would download the older one. Mark $_hi Latest (gh release edit $_hi -R $R --latest), then sh $kit_dir/release.sh $v --finish"
+      say "the release of $v is not the Latest release, as the release $_hi is above it"; return 0
+    fi
+    [ "$_l" = true ] || die "the release of $v is not the Latest release, though no published release is above it: install scripts download the Latest release. Mark it (gh release edit $v -R $R --latest), then sh $kit_dir/release.sh $v --finish"
   fi
 }
 
@@ -398,14 +471,13 @@ first_tag() {
   done <"$1" | sort -t. -k1.2,1n -k2,2n -k3,3n | head -1
 }
 
-# never_seen: with release_entry workflow, the names of --without-check that are no job of CI on the head (all of them
-# with --finish, which reads no CI of the head) and no job of any run of the tag either (_runs, the last read), as
+# never_seen: with release_entry workflow, the names of --without-check that are no job of CI on the head (head_ci, also
+# with --finish) and no job of any run of the tag either (_runs, the last read), as
 # '"<name>"' separated by ", ", in nseen, for the RELEASED line: a typo is shown, never passed over in silence. A run
 # whose jobs cannot be read leaves its names in the list.
 never_seen() {
   nseen=
   [ "$mode" = workflow ] || return 0
-  [ -z "$finish" ] || unseen=$(printf '%s' "$wo" | cut -f1)
   [ -n "$unseen" ] || return 0
   : >"$T/tagnames"
   printf '%s\n' "$_runs" | cut -f1 | while IFS= read -r _sid; do
@@ -413,7 +485,7 @@ never_seen() {
     gh_read -e api "repos/$R/actions/runs/$_sid/jobs?per_page=100" --paginate -q '.jobs[].name' </dev/null >>"$T/tagnames" || :
   done
   nseen=$(printf '%s\n' "$unseen" | awk 'FILENAME == ARGV[1] { s[$0] = 1; next } NF && !($0 in s) && !d[$0]++ { printf "%s\"%s\"", (n++ ? ", " : ""), $0 }' "$T/tagnames" -)
-  [ -z "$nseen" ] || say "named with --without-check, but no job of a run of the tag $v$( [ -n "$finish" ] || echo " or of CI on $b"): $nseen"
+  [ -z "$nseen" ] || say "named with --without-check, but no job of a run of the tag $v or of CI on $b: $nseen"
 }
 
 # mark_rows: each done row that is not marked released yet and names pull requests of this repository is marked with the
@@ -447,12 +519,97 @@ mark_rows() {
   tag_said
 }
 
+# head_ci: CI on $b at $target (the head before the tag; with --finish the tagged commit) is all finished and green.
+# A scheduled run and one started by hand (workflow_dispatch) on that commit are said and left out, so they neither hold
+# nor pass the tag; a run of every other event (push, workflow_run, ...) counts. --without-check "<name>=<reason>": a run
+# that is finished and not green only for jobs named so, each of which never got a runner (without_job in lib.sh, the
+# rules merge-when-green.sh and land.sh apply), does not stop it. A required check, a name that is no job of CI on the
+# head (a typo), a job that passed there, a job that ran a step, and any other job that is not green are refused. The
+# jobs of every run on the head are read, so a name is checked on a green head too. Sets runs, wol (the checks passed
+# without) and unseen (the names kept for the runs of the tag). A stop ends with $nott.
+head_ci() {
+  _all=$(kit_gh run list -R "$R" --branch "$b" --commit "$target" --json name,status,conclusion,databaseId,event \
+    -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion):\(.databaseId):\(.event)"') ||
+    die "cannot read the CI runs on $b at $target: try again. $nott"
+  runs=$(printf '%s\n' "$_all" | awk -F: 'NF && $NF != "schedule" && $NF != "workflow_dispatch" { sub(/:[^:]*$/, ""); print }' | tr '\n' ' ')
+  _left=$(printf '%s\n' "$_all" | awk -F: 'NF && ($NF == "schedule" || $NF == "workflow_dispatch") { printf "%s%s (%s, %s, run %s)", (n++ ? ", " : ""), $1, $NF, ($2 == "completed" ? $3 : $2), $4 }')
+  [ -z "$_left" ] || say "left out of CI on $b at $target, as a schedule or a person started them: $_left"
+  [ -n "$runs" ] || die "no CI run on $b at $target but scheduled runs and runs started by hand: $nottl"
+  bad=$(printf '%s\n' "$runs" | tr ' ' '\n' | sed '/^$/d' | grep -vE ':completed:(success|skipped|neutral)(:[0-9]*)?$' || true)
+  if [ -n "$wo" ]; then
+    required_checks "$b" 0 tag
+    r=$(without_required)
+    [ -z "$r" ] || die "\"$r\" is a required check: --without-check passes only a check that is not required. $nott"
+    : >"$T/alljobs"; : >"$T/seen"
+    for line in $runs; do
+      id=${line##*:}
+      case $id in ''|*[!0-9]*) die "cannot read the id of the run $line: $nottl" ;; esac
+      gh_read -e api "repos/$R/actions/runs/$id/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/jobs.$id" ||
+        die "could not read the jobs of the run $id: try again. $nott"
+      cut -f2,5 "$T/jobs.$id" >>"$T/alljobs"
+    done
+    # $T/named: the names that must prove themselves on the head. With release_entry workflow a name may be a job of a
+    # run of the tag, which exists only after the push (run_passes checks it there): such a name is said and kept.
+    : >"$T/named"
+    while IFS= read -r n; do
+      if ! N=$n awk -F'\t' '$1 == ENVIRON["N"] { f = 1 } END { exit !f }' "$T/alljobs"; then
+        _w="\"$n\" is no job of CI on $b at $target (jobs: $(cut -f1 "$T/alljobs" | awk '!s[$0]++' | paste -sd, - | sed 's/,/, /g'))"
+        [ "$mode" = workflow ] || die "$_w: check the name. $nott"
+        say "$_w: it is kept for the runs of the tag $v. Name no job the release job needs: no draft would come, and the tool stops once the runs of the tag end with none"; unseen="$unseen$n
+"; continue
+      fi
+      c=$(N=$n awk -F'\t' '$1 != ENVIRON["N"] { next } $2 != "success" && $2 != "skipped" && $2 != "neutral" { r = 1 } { c = $2 } END { if (!r) print c }' "$T/alljobs")
+      if [ -n "$c" ]; then
+        [ "$mode" = workflow ] || die "\"$n\" passed on $b at $target ($c): --without-check names only a check that did not run. Leave it out. $nott"
+        say "\"$n\" passed on $b at $target ($c): it is kept for the runs of the tag $v"; continue
+      fi
+      printf '%s\n' "$n" >>"$T/named"
+    done <<EOF
+$(printf '%s' "$wo" | cut -f1)
+EOF
+  fi
+  if [ -n "$bad" ]; then
+    [ -n "$wo" ] || die "CI on $b at $target is not all finished and green: $runs"
+    for line in $bad; do
+      case $line in *:completed:*) ;; *) die "CI on $b at $target is not all finished: $runs" ;; esac
+      id=${line##*:}
+      np=0
+      while IFS= read -r line2; do
+        jid=${line2%%"$tab"*}; j=${line2#*"$tab"}; jn=${j%%"$tab"*}
+        jc=$(printf '%s\n' "$j" | cut -f4)
+        case $jc in success|skipped|neutral) continue ;; esac
+        why=$(printf '%s' "$wo" | N=$jn awk -F'\t' '$1 == ENVIRON["N"] { print $2; exit }')
+        [ -n "$why" ] || die "CI on $b at $target is not green: the job \"$jn\" of the run $id is $jc. $nott"
+        st=$(printf '%s' "$jc" | tr '[:lower:]' '[:upper:]')
+        whynot=$(without_job "$jn" "$st" "$j" "$target" "$jid") || die "$whynot. $nott"
+        printf '%s\n' "$jn" >>"$T/seen"
+        say "passes without the check \"$jn\", which never got a runner: $why"
+        wol="$wol\"$jn\" ($why)
+"; np=$((np + 1))
+      done <"$T/jobs.$id"
+      # A run that is not green passes only for a job of it that was named and proved: one with no such job (a run that
+      # failed at start-up lists no job) is red.
+      [ "$np" -gt 0 ] || die "the run $id (${line%%:*}) is $(printf '%s' "$line" | cut -d: -f3) and no job of it is named: $nottl"
+    done
+  fi
+  # A named job that is not green only in runs that ended green (a job allowed to fail) holds no tag: it is left out, so
+  # the notes never say a check did not run when it did. It holds on a green head too.
+  if [ -n "$wo" ]; then
+    absent=$(grep -vxF -f "$T/seen" "$T/named" | head -1 || true)
+    [ -z "$absent" ] || die "\"$absent\" is not green only in a run on $b at $target that ended green, so it holds no tag: leave it out. $nott"
+  fi
+}
+
 if [ -n "$finish" ]; then
   # The tag is on origin already: its commit and the tag before it decide the rows.
   printf '%s\n' "$alltags" | grep -qx "$v" || die "the tag $v is not on origin: release it first (sh release.sh $v <notes file>)"
   target=$(git rev-parse -q --verify "refs/tags/$v^{commit}" 2>/dev/null) || target=
   printf '%s' "$target" | grep -qE '^[0-9a-f]{40}$' || die "cannot read the commit of the tag $v"
   said_stops
+  # --without-check: CI on the tagged commit is read as before the tag (head_ci), so a check passed without there gets
+  # its Not run line in a draft this run publishes, and the RELEASED line names it.
+  nott="Nothing was published"; nottl="nothing was published"
+  [ -z "$wo" ] || head_ci
   need=no; [ "$mode" != workflow ] || need=yes
   pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish
   _n=0; [ "$mode" != workflow ] || wait_run
@@ -492,75 +649,7 @@ held=$(git tag -l --contains "$target" | grep -xF -f "$T/tags" | sort -t. -k1.2,
 if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
   die "a tag $v is in this checkout, but not on origin (made by hand?): look at it (git show $v), delete it (git tag -d $v), then run again"
 fi
-runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$target" --json name,status,conclusion,databaseId -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion):\(.databaseId)"' | tr '\n' ' ')
-[ -n "$runs" ] || die "no CI run on $b at $target: no tag"
-bad=$(printf '%s\n' "$runs" | tr ' ' '\n' | sed '/^$/d' | grep -vE ':completed:(success|skipped|neutral)(:[0-9]*)?$' || true)
-# --without-check "<name>=<reason>": a run that is finished and not green only for jobs named so, each of which never got
-# a runner (without_job in lib.sh, the rules merge-when-green.sh and land.sh apply), does not stop the tag. A required
-# check, a name that is no job of CI on the head (a typo), a job that passed there, a job that ran a step, and any other
-# job that is not green are refused. The jobs of every run on the head are read, so a name is checked on a green head too.
-if [ -n "$wo" ]; then
-  required_checks "$b" 0 tag
-  r=$(without_required)
-  [ -z "$r" ] || die "\"$r\" is a required check: --without-check passes only a check that is not required. No tag"
-  : >"$T/alljobs"; : >"$T/seen"
-  for line in $runs; do
-    id=${line##*:}
-    case $id in ''|*[!0-9]*) die "cannot read the id of the run $line: no tag" ;; esac
-    gh_read -e api "repos/$R/actions/runs/$id/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/jobs.$id" ||
-      die "could not read the jobs of the run $id: try again. No tag"
-    cut -f2,5 "$T/jobs.$id" >>"$T/alljobs"
-  done
-  # $T/named: the names that must prove themselves on the head. With release_entry workflow a name may be a job of a
-  # run of the tag, which exists only after the push (run_passes checks it there): such a name is said and kept.
-  : >"$T/named"
-  while IFS= read -r n; do
-    if ! N=$n awk -F'\t' '$1 == ENVIRON["N"] { f = 1 } END { exit !f }' "$T/alljobs"; then
-      _w="\"$n\" is no job of CI on $b at $target (jobs: $(cut -f1 "$T/alljobs" | awk '!s[$0]++' | paste -sd, - | sed 's/,/, /g'))"
-      [ "$mode" = workflow ] || die "$_w: check the name. No tag"
-      say "$_w: it is kept for the runs of the tag $v"; unseen="$unseen$n
-"; continue
-    fi
-    c=$(N=$n awk -F'\t' '$1 != ENVIRON["N"] { next } $2 != "success" && $2 != "skipped" && $2 != "neutral" { r = 1 } { c = $2 } END { if (!r) print c }' "$T/alljobs")
-    if [ -n "$c" ]; then
-      [ "$mode" = workflow ] || die "\"$n\" passed on $b at $target ($c): --without-check names only a check that did not run. Leave it out. No tag"
-      say "\"$n\" passed on $b at $target ($c): it is kept for the runs of the tag $v"; continue
-    fi
-    printf '%s\n' "$n" >>"$T/named"
-  done <<EOF
-$(printf '%s' "$wo" | cut -f1)
-EOF
-fi
-if [ -n "$bad" ]; then
-  [ -n "$wo" ] || die "CI on $b at $target is not all finished and green: $runs"
-  for line in $bad; do
-    case $line in *:completed:*) ;; *) die "CI on $b at $target is not all finished: $runs" ;; esac
-    id=${line##*:}
-    np=0
-    while IFS= read -r line2; do
-      jid=${line2%%"$tab"*}; j=${line2#*"$tab"}; jn=${j%%"$tab"*}
-      jc=$(printf '%s\n' "$j" | cut -f4)
-      case $jc in success|skipped|neutral) continue ;; esac
-      why=$(printf '%s' "$wo" | N=$jn awk -F'\t' '$1 == ENVIRON["N"] { print $2; exit }')
-      [ -n "$why" ] || die "CI on $b at $target is not green: the job \"$jn\" of the run $id is $jc. No tag"
-      st=$(printf '%s' "$jc" | tr '[:lower:]' '[:upper:]')
-      whynot=$(without_job "$jn" "$st" "$j" "$target" "$jid") || die "$whynot. No tag"
-      printf '%s\n' "$jn" >>"$T/seen"
-      say "passes without the check \"$jn\", which never got a runner: $why"
-      wol="$wol\"$jn\" ($why)
-"; np=$((np + 1))
-    done <"$T/jobs.$id"
-    # A run that is not green passes only for a job of it that was named and proved: one with no such job (a run that
-    # failed at start-up lists no job) is red.
-    [ "$np" -gt 0 ] || die "the run $id (${line%%:*}) is $(printf '%s' "$line" | cut -d: -f3) and no job of it is named: no tag"
-  done
-fi
-# A named job that is not green only in runs that ended green (a job allowed to fail) holds no tag: it is left out, so
-# the notes never say a check did not run when it did. It holds on a green head too.
-if [ -n "$wo" ]; then
-  absent=$(grep -vxF -f "$T/seen" "$T/named" | head -1 || true)
-  [ -z "$absent" ] || die "\"$absent\" is not green only in a run on $b at $target that ended green, so it holds no tag: leave it out. No tag"
-fi
+head_ci
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
 for f in $assets; do [ -f "$f" ] || die "no asset $f"; done
 # The walk: with products.<name>.require_walk yes (the default) the tagged commit is the squash merge of a pull request

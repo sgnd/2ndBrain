@@ -193,7 +193,10 @@ You run the tools by path, from inside your product repository. The kit is never
    `sh $KIT/tools/release.sh v0.1.0 notes.md`. Notes that are a `CHANGELOG.md` are the part of that version, from its
    heading to the next one, and that part needs the `Rollback:` line. The tool refuses a red or unfinished CI run on
    the default branch, a version below the newest tag and, for v1.0.0 and up, a missing yes: `KIT_MAJOR_YES=v1.0.0`
-   names the version for one run. It tags only the right commit:
+   names the version for one run. A scheduled run and one started by hand (`workflow_dispatch`) on the same commit are
+   said with their event and left out, so a weekly job that fails, or still runs, neither holds the tag nor passes it.
+   A run of every other event counts, a CI workflow chained after another (`workflow_run`) too. It tags only the
+   right commit:
    - the head of the default branch on origin right now, as a full 40-character sha (a fetch that left an older copy
      of the branch here is refused);
    - no tag on origin holds it already, whatever the version of that tag says: no tag goes backwards;
@@ -214,7 +217,14 @@ You run the tools by path, from inside your product repository. The kit is never
    are read again right before a draft is published, so a run GitHub lists late is waited for too. A run that did not
    end green stops the tool with its link while the release is a draft or not there, and the release is left as it is.
    So a workflow that runs on every push and fails holds such a release: run it again, or name a job of it that never
-   got a runner with `--without-check "<job>=<reason>"` (the rules of `land.sh`; `--finish` takes it too). One kind of
+   got a runner with `--without-check "<job>=<reason>"` (the rules of `land.sh`; `--finish` takes it too). Never name
+   a job that the release job needs, such as a smoke test the draft waits for: its run then passes, but the jobs
+   after it are skipped and no draft comes. The tool cannot know those jobs before the push, as the runs of the tag
+   exist only after it, so it says so when it keeps a name for the runs of the tag. When every run of the tag has
+   ended without a release while such a run had skipped jobs, it reads the runs again on each read of the release, as
+   a run or a draft GitHub lists late may still come. When that holds on 10 reads in a row (`KIT_WAIT` apart), or
+   still at the end of the wait, it stops (exit 1) with the run, its skipped jobs, the command that runs it again and
+   the `--finish` command. One kind of
    run the tool runs again by itself: a run whose jobs that are not green were all cancelled on the tagged commit with
    no runner and no step. That is a hosted runner that is scarce (macOS on arm64, say) and never came, so the jobs that
    need it were skipped and no draft was made. The tool runs `gh run rerun <run> -R <repo> --failed`, says it with the
@@ -235,7 +245,10 @@ You run the tools by path, from inside your product repository. The kit is never
    `KIT_WAIT` seconds apart).
    When the run or the release does not come in time the tool says "tag pushed, release not published yet" and exits 3.
    A draft that comes later is published with `sh $KIT/tools/release.sh v0.1.0 notes.md --finish`, which waits for the
-   run the same way. When the release is out, run
+   run the same way. Give it every `--without-check` of the first run: `--finish` then reads CI on the tagged commit
+   for them the way the first run read the head, and the notes it publishes get their `Not run:` line. Every
+   `--finish` command the tool prints after the push (exit 3, a stop at the rerun limit, a red run) carries them,
+   with `--reruns` and `--rerun-wait` when you gave them, quoted for the shell. When the release is out, run
    `sh $KIT/tools/release.sh v0.1.0 --finish`: it reads the release back and marks the rows. The same `--finish` follows
    an entry written by hand after a failed write.
 
@@ -250,8 +263,14 @@ You run the tools by path, from inside your product repository. The kit is never
    may not tag a commit that a tag holds already, but the release may tag the commit of its last rc. With `tool` the
    entry is created as a prerelease. With `workflow` your workflow marks it a prerelease (for example from the `-` in
    the tag), and a draft that is not marked is not published, because it would become the Latest release. Either way
-   the tool reads a prerelease back marked so and not Latest, and a release not marked prerelease. A prerelease
-   marks no row: the rows wait for the release.
+   the tool reads a prerelease back marked so and not Latest, and a release not marked prerelease. A release that no
+   published release (no prerelease) is above is also read back as the Latest release, because install scripts download
+   `releases/latest`; one GitHub did not make Latest (a workflow that publishes with `make_latest` false, say) stops
+   the tool with `gh release edit <tag> --latest` and the `--finish` that reads it back. A release that a higher
+   published release is above must not be Latest (an older draft published by `--finish` after a newer release, say):
+   the tool stops with `gh release edit <higher tag> --latest`. A higher tag whose release is not out yet does not
+   count. A prerelease marks no row:
+   the rows wait for the release.
 
    A job of a run on the default branch that never got a runner makes its run fail, and so stops the tag. Name it the
    way you name it for `land.sh`: `release.sh v0.1.0 notes.md --without-check "<exact name>=<reason>"`. The same rules
@@ -260,8 +279,7 @@ You run the tools by path, from inside your product repository. The kit is never
    head is refused with the list of its jobs, so a typo never passes, and so is a job that passed there. With
    `release_entry` `workflow` the same name may be a job of a run of the tag, which only exists after the push, so
    there the tool says such a name with the jobs of the head and keeps it for the runs of the tag; one that is no job
-   of a run of the tag either (with `--finish`, any name that is no job of a run of the tag) is named in the RELEASED
-   line as `named, never seen: "<name>"`, so a typo shows. In a public
+   of a run of the tag either is named in the RELEASED line as `named, never seen: "<name>"`, so a typo shows. In a public
    repository a reason that holds private text is refused. The tool says each check it passes without, the RELEASED
    line names them with their reasons, and the notes it writes get a line of their own right before the `Rollback:`
    line, with a blank line before and after it: `Not run: "<name>" (<reason>)`, several separated by commas, each check
