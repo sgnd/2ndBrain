@@ -51,6 +51,10 @@
 # tagruns-next/<tag> instead, when there is one, and release-next/<tag>/ (when there is one) replaces release/<tag>/
 # at that read: the release workflow ended, and what it last did to the release shows. Without tagruns/<tag> the
 # runs are runs/<commit>.
+# `run rerun <run id> --failed`: rerun-fails (any file) makes it exit 1. Else the k-th rerun of that run (counted in
+# rerun-count/<run id>) takes what rerun-next/<run id>/<k>/ holds, when there is one: jobs (the new runjobs/<run id>),
+# conclusion (the run's new conclusion in every tagruns/<tag>, status completed) and release/<tag>/ (a release the
+# workflow writes on that rerun). Without that folder the run stays as it was.
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -80,7 +84,7 @@ while [ $# -gt 0 ]; do
     --prerelease) pre=true; shift ;;
     -d) draft=true; shift ;;
     --paginate) pages=all; shift ;;
-    --comment|--squash|--verify-tag) shift ;;
+    --comment|--squash|--verify-tag|--failed) shift ;;
     *) pos="$pos $1"; shift ;;
   esac
 done
@@ -247,6 +251,18 @@ case $cmd in
       fi
       jq -r "$q" "$D/tagruns/$br"
     else cat "$D/runs/$commit" 2>/dev/null || true; fi ;;
+  "run rerun")
+    [ ! -e "$D/rerun-fails" ] || { echo "gh: HTTP 403" >&2; exit 1; }
+    k=$(( $(cat "$D/rerun-count/$1" 2>/dev/null || echo 0) + 1 )); mkdir -p "$D/rerun-count"; echo "$k" >"$D/rerun-count/$1"
+    x="$D/rerun-next/$1/$k"
+    [ -d "$x" ] || exit 0
+    [ ! -f "$x/jobs" ] || cp "${x:?}/jobs" "${D:?}/runjobs/$1"
+    if [ -f "$x/conclusion" ]; then
+      for f in "$D"/tagruns/*; do [ -f "$f" ] || continue
+        jq --argjson i "$1" --arg c "$(cat "$x/conclusion")" 'map(if .databaseId == $i then .status = "completed" | .conclusion = $c else . end)' "$f" >"$f.new" && mv "${f:?}.new" "${f:?}"
+      done
+    fi
+    if [ -d "$x/release" ]; then mkdir -p "$D/release"; cp -R "${x:?}/release/." "${D:?}/release/"; fi ;;
   "release create")
     v=$1; shift
     wfail release-create

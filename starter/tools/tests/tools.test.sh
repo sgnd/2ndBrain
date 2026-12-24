@@ -874,8 +874,10 @@ t "release: changes nothing in the list" 0 - cmp -s "$F/gaps-before" "$F/notes/g
 
 # ---------------------------------------------------------------- release: a job that never got a runner
 # runjob <run id> <name> <conclusion> <steps> [<runner>]: one more job of that run on the head of main.
-runjob() {
-  f="$STUB_DIR/runjobs/$1"; mkdir -p "$STUB_DIR/runjobs"; [ -f "$f" ] || echo '{"jobs":[]}' >"$f"
+runjob() { mkdir -p "$STUB_DIR/runjobs"; jobto "$STUB_DIR/runjobs/$1" "$2" "$3" "$4" "${5:-}"; }
+# jobto <jobs file> <name> <conclusion> <steps> [<runner>]: one more job on the head of main in that file.
+jobto() {
+  f=$1; [ -f "$f" ] || echo '{"jobs":[]}' >"$f"
   jq --arg n "$2" --arg c "$3" --argjson s "$4" --arg r "${5:-}" --arg h "$(git --git-dir="$STUB_BARE" rev-parse main)" --argjson i "$(( $(jq '.jobs | length' "$f") + 900 ))" \
     '.jobs += [{id: $i, name: $n, head_sha: $h, status: "completed", conclusion: $c, runner_id: (if $r == "" then 0 else 7 end), runner_name: $r, steps: [range($s) | {name: "step"}]}]' "$f" >"${f:?}.new" && mv "${f:?}.new" "${f:?}"
 }
@@ -915,6 +917,10 @@ t "release: a run that failed at start-up with no jobs is refused, though anothe
 printf 'CI:completed:success:76\nMac:completed:failure:77\n' >"$STUB_DIR/runs/$M"
 t "release: a named job that failed with no runner and no step passes" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
 absent "release: it does not state the merge rule of min_checks" "at least 1 must pass"
+# A job green in one run and never started in another on the same head is a check that did not run there.
+runjob 76 "mac build" success 3 runner-1
+t "release: a job green in one run and with no runner in another passes when named" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-check "mac build=no runner"
+rm "${STUB_DIR:?}/runjobs/76"; runjob 76 "test" success 3 runner-1
 rm "${STUB_DIR:?}/runjobs/77"; runjob 77 "mac build" cancelled 0
 t "release: tags with a cancelled job that never got a runner, and the RELEASED line names it" 0 'RELEASED v0.1.0; without: "mac build" (no macOS runner today)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-check "mac build=no macOS runner today"
 present "release: it said so before the tag" 'passes without the check "mac build", which never got a runner: no macOS runner today'
@@ -958,7 +964,7 @@ t "release: and is not edited" 0 "0" calls "release edit v0.3.0 -R"
 # A run whose job never got a runner: named with --without-check, as for land.sh, also in --finish.
 newhead norunner; wfdraft release v0.4.0 true ''
 runsof "$STUB_DIR/tagruns/v0.4.0" 40:Release:completed:success 41:Mac:completed:cancelled; runjob 41 "mac build" cancelled 0
-t "release: a run of the tag with a job that never got a runner stops the tool without the name" 1 'the workflow run "Mac" of v0.4.0 ended cancelled' sh "$tools/release.sh" v0.4.0 "$F/notes-ok"
+t "release: a run of the tag with a job that never got a runner stops the tool without the name, with no rerun left" 1 'the workflow run "Mac" of v0.4.0 ended cancelled: https://github.com/demo/app/actions/runs/41. Its jobs "mac build" never got a runner, and it was run again 0 times, the limit (--reruns 0)' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --reruns 0
 t "release: --finish with the name passes it and publishes the draft" 0 'RELEASED v0.4.0; without: "mac build" (no macOS runner)' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --finish --without-check "mac build=no macOS runner"
 present "release: it says so" 'passed without: "mac build" (no macOS runner)'
 t "release: that draft is published" 0 "false" cat "$STUB_DIR/release/v0.4.0/draft"
@@ -971,7 +977,96 @@ t "release: a named job of a run of the tag that ran a step is refused" 1 '"lint
 present "release: with workflow a name that is no job on the head is said and kept for the runs of the tag" "\"lint\" is no job of CI on main at $(git rev-parse HEAD) (jobs: test): it is kept for the runs of the tag v0.5.0"
 t "release: and its draft is not edited" 0 "0" calls "release edit v0.5.0 -R"
 runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 52:Deploy:completed:startup_failure; echo '{"jobs":[]}' >"$STUB_DIR/runjobs/52"
-t "release: a run of the tag with no job named is refused, though a name is given" 1 'the workflow run "Deploy" of v0.5.0 ended startup_failure: https://github.com/demo/app/actions/runs/52 (no job of it is named)' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --finish --without-check "lint=flaky"
+t "release: a run of the tag with no job named is refused, though a name is given" 1 'the workflow run "Deploy" of v0.5.0 ended startup_failure: https://github.com/demo/app/actions/runs/52 (no job of it is named)' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --finish --without-check "lint=flaky" --rerun-wait 0
+t "release: a run with no job at all is not run again" 0 "0" calls "run rerun 52"
+
+# ---------------------------------------------------------------- release: a run of the tag whose jobs never got a runner
+# A run of the tag whose jobs that are not green were all cancelled with no runner and no step is run again, a set
+# number of times, a set wait apart. Any other red run stops the tool as before.
+fx relrerun
+printf '| `products.app.require_walk` | no |\n| `products.app.release_entry` | workflow |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+printf 'Notes.\nRollback: install the version before.\n' >"$F/notes-tight"
+# A sleep that writes down how long it was asked to wait, and waits not at all.
+mkdir -p "$F/bin"; printf '#!/bin/sh\necho "$1" >>"%s/sleeps"\n' "$F" >"$F/bin/sleep"; chmod +x "$F/bin/sleep"
+# smokerun <run id> <conclusion> <steps> [<runner>]: a release run on the head of main: the build passed, the smoke job
+# ended so, and the release job that needs it was skipped.
+smokerun() { runjob "$1" build success 3 runner-1; runjob "$1" "smoke mac" "$2" "$3" "${4:-}"; runjob "$1" release skipped 0; }
+# greenrerun <run id>: the first rerun of that run ends green, every job with a runner.
+greenrerun() {
+  x="$STUB_DIR/rerun-next/$1/1"; mkdir -p "$x"; echo success >"$x/conclusion"
+  jobto "$x/jobs" build success 3 runner-1; jobto "$x/jobs" "smoke mac" success 4 runner-2; jobto "$x/jobs" release success 2 runner-3
+}
+newhead a; runsof "$STUB_DIR/tagruns/v0.1.0" 10:Lint:completed:success 11:Release:completed:cancelled; smokerun 11 cancelled 0
+greenrerun 11; wfdraft rerun-next/11/1/release v0.1.0 true ''
+t "release: a run of the tag whose job never got a runner is run again, and the draft it then makes is published" 0 "RELEASED v0.1.0" env PATH="$F/bin:$PATH" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --rerun-wait 7
+present "release: it says the limit and the wait when it starts to wait" "a run of the tag v0.1.0 whose jobs never got a runner is run again up to 6 times, 7 seconds apart (--reruns, --rerun-wait)"
+present "release: it says the rerun with its count" 'the workflow run "Release" of v0.1.0 ended cancelled (https://github.com/demo/app/actions/runs/11): its jobs "smoke mac" never got a runner. Run again, 1 of 6: gh run rerun 11 -R demo/app --failed; the runs are read again in 7 seconds'
+t "release: it ran the run again once, only its jobs that did not pass" 0 "1" calls "run rerun 11 -R demo/app --failed"
+t "release: it waited the time given before it read the runs again" 0 - grep -qx 7 "$F/sleeps"
+t "release: the draft of the rerun is published" 0 "false" cat "$STUB_DIR/release/v0.1.0/draft"
+t "release: with the notes" 0 "Rollback: install the version before." cat "$STUB_DIR/release/v0.1.0/notes"
+newhead b; runsof "$STUB_DIR/tagruns/v0.2.0" 20:Release:completed:failure; smokerun 20 failure 0
+t "release: a run whose job failed is not run again, also with no runner and no step" 1 'the workflow run "Release" of v0.2.0 ended failure: https://github.com/demo/app/actions/runs/20. The release is not there and was not touched' sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+present "release: by default the limit is 6 reruns, 600 seconds apart" "is run again up to 6 times, 600 seconds apart"
+t "release: that run was not run again" 0 "0" calls "run rerun 20"
+newhead c; runsof "$STUB_DIR/tagruns/v0.3.0" 30:Release:completed:failure; smokerun 30 cancelled 0; runjob 30 lint failure 3 runner-1
+t "release: a run with a job that ran and failed is not run again, though another job never got a runner" 1 'the workflow run "Release" of v0.3.0 ended failure: https://github.com/demo/app/actions/runs/30. The release is not there' sh "$tools/release.sh" v0.3.0 "$F/notes-ok" --rerun-wait 0
+t "release: that run was not run again" 0 "0" calls "run rerun 30"
+newhead d; runsof "$STUB_DIR/tagruns/v0.4.0" 40:Release:completed:cancelled; smokerun 40 cancelled 2 runner-1
+t "release: a job cancelled after it got a runner and ran steps is not run again" 1 'the workflow run "Release" of v0.4.0 ended cancelled: https://github.com/demo/app/actions/runs/40. The release is not there' sh "$tools/release.sh" v0.4.0 "$F/notes-ok" --rerun-wait 0
+t "release: that run was not run again" 0 "0" calls "run rerun 40"
+# Only runs of the tag's own head are run again: a tag taken back and pushed again on another commit lists the old runs
+# too.
+newhead d2; smokerun 41 cancelled 0; O=$(git rev-parse HEAD~1)
+jq --arg o "$O" '.jobs |= map(.head_sha = $o)' "$STUB_DIR/runjobs/41" >"$STUB_DIR/runjobs/41.new" && mv "${STUB_DIR:?}/runjobs/41.new" "${STUB_DIR:?}/runjobs/41"
+runsof "$STUB_DIR/tagruns/v0.4.1" 41:Release:completed:cancelled
+t "release: a run whose job never got a runner on another commit than the tagged one is not run again" 1 'the workflow run "Release" of v0.4.1 ended cancelled: https://github.com/demo/app/actions/runs/41. The release is not there' sh "$tools/release.sh" v0.4.1 "$F/notes-ok" --rerun-wait 0
+t "release: that run was not run again" 0 "0" calls "run rerun 41"
+newhead e; runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:cancelled; smokerun 50 cancelled 0
+t "release: at the limit of reruns the tool stops with the count" 1 'the workflow run "Release" of v0.5.0 ended cancelled: https://github.com/demo/app/actions/runs/50. Its jobs "smoke mac" never got a runner, and it was run again 2 times, the limit (--reruns 2). The release is not there and was not touched' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --reruns 2 --rerun-wait 0
+present "release: it said each rerun" "Run again, 2 of 2"
+t "release: the last line of that stop is what origin shows" 0 "tag v0.5.0 exists on origin at" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
+t "release: it ran the run again as many times as --reruns says" 0 "2" calls "run rerun 50"
+newhead f; runsof "$STUB_DIR/tagruns/v0.6.0" 60:Release:completed:cancelled; smokerun 60 cancelled 0; : >"$STUB_DIR/rerun-fails"
+t "release: a rerun GitHub refuses stops the tool with the command" 1 "the run 60 of v0.6.0 could not be run again. The release is not there and was not touched. Run it again by hand (gh run rerun 60 -R demo/app --failed)" sh "$tools/release.sh" v0.6.0 "$F/notes-ok" --rerun-wait 0
+rm "${STUB_DIR:?}/rerun-fails"
+newhead g; wfdraft release v0.7.0 false 'Notes.\n\nRollback: install v0.6.0.'; runsof "$STUB_DIR/tagruns/v0.7.0" 70:Release:completed:cancelled; smokerun 70 cancelled 0
+t "release: a run of a release published already is not run again" 0 'RELEASED v0.7.0; run of the tag not green: "Release" cancelled' sh "$tools/release.sh" v0.7.0 "$F/notes-ok" --rerun-wait 0
+t "release: that run was not run again" 0 "0" calls "run rerun 70"
+# A run GitHub lists only at the read right before the draft is published is run again too.
+newhead h; wfdraft release v0.8.0 true ''; runsof "$STUB_DIR/tagruns/v0.8.0" 80:Lint:completed:success
+mkdir -p "$STUB_DIR/tagruns-reads"; echo 1 >"$STUB_DIR/tagruns-reads/v0.8.0"
+runsof "$STUB_DIR/tagruns-next/v0.8.0" 80:Lint:completed:success 81:Release:completed:cancelled; smokerun 81 cancelled 0; greenrerun 81
+t "release: a run listed late whose job never got a runner is run again before the draft is published" 0 "notes written into the draft release of v0.8.0, and published" sh "$tools/release.sh" v0.8.0 "$F/notes-ok" --rerun-wait 0
+t "release: that run was run again once" 0 "1" calls "run rerun 81"
+t "release: --reruns takes a whole number" 2 "--reruns is a whole number from 0 to 99, not x" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --reruns x
+t "release: --rerun-wait takes a whole number of seconds" 2 "--rerun-wait is a whole number of seconds from 0 to 99999, not -5" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --rerun-wait -5
+t "release: --reruns without a value is a usage error" 2 "usage:" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --reruns
+t "release: --reruns above 99 is refused" 2 "--reruns is a whole number from 0 to 99, not 100" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --reruns 100
+t "release: --rerun-wait above 99999 is refused" 2 "--rerun-wait is a whole number of seconds from 0 to 99999, not 100000" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --rerun-wait 100000
+t "release: --reruns with a line break is refused, though a line of it is a number" 2 "--reruns is a whole number from 0 to 99, not 2" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --reruns "$(printf '2\nx')"
+t "release: --rerun-wait with a line break is refused, though a line of it is a number" 2 "--rerun-wait is a whole number of seconds from 0 to 99999, not 600" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --rerun-wait "$(printf '600\nx')"
+# The read of #118: a name of --without-check that matched no job is named in the RELEASED line.
+newhead n1; H=$(git rev-parse HEAD); printf 'CI:completed:success:90\n' >"$STUB_DIR/runs/$H"; runjob 90 test success 3 runner-1
+runsof "$STUB_DIR/tagruns/v0.10.0" 91:Release:completed:success; runjob 91 build success 3 runner-1; wfdraft release v0.10.0 false 'Notes.\n\nRollback: install v0.9.0.'
+t "release: with workflow a name that is no job of the head nor of a run of the tag is named in the RELEASED line" 0 'RELEASED v0.10.0; named, never seen: "mac-buld"' sh "$tools/release.sh" v0.10.0 "$F/notes-ok" --without-check "mac-buld=no runner" --without-check "build=no runner"
+present "release: it says so" 'named with --without-check, but no job of a run of the tag v0.10.0 or of CI on main: "mac-buld"'
+absent "release: a name that is a job of a run of the tag is not in that list" 'never seen: "mac-buld", "build"'
+t "release: --finish names a name that is no job of a run of the tag" 0 'RELEASED v0.10.0; named, never seen: "mac-buld"' sh "$tools/release.sh" v0.10.0 --finish --without-check "mac-buld=no runner"
+t "release: --finish leaves out a name that is a job of a run of the tag" 0 "RELEASED v0.10.0" sh "$tools/release.sh" v0.10.0 --finish --without-check "build=no runner"
+absent "release: no name is said never seen" "never seen"
+# A job that never got a runner on the head and on the tag is one check; the Not run line is a paragraph of its own.
+newhead n2; H=$(git rev-parse HEAD); printf 'CI:completed:success:92\nMac:completed:cancelled:93\n' >"$STUB_DIR/runs/$H"
+runjob 92 test success 3 runner-1; runjob 93 "mac build" cancelled 0
+runsof "$STUB_DIR/tagruns/v0.11.0" 94:Release:completed:success 95:Mac:completed:cancelled; runjob 95 "mac build" cancelled 0; wfdraft release v0.11.0 true ''
+t "release: a job that never got a runner on the head and on the tag is one check in the RELEASED line" 0 'RELEASED v0.11.0; without: "mac build" (no runner)' sh "$tools/release.sh" v0.11.0 "$F/notes-tight" --without-check "mac build=no runner"
+absent "release: not two" '"mac build" (no runner), "mac build"'
+t "release: and one in the Not run line, a paragraph of its own also after a line of text" 0 - sh -c "printf 'Notes.\n\nNot run: \"mac build\" (no runner)\n\nRollback: install the version before.\n' | cmp -s - '$STUB_DIR/release/v0.11.0/notes'"
+t "release: a run that passes with --without-check is not run again" 0 "0" calls "run rerun 95"
+printf '| `products.app.release_entry` | tool |\n' >>"$KIT_ORG"
+t "release: --reruns with release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.12.0 "$F/notes-ok" --dry-run --reruns 2
+t "release: --rerun-wait with release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.12.0 "$F/notes-ok" --dry-run --rerun-wait 5
 
 # ---------------------------------------------------------------- check-deploy: a deploy never goes backwards
 fx deploy
