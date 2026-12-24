@@ -213,14 +213,26 @@ You run the tools by path, from inside your product repository. The kit is never
    touch the draft while the run goes. Every workflow the tag starts counts, not only the release workflow, and the runs
    are read again right before a draft is published, so a run GitHub lists late is waited for too. A run that did not
    end green stops the tool with its link while the release is a draft or not there, and the release is left as it is.
-   So a workflow that runs on every push and fails, or a run that a concurrency group cancelled, holds such a release:
-   run it again, or name a job of it that never got a runner with `--without-check "<job>=<reason>"` (the rules of
-   `land.sh`; `--finish` takes it too). When the release is published already, such a run does not hold it: the tool
-   says what the run was, reads the release back and names the run in the RELEASED line. Then it looks at the release. A workflow that published it: the tool reads it back. A workflow that
-   left a draft with the packages: the tool reads the asset list (and names a checksum file when there is one), writes
-   your notes and the title (the tag) into the draft and publishes it. Either way it then reads back: published (no
-   draft), titled with the tag, with assets and a `Rollback:` line in its notes. A draft without assets is not
-   published. The waits for the run and for the release share one limit (`KIT_TRIES` reads, `KIT_WAIT` seconds apart).
+   So a workflow that runs on every push and fails holds such a release: run it again, or name a job of it that never
+   got a runner with `--without-check "<job>=<reason>"` (the rules of `land.sh`; `--finish` takes it too). One kind of
+   run the tool runs again by itself: a run whose jobs that are not green were all cancelled on the tagged commit with
+   no runner and no step. That is a hosted runner that is scarce (macOS on arm64, say) and never came, so the jobs that
+   need it were skipped and no draft was made. The tool runs `gh run rerun <run> -R <repo> --failed`, says it with the
+   count, and reads the runs again after a wait, up to `--reruns <n>` times in all (default 6; `0` never runs a run
+   again) and `--rerun-wait <seconds>` apart (default 600; the wait is no read of `KIT_TRIES`). It says both numbers
+   when it starts to wait. A job that failed, or that got a runner or ran a step before it was cancelled, is never run
+   again: the tool stops as before. At the limit it stops with the count, and the release is left as it is. GitHub's
+   job data cannot tell such a run from one cancelled while its jobs waited for a runner for another reason: by you, or
+   by a concurrency group when a newer run joined it (a group shared across refs, one deploy group, say). The tool runs
+   those again too, after the newer run. So when you cancel a run of the tag, stop `release.sh` first; when a workflow
+   the tag starts shares a concurrency group with other refs, give `--reruns 0`. When the release is published already,
+   a run that is not green does not hold it and is not run again: the tool says what the run was, reads the release
+   back and names the run in the RELEASED line. Then it looks at the release. A workflow that published it: the tool
+   reads it back. A workflow that left a draft with the packages: the tool reads the asset list (and names a checksum
+   file when there is one), writes your notes and the title (the tag) into the draft and publishes it. Either way it
+   then reads back: published (no draft), titled with the tag, with assets and a `Rollback:` line in its notes. A draft
+   without assets is not published. The waits for the run and for the release share one limit (`KIT_TRIES` reads,
+   `KIT_WAIT` seconds apart).
    When the run or the release does not come in time the tool says "tag pushed, release not published yet" and exits 3.
    A draft that comes later is published with `sh $KIT/tools/release.sh v0.1.0 notes.md --finish`, which waits for the
    run the same way. When the release is out, run
@@ -247,10 +259,13 @@ You run the tools by path, from inside your product repository. The kit is never
    one cancelled after that. Every other job that is not green still stops the tag. A name that is no job of CI on the
    head is refused with the list of its jobs, so a typo never passes, and so is a job that passed there. With
    `release_entry` `workflow` the same name may be a job of a run of the tag, which only exists after the push, so
-   there the tool says such a name with the jobs of the head and keeps it for the runs of the tag. In a public
+   there the tool says such a name with the jobs of the head and keeps it for the runs of the tag; one that is no job
+   of a run of the tag either (with `--finish`, any name that is no job of a run of the tag) is named in the RELEASED
+   line as `named, never seen: "<name>"`, so a typo shows. In a public
    repository a reason that holds private text is refused. The tool says each check it passes without, the RELEASED
    line names them with their reasons, and the notes it writes get a line of their own right before the `Rollback:`
-   line: `Not run: "<name>" (<reason>)`, several separated by commas. Your notes file is not changed. With
+   line, with a blank line before and after it: `Not run: "<name>" (<reason>)`, several separated by commas, each check
+   once (a job that never got a runner on the head and on the tag is one check). Your notes file is not changed. With
    `release_entry` `workflow` the line goes into a draft the tool publishes with your notes; a release the workflow
    published itself keeps its own notes, and only the RELEASED line names the check.
 
