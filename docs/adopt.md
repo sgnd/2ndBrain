@@ -141,9 +141,10 @@ You run the tools by path, from inside your product repository. The kit is never
    - A check whose job was cancelled with no runner and no step, whatever the check shows (GitHub can call it failure),
      is run again by `land.sh`, required or not, while it waits for green: `gh run rerun <run> -R <repo> --failed`,
      said with the count, up to `--reruns <n>` rounds (default 6; `0` never) and `--rerun-wait <seconds>` apart
-     (default 600); then it waits for the checks again and merges when they are green. It is the proof `--without-check`
-     uses, and `release.sh` uses for its runs of the tag. A job that failed, or that got a runner or ran a step before
-     it was cancelled, is never run again: "not green". At the limit it stops with the count. A check you name with
+     (default 600); then it waits for the checks again and merges when they are green. `land.sh` prints each rerun
+     ("Run again, <k> of <n>: ...") when the wait ends. It is the proof `--without-check` uses, and every job of the
+     run must pass it, as `release.sh` judges its runs of the tag. A job that failed, or that got a runner or ran a step
+     before it was cancelled, is never run again, also when you named it with `--without-check`: "not green". At the limit it stops with the count. A check you name with
      `--without-check` is passed, not run again. `merge-when-green.sh` by itself does the same, and its `--dry-run`
      says the rerun and runs nothing. Once the reviews are read, the merge step runs nothing again: a check that lost
      its runner then is a refusal; run `land.sh` again.

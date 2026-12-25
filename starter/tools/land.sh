@@ -63,7 +63,8 @@
 #      The wait for them comes before the reviews are read (merge-when-green.sh --wait). In that wait a check whose job
 #      was cancelled with no runner and no step is run again, as merge-when-green.sh says: --reruns <n> rounds at most
 #      (default 6), --rerun-wait <seconds> apart (default 600), both given to it as they are. A check that runs again
-#      after the reviews are read is a refusal, not a second wait, and the merge step runs nothing again (--reruns 0). With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
+#      after the reviews are read is a refusal, not a second wait, and the merge step runs nothing again (--reruns 0).
+#      land.sh prints each rerun of the wait ("... Run again, <k> of <n>: gh run rerun ...") when the wait ends. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
 #      with an empty body (for a public repository whose pull request text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
 #   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
@@ -158,6 +159,8 @@ author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || author
 wmode=--wait; [ "$dry" = 0 ] || wmode=--dry-run
 # shellcheck disable=SC2086  # $noci is empty or one flag
 green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $wmode $noci "$@" 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
+# The reruns of the wait, each "Run again, <k> of <n>: ...", are said (a dry run prints all of $green below).
+[ "$dry" = 1 ] || printf '%s\n' "$green" | sed -n 's/^merge-when-green\.sh: \(.*never got a runner (cancelled with no runner.*\)/\1/p'
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
 # starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and

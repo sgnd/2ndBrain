@@ -30,7 +30,8 @@
 # Runs again: when every check that is not green (and not named with --without-check) is a job of GitHub Actions of this
 # repository, for this head and this name, that was cancelled with no runner and no step (without_job in lib.sh, the
 # proof release.sh uses for its reruns), whatever the check itself says (GitHub can call such a check failure), the
-# runs of those jobs are run again: gh run rerun <run> -R <repo> --failed, said with the count, at most --reruns <n>
+# runs of those jobs are run again, when every job of those runs that is not green is such a job too (unacquired_run
+# in lib.sh; a job named with --without-check that failed is never run again): gh run rerun <run> -R <repo> --failed, said with the count, at most --reruns <n>
 # rounds in all (default 6; 0: never), the checks read again --rerun-wait <seconds> later (default 600), and after each
 # round the wait for running checks starts again (KIT_TRIES reads). The tool merges when they end green. A job that
 # failed, or that got a runner or ran a step before it was cancelled, is not run again: "not green". At the limit it
@@ -140,7 +141,8 @@ read_links() {
   case $_rc in 0|8) ;; *) die "could not read the links of the checks of $sha ($(head -1 "$T/err" | cut -c1-120)): try again. No merge" ;; esac
 }
 # unacquired <red lines>: every one of them is a check whose job of this head was cancelled with no runner and no step
-# (without_job in lib.sh), whatever state the check shows. Sets urun (the run ids, one a line) and unames (the checks).
+# (without_job in lib.sh), whatever state the check shows, and every job of its run that is not green is such a job
+# (unacquired_run in lib.sh, as release.sh judges a run). Sets urun (the run ids, one a line) and unames (the checks).
 # Any other red check, a link that is no job of this repository, or a job that cannot be read: returns 1, and the
 # check stays red.
 unacquired() {
@@ -157,7 +159,10 @@ unacquired() {
 "; unames="$unames${unames:+, }\"$_n\""
   done <"$T/red"
   urun=$(printf '%s' "$urun" | sort -un)
-  [ -n "$urun" ]
+  [ -n "$urun" ] || return 1
+  # Every job of each such run, as release.sh judges a run: gh run rerun --failed runs every job that did not pass,
+  # also one named with --without-check.
+  for _u in $urun; do unacquired_run "$_u" "$sha" >/dev/null || return 1; done
 }
 never_ran="required check %s never ran on $sha: was the job renamed or removed? No merge"
 tries=0; settled=0; rr=0
