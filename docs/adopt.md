@@ -168,6 +168,10 @@ You run the tools by path, from inside your product repository. The kit is never
    - Every change needs a review that says `Verdict: ready` on its head, whatever the reason none is there. With
      `products.<name>.require_review` set to `no`, only a change larger than `review_lines`, one that touches
      `review_paths` or one of 100 or more files needs one.
+   - `land.sh` and `post-review.sh` read every changed file of the pull request: every page of
+     `gh api repos/<repo>/pulls/<n>/files`, counted against the pull request's `changed_files`. A count that differs, a
+     page that cannot be read, or 3000 or more files (GitHub's list stops there) stops the tool, so `review_paths`,
+     `deploy_paths` and the changelog check never judge part of the list.
    - A read of the checks that fails or answers empty is read again, three reads in all, and then says "could not
      read the checks ... try again"; "no checks" means GitHub answered that the head has none.
    - With `products.<name>.require_skills_line` set to `yes`, `ship.sh` refuses to open a pull request whose text has

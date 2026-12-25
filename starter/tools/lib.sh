@@ -525,6 +525,22 @@ walk_reason() {
   echo "$_wr. The form that counts is a line of its own: Walk: <the flows walked and the edge cases> on $2 (the full head sha; \"#\", \"##\" or \"###\" and a blank may stand before it, a list mark or a quote may not)"
 }
 
+# pr_files <pr number> <out file> <jq expression>: every changed file of a pull request of $(repo), one line each in
+# the out file, made by the jq expression from one entry of GitHub's list (end it in @tsv, so that a name with a
+# newline or a tab stays one line). It reads the count GitHub gives (changed_files) and every page of the list, and
+# returns 0 only when the two agree. GitHub's list stops at 3000 files, so a pull request of 3000 or more is refused.
+# On a refusal it prints the reason and returns 1: the caller stops, never goes on with part of the list.
+pr_files() {
+  _pr=$(repo) || return 1
+  _pn=$(gh_read api "repos/$_pr/pulls/$1" -q .changed_files 2>/dev/null) || _pn=
+  case $_pn in ''|*[!0-9]*) echo "cannot read the files of the pull request $1 (no count of changed files)"; return 1 ;; esac
+  [ "$_pn" -lt 3000 ] || { echo "the pull request $1 changes $_pn files, and GitHub lists no more than 3000: cannot read the files of the pull request $1"; return 1; }
+  gh_read -e api "repos/$_pr/pulls/$1/files?per_page=100" --paginate -q ".[] | $3" >"$2" 2>/dev/null ||
+    { echo "cannot read the files of the pull request $1"; return 1; }
+  _pl=$(wc -l <"$2" | tr -d ' ')
+  [ "$_pl" = "$_pn" ] || { echo "cannot read the files of the pull request $1: GitHub counts $_pn changed files and listed $_pl"; return 1; }
+}
+
 # walk_needed <pr number> <head sha>: why a ready review of this head needs a line "Walk: ... on <head sha>", the
 # recorded walk of every real user flow and the edge-case list, because the head releases or deploys: a branch
 # release/..., a change of a version heading of a CHANGELOG.md (in any letter case: changelog.md, Changelog.md) at any depth (a line "## v1.2.0", "### 1.2.0 - <date>",
@@ -544,9 +560,9 @@ walk_needed() {
   # One line per file: its name, then "heading" when its patch adds or takes away a version heading, "nopatch" when
   # GitHub gives no patch (a large or binary diff), "-" else.
   # shellcheck disable=SC2016  # a jq filter, not a shell text
-  if ! kit_gh api "repos/$_r/pulls/$1/files?per_page=100" --paginate -q '.[] | [.filename,
-      (if .patch == null then "nopatch" elif (.patch | test("(^|\n)[-+]###?[[:blank:]]+\\[?(version[[:blank:]]+)?v?[0-9]+\\.[0-9]+"; "i")) then "heading" else "-" end)] | @tsv' >"$_wt/files" 2>/dev/null; then
-    rm -rf "$_wt"; echo "cannot read the files of the pull request $1 for the walk check"; return 1
+  if ! _pf=$(pr_files "$1" "$_wt/files" '[.filename,
+      (if .patch == null then "nopatch" elif (.patch | test("(^|\n)[-+]###?[[:blank:]]+\\[?(version[[:blank:]]+)?v?[0-9]+\\.[0-9]+"; "i")) then "heading" else "-" end)] | @tsv'); then
+    rm -rf "$_wt"; echo "$_pf for the walk check"; return 1
   fi
   # The first changelog with a heading, else the first without a patch: "heading <file>" or "nopatch <file>".
   _cl=$(awk -F'\t' 'tolower($1) ~ /(^|\/)changelog\.md$/ { if ($2 == "heading" && h == "") h = $1; if ($2 == "nopatch" && n == "") n = $1 }

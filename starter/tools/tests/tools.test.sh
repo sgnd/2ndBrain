@@ -1953,7 +1953,7 @@ git checkout -q -b feat/many origin/main; mkdir d; i=1; while [ $i -le 100 ]; do
 git add d; git commit -q -m "docs: many files"
 printf 'Row: AB01\n' >"$F/manybody"
 M2=$(sh "$tools/ship.sh" "docs: many files" "$F/manybody" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); H=$(sha .); git checkout -q main; mark
-t "land: 100 or more changed files fail closed, the list may be cut short" 1 "100 or more files" sh "$tools/land.sh" "$M2" "$H"
+t "land: 100 or more changed files need a review" 1 "100 or more files" sh "$tools/land.sh" "$M2" "$H"
 t "land: a pull request address is not a number" 1 "not a pull request number" sh "$tools/land.sh" "https://github.com/x/y/pull/1" "$H"
 t "merge-when-green: a pull request address is not a number" 1 "not a pull request number" sh "$tools/merge-when-green.sh" "https://github.com/x/y/pull/1" "$H"
 t "post-review: a pull request address is not a number" 1 "not a pull request number" sh "$tools/post-review.sh" "https://github.com/x/y/pull/1" "$F/rv"
@@ -2976,6 +2976,35 @@ rm "${STUB_DIR:?}/pr-view-empty/headRefName"
 printf '| `products.app.deploy_paths` | `^deploy/(` |\n' >>"$KIT_ORG"
 t "land: a deploy_paths pattern grep cannot read stops the tool" 1 "products.app.deploy_paths is not a valid pattern" landdry
 printf '| `products.app.deploy_paths` | `^deploy/` |\n' >>"$KIT_ORG"
+# Every changed file is read: all pages of GitHub's list, counted against the pull request's changed_files.
+SV=$V; SVH=$VH
+git checkout -q -b docs/wide origin/main; mkdir -p d deploy; i=1; while [ $i -le 149 ]; do echo "$i" >"d/f$i.txt"; i=$((i + 1)); done
+echo "port 82" >deploy/app.conf; git add d deploy; git commit -q -m "docs: a wide change"; git push -q origin docs/wide
+printf 'Row: AB01\n' >"$F/wbody"
+url=$("$KIT_GH" pr create -R demo/app -H docs/wide -B main -t "docs: a wide change" -F "$F/wbody")
+V=${url##*/}; VH=$(sha .); RVC=$VH; H=$VH; mark; git checkout -q main; wready
+t "land: a deploy path on the second page of 150 changed files needs a walk" 1 "it touches deploy/app.conf (products.app.deploy_paths)" landdry
+wready "$(walkline "$VH")"
+t "land: all 150 files over two pages are read and counted" 0 "would squash-merge" landdry
+echo 151 >"$STUB_DIR/changed-files"
+t "land: a count of changed files that differs from the list is a refusal" 1 "NOT LANDED $V: cannot read the files of the pull request $V: GitHub counts 151 changed files and listed 150" landdry
+absent "land: the refusal comes from the first read of the files, not the walk check" "walk check"
+printf 'Verdict: ready\n\nRead.\n\n%s\n' "$(walkline "$VH")" >"$F/rvwide"
+t "post-review: a count of changed files that differs is a refusal of the walk check" 1 "GitHub counts 151 changed files and listed 150 for the walk check" sh "$tools/post-review.sh" "$V" "$F/rvwide"
+echo 2999 >"$STUB_DIR/changed-files"
+t "land: 2999 changed files are not refused for their number" 1 "GitHub counts 2999 changed files" landdry
+absent "land: 2999 is under the limit of GitHub's list" "no more than 3000"
+echo 3000 >"$STUB_DIR/changed-files"
+t "land: 3000 changed files, where GitHub's list stops, are a refusal" 1 "changes 3000 files, and GitHub lists no more than 3000" landdry
+rm "${STUB_DIR:?}/changed-files"
+echo 2 >"$STUB_DIR/files-page-fails"
+t "land: a page of the files that cannot be read is a refusal" 1 "NOT LANDED $V: cannot read the files of the pull request $V" landdry
+absent "land: it says the read failed, not a count" "GitHub counts"
+rm "${STUB_DIR:?}/files-page-fails"
+: >"$STUB_DIR/pr-get-fails"
+t "land: a count of changed files that cannot be read is a refusal" 1 "no count of changed files" landdry
+rm "${STUB_DIR:?}/pr-get-fails"
+V=$SV; VH=$SVH; RVC=$VH; H=$VH
 # post-review.sh holds a ready review to the same rule before it posts it.
 printf 'Verdict: ready\n\nRead.\n' >"$F/rvnowalk"
 t "post-review: a ready review without a walk on a head that deploys is refused before it is posted" 1 "Walk: <the flows walked and the edge cases> on $VH" sh "$tools/post-review.sh" "$V" "$F/rvnowalk"
