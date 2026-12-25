@@ -355,6 +355,8 @@ mutate lib.sh '[ "$_pn" -lt 3000 ] ||' '[ "$_pn" -lt 2999 ] ||' "2999 changed fi
 mutate lib.sh 'files?per_page=100" --paginate -q' 'files?per_page=100" -q' "only the first page of the changed files is read"
 mutate lib.sh "case \$_pn in ''|*[!0-9]*) echo" 'case $_pn in x) echo' "a count of changed files that cannot be read passes"
 mutate lib.sh 'echo "cannot read the files of the pull request $1"; return 1;' ':;' "a page of the changed files that cannot be read is read as part of the list"
+mutate lib.sh '_pn=$(gh_read api "repos/$_pr/pulls/$1"' '_pn=$(kit_gh api "repos/$_pr/pulls/$1"' "a count of changed files whose read fails once is not read again"
+mutate lib.sh '  gh_read -e api "repos/$_pr/pulls/$1/files' '  kit_gh api "repos/$_pr/pulls/$1/files' "changed files whose read fails once are not read again"
 mutate lib.sh '[ -n "$_hb" ] ||' 'true ||' "a branch that cannot be read passes the walk check"
 mutate lib.sh 'if [ "$_g" -ge 2 ]; then' 'if false; then' "a deploy_paths that is no valid pattern passes"
 mutate lib.sh '[[:blank:]]on[[:blank:]]+$1' '[[:blank:]]on[[:blank:]]+[0-9a-f]*' "a walk recorded on another head counts"

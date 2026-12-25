@@ -2476,11 +2476,17 @@ norv; rv reviewer COMMENTED "Verdict: not ready"; : >"$STUB_DIR/perm-fails"
 t "land: a reader whose permission cannot be read is a refusal, not a login without permission" 1 "cannot read the permission of reviewer" landdry
 rm "${STUB_DIR:?}/perm-fails"; norv
 mkdir -p "$STUB_DIR/pr-view-fails"
-for k in additions deletions files author comments; do
+for k in additions deletions author comments; do
   : >"$STUB_DIR/pr-view-fails/$k"
   t "land: $k that cannot be read are a refusal that says so" 1 "NOT LANDED $V: cannot read the $k of the pull request" landdry
   rm "${STUB_DIR:?}/pr-view-fails/$k"
 done
+: >"$STUB_DIR/pr-files-fail"
+t "land: files that cannot be read are a refusal that says so" 1 "NOT LANDED $V: cannot read the files of the pull request $V" landdry
+rm "${STUB_DIR:?}/pr-files-fail"
+: >"$STUB_DIR/pr-get-fails"
+t "land: a count of changed files that cannot be read is a refusal that says so" 1 "NOT LANDED $V: cannot read the files of the pull request $V (no count of changed files)" landdry
+rm "${STUB_DIR:?}/pr-get-fails"
 : >"$STUB_DIR/pr-view-fails/body"
 t "land: a text that cannot be read is a refusal, before the merge" 1 "NOT LANDED $V: cannot read the text of the pull request" landdry
 rm "${STUB_DIR:?}/pr-view-fails/body"
@@ -2491,10 +2497,14 @@ for k in additions deletions author; do
   t "land: $k that answer empty once are read again" 0 "would squash-merge" landdry
 done
 mkdir -p "$STUB_DIR/pr-view-fails-once"
-for k in comments body files author; do
+for k in comments body author; do
   : >"$STUB_DIR/pr-view-fails-once/$k"
   t "land: $k whose read fails once are read again" 0 "would squash-merge" landdry
 done
+: >"$STUB_DIR/pr-files-fail-once"
+t "land: files whose read fails once are read again" 0 "would squash-merge" landdry
+: >"$STUB_DIR/pr-get-fails-once"
+t "land: a count of changed files whose read fails once is read again" 0 "would squash-merge" landdry
 # A product can ask every pull request text and every ready verdict to name the skills the work read.
 printf '| `products.app.require_skills_line` | yes |\n' >>"$KIT_ORG"
 cp "${STUB_DIR:?}/pr/$V/body" "${F:?}/body.keep"; norv; rv maintainer COMMENTED "Verdict: ready"

@@ -18,12 +18,12 @@
 # reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), pr-view-empty-once/<field> (the next `pr view --json <field>` answers nothing, the reads after it answer), pr-view-fails-once/<field> (the next one exits 1), other/<owner>/<repo>/<n> (the state of an issue of another
 # repository, in lower case; no file: `issue view` fails), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
 # pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1),
-# pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1), files-page-fails (the number of the page of
+# pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1; pr-files-fail-once: the next one exits 1, and the file goes), files-page-fails (the number of the page of
 # that list that cannot be read), files-no-patch (any file: that list has no
 # patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
 # first @@ line, as GitHub gives it, page by page: 30 a page, or per_page (at most 100), and only the first page without
 # --paginate. `api repos/<owner>/<repo>/pulls/<n>` answers changed_files, the count of that list, or the number in the file
-# changed-files when there is one, through the tool's -q filter; pr-get-fails (any file) makes it exit 1; `pr view --json headRefName` prints the branch. rules (the JSON array
+# changed-files when there is one, through the tool's -q filter; pr-get-fails (any file) makes it exit 1, pr-get-fails-once the next one only; `pr view --json headRefName` prints the branch. rules (the JSON array
 # `api repos/<owner>/<repo>/rules/branches/<branch>` answers, one page a line, default `[]`; only the first page
 # without --paginate), protection (the JSON of
 # `api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`; no file: "Branch not protected", HTTP
@@ -267,6 +267,7 @@ case $cmd in
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    [ ! -e "$D/pr-files-fail-once" ] || { rm "${D:?}/pr-files-fail-once"; echo "gh: HTTP 502" >&2; exit 1; }
     h=$(headsha "$n")
     per=$(printf '%s\n' "$cmd" | sed -n 's/.*[?&]per_page=\([0-9]*\).*/\1/p'); per=${per:-30}; [ "$per" -le 100 ] || per=100
     git --git-dir="$G" diff --name-only "main...$h" | while IFS= read -r f; do
@@ -295,6 +296,7 @@ case $cmd in
   "api repos/"*/pulls/[0-9]*)
     n=${cmd#*/pulls/}; case $n in *[!0-9]*) echo "gh-stub: no stand-in for: $cmd" >&2; exit 1 ;; esac
     [ ! -e "$D/pr-get-fails" ] || { echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
+    [ ! -e "$D/pr-get-fails-once" ] || { rm "${D:?}/pr-get-fails-once"; echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
     c=$(cat "$D/changed-files" 2>/dev/null || git --git-dir="$G" diff --name-only "main...$(headsha "$n")" | wc -l | tr -d ' ')
     jq -nc --argjson c "$c" '{number: 0, changed_files: $c}' | jq -r "$q" ;;
   "run list")
