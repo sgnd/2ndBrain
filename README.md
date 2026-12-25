@@ -1,11 +1,11 @@
-# 2ndbrain
+# 2ndBrain
 
 Plain-text skills for AI coding agents that cover the whole life of a product, from the first plan to code, tests, review, security, servers, releases and growth, with the source and licence of every borrowed line on record.
 
 [Quick start](#quick-start) · [Starter kit](#starter-kit) · [The skills](#the-skills) · [How the skills are made](#how-the-skills-are-made) · [Status and roadmap](#status-and-roadmap) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 > [!NOTE]
-> 2ndbrain is meant to become a template for organizing personal knowledge that works with the AI assistant you choose. Version 0.1.0 holds the skill library and the starter kit, with a notes skeleton and a workspace skeleton. The full design of the knowledge template is still open: see [Status and roadmap](#status-and-roadmap).
+> 2ndBrain holds the skill library and the starter kit, with skeletons for a notes folder and a workspace. The full template for organizing personal knowledge with the AI assistant you choose: Coming soon.
 
 ## What you get
 
@@ -21,6 +21,7 @@ For Claude Code, which reads personal skills from `~/.claude/skills/`:
 
 ```sh
 git clone https://github.com/sgnd/2ndbrain.git
+git -C 2ndbrain checkout "$(git -C 2ndbrain tag -l 'v*' --sort=-v:refname | grep -v -e '-' | head -n 1)"   # the newest release
 mkdir -p ~/.claude/skills
 for f in 2ndbrain/skills/*/SKILL.md; do cp -R "$(dirname "$f")" ~/.claude/skills/; done
 ```
@@ -35,20 +36,23 @@ Read skills/fix-bugs/SKILL.md and follow it.
 
 `SKILL.md` is the entry point. Its header tells the agent when to read it. The files in `references/` are read only when `SKILL.md` points to them.
 
-Copies drift. To keep them level with the kit, set `org.skills_dir` and `org.kit_dir` in your organization file and use `update.sh` after you pull a new version (see [Update](#update)).
+Copies drift. To keep them level with the kit, set `org.skills_dir` and `org.kit_dir` in your organization file and check out a newer release before you run `update.sh --any-branch`: a checked-out tag is a detached HEAD, which `update.sh` refuses without that option (see [Update](#update)).
 
 ## Starter kit
 
 The kit in [starter/](starter/README.md) turns the rules of the skills into tools you run. It holds no name, address or product of its own: your data is in one git-ignored file, `ORGANIZATION.md`, copied from [starter/ORGANIZATION.example.md](starter/ORGANIZATION.example.md).
 
+If you did the quick start in this folder, skip the first two lines: you have the clone and the release already.
+
 ```sh
 git clone https://github.com/sgnd/2ndbrain.git
+git -C 2ndbrain checkout "$(git -C 2ndbrain tag -l 'v*' --sort=-v:refname | grep -v -e '-' | head -n 1)"   # the newest release
 mkdir -p ~/.config/2ndbrain
 cp 2ndbrain/starter/ORGANIZATION.example.md ~/.config/2ndbrain/ORGANIZATION.md
 sh 2ndbrain/starter/tools/tests/walk.test.sh
 ```
 
-The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not` (the tests need `jq`). The tools are scripts that run only when you call them, send no telemetry and talk to GitHub or to a source only when you call a tool for that. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work, and [docs/notes-are-plain-files.md](docs/notes-are-plain-files.md) for the notes folder: plain Markdown files with relative links, usable right after a clone with any editor, and [docs/layout-owners-products.md](docs/layout-owners-products.md) for several owners and products in one repository.
+The last line walks the whole chain on a local fixture, with a stand-in for `gh`, and ends with `walk: N steps as expected, 0 not` (the tests need `jq`). The tools are scripts that run only when you call them, send no telemetry and talk to GitHub, to a source or to a site you name only when you call a tool for that. Read [docs/adopt.md](docs/adopt.md) for the step-by-step adoption and how to take updates, [docs/planned-work.md](docs/planned-work.md) for the format of the list of planned work, and [docs/notes-are-plain-files.md](docs/notes-are-plain-files.md) for the notes folder: plain Markdown files with relative links, usable right after a clone with any editor, and [docs/layout-owners-products.md](docs/layout-owners-products.md) for several owners and products in one repository.
 
 ## The skills
 
@@ -110,7 +114,7 @@ Take a release, not the newest commit of `main`, so you know what you run. Each 
 
 ```sh
 git -C 2ndbrain fetch --tags
-git -C 2ndbrain checkout v0.1.0                  # the tag of the release you want
+git -C 2ndbrain checkout "$(git -C 2ndbrain tag -l 'v*' --sort=-v:refname | grep -v -e '-' | head -n 1)"   # the newest release
 ```
 
 Then read the changelog from your old version up to the new one, and bring your copies level:
@@ -131,9 +135,10 @@ If you copied the skills by hand with `cp -R`, a copy does not remove a file tha
 
 | Part | State |
 |---|---|
-| Starter kit | Usable since v0.1.0. The tools, the privacy gate, the templates and the tests are in [starter/](starter/README.md). The tests run against a stand-in for `gh`. The kit has also managed the pull requests of this repository on GitHub (ship record, posted review, merge on green checks), but it has not been tried by anyone else on their own repository, and `release.sh` has not made a release before this one. |
-| Skill library | Usable since v0.1.0. Each skill was read by reviewers who did not write it, and a fresh agent used each of the first 19 on a small task ([#3](https://github.com/sgnd/2ndbrain/pull/3)). Whether an agent does better with a skill than without it has not been measured for every skill. |
-| Knowledge template | Partly built. The notes skeleton (`starter/notes/`) and the workspace skeleton for several owners and products (`starter/workspace/`) exist, with a check of their shape. The full design is open: [issue 1](https://github.com/sgnd/2ndbrain/issues/1). |
+| Skill library | In the releases. Each skill was read by reviewers who did not write it, and a fresh agent used each of the first 19 on a small task ([#3](https://github.com/sgnd/2ndbrain/pull/3)). Whether an agent does better with a skill than without it has not been measured for every skill. |
+| Starter kit | In the releases: the tools, the privacy gate, the templates and the tests in [starter/](starter/README.md). The tests run against a stand-in for `gh`. The kit manages the pull requests of this repository (ship record, posted review, merge on green checks). Nobody else is known to have tried it on their own repository. |
+| Notes and workspace skeletons | In the releases: `starter/notes/`, and `starter/workspace/` for several owners and products, with a check of their shape. |
+| Full knowledge template | Coming soon ([issue 1](https://github.com/sgnd/2ndbrain/issues/1)). |
 
 ## Contributing
 
@@ -142,6 +147,8 @@ Reports of a step that does harm when followed exactly are the most useful thing
 ## Security
 
 A skill that tells an agent to do something harmful is a security report. See [SECURITY.md](SECURITY.md) for how to report one privately.
+
+Minimum release age: 14 days. A new version of a dependency of this repository, such as a GitHub Action, is taken only when it is at least that old; a security fix may be taken sooner. No setting enforces this: it is kept by hand.
 
 ## License
 
