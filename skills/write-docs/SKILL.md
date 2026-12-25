@@ -157,7 +157,7 @@ Request: "Document the retry behaviour of the upload client."
 
 - `references/decision-records.md`: when and how to write a decision record, with a template
 - `references/readme.md`: calibrating, testing and rewriting a README, the six parts of the first screen, with a manual lint list
-- `references/docs-site.md`: where each fact lives in the documentation of a library or command-line tool, the shape of a quick start, guide and entry, five checks that keep it true
+- `references/docs-site.md`: where each fact lives in the documentation of a library or command-line tool, the shape of a quick start, guide and entry, five checks that keep it true, a checklist for product documentation written for new users
 - `references/commit-messages.md`: the subject shape `type(scope): effect`, body, breaking changes, trailers, pull request text
 - `references/code-comments-and-api-docs.md`: what to comment, API documentation, doc comments
 - `references/writing-for-agents.md`: pointers, loads, hierarchy, completion criteria, leading words, pruning
