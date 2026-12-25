@@ -623,3 +623,40 @@ jobs:
       - name: Deploy
         run: <your deploy, which writes the deployed commit to version.txt>
 ```
+
+## A deploy is live
+
+A deploy that ended green has not yet reached every reader. A CDN takes a while to carry a new version to all its
+locations, and until then a read may still get the build before; a cache rule can also keep a file that changes with
+each release for a year. `starter/tools/check-live.sh` reads the site after the deploy and says so. It needs only
+`curl`, so copy it into your repository and run it after the deploy step:
+
+```sh
+sh tools/check-live.sh https://example.com <deployed commit> [--page <path>]... [--build-id <id>] [--tries <n>] [--wait <seconds>]
+```
+
+- Each page (default `/`) names its build in its head as `<meta name="release" content="<full commit>">`. This works
+  for any framework and for static pages. A Next.js site without it may pass `--build-id` with the `.next/BUILD_ID`
+  of the deployed build: Next writes its first 24 characters after the doctype. The meta comes first.
+- It reads every page `--tries` times (default 20), `--wait` seconds apart (default 9: about three minutes), without a
+  query string. Every other answer is logged as an `old:` line with its time. Any other answer in the last quarter of
+  the reads fails: the old build is still served at the end. A page that names no build is unknown and fails.
+  The reads are samples from one place: an old answer after a new one warns that two builds were served side by
+  side, and a pass is no proof that every location of the CDN serves the new build.
+- It reads `Cache-Control` of `/llms.txt`, `/sitemap.xml`, `/robots.txt` and the web manifest. A shared cache lifetime
+  of a day or more fails (`s-maxage`, or `max-age` when there is no `s-maxage`). A `max-age` under a day on one hashed
+  file under `/_next/static/` that the first page names warns; a base path is kept, and a file on another host is
+  skipped.
+- It makes one conditional read (`If-None-Match` with the ETag it just got) of the first page and of `/llms.txt`. A
+  304 with a shared lifetime of a day or more fails: a cache rule that skips the 304 can leave one there.
+- It prints one line per check (`pass:`, `warn:`, `fail:`, or `skip:` for a file the site does not serve) and exits 0
+  only when nothing failed. It only makes GET reads and sends no cookie and no token.
+
+The step of a workflow, as a sketch:
+
+```yaml
+      - name: Deploy
+        run: <your deploy>
+      - name: The new build is live
+        run: sh tools/check-live.sh https://example.com "$GITHUB_SHA" --page / --page /pricing
+```
