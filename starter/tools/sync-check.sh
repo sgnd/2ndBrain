@@ -38,6 +38,14 @@
 #                           whose file name holds the version and the word "notice"; not asked for a tag up to
 #                           since_release), or a file named by a products.<name>.release_pin.<n> row still says another
 #                           version (asked whatever since_release says). Not set: not checked
+# Then one line with the minimum release age of new package versions, as the default branch of the repository holds it
+# (14 days). A pnpm repository (pnpm-workspace.yaml or pnpm-lock.yaml) passes only on pnpm's setting: minimumReleaseAge
+# in pnpm-workspace.yaml or minimum-release-age in .npmrc, in minutes; npm's setting there reads "set for npm, not for
+# pnpm". Another repository passes on min-release-age in .npmrc (days, the last line outside a [section]), on
+# npm_config_min_release_age as an env key of a workflow (days, CI only), or, with no package.json at the top of the
+# repository, on a README.md line "Minimum release age: 14 days" (by hand; another unit reads "unknown unit").
+# Otherwise too low, missing, or unknown when a file cannot be read. Like the alerts line it is no mismatch, changes no
+# exit code, and an unknown one is named in what the "in sync" line cannot see.
 # Then one line with the open Dependabot alerts of the repository by severity, or "unknown" when they are off or cannot
 # be read (alerts_line in lib.sh), right before the SUMMARY, also with --summary. It is no mismatch and changes no exit
 # code; unknown alerts are named in what the "in sync" line cannot see.
@@ -284,6 +292,123 @@ else
   [ ! -s "$T/pins" ] || reads="$reads, the release_pin files"
   blind="$blind; release-not-known reads only the newest tag$reads"
 fi
+# The minimum release age of new package versions, as the repository itself holds it (14 days, the kit default).
+# Every value read from a file is printed with printf '%s\n' (say), never echo: sh's echo turns backslashes into
+# characters.
+age_days=14
+say() { printf '%s\n' "$*"; }
+# age_read <path>: that file of the default branch into $T/age. 0 read, 1 not there (HTTP 404), 2 any other failure
+# (age_why says which).
+age_read() {
+  kit_gh api "repos/$R/contents/$1" -H 'Accept: application/vnd.github.raw+json' >"$T/age" 2>"$T/age.err" </dev/null && return 0
+  grep -q 'HTTP 404' "$T/age.err" && return 1
+  age_why="cannot read $1: $(age_err)"; return 2
+}
+# age_err: the last line gh printed on standard error, without "gh: ".
+age_err() { _e=$(tail -1 "$T/age.err" | sed 's/^gh: //'); printf '%s\n' "${_e:-no answer}"; }
+# age_value <file> <ERE of the key and its separator> [ci] [ini]: the value of the line that sets the key, quotes and a
+# trailing comment taken off. Every key ERE but the README label starts at the start of the line, so a comment line
+# never sets it. ci: without letter case. ini: the last line wins, as npm
+# reads .npmrc, and a key under a [section] is not read. Otherwise the first line wins. Exit 1 when no line sets it.
+age_value() {
+  awk -v re="$2" -v ci="${3:-0}" -v ini="${4:-0}" '{ l = $0; sub(/\r$/, "", l); if (ci) l = tolower(l)
+    if (ini && l ~ /^[[:space:]]*\[/) { sec = 1; next }
+    if (sec) next
+    if (match(l, re)) { v = substr(l, RSTART + RLENGTH); sub(/^[[:space:]]*["'\'']?/, "", v); sub(/["'\''[:space:]#].*$/, "", v); gsub(/[[:cntrl:]]/, "", v); f = 1; if (!ini) exit } }
+    END { if (f) print v; exit !f }' "$1"
+}
+# age_ok <value> <least>: the value is a whole number of at least <least>.
+age_ok() { case $1 in ''|*[!0-9]*) return 1 ;; esac; awk -v v="$1" -v m="$2" 'BEGIN { exit !(v + 0 >= m + 0) }'; }
+# age_npmrc <key>: the value of that key in .npmrc into $v. 0 set, 1 not set, 2 cannot be read (the line is printed).
+age_npmrc() {
+  age_read .npmrc; _r=$?
+  [ $_r != 2 ] || { say "unknown ($age_why)"; return 2; }
+  [ $_r = 0 ] && v=$(age_value "$T/age" "^[[:space:]]*$1[[:space:]]*=" 0 1)
+}
+# age_workflows: the first workflow under .github/workflows that sets npm_config_min_release_age as an env key
+# ("<key>:" at the start of a YAML line, any letter case) to 14 days or more, into $wf_ok; else the first that sets it
+# lower, into $wf_low (file and value). 2 when something cannot be read (the line is printed).
+age_workflows() {
+  wf_ok=; wf_low=
+  kit_gh api "repos/$R/contents/.github/workflows" -q '.[] | select(.type == "file") | .name' >"$T/wf" 2>"$T/age.err" </dev/null; _r=$?
+  if [ $_r != 0 ]; then
+    grep -q 'HTTP 404' "$T/age.err" || { say "unknown (cannot read .github/workflows: $(age_err))"; return 2; }
+    : >"$T/wf"
+  fi
+  # A workflow name with other characters than letters, digits, dots, hyphens and underscores is not read.
+  while IFS= read -r w; do
+    printf '%s\n' "$w" | grep -Eq '^[A-Za-z0-9._-]+\.ya?ml$' || continue
+    age_read ".github/workflows/$w"; _r=$?; [ $_r != 2 ] || { say "unknown ($age_why)"; return 2; }
+    [ $_r = 0 ] || continue
+    _v=$(age_value "$T/age" '^[[:space:]]*(-[[:space:]]+)?npm_config_min_release_age[[:space:]]*:' 1) || continue
+    if age_ok "$_v" "$age_days"; then wf_ok=".github/workflows/$w"; v=$_v; return 0; fi
+    [ -n "$wf_low" ] || wf_low=".github/workflows/$w sets npm_config_min_release_age to \"$_v\""
+  done <"$T/wf"
+  return 0
+}
+# age_line: what follows "Minimum release age of <repo>: ".
+# A pnpm repository (pnpm-workspace.yaml or pnpm-lock.yaml at the top): only pnpm's setting counts, minimumReleaseAge
+# in pnpm-workspace.yaml or minimum-release-age in .npmrc, both in minutes; npm's min-release-age and the
+# npm_config_min_release_age env are named as set for npm, not for pnpm.
+# Otherwise: min-release-age in .npmrc (days), then npm_config_min_release_age as an env key of a workflow (days, CI
+# only). Without package.json at the top of the repository, a README.md line "Minimum release age: <N> days" says the
+# rule is kept by hand.
+age_line() {
+  mins=$((age_days * 1440))
+  age_read pnpm-workspace.yaml; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+  pnpm=0; [ $rc != 0 ] || pnpm=1
+  if [ $rc = 0 ] && v=$(age_value "$T/age" '^minimumReleaseAge[[:space:]]*:'); then
+    if age_ok "$v" "$mins"; then say "$v minutes in pnpm-workspace.yaml"
+    else say "too low (pnpm-workspace.yaml sets minimumReleaseAge to \"$v\"; the least is $mins minutes, $age_days days)"; fi; return
+  fi
+  if [ $pnpm = 0 ]; then
+    age_read pnpm-lock.yaml; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+    [ $rc != 0 ] || pnpm=1
+  fi
+  if [ $pnpm = 1 ]; then
+    age_npmrc minimum-release-age; rc=$?
+    [ $rc != 2 ] || return
+    if [ $rc = 0 ]; then
+      if age_ok "$v" "$mins"; then say "$v minutes in .npmrc (minimum-release-age)"
+      else say "too low (.npmrc sets minimum-release-age to \"$v\"; the least is $mins minutes, $age_days days)"; fi; return
+    fi
+    age_npmrc min-release-age; rc=$?
+    [ $rc != 2 ] || return
+    npmonly=; [ $rc != 0 ] || npmonly=".npmrc sets min-release-age"
+    if [ -z "$npmonly" ]; then
+      age_workflows || return
+      if [ -n "$wf_ok" ]; then npmonly="$wf_ok sets npm_config_min_release_age"; elif [ -n "$wf_low" ]; then npmonly=$wf_low; fi
+    fi
+    if [ -n "$npmonly" ]; then say "set for npm, not for pnpm ($npmonly; pnpm reads minimumReleaseAge in pnpm-workspace.yaml or minimum-release-age in .npmrc, in minutes)"
+    else say "missing (a pnpm repository: no minimumReleaseAge in pnpm-workspace.yaml, no minimum-release-age in .npmrc)"; fi
+    return
+  fi
+  age_npmrc min-release-age; rc=$?
+  [ $rc != 2 ] || return
+  if [ $rc = 0 ]; then
+    if age_ok "$v" "$age_days"; then say "$v days in .npmrc"
+    else say "too low (.npmrc sets min-release-age to \"$v\"; the least is $age_days days)"; fi; return
+  fi
+  age_workflows || return
+  [ -z "$wf_ok" ] || { say "$v days in $wf_ok, CI only (a local install does not read it)"; return; }
+  [ -z "$wf_low" ] || { say "too low ($wf_low; the least is $age_days days)"; return; }
+  age_read package.json; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+  if [ $rc = 0 ]; then say "missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)"; return; fi
+  age_read README.md; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+  # The README line: the number and the word after it ("days" or "day"); any other unit is not guessed.
+  if [ $rc = 0 ] && v=$(age_value "$T/age" 'minimum release age:[*_]*[[:space:]]*' 1); then
+    u=$(awk '{ l = tolower($0); if (match(l, /minimum release age:[*_]*[[:space:]]*/)) { r = substr(l, RSTART + RLENGTH); sub(/^["'\'']?[^"'\''[:space:]#]*["'\'']?[[:space:]]*/, "", r); sub(/[^a-z].*$/, "", r); gsub(/[[:cntrl:]]/, "", r); print r; exit } }' "$T/age")
+    case $u in
+      day|days) ;;
+      *) say "unknown unit (README.md says \"$v ${u:-}\"; write it in days: \"Minimum release age: $age_days days\")"; return ;;
+    esac
+    if age_ok "$v" "$age_days"; then say "$v days by hand (no package.json; README.md says so)"
+    else say "too low (README.md says \"$v\" days; the least is $age_days days)"; fi; return
+  fi
+  say "missing (no package.json, and README.md has no line \"Minimum release age: $age_days days\")"
+}
+age="Minimum release age of $R: $(age_line)"; printf '%s\n' "$age"
+case $age in *"$R: unknown ("*) blind="$blind; the minimum release age of $R is unknown" ;; esac
 alerts=$(alerts_line "$T/alerts"); echo "$alerts"
 case $alerts in *": unknown ("*) blind="$blind; the Dependabot alerts of $R are unknown" ;; esac
 if [ "$total" = 0 ]; then echo "$line in sync (cannot see: $blind)"; exit 0; fi

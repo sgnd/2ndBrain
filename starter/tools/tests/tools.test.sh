@@ -1733,6 +1733,92 @@ printf '| `products.app.since_release` | v0.3.0 |\n| `products.app.release_pin.1
 pin '"app": "0.1.9",'
 t "sync-check: the pins are read against the newest tag also when since_release is above it" 1 "release-not-known v0.2.0: demo/site package.json pins 0.1.9" sh "$tools/sync-check.sh"
 
+# ---------------------------------------------------------------- sync-check: the minimum release age
+# put <path> <text>: a file of demo/app as `gh api repos/demo/app/contents/<path>` answers it. noage: no file at all.
+# unread <path>: that file cannot be read (HTTP 502).
+put() { mkdir -p "$STUB_DIR/contents/demo/app/$(dirname "$1")"; printf '%s\n' "$2" >"$STUB_DIR/contents/demo/app/$1"; }
+noage() { rm -rf "${STUB_DIR:?}/contents"; rm -f "${STUB_DIR:?}/contents-fails"; }
+unread() { echo "demo/app/$1" >"$STUB_DIR/contents-fails"; }
+fx syncage
+t "sync-check: no package.json and no README line is a missing release age" 0 'Minimum release age of demo/app: missing (no package.json, and README.md has no line "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
+present "sync-check: a missing release age is no mismatch" "SUMMARY demo/app: in sync"
+put package.json '{"name": "app"}'
+t "sync-check: a package.json with no setting anywhere is a missing release age" 0 "Minimum release age of demo/app: missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)" sh "$tools/sync-check.sh"
+put README.md 'Minimum release age: 14 days'
+t "sync-check: with a package.json a README line does not count" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+# pnpm
+put pnpm-workspace.yaml "$(printf 'packages:\n  - "."\nminimumReleaseAge: 20160\nminimumReleaseAgeExclude:\n  - "@demo/*"')"
+t "sync-check: pnpm-workspace.yaml with 20160 minutes passes" 0 "Minimum release age of demo/app: 20160 minutes in pnpm-workspace.yaml" sh "$tools/sync-check.sh"
+t "sync-check: --summary keeps the release age line" 0 "Minimum release age of demo/app: 20160 minutes" sh "$tools/sync-check.sh" --summary
+put pnpm-workspace.yaml 'minimumReleaseAge: "43200" # 30 days'
+t "sync-check: a quoted value with a comment after it is read" 0 "Minimum release age of demo/app: 43200 minutes in pnpm-workspace.yaml" sh "$tools/sync-check.sh"
+put pnpm-workspace.yaml 'minimumReleaseAge: 20159'
+put .npmrc 'minimum-release-age=20160'
+t "sync-check: one minute below 14 days is too low, and the pnpm file decides before .npmrc" 0 'Minimum release age of demo/app: too low (pnpm-workspace.yaml sets minimumReleaseAge to "20159"; the least is 20160 minutes, 14 days)' sh "$tools/sync-check.sh"
+present "sync-check: a low release age is no mismatch" "SUMMARY demo/app: in sync"
+put pnpm-workspace.yaml "$(printf '# minimumReleaseAge: 20160\ncatalog:\n  minimumReleaseAge: 20160')"
+t "sync-check: a commented or nested key is not the setting, so pnpm's key in .npmrc decides" 0 "Minimum release age of demo/app: 20160 minutes in .npmrc (minimum-release-age)" sh "$tools/sync-check.sh"
+put .npmrc 'minimum-release-age=14'
+t "sync-check: pnpm's key in .npmrc is in minutes, so 14 is too low" 0 'Minimum release age of demo/app: too low (.npmrc sets minimum-release-age to "14"; the least is 20160 minutes, 14 days)' sh "$tools/sync-check.sh"
+put .npmrc 'min-release-age=14'
+t "sync-check: npm's key in a pnpm repository is set for npm, not for pnpm" 0 "Minimum release age of demo/app: set for npm, not for pnpm (.npmrc sets min-release-age; pnpm reads minimumReleaseAge in pnpm-workspace.yaml or minimum-release-age in .npmrc, in minutes)" sh "$tools/sync-check.sh"
+rm "${STUB_DIR:?}/contents/demo/app/.npmrc"; put .github/workflows/ci.yml "$(printf 'env:\n  npm_config_min_release_age: 14\n')"
+t "sync-check: npm's workflow env in a pnpm repository is set for npm, not for pnpm" 0 "Minimum release age of demo/app: set for npm, not for pnpm (.github/workflows/ci.yml sets npm_config_min_release_age;" sh "$tools/sync-check.sh"
+noage; put package.json '{}'; put pnpm-lock.yaml "lockfileVersion: '9.0'"; put .npmrc 'min-release-age=14'
+t "sync-check: a pnpm-lock.yaml alone makes it a pnpm repository" 0 "Minimum release age of demo/app: set for npm, not for pnpm (.npmrc sets min-release-age;" sh "$tools/sync-check.sh"
+rm "${STUB_DIR:?}/contents/demo/app/.npmrc"
+t "sync-check: a pnpm repository with no setting is missing" 0 "Minimum release age of demo/app: missing (a pnpm repository: no minimumReleaseAge in pnpm-workspace.yaml, no minimum-release-age in .npmrc)" sh "$tools/sync-check.sh"
+# npm
+noage; put .npmrc 'min-release-age=14'
+t "sync-check: .npmrc with 14 days passes" 0 "Minimum release age of demo/app: 14 days in .npmrc" sh "$tools/sync-check.sh"
+put .npmrc "$(printf '; min-release-age=30\nmin-release-age=30\nmin-release-age = 13')"
+t "sync-check: in .npmrc the last setting wins, as npm reads it" 0 'Minimum release age of demo/app: too low (.npmrc sets min-release-age to "13"; the least is 14 days)' sh "$tools/sync-check.sh"
+put .npmrc "$(printf 'min-release-age=14\n[other]\nmin-release-age=1')"
+t "sync-check: a key under an ini section is not read" 0 "Minimum release age of demo/app: 14 days in .npmrc" sh "$tools/sync-check.sh"
+put .npmrc 'min-release-age=14d'
+t "sync-check: a value that is no whole number is too low" 0 'Minimum release age of demo/app: too low (.npmrc sets min-release-age to "14d"; the least is 14 days)' sh "$tools/sync-check.sh"
+put .npmrc 'min-release-age=1\nSUMMARY'
+t "sync-check: a value is printed as it is, a backslash is no escape" 0 'too low (.npmrc sets min-release-age to "1\nSUMMARY"; the least is 14 days)' sh "$tools/sync-check.sh"
+noage; put package.json '{}'; put .github/workflows/ci.yml "$(printf 'env:\n  NPM_CONFIG_MIN_RELEASE_AGE: "14"\n')"
+t "sync-check: a workflow env value passes as CI only, in any letter case" 0 "Minimum release age of demo/app: 14 days in .github/workflows/ci.yml, CI only (a local install does not read it)" sh "$tools/sync-check.sh"
+noage; put package.json '{}'; put .github/workflows/a.yml "$(printf '    # npm_config_min_release_age: 30\nenv:\n  npm_config_min_release_age: 3')"; put .github/workflows/b.yaml "$(printf 'jobs:\n  t:\n    env:\n      npm_config_min_release_age: 21\n')"
+t "sync-check: one workflow at 14 days or more passes, though another is lower" 0 "Minimum release age of demo/app: 21 days in .github/workflows/b.yaml, CI only" sh "$tools/sync-check.sh"
+rm "${STUB_DIR:?}/contents/demo/app/.github/workflows/b.yaml"
+t "sync-check: a workflow below 14 days is too low" 0 'Minimum release age of demo/app: too low (.github/workflows/a.yml sets npm_config_min_release_age to "3"; the least is 14 days)' sh "$tools/sync-check.sh"
+put .github/workflows/notes.txt 'npm_config_min_release_age: 30'
+t "sync-check: a file that is no workflow is not read" 0 "Minimum release age of demo/app: too low (.github/workflows/a.yml" sh "$tools/sync-check.sh"
+noage; put package.json '{}'; put .github/workflows/ci.yml "$(printf 'jobs:\n  t:\n    steps:\n      - run: echo "npm_config_min_release_age: 30"\n    env:\n      X_NPM_CONFIG_MIN_RELEASE_AGE: 30\n')"
+t "sync-check: the key inside a run line or in a longer name is no env key" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+# README
+noage; put README.md "$(printf '# app\n\n- **Minimum release age:** 14 days, checked by hand.\n')"
+t "sync-check: no package.json and a README line passes by hand" 0 "Minimum release age of demo/app: 14 days by hand (no package.json; README.md says so)" sh "$tools/sync-check.sh"
+put README.md "$(printf '# app\n\n## Minimum release age: 21 days\n')"
+t "sync-check: a README heading with the phrase passes by hand" 0 "Minimum release age of demo/app: 21 days by hand" sh "$tools/sync-check.sh"
+put README.md 'Minimum release age: 7 days'
+t "sync-check: a README line below 14 days is too low" 0 'Minimum release age of demo/app: too low (README.md says "7" days; the least is 14 days)' sh "$tools/sync-check.sh"
+put README.md 'Minimum release age: 20160 minutes'
+t "sync-check: a README line in another unit is an unknown unit" 0 'Minimum release age of demo/app: unknown unit (README.md says "20160 minutes"; write it in days: "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
+put README.md 'Minimum release age: 14'
+t "sync-check: a README line with no unit is an unknown unit" 0 'Minimum release age of demo/app: unknown unit (README.md says "14 "' sh "$tools/sync-check.sh"
+# unreadable files
+noage; unread pnpm-workspace.yaml
+t "sync-check: an unreadable pnpm-workspace.yaml makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read pnpm-workspace.yaml: HTTP 502)" sh "$tools/sync-check.sh"
+unread pnpm-lock.yaml
+t "sync-check: an unreadable pnpm-lock.yaml makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read pnpm-lock.yaml: HTTP 502)" sh "$tools/sync-check.sh"
+put package.json '{}'; unread .npmrc
+t "sync-check: an unreadable .npmrc makes the release age unknown, and the exit code stays" 0 "Minimum release age of demo/app: unknown (cannot read .npmrc: HTTP 502)" sh "$tools/sync-check.sh"
+present "sync-check: and the in sync line says it cannot see it" "the minimum release age of demo/app is unknown"
+unread .github/workflows
+t "sync-check: a workflow folder that cannot be read makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read .github/workflows: HTTP 502)" sh "$tools/sync-check.sh"
+put .github/workflows/ci.yml 'on: push'; unread .github/workflows/ci.yml
+t "sync-check: a workflow file that cannot be read makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read .github/workflows/ci.yml: HTTP 502)" sh "$tools/sync-check.sh"
+noage; put package.json '{}'; put README.md 'Minimum release age: 14 days'; unread package.json
+t "sync-check: an unreadable package.json makes the release age unknown, never by hand" 0 "Minimum release age of demo/app: unknown (cannot read package.json: HTTP 502)" sh "$tools/sync-check.sh"
+rm "${STUB_DIR:?}/contents/demo/app/package.json"; unread README.md
+t "sync-check: an unreadable README.md makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read README.md: HTTP 502)" sh "$tools/sync-check.sh"
+noage; printf '| AB01 | Again | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
+t "sync-check: a mismatch still exits 1 beside a missing release age" 1 "Minimum release age of demo/app: missing" sh "$tools/sync-check.sh"
+
 # ---------------------------------------------------------------- fill-template, check-kit
 fx fill
 printf '| `org.name` | Acme Example Ltd |\n| `org.short_name` | Acme |\n' >>"$KIT_ORG"

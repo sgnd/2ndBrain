@@ -755,6 +755,33 @@ mutate release.sh '[ -z "$finish" ] || [ -z "$wo$walerts" ] ||' '[ -z "$finish" 
 mutate land.sh 'alerts_line "$T/alerts"' ': "$T/alerts"' "land.sh prints no line of the alerts"
 mutate sync-check.sh 'alerts=$(alerts_line "$T/alerts"); echo "$alerts"' 'alerts=$(alerts_line "$T/alerts")' "sync-check.sh prints no line of the alerts"
 mutate sync-check.sh '*": unknown ("*) blind=' '*": never ("*) blind=' "the in sync line does not say the alerts are unknown"
+mutate sync-check.sh 'age="Minimum release age of $R: $(age_line)"; printf '"'"'%s\n'"'"' "$age"' 'age="Minimum release age of $R: $(age_line)"' 'sync-check.sh prints no line of the release age'
+mutate sync-check.sh 'case $age in *"$R: unknown ("*) blind=' 'case $age in *"$R: never ("*) blind=' 'the in sync line does not say the release age is unknown'
+mutate sync-check.sh 'say() { printf '"'"'%s\n'"'"' "$*"; }' 'say() { echo "$*"; }' 'a value read from a file is printed with echo, which turns a backslash into a character'
+mutate sync-check.sh 'if age_ok "$v" "$mins"; then say "$v minutes in pnpm-workspace.yaml"' 'if age_ok "$v" 1; then say "$v minutes in pnpm-workspace.yaml"' 'a pnpm minimumReleaseAge below 14 days passes'
+mutate sync-check.sh 'if age_ok "$v" "$mins"; then say "$v minutes in .npmrc' 'if age_ok "$v" "$age_days"; then say "$v minutes in .npmrc' 'pnpm'"'"'s .npmrc key is read in days'
+mutate sync-check.sh 'exit !(v + 0 >= m + 0)' 'exit !(v + 0 > m + 0)' 'exactly 14 days is too low'
+mutate sync-check.sh 'age_ok() { case $1 in '"'"''"'"'|*[!0-9]*) return 1 ;; esac;' 'age_ok() {' 'a value that is no whole number passes on its leading digits'
+mutate sync-check.sh ''"'"'^minimumReleaseAge[[:space:]]*:'"'"'' ''"'"'minimumReleaseAge[[:space:]]*:'"'"'' 'a nested minimumReleaseAge counts as the top-level setting'
+mutate sync-check.sh 'if (ci) l = tolower(l)' 'if (0) l = tolower(l)' 'a workflow env value in capitals is not read'
+mutate sync-check.sh 'f = 1; if (!ini) exit' 'f = 1; exit' 'in .npmrc the first setting wins, not the last'
+mutate sync-check.sh 'if (sec) next' 'if (0) next' 'a key under an ini section is read'
+mutate sync-check.sh ''"'"'^[[:space:]]*(-[[:space:]]+)?npm_config_min_release_age' ''"'"'npm_config_min_release_age' 'the workflow key counts inside a run line or a longer name'
+mutate sync-check.sh 'age_why="cannot read $1: $(age_err)"; return 2' 'age_why="cannot read $1: $(age_err)"; return 1' 'a file that cannot be read counts as not there'
+mutate sync-check.sh 'grep -q '"'"'HTTP 404'"'"' "$T/age.err" || { say "unknown (cannot read .github/workflows' 'true || { say "unknown (cannot read .github/workflows' 'a workflow folder that cannot be read counts as none'
+mutate sync-check.sh 'grep -Eq '"'"'^[A-Za-z0-9._-]+\.ya?ml$'"'"'' 'grep -Eq '"'"'.'"'"'' 'a file under .github/workflows that is no workflow is read'
+mutate sync-check.sh 'pnpm=0; [ $rc != 0 ] || pnpm=1' 'pnpm=0' 'a pnpm-workspace.yaml without the key does not make a pnpm repository'
+mutate sync-check.sh '    [ $rc != 0 ] || pnpm=1' '    :' 'a pnpm-lock.yaml does not make a pnpm repository'
+mutate sync-check.sh 'npmonly=; [ $rc != 0 ] || npmonly=".npmrc sets min-release-age"' 'npmonly=' 'npm'"'"'s .npmrc key in a pnpm repository is not named'
+mutate sync-check.sh 'if [ -n "$wf_ok" ]; then npmonly=' 'if false; then npmonly=' 'npm'"'"'s workflow env in a pnpm repository is not named'
+mutate sync-check.sh 'if [ $rc = 0 ]; then say "missing (no min-release-age' 'if false; then say "missing (no min-release-age' 'a README line counts beside a package.json'
+mutate sync-check.sh 'age_read pnpm-workspace.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-workspace.yaml; rc=$?; true ||' 'an unreadable pnpm-workspace.yaml is not unknown'
+mutate sync-check.sh 'age_read pnpm-lock.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-lock.yaml; rc=$?; true ||' 'an unreadable pnpm-lock.yaml is not unknown'
+mutate sync-check.sh 'age_read package.json; rc=$?; [ $rc != 2 ] ||' 'age_read package.json; rc=$?; true ||' 'an unreadable package.json falls through to the README route'
+mutate sync-check.sh 'age_read README.md; rc=$?; [ $rc != 2 ] ||' 'age_read README.md; rc=$?; true ||' 'an unreadable README.md is not unknown'
+mutate sync-check.sh 'age_read ".github/workflows/$w"; _r=$?; [ $_r != 2 ] ||' 'age_read ".github/workflows/$w"; _r=$?; true ||' 'an unreadable workflow file is skipped'
+mutate sync-check.sh 'day|days) ;;' 'day|days|minutes) ;;' 'a README line in minutes is read as days'
+mutate sync-check.sh ''"'"'minimum release age:[*_]*[[:space:]]*'"'"' 1)' ''"'"'minimum release age:[[:space:]]*'"'"' 1)' 'a README label in bold is not read'
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

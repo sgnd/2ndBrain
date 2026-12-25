@@ -17,7 +17,7 @@
 # with no checks file (`pr checks` says "no checks reported on the '<branch>' branch" and exits 1, as gh does),
 # reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), pr-view-empty-once/<field> (the next `pr view --json <field>` answers nothing, the reads after it answer), pr-view-fails-once/<field> (the next one exits 1), other/<owner>/<repo>/<n> (the state of an issue of another
 # repository, in lower case; no file: `issue view` fails), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
-# pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns, none: exit 1),
+# pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns; a folder answers a JSON array of {name, type} through the tool's -q filter; none: exit 1 with `gh: HTTP 404`), contents-fails (holds one <owner>/<repo>/<path>: its read exits 1 with `gh: HTTP 502`),
 # pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1; pr-files-fail-once: the next one exits 1, and the file goes), files-page-fails (the number of the page of
 # that list that cannot be read), files-no-patch (any file: that list has no
 # patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
@@ -264,7 +264,13 @@ case $cmd in
     [ ! -e "$D/alerts-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     { cat "$D/alerts" 2>/dev/null || echo '[]'; } | { if [ "$pages" = all ]; then cat; else head -1; fi; } |
       while IFS= read -r page; do printf '%s\n' "$page" | jq -r "$q"; done ;;
-  "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
+  "api repos/"*/contents/*) f=${cmd#*repos/}; f="${f%%/contents/*}/${f#*/contents/}"
+    [ "$(cat "$D/contents-fails" 2>/dev/null)" != "$f" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    if [ -d "$D/contents/$f" ]; then
+      for e in "$D/contents/$f"/*; do
+        [ -e "$e" ] || continue; ty="file"; [ ! -d "$e" ] || ty="dir"; jq -nc --arg n "${e##*/}" --arg t "$ty" '{name: $n, type: $t}'
+      done | jq -sr "${q:-.}"
+    else cat "$D/contents/$f" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; }; fi ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     [ ! -e "$D/pr-files-fail-once" ] || { rm "${D:?}/pr-files-fail-once"; echo "gh: HTTP 502" >&2; exit 1; }
