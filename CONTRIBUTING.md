@@ -58,7 +58,7 @@ If you change the starter kit in `starter/`, run these too (shell tools, `git` a
 ```sh
 sh starter/tools/check-private.sh --fail-on-binary
 sh starter/tools/check-kit.sh
-for t in walk tools links layout update guards now-page; do sh starter/tools/tests/$t.test.sh; done
+for t in walk tools links layout update guards now-page check-live; do sh starter/tools/tests/$t.test.sh; done
 ```
 
 Each test ends with a line such as `walk: 27 steps as expected, 0 not`; any other result is a failure. CI runs the same, with `shellcheck -x -s sh` over `starter/tools/*.sh` and `starter/tools/tests/*.sh`. `check-private.sh` needs your organization file or `--example-words` (it fails closed without a word list).
