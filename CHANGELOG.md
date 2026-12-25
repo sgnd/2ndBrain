@@ -4,6 +4,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ## Unreleased
 
+### Added
+
+- New: `check-live.sh`, the check after a site deploy (#112). For a site and the deployed commit it reads the pages (default `/`) a set number of times, a few seconds apart (`--tries`, default 20; `--wait`, default 9 seconds), as plain reads. A page passes when it names the deployed commit in `<meta name="release" content="<commit>">`, or, on a page without it and with `--build-id`, the build id a Next.js build writes after the doctype; every other answer is logged with its time, any other answer in the last quarter of the reads fails, an old answer after a new one warns, and a page that names no build is unknown, never a pass. Then it reads `Cache-Control` of `/llms.txt`, `/sitemap.xml`, `/robots.txt` and the web manifest (a shared cache lifetime of a day or more fails) and of one hashed file under `/_next/static/` that the first page names on this site, base path kept (a `max-age` under a day warns; a file on another host is skipped), and makes one conditional read of the first page and of `/llms.txt` (a 304 with a shared lifetime of a day or more fails). One line per check; exit 0 only when nothing failed. It only reads, with `curl`, and stands alone, as `check-deploy.sh`; `docs/adopt.md`, "A deploy is live", shows how a workflow calls it.
+
 ### Changed
 
 - The release gate and the routine check read the open Dependabot alerts of the product's repository (#124). Before, no tool looked at them, and alerts stayed open for weeks. Each with a test that failed before:

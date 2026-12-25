@@ -57,3 +57,5 @@ jobs:
         run: sh starter/tools/tests/guards.test.sh
       - name: Now-page tests, the front door of a workspace
         run: sh starter/tools/tests/now-page.test.sh
+      - name: Live-check tests, the check after a site deploy against a curl stand-in
+        run: sh starter/tools/tests/check-live.test.sh

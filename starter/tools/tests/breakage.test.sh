@@ -2,6 +2,7 @@
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
+# The mutations of update.*, now* and check-live.* run only that tool's own test file.
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -30,6 +31,7 @@ mutate() {
     elif case $f in
            update.*) KIT_FAIL_FAST=1 sh "$d/tests/update.test.sh" >/dev/null 2>&1 ;;
            now*) KIT_FAIL_FAST=1 sh "$d/tests/now-page.test.sh" >/dev/null 2>&1 ;;
+           check-live.*) KIT_FAIL_FAST=1 sh "$d/tests/check-live.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
               && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 ;;
          esac; then
@@ -569,6 +571,43 @@ mutate check-deploy.sh '[ -n "$rollback" ] || die' 'true || die' "a deploy goes 
 mutate check-deploy.sh '[ "${GITHUB_ACTIONS:-}" = true ] &&' 'false &&' "a run that a push started may roll back"
 mutate check-deploy.sh '[ -s "$file" ] || die' 'true || die' "an empty live file is not refused with its reason"
 mutate check-deploy.sh "grep -qE '^[0-9a-f]{40}\$' || die \"the live commit" "grep -qE '^[0-9a-f]*\$' || die \"the live commit" "a short live sha is taken"
+mutate check-live.sh '[ ${#sha} = 40 ]' 'true' "a short commit is taken"
+mutate check-live.sh "is '^https://[A-Za-z0-9.-]+" "is '^https?://[A-Za-z0-9.-]+" "a plain http site is read"
+mutate check-live.sh 'exit !(n == 1 && !bad)' 'exit !(!bad)' "a value on two lines passes the check of its first line"
+mutate check-live.sh 'set -- -q -sS' 'set -- -sS' "curl reads ~/.curlrc"
+mutate check-live.sh ' --proto =https -D' ' -D' "curl may follow another protocol"
+mutate check-live.sh '[ -z "$_tag" ] || set --' 'true || set --' "the conditional read sends no ETag"
+mutate check-live.sh 'if [ "$r" -gt $((tries - settled)) ]; then' 'if false; then' "an old page to the end passes"
+mutate check-live.sh 'settled=$(((tries + 3) / 4))' 'settled=1' "only the last read decides, not the last quarter"
+mutate check-live.sh 'problem="names no $what (unknown)"' 'problem=' "a page that names no build passes"
+mutate check-live.sh 'echo "old: $(date -u' ': "old: $(date -u' "an old answer is not logged"
+mutate check-live.sh 'val "([\"" q " /]|$)")) next' 'val)) next' "another meta whose name starts with release counts"
+mutate check-live.sh 'cut -c1-24 | tr - _)' 'cut -c1-24)' "the build id is compared with its hyphens"
+mutate check-live.sh 'cut -c1-24 | tr - _)' 'cut -c1-40 | tr - _)' "the whole build id is compared, not the 24 characters Next writes"
+mutate check-live.sh 'v = (k == "shared" && s != "") ? s : m' 'v = m' "s-maxage is not read"
+mutate check-live.sh 'else if (d ~ /^max-age=[0-9]+$/) m = substr(d, 9)' 'else if (0) m = substr(d, 9)' "max-age is not read"
+mutate check-live.sh 'd == "no-store" || d == "no-cache" ||' 'd == "no-store" ||' "no-cache counts as a lifetime"
+mutate check-live.sh '(d == "private" && k == "shared")' '(0)' "private counts as a shared lifetime"
+mutate check-live.sh 'if (v > 999999999) v = 999999999;' '' "a huge lifetime is no number the shell can compare"
+mutate check-live.sh 'if [ -n "$s" ] && [ "$s" -ge "$day" ]; then line fail "cache $p' 'if [ -n "$s" ] && [ "$s" -gt "$day" ]; then line fail "cache $p' "a shared lifetime of a day passes"
+mutate check-live.sh '404|410) line skip "cache $p' '4040) line skip "cache $p' "a file the site does not serve fails"
+mutate check-live.sh 'href=${href%%\?*}' ':' "a manifest link with a query string is skipped"
+mutate check-live.sh 'if is "$path_re" "$href" && ! is' 'if true && ! is' "a manifest on another host is read"
+mutate check-live.sh 'if [ -z "$s" ] || [ "$s" -lt "$day" ]; then line warn' 'if [ -z "$s" ] || [ "$s" -lt 0 ]; then line warn' "max-age=0 on a hashed file does not warn"
+mutate check-live.sh 'if [ -z "$s" ] || [ "$s" -lt "$day" ]' 'if [ "$s" -lt "$day" ]' "a hashed file with no cache rule does not warn"
+mutate check-live.sh 'if [ "$code" != 200 ]; then line fail "cache $static' 'if false; then line fail "cache $static' "a hashed file that is gone passes"
+mutate check-live.sh 'then line fail "revalidation $p: the 304' 'then line pass "revalidation $p: the 304' "a 304 with a long shared lifetime passes"
+mutate check-live.sh '[ "$1" != fail ] || failed=1' 'true || failed=1' "a failed check exits 0"
+mutate check-live.sh '--max-time 20 ' '' "a read that hangs is never cut off"
+mutate check-live.sh '[ ! -f "$T/new.$i" ] || : >"$T/back.$i"' ':' "an old answer after a new one does not warn"
+mutate check-live.sh 'else : >"$T/new.$i"; fi' 'else : >"$T/back.$i"; fi' "a page that was always new warns"
+mutate check-live.sh 'if [ -n "$_m" ]; then echo "release $_m"; return 0; fi' ':' "the release meta is not read first"
+mutate check-live.sh '[ -n "$build" ] || return 0' ':' "the build comment counts without --build-id"
+mutate check-live.sh '{ [ -z "$build" ] || [ "$got" != "build $bwant" ]; }' 'true' "the build id of the deployed build fails"
+mutate check-live.sh 'BEGIN { re = "[\"" q "=](https?:)' 'BEGIN { re = "(https?:)' "a hashed file path that starts no attribute value is taken"
+mutate check-live.sh '(//[A-Za-z0-9.:-]+)?/([A-Za-z0-9._~-]+/)*_next' '(//[A-Za-z0-9.:-]+)?/_next' "a base path before the hashed file is dropped"
+mutate check-live.sh 'case $static in "$site"/*) static=${static#"$site"} ;; esac' ':' "a hashed file named with the site's own address is skipped"
+mutate check-live.sh 'elif ! is "$path_re" "$static" || is' 'elif false && ! is "$path_re" "$static" || is' "a hashed file on another host is read"
 mutate post-review.sh '[ "$_m" -gt "$before" ]' '[ "$_m" -ge "$before" ]' "a review that failed to post counts as posted"
 mutate post-review.sh 'write_sure posted kit_gh pr review' 'kit_gh pr review' "a review that timed out after it was posted stops the tool"
 mutate lib.sh '[ "$_cn" -gt "$_cb" ]' '[ "$_cn" -ge "$_cb" ]' "a comment that failed to post counts as posted"

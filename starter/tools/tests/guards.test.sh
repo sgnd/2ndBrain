@@ -96,7 +96,7 @@ for f in "$tools"/tests/*.test.sh; do
   [ "$n" = guards.test.sh ] && continue
   run "$n: an unusable TMPDIR stops it" env TMPDIR="$T/none" sh "$f"
   case $n in
-    layout.test.sh|links.test.sh|now-page.test.sh|tools.test.sh|update.test.sh)
+    check-live.test.sh|layout.test.sh|links.test.sh|now-page.test.sh|tools.test.sh|update.test.sh)
       run "$n: a tools folder that does not exist stops it" sh "$f" "$T/none" ;;
   esac
 done
