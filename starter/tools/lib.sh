@@ -152,7 +152,8 @@ job_fields='[(.name // "-"), (.head_sha // "-"), (.status // "-"), (.conclusion 
   (if (.runner_name // "") == "" then "-" else .runner_name end), ((.steps // []) | length | tostring)] | @tsv'
 
 # without_job <name> <state> <job line> <sha> <job id>: the proof that a check named with --without-check never got a
-# runner, for merge-when-green.sh (and so land.sh) and release.sh alike. The job (a line of job_fields) is the job of
+# runner, for merge-when-green.sh (and so land.sh) and release.sh alike, and with <state> CANCELLED the proof both use
+# to run again a job that no runner took. The job (a line of job_fields) is the job of
 # that name on that sha, has no runner and no step, and is queued, cancelled, or failed with no runner and no step (as a
 # job no runner took does; the code cannot see the cause); <state> is the state of the check (QUEUED, CANCELLED or FAILURE) and must
 # agree with it. Prints nothing and returns 0 when it holds, else prints why and returns 1. A job that ran a step and
@@ -166,6 +167,34 @@ EOF
     echo "\"$1\" got a runner or ran a step (job $5: runner $_jrn, $_jst steps): --without-check passes only a check that never got a runner"; return 1; }
   case $2/$_js/$_jc in QUEUED/queued/-|CANCELLED/completed/cancelled|FAILURE/completed/failure) return 0 ;; esac
   echo "\"$1\" is $2, but its job $5 is $_js (conclusion $_jc)"; return 1
+}
+
+# unacquired_run <run id> <sha>: every job of that run of $R that is not green was cancelled on <sha> with no runner
+# and no step (without_job), and it has such a job: prints those jobs ("<name>", ...) and returns 0. A job that failed,
+# that got a runner or ran a step, that still runs, or jobs that cannot be read: returns 1. The test of release.sh and
+# merge-when-green.sh (and so land.sh) before they run a run again.
+unacquired_run() {
+  case $1 in ''|*[!0-9]*) return 1 ;; esac
+  gh_read -e api "repos/$R/actions/runs/$1/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/runjobs.$1" ||
+    return 1
+  _un=
+  while IFS= read -r _ul; do
+    _ujid=${_ul%%"$tab"*}; _uj=${_ul#*"$tab"}; _ujn=${_uj%%"$tab"*}; _ujc=$(printf '%s\n' "$_uj" | cut -f4)
+    case $_ujc in success|skipped|neutral) continue ;; esac
+    # without_job with CANCELLED refuses any other conclusion (failure, timed out, none while it runs).
+    without_job "$_ujn" CANCELLED "$_uj" "$2" "$_ujid" >/dev/null || return 1
+    _un="$_un${_un:+, }\"$_ujn\""
+  done <"$T/runjobs.$1"
+  [ -n "$_un" ] || return 1
+  printf '%s\n' "$_un"
+}
+
+# whole <what> <value> <pattern>: the value is digits only (grep reads line by line, so a line break is refused first)
+# and matches the pattern; else a usage error that says what it must be (--reruns and --rerun-wait of release.sh and
+# merge-when-green.sh).
+whole() {
+  case $2 in ''|*[!0-9]*) ;; *) if printf '%s' "$2" | grep -qE "$3"; then return 0; fi ;; esac
+  echo "$kit_name: $1, not $2" >&2; exit 2
 }
 
 # run <command ...>: runs a command that changes something; in a dry run it only prints it.

@@ -1103,6 +1103,11 @@ mkdir -p "$STUB_DIR/tagruns-reads"; echo 1 >"$STUB_DIR/tagruns-reads/v0.8.0"
 runsof "$STUB_DIR/tagruns-next/v0.8.0" 80:Lint:completed:success 81:Release:completed:cancelled; smokerun 81 cancelled 0; greenrerun 81
 t "release: a run listed late whose job never got a runner is run again before the draft is published" 0 "notes written into the draft release of v0.8.0, and published" sh "$tools/release.sh" v0.8.0 "$F/notes-ok" --rerun-wait 0
 t "release: that run was run again once" 0 "1" calls "run rerun 81"
+# GitHub may end a run whose only job that is not green never got a runner with the conclusion failure: the jobs decide.
+newhead h2; runsof "$STUB_DIR/tagruns/v0.8.1" 85:Release:completed:failure; smokerun 85 cancelled 0
+greenrerun 85; wfdraft rerun-next/85/1/release v0.8.1 true ''
+t "release: a run that ended failure while its jobs only never got a runner is run again" 0 "RELEASED v0.8.1" sh "$tools/release.sh" v0.8.1 "$F/notes-ok" --rerun-wait 0
+t "release: that run was run again once" 0 "1" calls "run rerun 85"
 t "release: --reruns takes a whole number" 2 "--reruns is a whole number from 0 to 99, not x" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --reruns x
 t "release: --rerun-wait takes a whole number of seconds" 2 "--rerun-wait is a whole number of seconds from 0 to 99999, not -5" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --rerun-wait -5
 t "release: --reruns without a value is a usage error" 2 "usage:" sh "$tools/release.sh" v0.9.0 "$F/notes-ok" --dry-run --reruns
@@ -2284,6 +2289,102 @@ present "land: the LANDED line names the check and the reason" 'without: "mac bu
 t "land: the pull request has a comment that names the check and the reason" 0 'never got a runner: "mac build" (QUEUED): no macOS runner today' cat "$STUB_DIR/pr/$WP/comments"
 present "land: the comment names the head" "merging $WPH"
 t "land: the comment is posted once" 0 - sh -c "[ \$(grep -c 'merge-when-green: merging' '$STUB_DIR/pr/$WP/comments') = 1 ]"
+t "merge-when-green: a check passed with --without-check is not run again" 0 "0" calls "run rerun"
+
+# ---------------------------------------------------------------- merge-when-green: a check whose job never got a runner
+# A check whose job was cancelled with no runner and no step is run again (gh run rerun <run> --failed), a set number of
+# times, a set wait apart, whatever the check says of itself (GitHub may call it failure). Any other red check refuses.
+fx unacq
+printf '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]\n' >"$STUB_DIR/rules"
+printf 'test\thttps://github.com/demo/app/actions/runs/8/job/81\nmac build\thttps://github.com/demo/app/actions/runs/9/job/91\nlint\thttps://github.com/demo/app/actions/runs/9/job/92\n' >"$STUB_DIR/links"
+mkdir -p "$STUB_DIR/jobs" "$F/bin"; printf '#!/bin/sh\necho "$1" >>"%s/sleeps"\n' "$F" >"$F/bin/sleep"; chmod +x "$F/bin/sleep"
+# jobid <file> <name> <head sha> <status> <conclusion or ""> <runner id or null> <runner name or ""> <steps>: a job as
+# GitHub answers it; its id is the name of the file.
+jobid() {
+  mkdir -p "${1%/*}"
+  jq -nc --argjson i "${1##*/}" --arg n "$2" --arg h "$3" --arg s "$4" --arg c "$5" --argjson r "$6" --arg rn "$7" --argjson st "$8" \
+    '{id: $i, name: $n, head_sha: $h, status: $s, conclusion: (if $c == "" then null else $c end), runner_id: $r,
+      runner_name: (if $rn == "" then null else $rn end), steps: [range($st) | {name: "a step", status: "completed"}]}' >"$1"
+}
+# runof <run id> <job id> ...: the jobs of that run (runjobs/<run id>) are those jobs/<job id>.
+runof() { r=$1; shift; mkdir -p "$STUB_DIR/runjobs"; (cd "$STUB_DIR/jobs" && jq -s '{jobs: .}' "$@") >"$STUB_DIR/runjobs/$r"; }
+# unpr <n> <check state of mac build>: a new pull request whose "mac build" job (the only job of run 9 that is not
+# green) was cancelled with no runner and no step; its first rerun makes every check green.
+unpr() {
+  git fetch -q origin; mkpr "feat/u$1" "docs: add u$1" "Row: AB01"; UP=$PR; UPH=$H
+  printf 'SUCCESS test\n%s mac build\n' "$2" >"$STUB_DIR/checks/$UPH"
+  jobid "$STUB_DIR/jobs/91" "mac build" "$UPH" completed cancelled 0 "" 0; runof 9 91
+  rm -rf "${STUB_DIR:?}/rerun-next" "${STUB_DIR:?}/rerun-count"; x="$STUB_DIR/rerun-next/9/1"
+  mkdir -p "$x/checks"; printf 'SUCCESS test\nSUCCESS mac build\n' >"$x/checks/$UPH"
+  jobid "$x/job/91" "mac build" "$UPH" completed success 4 "mac-1" 5
+  : >"$STUB_DIR/calls"; rm -f "${F:?}/sleeps"
+}
+unpr 1 FAILURE
+t "merge-when-green: a failure check whose job never got a runner is run again, and merges once green" 0 "MERGED" env PATH="$F/bin:$PATH" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 7
+present "merge-when-green: it says the rerun with its count, the limit and the wait" 'the checks "mac build" never got a runner (cancelled with no runner and no step). Run again, 1 of 6: gh run rerun 9 -R demo/app --failed; the checks are read again in 7 seconds'
+t "merge-when-green: it ran the run again once, only its jobs that did not pass" 0 "1" calls "run rerun 9 -R demo/app --failed"
+t "merge-when-green: it waited the time given before it read the checks again" 0 - grep -qx 7 "$F/sleeps"
+t "merge-when-green: the pull request is merged" 0 "MERGED" cat "$STUB_DIR/pr/$UP/state"
+unpr 2 CANCELLED
+t "merge-when-green: a dry run says the rerun and runs nothing" 0 'dry-run: would run again the runs of "mac build", which never got a runner (gh run rerun 9 -R demo/app --failed), then squash-merge demo/app#'"$UP"' at '"$UPH"' once its checks are green' env PATH="$F/bin:$PATH" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --dry-run
+t "merge-when-green: the dry run ran nothing again" 0 "0" calls "run rerun"
+t "merge-when-green: at the limit of reruns it stops with the count" 1 'the checks "mac build" never got a runner, and their runs were run again 0 times, the limit (--reruns 0). Run them again later (gh run rerun 9 -R demo/app --failed)' sh "$tools/merge-when-green.sh" "$UP" "$UPH" --reruns 0 --rerun-wait 0
+rm -rf "${STUB_DIR:?}/rerun-next"
+t "merge-when-green: a run that stays without a runner is run again as many times as --reruns says, then refused" 1 "run again 2 times, the limit (--reruns 2)" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --reruns 2 --rerun-wait 0
+present "merge-when-green: it said each rerun" "Run again, 2 of 2"
+t "merge-when-green: it ran the run again twice" 0 "2" calls "run rerun 9"
+: >"$STUB_DIR/calls"; jobid "$STUB_DIR/jobs/91" "mac build" "$UPH" completed failure 0 "" 0; printf 'SUCCESS test\nFAILURE mac build\n' >"$STUB_DIR/checks/$UPH"
+t "merge-when-green: a failed job is not run again, also with no runner and no step" 1 "not green" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+t "merge-when-green: that run was not run again" 0 "0" calls "run rerun"
+jobid "$STUB_DIR/jobs/91" "mac build" "$UPH" completed cancelled 5 "mac-1" 2; printf 'SUCCESS test\nCANCELLED mac build\n' >"$STUB_DIR/checks/$UPH"
+t "merge-when-green: a job cancelled after it got a runner and ran steps is not run again" 1 "not green" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+t "merge-when-green: that run was not run again" 0 "0" calls "run rerun"
+jobid "$STUB_DIR/jobs/91" "mac build" "$UPH" completed cancelled 0 "" 0; jobid "$STUB_DIR/jobs/92" lint "$UPH" completed failure 6 "lin-1" 3
+printf 'SUCCESS test\nCANCELLED mac build\nFAILURE lint\n' >"$STUB_DIR/checks/$UPH"
+t "merge-when-green: a run with a job that failed is not run again, though another job never got a runner" 1 "not green" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+t "merge-when-green: that run was not run again" 0 "0" calls "run rerun"
+jobid "$STUB_DIR/jobs/91" "mac build" 0000000000000000000000000000000000000000 completed cancelled 0 "" 0; printf 'SUCCESS test\nCANCELLED mac build\n' >"$STUB_DIR/checks/$UPH"
+t "merge-when-green: a job of another head is not run again" 1 "not green" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+t "merge-when-green: that run was not run again" 0 "0" calls "run rerun"
+jobid "$STUB_DIR/jobs/91" "mac build" "$UPH" completed cancelled 0 "" 0; : >"$STUB_DIR/rerun-fails"
+t "merge-when-green: a rerun GitHub refuses stops the tool with the command" 1 "the run 9 could not be run again: run it again by hand (gh run rerun 9 -R demo/app --failed). No merge" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+rm "${STUB_DIR:?}/rerun-fails"
+# A red check beside it that cannot be proved holds the rerun: a link that is no job of this repository, a job that
+# cannot be read.
+: >"$STUB_DIR/calls"; printf 'SUCCESS test\nCANCELLED mac build\nFAILURE deploy\n' >"$STUB_DIR/checks/$UPH"; printf 'deploy\thttps://ci.example.com/build/5\n' >>"$STUB_DIR/links"
+t "merge-when-green: a red check whose link is no job of this repository is not run again, nor is the run beside it" 1 "not green" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+t "merge-when-green: no run was run again" 0 "0" calls "run rerun"
+: >"$STUB_DIR/calls"; printf 'SUCCESS test\nCANCELLED mac build\nCANCELLED linux build\n' >"$STUB_DIR/checks/$UPH"; printf 'linux build\thttps://github.com/demo/app/actions/runs/9/job/94\n' >>"$STUB_DIR/links"
+t "merge-when-green: a red check whose job cannot be read is not run again, nor is the run beside it" 1 "not green" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0
+t "merge-when-green: no run was run again" 0 "0" calls "run rerun"
+# Every job of the run decides, as in release.sh: gh run rerun --failed would also run a job named with
+# --without-check that failed after its steps.
+: >"$STUB_DIR/calls"; printf 'SUCCESS test\nCANCELLED mac build\nFAILURE lint\n' >"$STUB_DIR/checks/$UPH"; jobid "$STUB_DIR/jobs/92" lint "$UPH" completed failure 6 "lin-1" 3; runof 9 91 92
+t "merge-when-green: a run whose job failed is not run again, though that job is named with --without-check" 1 '"lint" got a runner or ran a step' sh "$tools/merge-when-green.sh" "$UP" "$UPH" --rerun-wait 0 --without-check "lint=flaky"
+t "merge-when-green: that run was not run again" 0 "0" calls "run rerun"
+runof 9 91
+t "merge-when-green: --reruns takes a whole number" 2 "--reruns is a whole number from 0 to 99, not x" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --dry-run --reruns x
+t "merge-when-green: --rerun-wait takes a whole number of seconds" 2 "--rerun-wait is a whole number of seconds from 0 to 99999, not -5" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --dry-run --rerun-wait -5
+t "merge-when-green: --reruns without a value is a usage error" 2 "usage:" sh "$tools/merge-when-green.sh" "$UP" "$UPH" --dry-run --reruns
+unpr 3 CANCELLED; printf 'CANCELLED win build\n' >>"$STUB_DIR/checks/$UPH"; printf 'win build\thttps://github.com/demo/app/actions/runs/9/job/93\n' >>"$STUB_DIR/links"
+jobid "$STUB_DIR/jobs/93" "win build" "$UPH" completed cancelled 0 "" 0; runof 9 91 93; printf 'SUCCESS win build\n' >>"$STUB_DIR/rerun-next/9/1/checks/$UPH"
+t "merge-when-green: two checks of one run that never got a runner run it again once" 0 "MERGED" env PATH="$F/bin:$PATH" sh "$tools/merge-when-green.sh" "$UP" "$UPH"
+present "merge-when-green: by default the limit is 6 rounds, 600 seconds apart" 'the checks "mac build", "win build" never got a runner (cancelled with no runner and no step). Run again, 1 of 6: gh run rerun 9 -R demo/app --failed; the checks are read again in 600 seconds'
+t "merge-when-green: the run was run again once" 0 "1" calls "run rerun 9"
+t "merge-when-green: it waited 600 seconds" 0 - grep -qx 600 "$F/sleeps"
+unpr 4 CANCELLED
+t "land: a check whose job never got a runner is run again, and the change lands" 0 "LANDED $UP" env PATH="$F/bin:$PATH" sh "$tools/land.sh" "$UP" "$UPH" --no-main-run --rerun-wait 9
+present "land: it says the rerun with its count" 'the checks "mac build" never got a runner (cancelled with no runner and no step). Run again, 1 of 6: gh run rerun 9 -R demo/app --failed; the checks are read again in 9 seconds'
+t "land: it ran the run again once" 0 "1" calls "run rerun 9 -R demo/app --failed"
+t "land: --rerun-wait reached the wait" 0 - grep -qx 9 "$F/sleeps"
+unpr 5 CANCELLED
+t "land: --reruns reaches the wait, and the limit refuses" 1 "NOT LANDED $UP: the checks \"mac build\" never got a runner, and their runs were run again 0 times, the limit (--reruns 0)" env PATH="$F/bin:$PATH" sh "$tools/land.sh" "$UP" "$UPH" --no-main-run --reruns 0
+t "land: --reruns without a value is a usage error" 2 "usage:" sh "$tools/land.sh" "$UP" "$UPH" --reruns
+# The checks are green at the wait, and a job loses its runner before the merge step reads them: no rerun after the
+# reviews were read, the merge step refuses.
+unpr 6 CANCELLED; cp "${STUB_DIR:?}/checks/$UPH" "${STUB_DIR:?}/checks-next"; printf 'SUCCESS test\nSUCCESS mac build\n' >"$STUB_DIR/checks/$UPH"
+t "land: a check that loses its runner after the wait is not run again by the merge step" 1 "NOT LANDED $UP: the checks \"mac build\" never got a runner, and their runs were run again 0 times, the limit (--reruns 0)" env PATH="$F/bin:$PATH" sh "$tools/land.sh" "$UP" "$UPH" --no-main-run
+t "land: that run was not run again" 0 "0" calls "run rerun"
 
 # ---------------------------------------------------------------- release: recovery
 fx rel2

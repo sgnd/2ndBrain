@@ -74,7 +74,8 @@
 #     needs, so no draft comes. The runs are read again on each read of the release (a run or a draft GitHub lists
 #     late may still come); when that holds on 10 reads in a row, or still at the end of the wait, the tool stops
 #     (exit 1) with the run, its skipped jobs and the commands to run it again and to finish.
-#     Runs again: a run whose jobs that are not green were all cancelled on the tagged commit with no runner and no step
+#     Runs again: a run whose jobs that are not green were all cancelled on the tagged commit with no runner and no step,
+#     whatever the run's own conclusion (GitHub can end such a run failure; no_runner_run reads the jobs only)
 #     (without_job; a hosted runner that is scarce never came, so the jobs that need it were skipped and no draft was
 #     made) is run again while the release is a draft or not there: gh run rerun <run> -R <repo> --failed, said with its
 #     count, at most --reruns <n> times in all (default 6; 0: never), the runs read again --rerun-wait <seconds> later
@@ -144,12 +145,6 @@ for a in "$@"; do
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
 [ -z "$next" ] || { echo "$usage" >&2; exit 2; }
-# whole <what> <value> <pattern>: the value is digits only (grep reads line by line, so a line break is refused first)
-# and matches the pattern; else a usage error that says what it must be.
-whole() {
-  case $2 in ''|*[!0-9]*) ;; *) if printf '%s' "$2" | grep -qE "$3"; then return 0; fi ;; esac
-  echo "$kit_name: $1, not $2" >&2; exit 2
-}
 whole "--reruns is a whole number from 0 to 99" "$reruns" '^(0|[1-9][0-9]?)$'
 whole "--rerun-wait is a whole number of seconds from 0 to 99999" "$rerun_wait" '^(0|[1-9][0-9]{0,4})$'
 if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }
@@ -323,22 +318,11 @@ red_run() {
   die "the workflow run \"$_rn\" of $v ended $_rcn: $_ru${_rwhy:+ ($_rwhy)}. The release is $_what and was not touched. Look at the run and run it again (gh run rerun $(printf '%s' "$_red" | cut -f1) -R $R), or name a job of it that never got a runner with --without-check \"<job>=<reason>\" (the rules of land.sh); then finish with: $(finish_cmd '[<notes file>]')"
 }
 
-# no_runner_run: the run $_red ended not green only because jobs never got a runner: it has such a job, and every job
-# of it that is not green was cancelled on the tagged commit $target with no runner and no step (without_job in lib.sh,
-# which also proves the job is of that commit, so only runs of the tag's own head are run again). Sets _rjn (those
-# jobs). A job that failed, or that got a runner or ran a step, or jobs that cannot be read: returns 1.
+# no_runner_run: the run $_red ended not green only because jobs never got a runner (unacquired_run in lib.sh, on the
+# tagged commit $target, so only runs of the tag's own head are run again). Sets _rjn (those jobs).
 no_runner_run() {
-  _rid=$(printf '%s' "$_red" | cut -f1); _rjn=
-  case $_rid in ''|*[!0-9]*) return 1 ;; esac
-  gh_read -e api "repos/$R/actions/runs/$_rid/jobs?per_page=100" --paginate -q ".jobs[] | (.id | tostring) + \"\t\" + ($job_fields)" >"$T/rerunjobs" ||
-    return 1
-  while IFS= read -r _jl; do
-    _jid=${_jl%%"$tab"*}; _j=${_jl#*"$tab"}; _jn=${_j%%"$tab"*}; _jc=$(printf '%s\n' "$_j" | cut -f4)
-    case $_jc in success|skipped|neutral) continue ;; cancelled) ;; *) return 1 ;; esac
-    without_job "$_jn" CANCELLED "$_j" "$target" "$_jid" >/dev/null || return 1
-    _rjn="$_rjn${_rjn:+, }\"$_jn\""
-  done <"$T/rerunjobs"
-  [ -n "$_rjn" ]
+  _rid=$(printf '%s' "$_red" | cut -f1)
+  _rjn=$(unacquired_run "$_rid" "$target")
 }
 
 # rerun_run: runs the jobs of the run $_red that did not pass again (gh run rerun <run> --failed), says so with the

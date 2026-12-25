@@ -1,6 +1,7 @@
 #!/bin/sh
 # land.sh: lands one pull request and keeps the plan in step with it.
 # Usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]...
+#          [--reruns <n>] [--rerun-wait <seconds>]
 #   Run it in any checkout of the repository (it refuses when origin is another GitHub repository than the product's).
 #   The pull request is given by its number, never by an address.
 # What it trusts, and what it does not:
@@ -59,8 +60,11 @@
 #      read (--no-ci, after step 2). --without-check goes to it as given: it passes a check that is not required and never
 #      got a runner, posts that on the pull request before the merge, and the LANDED line names each such check and its
 #      reason ("without: "<name>" (<reason>)").
-#      The wait for them comes before the reviews are read; a check that runs again after that is a refusal, not a
-#      second wait. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
+#      The wait for them comes before the reviews are read (merge-when-green.sh --wait). In that wait a check whose job
+#      was cancelled with no runner and no step is run again, as merge-when-green.sh says: --reruns <n> rounds at most
+#      (default 6), --rerun-wait <seconds> apart (default 600), both given to it as they are. A check that runs again
+#      after the reviews are read is a refusal, not a second wait, and the merge step runs nothing again (--reruns 0).
+#      land.sh prints each rerun of the wait ("... Run again, <k> of <n>: gh run rerun ...") when the wait ends. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
 #      with an empty body (for a public repository whose pull request text should not enter the history).
 #   4. The merge commit is on origin/<default branch>.
 #   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
@@ -82,14 +86,19 @@
 # 2 usage error, 3 landed but an issue or a row could not be updated, 4 not known whether it merged.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]...'
-# After the loop "$@" holds only the --without-check pairs, which go to merge-when-green.sh as given (it checks them);
-# wol is what the LANDED line says of them.
+usage='usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>]'
+# After the loop "$@" holds only the --without-check pairs and --reruns and --rerun-wait, which go to merge-when-green.sh
+# as given (it checks them); wol is what the LANDED line says of the checks passed without.
 pr=; sha=; main_run=1; next=; wol=
 for a in "$@"; do
   shift
-  if [ -n "$next" ]; then next=; set -- "$@" --without-check "$a"; wol="$wol${wol:+, }\"${a%%=*}\" (${a#*=})"; continue; fi
-  case $a in --dry-run) dry=1 ;; --no-main-run) main_run=0 ;; --without-check) next=1 ;;
+  case $next in
+    without) next=; set -- "$@" --without-check "$a"; wol="$wol${wol:+, }\"${a%%=*}\" (${a#*=})"; continue ;;
+    reruns) next=; set -- "$@" --reruns "$a"; continue ;;
+    rwait) next=; set -- "$@" --rerun-wait "$a"; continue ;;
+  esac
+  case $a in --dry-run) dry=1 ;; --no-main-run) main_run=0 ;; --without-check) next=without ;;
+    --reruns) next=reruns ;; --rerun-wait) next=rwait ;;
     -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$pr" ]; then pr=$a; else sha=$a; fi ;; esac
 done
@@ -146,8 +155,12 @@ touched=$(head -1 "$T/touched")
 author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || author=
 [ -n "$author" ] || no "cannot read the author of the pull request"
 # The wait for green comes first, so that a verdict posted during it is read.
+# Without --dry-run the wait runs again a check that never got a runner (--wait); a dry run runs nothing.
+wmode=--wait; [ "$dry" = 0 ] || wmode=--dry-run
 # shellcheck disable=SC2086  # $noci is empty or one flag
-green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" --dry-run $noci "$@" 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
+green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $wmode $noci "$@" 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
+# The reruns of the wait, each "Run again, <k> of <n>: ...", are said (a dry run prints all of $green below).
+[ "$dry" = 1 ] || printf '%s\n' "$green" | sed -n 's/^merge-when-green\.sh: \(.*never got a runner (cancelled with no runner.*\)/\1/p'
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
 # starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and
@@ -247,7 +260,7 @@ fi
 # 3. Merge at this exact head. One read of the checks: they were green above, and a new wait would miss a new verdict.
 if [ "$dry" = 1 ]; then printf '%s\n' "$green"; exit 0; fi
 # shellcheck disable=SC2086
-mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $noci "$@" 2>&1) || mrc=$?
+mrc=0; out=$(KIT_TRIES=1 sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $noci "$@" --reruns 0 2>&1) || mrc=$?
 why=$(printf '%s\n' "$out" | tail -1 | sed 's/^merge-when-green.sh: //')
 # 3 from merge-when-green.sh: the merge call ran, but what it did cannot be read. The change may be merged.
 if [ "$mrc" = 3 ]; then echo "NOT KNOWN $pr: $why"; exit 4; fi

@@ -68,8 +68,9 @@
 # runs are runs/<commit>.
 # `run rerun <run id> --failed`: rerun-fails (any file) makes it exit 1. Else the k-th rerun of that run (counted in
 # rerun-count/<run id>) takes what rerun-next/<run id>/<k>/ holds, when there is one: jobs (the new runjobs/<run id>),
-# conclusion (the run's new conclusion in every tagruns/<tag>, status completed) and release/<tag>/ (a release the
-# workflow writes on that rerun). Without that folder the run stays as it was.
+# conclusion (the run's new conclusion in every tagruns/<tag>, status completed), release/<tag>/ (a release the
+# workflow writes on that rerun), checks/<sha> (the new checks of that head) and job/<id> (the new answer for that
+# job, jobs/<id>). Without that folder the run stays as it was.
 set -eu
 D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
@@ -333,7 +334,9 @@ case $cmd in
         jq --argjson i "$1" --arg c "$(cat "$x/conclusion")" 'map(if .databaseId == $i then .status = "completed" | .conclusion = $c else . end)' "$f" >"$f.new" && mv "${f:?}.new" "${f:?}"
       done
     fi
-    if [ -d "$x/release" ]; then mkdir -p "$D/release"; cp -R "${x:?}/release/." "${D:?}/release/"; fi ;;
+    if [ -d "$x/release" ]; then mkdir -p "$D/release"; cp -R "${x:?}/release/." "${D:?}/release/"; fi
+    if [ -d "$x/checks" ]; then cp -R "${x:?}/checks/." "${D:?}/checks/"; fi
+    if [ -d "$x/job" ]; then mkdir -p "$D/jobs"; cp -R "${x:?}/job/." "${D:?}/jobs/"; fi ;;
   "release create")
     v=$1; shift
     wfail release-create
