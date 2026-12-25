@@ -2689,7 +2689,7 @@ t "public_ids no: the issue of the row" 0 "issue demo/app#1" sh "$tools/issue-fo
 nid() { git checkout -q -b "$1" origin/main; echo "$1" >"file-${1#*/}.txt"; git add "file-${1#*/}.txt"; git commit -q -m "docs: add ${1#*/}"; }
 nid feat/i1
 right="write 'Row: none, the public issue names the work'"
-for x in "Row: AB01" "Row: AB01 part" "Row: none, a part of AB01" "Row: none, a part of ab01" "Row: none, see AB01-x" "Row: none, see AB01b" "Row: none, see x-AB01" "row: AB01" "Text. Row: AB01." "  Row: AB01, AB02"; do
+for x in "Row: AB01" "Row: AB01 part" "Row: none, a part of AB01" "Row: none, a part of ab01" "Row: none, see AB01-x" "Row: none, see AB01b" "Row: none, see AB01x9" "Row: none, see x-AB01" "row: AB01" "Text. Row: AB01." "  Row: AB01, AB02"; do
   printf '%s\nCloses #1\n' "$x" >"$F/bid"
   t "ship: public_ids no refuses the line \"$x\" and names the right one" 1 "$right" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
 done
@@ -2700,8 +2700,8 @@ for x in "Row: Q42b" "Row: Q42b part" "Row: none, see Q42b"; do
   t "ship: public_ids no refuses the line \"$x\" with a row ID that has a lowercase letter" 1 "$right" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
 done
 cp "$F/gaps.keep" "${F:?}/notes/gaps.md"
-printf 'Row: none, AB011 and CAB01 are other words\n' >"$F/bid"
-t "ship: public_ids no, a longer number or word is not the row ID" 0 "would push" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf 'Row: none, ABC01 and CAB01 are other words\n' >"$F/bid"
+t "ship: public_ids no, a word that only starts or ends like a row ID is not one" 0 "would push" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 printf 'No row.\n' >"$F/bid"
 t "ship: public_ids no, a text that names nothing is told the right line" 1 "'Row: none, the public issue names the work'" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
 printf 'Row: none, the public issue names the work\n\nCloses #1\n' >"$F/bid"
@@ -2718,6 +2718,77 @@ git checkout -q feat/i1; git commit -q --allow-empty -m "docs: more"; git merge 
 t "ship: public_ids yes takes the row ID as before" 0 "row AB02" env KIT_ORG="$KIT_ORG.yes" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 t "ship: a private repository takes the row ID whatever public_ids says" 0 "row AB02" env KIT_VISIBILITY=private sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 t "ship: a visibility that cannot be read keeps the row ID out" 1 "$right" env KIT_VISIBILITY=weird sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+# A row ID anywhere in the text or the title, not only on a Row: line. The refusal names the line, never the ID.
+for x in "Fixes the gap of AB01." "See (AB02) for more" "AB01" "Split by hand: AB01b." "Also x-AB01_y." "A future AB977 too"; do
+  printf 'Row: none, the public issue names the work\n\n%s\nCloses #1\n' "$x" >"$F/bid"
+  t "ship: public_ids no refuses a row ID in the text: \"$x\"" 1 "the text holds a row ID (line 3)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+  present "ship: the refusal of \"$x\" names the right line" "$right"
+  absent "ship: the refusal of \"$x\" does not repeat the ID" "AB0"
+done
+printf 'Row: none, the public issue names the work\nCloses #1\n\nRead the notes.\nLast line, no line end: AB02' >"$F/bid"
+t "ship: public_ids no refuses a row ID on the last line, with no line end" 1 "the text holds a row ID (line 5)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\nAB01 and\nAB02\n' >"$F/bid"
+t "ship: the refusal names every line that holds a row ID" 1 "the text holds a row ID (line 3,4)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n' >"$F/bid"
+t "ship: public_ids no refuses a row ID in the title" 1 "the title holds a row ID" sh "$tools/ship.sh" "docs: add AB01 now" "$F/bid" --dry-run
+absent "ship: the refusal of the title does not repeat the ID" "AB01"
+printf 'Row: none, the public issue names the work\nCloses #1\n\nZQ12 is of another product; ABC01, ABx1, AB, CAB01, AB01x9 and AB-1 are other words.\n' >"$F/bid"
+t "ship: public_ids no, words of another product and words that only start like a row ID pass" 0 "would push" sh "$tools/ship.sh" "docs: add ZQ12 and ABC1" "$F/bid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n\nSee Q42b and Q7.\n' >"$F/bid"
+t "ship: a word with the prefix of an ID of another list is not refused" 0 "would push" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf '| Q42b | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+t "ship: a one-letter ID in the list counts, also when products.app.prefix names another" 1 "the text holds a row ID (line 4)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf '| ZY03 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
+printf 'Row: none, the public issue names the work\nCloses #1\n\nSee ZY99.\n' >"$F/bid"
+t "ship: the two-letter prefix of a row ID in the list counts, also for a number no row has" 1 "the text holds a row ID (line 4)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+cp "$F/gaps.keep" "${F:?}/notes/gaps.md"
+sed 's/prefix` | AB |/prefix` | AB,CD |/' "$KIT_ORG" >"$KIT_ORG.two"
+printf 'Row: none, the public issue names the work\nCloses #1\n\nSee CD5.\n' >"$F/bid"
+t "ship: every prefix of products.app.prefix counts" 1 "the text holds a row ID (line 4)" env KIT_ORG="$KIT_ORG.two" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+sed 's/prefix` | AB |/prefix` | AB,c.* |/' "$KIT_ORG" >"$KIT_ORG.bad"
+t "ship: a prefix that is not one to three capital letters stops the check" 1 "the row-ID check cannot run" env KIT_ORG="$KIT_ORG.bad" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n\nFixes the gap of AB01.\n' >"$F/bid"
+t "ship: public_ids yes takes a row ID in the text" 0 "would push" env KIT_ORG="$KIT_ORG.yes" sh "$tools/ship.sh" "docs: add AB01" "$F/bid" --dry-run
+t "ship: a private repository takes a row ID in the text" 0 "would push" env KIT_VISIBILITY=private sh "$tools/ship.sh" "docs: add AB01" "$F/bid" --dry-run
+t "ship: a visibility that cannot be read keeps a row ID out of the text" 1 "the text holds a row ID (line 4)" env KIT_VISIBILITY=weird sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+# The same in a review: post-review.sh reads every line, the first and the last too.
+printf 'Verdict: not ready\n\nRead by a session that did not write it. The gap of AB01 is open.\n' >"$F/rid"
+t "post-review: public_ids no refuses a row ID in the review" 1 "the review holds a row ID (line 3)" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+absent "post-review: the refusal does not repeat the ID" "AB01"
+present "post-review: nothing is posted" "nothing posted"
+printf 'Verdict: not ready AB01\n\nRead.\n' >"$F/rid"
+t "post-review: a row ID on the first line" 1 "the review holds a row ID (line 1)" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead.\nAB02' >"$F/rid"
+t "post-review: a row ID on the last line, with no line end" 1 "the review holds a row ID (line 4)" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead. ZQ12 is of another product; ABC01, ABx1 and CAB01 are other words.\n' >"$F/rid"
+t "post-review: words of another product and words that only start like a row ID pass" 0 "would post" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead. The gap of AB01 is open.\n' >"$F/rid"
+t "post-review: public_ids yes takes a row ID" 0 "would post" env KIT_ORG="$KIT_ORG.yes" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+t "post-review: a private repository takes a row ID" 0 "would post" env KIT_VISIBILITY=private sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+# A lowercase letter right before the prefix makes another word; "arrow:" is no Row: line, so it does not turn on the
+# stricter check (any letter case, anything but a digit ends the ID).
+printf 'Verdict: not ready\n\nRead. xAB01 is another word.\narrow: ab01 and AB01x9 are other words.\n' >"$F/rid"
+t "post-review: xAB01, and arrow: with ab01 and AB01x9, pass" 0 "would post" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead.\n(Row: ab01)\n' >"$F/rid"
+t "post-review: a word Row: after a sign turns on the stricter check" 1 "the review holds a row ID (line 4)" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+# One-letter prefixes: only the IDs in the list count, so words such as K8s or C2 pass.
+sed -e 's/prefix` | AB |/prefix` | A,C,K,V |/' -e "s#notes/gaps.md#notes/one.md#" "$KIT_ORG" >"$KIT_ORG.one"
+printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n| C7 | g | P1 | S | o | - | none | Open |\n' >"$F/notes/one.md"
+printf 'Verdict: not ready\n\nRead. K8s, A11y, C2, V2 and C99 pass.\n' >"$F/rid"
+t "post-review: one-letter prefixes, words that no row has pass" 0 "would post" env KIT_ORG="$KIT_ORG.one" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead. K8s and C2 pass.\nThe gap of C7 is open.\n' >"$F/rid"
+t "post-review: one-letter prefixes, an ID in the list is refused" 1 "the review holds a row ID (line 4)" env KIT_ORG="$KIT_ORG.one" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n\nK8s, A11y and V2 pass; C7 does not.\n' >"$F/bid"
+t "ship: one-letter prefixes, an ID in the list is refused" 1 "the text holds a row ID (line 4)" env KIT_ORG="$KIT_ORG.one" sh "$tools/ship.sh" "docs: add K8s" "$F/bid" --dry-run
+# Never blind: a list that cannot be read, and no prefix anywhere, stop the check.
+sed "s#notes/gaps.md#notes/missing.md#" "$KIT_ORG" >"$KIT_ORG.nolist"
+printf 'Verdict: not ready\n\nRead. The gap of AB01 is open.\n' >"$F/rid"
+t "post-review: a list that cannot be read stops the check" 1 "the list of planned work cannot be read" env KIT_ORG="$KIT_ORG.nolist" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+sed -e '/prefix` | AB |/d' -e "s#notes/gaps.md#notes/empty.md#" "$KIT_ORG" >"$KIT_ORG.empty"
+printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n' >"$F/notes/empty.md"
+t "post-review: no prefix and no row ID in the list stops the check" 1 "the row-ID check has nothing to look for" env KIT_ORG="$KIT_ORG.empty" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n' >"$F/bid"
+t "ship: no prefix and no row ID in the list stops the check" 1 "the row-ID check has nothing to look for" env KIT_ORG="$KIT_ORG.empty" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 git checkout -q main
 
 # ---------------------------------------------------------------- no ready review on the head
