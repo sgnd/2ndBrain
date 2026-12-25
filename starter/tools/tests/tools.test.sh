@@ -1146,6 +1146,108 @@ printf '| `products.app.release_entry` | tool |\n' >>"$KIT_ORG"
 t "release: --reruns with release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.12.0 "$F/notes-ok" --dry-run --reruns 2
 t "release: --rerun-wait with release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.12.0 "$F/notes-ok" --dry-run --rerun-wait 5
 
+# ---------------------------------------------------------------- release, land and sync-check: the Dependabot alerts
+# alert <severity> <scope or null> <created_at> <package> <manifest>: one more open alert as GitHub gives it, on the
+# first page (the file holds one page a line).
+alert() {
+  f=$STUB_DIR/alerts; [ -f "$f" ] || echo '[]' >"$f"
+  jq -c --arg v "$1" --arg s "$2" --arg c "$3" --arg p "$4" --arg m "$5" \
+    '. += [{number: (length + 1), state: "open", dependency: {package: {ecosystem: "npm", name: $p}, manifest_path: $m, scope: (if $s == "null" then null else $s end)},
+      security_advisory: {severity: $v}, security_vulnerability: {severity: $v}, created_at: $c}]' "$f" >"${f:?}.new" && mv "${f:?}.new" "${f:?}"
+}
+fx relalerts
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
+t "release: alerts that are on (204) with an empty list pass and say the count" 0 "Dependabot alerts of demo/app: 0 open (critical=0 high=0 medium=0 low=0), none critical or high in a package that ships" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: the alerts are asked open, every page" 0 "dependabot/alerts?state=open&per_page=100 --paginate" cat "$STUB_DIR/calls"
+t "release: whether alerts are on is read first, with the status line" 0 "api repos/demo/app/vulnerability-alerts -i" sh -c "grep -m1 -e vulnerability-alerts -e dependabot '$STUB_DIR/calls'"
+alert low runtime 2026-12-01T10:00:00Z lib-low package-lock.json; alert medium runtime 2026-11-01T10:00:00Z lib-medium package-lock.json
+t "release: low and medium alerts in a package that ships pass" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: and are counted" "2 open (critical=0 high=0 medium=1 low=1)"
+alert high development 2026-11-27T10:00:00Z lib-dev site/package-lock.json
+t "release: a high alert in a development package does not stop the tag" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it warns with the package, severity, manifest and age" "in development packages, which do not ship, so they do not stop the tag:
+  - lib-dev: high, site/package-lock.json, open 10 days"
+alert high runtime 2026-12-05T23:59:00Z lib-high go.sum
+t "release: a high alert in a package that ships stops the tag" 1 "stop the tag: critical or high in a package that ships (every scope but development), or a severity other than low, medium, high and critical:
+  - lib-high: high, go.sum, open 2 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it says how to clear it" "Patch them and release a head with the fix, or dismiss an alert in GitHub with its reason when it does not apply. No tag"
+present "release: the development alert is still said" "  - lib-dev: high, site/package-lock.json, open 10 days"
+alert critical runtime 2026-12-06T08:00:00Z lib-crit package-lock.json; alert high runtime 2026-11-20T08:00:00Z lib-old Cargo.lock
+t "release: a critical alert in a package that ships stops the tag, listed first, then the oldest" 1 "  - lib-crit: critical, package-lock.json, open 1 days
+  - lib-old: high, Cargo.lock, open 17 days
+  - lib-high: high, go.sum, open 2 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert critical null 2026-12-06T08:00:00Z lib-noscope requirements.txt
+t "release: a critical alert with no scope given counts as one that ships" 1 "  - lib-noscope: critical, requirements.txt, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert high "" 2026-12-06T08:00:00Z lib-emptyscope go.sum
+t "release: a high alert with an empty scope counts as one that ships" 1 "  - lib-emptyscope: high, go.sum, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+absent "release: and the tool does not also say none ships" "none critical or high in a package that ships"
+rm "${STUB_DIR:?}/alerts"; alert critical optional 2026-12-06T08:00:00Z lib-newscope go.sum
+t "release: a critical alert with a scope GitHub may add later counts as one that ships" 1 "  - lib-newscope: critical, go.sum, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert "" development 2026-12-06T08:00:00Z lib-nosev go.sum
+t "release: an alert with no severity stops the tag, in a development package too" 1 "  - lib-nosev: unknown, go.sum, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert moderate runtime 2026-12-06T08:00:00Z lib-newsev go.sum
+t "release: an alert with a severity the kit does not know stops the tag" 1 "  - lib-newsev: moderate, go.sum, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert low runtime 2026-12-06T08:00:00Z lib-page1 go.sum
+jq -nc '[{number: 101, state: "open", dependency: {package: {ecosystem: "npm", name: "lib-page2"}, manifest_path: "package-lock.json", scope: "runtime"}, security_advisory: {severity: "critical"}, security_vulnerability: {severity: "critical"}, created_at: "2026-12-04T08:00:00Z"}]' >>"$STUB_DIR/alerts"
+t "release: an alert on the second page counts" 1 "  - lib-page2: critical, package-lock.json, open 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert critical runtime 2026-12-06T08:00:00Z "$(printf 'lib\033[2Jname')" "$(printf 'web/\033[0mpackage.json')"
+t "release: control characters in a package or manifest name are taken out before they are printed" 1 "  - lib[2Jname: critical, web/[0mpackage.json, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts"; alert critical development 2026-12-06T08:00:00Z lib-devcrit package-lock.json
+t "release: a critical alert in a development package warns only" 0 "  - lib-devcrit: critical, package-lock.json, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: --without-alerts while the alerts can be read is refused" 1 "--without-alerts: the Dependabot alerts of demo/app could be read, so the check ran: leave it out. No tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts "alerts off"
+rm "${STUB_DIR:?}/alerts"; echo 404 >"$STUB_DIR/alerts-status"; : >"$STUB_DIR/calls"
+t "release: alerts that are off (404) are unknown and stop the tag, though the list of alerts answers empty" 1 "the Dependabot alerts of demo/app are unknown (alerts are off, or the gh login has no admin access to the repository: repos/demo/app/vulnerability-alerts answers HTTP 404), and unknown is not none" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: alerts that are off are asked once" 0 "1" grep -c vulnerability-alerts "$STUB_DIR/calls"
+t "release: and their list is not read" 0 "0" sh -c "grep -c dependabot '$STUB_DIR/calls' || true"
+echo 403 >"$STUB_DIR/alerts-status"; : >"$STUB_DIR/calls"
+t "release: another answer to whether alerts are on is unknown and stops the tag" 1 "the Dependabot alerts of demo/app are unknown (they cannot be read: Error (HTTP 403))" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: such an answer is asked three times" 0 "3" grep -c vulnerability-alerts "$STUB_DIR/calls"
+t "release: and the list is never read" 0 "0" sh -c "grep -c dependabot '$STUB_DIR/calls' || true"
+echo offline >"$STUB_DIR/alerts-status"
+t "release: no answer to whether alerts are on stops the tag" 1 "they cannot be read: error connecting to api.github.com" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts-status"
+echo "Dependabot alerts are not available for archived repositories." >"$STUB_DIR/alerts-off"
+t "release: alerts not available, as on an archived repository, are off" 1 "alerts are off: Dependabot alerts are not available for archived repositories. (HTTP 403)" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${STUB_DIR:?}/alerts-off"; : >"$STUB_DIR/alerts-fails"; : >"$STUB_DIR/calls"
+t "release: alerts that cannot be read are unknown and stop the tag" 1 "the Dependabot alerts of demo/app are unknown (they cannot be read: HTTP 502)" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: a failed read is made three times" 0 "3" grep -c dependabot "$STUB_DIR/calls"
+rm "${STUB_DIR:?}/alerts-fails"; echo 404 >"$STUB_DIR/alerts-status"
+t "release: --without-alerts with no reason is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts ""
+t "release: --without-alerts given twice is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts a --without-alerts b
+t "release: --without-alerts with nothing after it is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts
+t "release: --without-alerts with --finish and release_entry tool is a usage error" 2 "usage:" sh "$tools/release.sh" v0.1.0 --finish --without-alerts "alerts off"
+t "release: a --without-alerts reason with private text is refused" 1 "private text" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts "Secret Project Q"
+t "release: --without-alerts passes alerts that are off, and the dry run says the Not run line" 0 'dry-run: the notes written get the line: Not run: "Dependabot alerts" (alerts are off on this repository)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts "alerts are off on this repository"
+present "release: it says it tags without them" "tags without the Dependabot alerts of demo/app, which are unknown (alerts are off, or the gh login has no admin access to the repository: repos/demo/app/vulnerability-alerts answers HTTP 404): alerts are off on this repository"
+t "release: tags without the alerts, and the RELEASED line names them" 0 'RELEASED v0.1.0; without: "Dependabot alerts" (alerts are off on this repository)' sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --without-alerts "alerts are off on this repository"
+t "release: the notes get the Not run line right before the Rollback line" 0 - sh -c "printf 'Notes.\n\nNot run: \"Dependabot alerts\" (alerts are off on this repository)\n\nRollback: install the version before.\n' | cmp -s - '$STUB_DIR/release/v0.1.0/notes'"
+# With release_entry workflow a stop before the release is out names --finish with --without-alerts, and that command
+# writes the Not run line into the draft it publishes.
+printf '| `products.app.release_entry` | workflow |\n' >>"$KIT_ORG"
+newhead a2; runsof "$STUB_DIR/tagruns/v0.2.0" 160:Release:in_progress:; wfdraft release v0.2.0 true ''
+t "release: a stop at the read limit names --finish with --without-alerts" 3 "When it is published, finish with: sh $tools/release.sh v0.2.0 --finish --without-alerts 'alerts are off'" sh "$tools/release.sh" v0.2.0 "$F/notes-ok" --without-alerts "alerts are off"
+runsof "$STUB_DIR/tagruns/v0.2.0" 160:Release:completed:success
+t "release: --finish with --without-alerts writes its Not run line into the draft it publishes" 0 'RELEASED v0.2.0; without: "Dependabot alerts" (alerts are off)' sh "$tools/release.sh" v0.2.0 "$F/notes-ok" --finish --without-alerts "alerts are off"
+t "release: the notes published hold the line" 0 'Not run: "Dependabot alerts" (alerts are off)' cat "$STUB_DIR/release/v0.2.0/notes"
+fx landalerts
+mkpr feat/la "docs: add la" "Row: AB01"; L=$PR; LH=$H; mark
+alert critical runtime 2026-12-01T10:00:00Z lib-crit package-lock.json; alert medium development 2026-12-01T10:00:00Z lib-med package-lock.json
+t "land: prints the open alerts of the repository after the merge" 0 "Dependabot alerts of demo/app: 2 open (critical=1 high=0 medium=1 low=0)" sh "$tools/land.sh" "$L" "$LH"
+present "land: and a critical alert does not hold the merge" "LANDED $L"
+mkpr feat/lb "docs: add lb" "Row: AB02"; L=$PR; LH=$H; mark; echo 404 >"$STUB_DIR/alerts-status"
+t "land: alerts that are off are said as unknown, and the merge lands" 0 "Dependabot alerts of demo/app: unknown (alerts are off, or the gh login has no admin access to the repository: repos/demo/app/vulnerability-alerts answers HTTP 404)" sh "$tools/land.sh" "$L" "$LH"
+present "land: it landed" "LANDED $L"
+t "land: the alert line comes before the LANDED line, which stays last" 0 "LANDED $L" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
+fx syncalerts
+alert high runtime 2026-12-01T10:00:00Z lib-high go.sum; alert low development 2026-12-01T10:00:00Z lib-low go.sum
+t "sync-check: lists the open alerts by severity" 0 "Dependabot alerts of demo/app: 2 open (critical=0 high=1 medium=0 low=1)" sh "$tools/sync-check.sh"
+present "sync-check: open alerts are no mismatch" "SUMMARY demo/app: in sync"
+t "sync-check: --summary keeps the alerts line" 0 "Dependabot alerts of demo/app: 2 open" sh "$tools/sync-check.sh" --summary
+echo 404 >"$STUB_DIR/alerts-status"
+t "sync-check: alerts that are off are unknown" 0 "Dependabot alerts of demo/app: unknown (alerts are off" sh "$tools/sync-check.sh"
+present "sync-check: and the in sync line says it cannot see them" "the Dependabot alerts of demo/app are unknown)"
+
 # ---------------------------------------------------------------- check-deploy: a deploy never goes backwards
 fx deploy
 git tag -a v0.1.0 -m v0.1.0; c1=$(git rev-parse HEAD)

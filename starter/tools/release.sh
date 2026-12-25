@@ -1,6 +1,7 @@
 #!/bin/sh
 # release.sh: tags the default branch and has its release entry written, then marks the released rows.
-# Usage: sh release.sh <version> <notes file> [<asset file> ...] [--dry-run]
+# Usage: sh release.sh <version> <notes file> [<asset file> ...] [--dry-run] [--without-check "<name>=<reason>"]...
+#          [--without-alerts "<reason>"]
 #        sh release.sh <version> [<notes file>] --finish   (the tag is on origin: reads its release back and marks the rows;
 #        with release_entry workflow and a notes file it also publishes a draft the workflow left, as the first run does)
 #   The version is vX.Y.Z for a release, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease (see "Prereleases" below).
@@ -39,6 +40,17 @@
 #     the merge), or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
 #     every real user flow and the edge-case list), by you or a login with write access. The refusal says why a ready
 #     review's walk does not count (walk_reason in lib.sh).
+#   - an open Dependabot alert of the repository (alerts_read in lib.sh: first gh api repos/<repo>/vulnerability-alerts,
+#     204 on and 404 off, as an empty list is no proof they are on; then repos/<repo>/dependabot/alerts?state=open, every
+#     page) of severity critical or high in a package that ships (every dependency scope but development: runtime, none,
+#     an empty or a new one), or of a severity other than low, medium, high and critical. The refusal lists each with its package, severity, manifest and age in days. Such an alert in a development
+#     package (scope development) is said and does not stop the tag; medium and low pass. Alerts that are off (404 on the
+#     first read, which GitHub also answers to a gh login without admin access to the repository, or an answer to the
+#     second that says so) or cannot be read are unknown, never none, and stop the tag, unless
+#     --without-alerts "<reason>" is given: then the notes written get the reason in their Not run line, as
+#     '"Dependabot alerts" (<reason>)', and the RELEASED line names it. --without-alerts when the alerts could be read is
+#     refused (the check ran: leave it out). With release_entry workflow --finish takes it too, for the Not run line of a
+#     draft it publishes; it reads no alerts. In a public repository a reason that holds private text is refused.
 # Right before the push the new tag is read back: when it does not name that commit it is deleted and nothing is pushed.
 # Who writes the release entry: products.<name>.release_entry, tool (the default) or workflow.
 #   tool: release.sh writes it, titled with the tag alone. With assets, it writes checksums.txt (SHA-256) and attaches it
@@ -110,19 +122,25 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check with --finish: release_entry workflow)'
-v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0
+usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
+v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=
 # nott, nottl: how a stop of head_ci ends; wsk: the runs of the tag that passed only with --without-check while jobs of
 # them were skipped (run_passes).
 nott="No tag"; nottl="no tag"; wsk=
 for a in "$@"; do
   case $next in
     without) next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue ;;
+    walerts) next=
+      # One reason, said once, on one line: it goes into the notes.
+      case $a in ''|*"$tab"*|*"
+"*) echo "$usage" >&2; exit 2 ;; esac
+      [ -z "$walerts" ] || { echo "$usage" >&2; exit 2; }
+      walerts=$a; continue ;;
     reruns) next=; reruns=$a; continue ;;
     rwait) next=; rerun_wait=$a; continue ;;
   esac
-  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --reruns) next=reruns; rset=1 ;;
-    --rerun-wait) next=rwait; rset=1 ;; -*) echo "$usage" >&2; exit 2 ;;
+  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --without-alerts) next=walerts ;;
+    --reruns) next=reruns; rset=1 ;; --rerun-wait) next=rwait; rset=1 ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
 [ -z "$next" ] || { echo "$usage" >&2; exit 2; }
@@ -141,8 +159,9 @@ printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.(0|[1-9][0-9]*
 vbase=${v%%-*}; pre=; [ "$vbase" = "$v" ] || pre=1
 mode=$(pkey release_entry tool)
 case $mode in tool|workflow) ;; *) die "products.$(product).release_entry is tool or workflow, not $mode" ;; esac
-# --finish publishes nothing of its own with release_entry tool, so a --without-check there would do nothing.
-[ -z "$finish" ] || [ -z "$wo" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
+# --finish publishes nothing of its own with release_entry tool, so a --without-check or --without-alerts there would do
+# nothing.
+[ -z "$finish" ] || [ -z "$wo$walerts" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 # Only a workflow has runs of the tag to run again.
 [ -z "$rset" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-release.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
@@ -166,8 +185,8 @@ fi
 R=$(repo); b=$(branch)
 need_origin
 [ -z "$notes" ] || [ "$(visibility)" != public ] || private_check "$nf"
-# The reasons of --without-check go into the notes (notes_not_run): the same gate.
-if [ -n "$wo" ] && [ "$(visibility)" = public ]; then printf '%s' "$wo" >"$T/without"; private_check "$T/without"; fi
+# The reasons of --without-check and --without-alerts go into the notes (notes_not_run): the same gate.
+if [ -n "$wo$walerts" ] && [ "$(visibility)" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
 git fetch -q --tags origin
 # alltags: the release and prerelease tags on origin; tags: the release tags (vX.Y.Z), oldest version first.
 alltags=$(git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p')
@@ -216,13 +235,14 @@ shw() {
 }
 
 # finish_cmd [<notes>]: the command that finishes this release later: release.sh --finish with <notes> (a placeholder
-# such as "<notes file>", or nothing), every --without-check given, and --reruns and --rerun-wait when given. Without
-# the pairs --finish would publish the notes without their Not run line.
+# such as "<notes file>", or nothing), every --without-check given, --without-alerts when given, and --reruns and
+# --rerun-wait when given. Without the pairs --finish would publish the notes without their Not run line.
 finish_cmd() {
   printf 'sh %s/release.sh %s%s --finish' "$kit_dir" "$v" "${1:+ $1}"
   printf '%s' "$wo" | while IFS=$tab read -r _fn _fr; do
     printf ' --without-check %s' "$(shw "$_fn=$_fr")"
   done
+  [ -z "$walerts" ] || printf ' --without-alerts %s' "$(shw "$walerts")"
   [ -z "$rset" ] || printf ' --reruns %s --rerun-wait %s' "$reruns" "$rerun_wait"
 }
 
@@ -519,6 +539,45 @@ mark_rows() {
   tag_said
 }
 
+# alerts_without: the check of the Dependabot alerts is passed without, for the reason of --without-alerts: it goes
+# into wol, so the notes written get it in their Not run line and the RELEASED line names it.
+alerts_without() {
+  wol="$wol\"Dependabot alerts\" ($walerts)
+"
+}
+
+# alert_list <stop|dev>: alerts read by alerts_gate, one "  - <package>: <severity>, <manifest>, open <days> days" a
+# line, critical (and a severity the kit does not know) first, then the oldest. stop: the alerts that stop the tag, those
+# of severity critical or high in a package that ships (every scope but development, an empty or a new one too) and
+# those of a severity other than low, medium, high and critical, in any scope. dev: critical or high in a development
+# package.
+alert_list() {
+  awk -F'\t' -v w="$1" '{ known = ($1 == "low" || $1 == "medium" || $1 == "high" || $1 == "critical"); big = ($1 == "critical" || $1 == "high")
+    if (w == "stop" ? (!known || (big && $2 != "development")) : (big && $2 == "development"))
+      printf "%d\t%s\t  - %s: %s, %s, open %s days\n", ($1 == "high" ? 1 : 0), ($3 == "unknown" ? -1 : $3), $4, $1, $5, $3 }' "$T/alerts" |
+    sort -t "$tab" -k1,1n -k2,2nr | cut -f3
+}
+
+# alerts_gate: the open Dependabot alerts of $R (alerts_read in lib.sh). A critical or high one in a package that ships
+# (every scope but development), and one of a severity the kit does not know, stop the tag with a list; one in a development package is said. Alerts that are
+# unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
+# is refused.
+alerts_gate() {
+  if ! alerts_read "$T/alerts"; then
+    [ -n "$walerts" ] || die "the Dependabot alerts of $R are unknown ($alerts_why), and unknown is not none. Turn them on for the repository, or run with a gh login that has admin access to it (without it GitHub answers 404 as for alerts that are off); only when they cannot be on, tag without them: --without-alerts \"<reason>\". No tag"
+    say "tags without the Dependabot alerts of $R, which are unknown ($alerts_why): $walerts"
+    alerts_without; return 0
+  fi
+  [ -z "$walerts" ] || die "--without-alerts: the Dependabot alerts of $R could be read, so the check ran: leave it out. No tag"
+  _dev=$(alert_list dev); _stop=$(alert_list stop)
+  [ -z "$_dev" ] || say "open Dependabot alerts of $R of severity critical or high in development packages, which do not ship, so they do not stop the tag:
+$_dev"
+  [ -z "$_stop" ] || die "open Dependabot alerts of $R stop the tag: critical or high in a package that ships (every scope but development), or a severity other than low, medium, high and critical:
+$_stop
+Patch them and release a head with the fix, or dismiss an alert in GitHub with its reason when it does not apply. No tag"
+  say "Dependabot alerts of $R: $(alerts_count "$T/alerts"), none critical or high in a package that ships"
+}
+
 # head_ci: CI on $b at $target (the head before the tag; with --finish the tagged commit) is all finished and green.
 # A scheduled run and one started by hand (workflow_dispatch) on that commit are said and left out, so they neither hold
 # nor pass the tag; a run of every other event (push, workflow_run, ...) counts. --without-check "<name>=<reason>": a run
@@ -610,6 +669,8 @@ if [ -n "$finish" ]; then
   # its Not run line in a draft this run publishes, and the RELEASED line names it.
   nott="Nothing was published"; nottl="nothing was published"
   [ -z "$wo" ] || head_ci
+  # No alerts are read once the tag is out: the reason of --without-alerts goes into a draft published here.
+  [ -z "$walerts" ] || alerts_without
   need=no; [ "$mode" != workflow ] || need=yes
   pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish
   _n=0; [ "$mode" != workflow ] || wait_run
@@ -650,6 +711,7 @@ if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
   die "a tag $v is in this checkout, but not on origin (made by hand?): look at it (git show $v), delete it (git tag -d $v), then run again"
 fi
 head_ci
+alerts_gate
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
 for f in $assets; do [ -f "$f" ] || die "no asset $f"; done
 # The walk: with products.<name>.require_walk yes (the default) the tagged commit is the squash merge of a pull request
