@@ -1742,10 +1742,10 @@ unread() { echo "demo/app/$1" >"$STUB_DIR/contents-fails"; }
 fx syncage
 t "sync-check: no package.json and no README line is a missing release age" 0 'Minimum release age of demo/app: missing (no package.json, and README.md has no line "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
 present "sync-check: a missing release age is no mismatch" "SUMMARY demo/app: in sync"
-put package.json '{"name": "app"}'
+put package.json '{"name": "app", "dependencies": {"left": "1.0.0"}}'
 t "sync-check: a package.json with no setting anywhere is a missing release age" 0 "Minimum release age of demo/app: missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)" sh "$tools/sync-check.sh"
 put README.md 'Minimum release age: 14 days'
-t "sync-check: with a package.json a README line does not count" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+t "sync-check: with a dependency in package.json a README line does not count" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
 # pnpm
 put pnpm-workspace.yaml "$(printf 'packages:\n  - "."\nminimumReleaseAge: 20160\nminimumReleaseAgeExclude:\n  - "@demo/*"')"
 t "sync-check: pnpm-workspace.yaml with 20160 minutes passes" 0 "Minimum release age of demo/app: 20160 minutes in pnpm-workspace.yaml" sh "$tools/sync-check.sh"
@@ -1787,7 +1787,7 @@ rm "${STUB_DIR:?}/contents/demo/app/.github/workflows/b.yaml"
 t "sync-check: a workflow below 14 days is too low" 0 'Minimum release age of demo/app: too low (.github/workflows/a.yml sets npm_config_min_release_age to "3"; the least is 14 days)' sh "$tools/sync-check.sh"
 put .github/workflows/notes.txt 'npm_config_min_release_age: 30'
 t "sync-check: a file that is no workflow is not read" 0 "Minimum release age of demo/app: too low (.github/workflows/a.yml" sh "$tools/sync-check.sh"
-noage; put package.json '{}'; put .github/workflows/ci.yml "$(printf 'jobs:\n  t:\n    steps:\n      - run: echo "npm_config_min_release_age: 30"\n    env:\n      X_NPM_CONFIG_MIN_RELEASE_AGE: 30\n')"
+noage; put package.json '{"dependencies": {"left": "1.0.0"}}'; put .github/workflows/ci.yml "$(printf 'jobs:\n  t:\n    steps:\n      - run: echo "npm_config_min_release_age: 30"\n    env:\n      X_NPM_CONFIG_MIN_RELEASE_AGE: 30\n')"
 t "sync-check: the key inside a run line or in a longer name is no env key" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
 # README
 noage; put README.md "$(printf '# app\n\n- **Minimum release age:** 14 days, checked by hand.\n')"
@@ -1800,6 +1800,33 @@ put README.md 'Minimum release age: 20160 minutes'
 t "sync-check: a README line in another unit is an unknown unit" 0 'Minimum release age of demo/app: unknown unit (README.md says "20160 minutes"; write it in days: "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
 put README.md 'Minimum release age: 14'
 t "sync-check: a README line with no unit is an unknown unit" 0 'Minimum release age of demo/app: unknown unit (README.md says "14 "' sh "$tools/sync-check.sh"
+# package.json without dependencies: the README line counts
+hand="Minimum release age of demo/app: 14 days by hand (package.json has no dependencies; README.md says so)"
+noage; put README.md 'Minimum release age: 14 days'; put package.json '{"name": "app", "scripts": {"t": "true"}}'
+t "sync-check: a package.json with no dependency field and a README line passes by hand" 0 "$hand" sh "$tools/sync-check.sh"
+put package.json '{"dependencies": {}, "devDependencies": {}, "optionalDependencies": {}, "peerDependencies": {}, "workspaces": []}'
+t "sync-check: empty dependency objects pass by hand" 0 "$hand" sh "$tools/sync-check.sh"
+for f in dependencies devDependencies optionalDependencies peerDependencies; do
+  put package.json "{\"$f\": {\"left\": \"1.0.0\"}}"
+  t "sync-check: one entry in $f demands the real setting" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+done
+put package.json '{"workspaces": ["packages/*"]}'
+t "sync-check: workspaces demand the real setting" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+put package.json '{"devDependencies": null}'
+t "sync-check: a dependency field that is no empty object demands the real setting" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+put package.json '{"name": "app",'
+t "sync-check: an invalid package.json makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: " sh "$tools/sync-check.sh"
+present "sync-check: and the in sync line names the invalid package.json case" "the minimum release age of demo/app is unknown"
+put package.json '[]'
+t "sync-check: a package.json that is no object makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: " sh "$tools/sync-check.sh"
+put package.json ''
+t "sync-check: an empty package.json makes the release age unknown" 0 "Minimum release age of demo/app: unknown (package.json is no single JSON object)" sh "$tools/sync-check.sh"
+put package.json 'null'
+t "sync-check: a package.json that is only null makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: " sh "$tools/sync-check.sh"
+put package.json '{} {}'
+t "sync-check: two JSON values in package.json make the release age unknown" 0 "Minimum release age of demo/app: unknown (package.json is no single JSON object)" sh "$tools/sync-check.sh"
+put package.json '{}'; rm "${STUB_DIR:?}/contents/demo/app/README.md"
+t "sync-check: no dependencies and no README line is missing" 0 'Minimum release age of demo/app: missing (package.json has no dependencies, and README.md has no line "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
 # unreadable files
 noage; unread pnpm-workspace.yaml
 t "sync-check: an unreadable pnpm-workspace.yaml makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read pnpm-workspace.yaml: HTTP 502)" sh "$tools/sync-check.sh"

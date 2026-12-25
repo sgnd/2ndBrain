@@ -354,7 +354,7 @@ You run the tools by path, from inside your product repository. The kit is never
    | pnpm | `.npmrc` | `minimum-release-age=20160` | 20160 minutes or more | `20160 minutes in .npmrc (minimum-release-age)` |
    | npm | `.npmrc` (npm 11) | `min-release-age=14` | 14 days or more | `14 days in .npmrc` |
    | npm | a workflow under `.github/workflows/` | `npm_config_min_release_age: 14` as an env key | 14 days or more | `14 days in .github/workflows/<file>, CI only` |
-   | no `package.json` at the top of the repository | `README.md` | a line `Minimum release age: 14 days` (the label may be bold) | 14 days or more | `14 days by hand` |
+   | no `package.json` at the top, or one without dependencies | `README.md` | a line `Minimum release age: 14 days` (the label may be bold) | 14 days or more | `14 days by hand` |
 
    In a pnpm repository npm's settings do not hold pnpm back: `min-release-age` in `.npmrc` or the workflow env there
    reads `set for npm, not for pnpm`. Our own packages go under `minimumReleaseAgeExclude` (pnpm) or
@@ -362,8 +362,11 @@ You run the tools by path, from inside your product repository. The kit is never
    line says `CI only` because a local install does not read it, and only `<key>:` at the start of a YAML line counts
    (not the name inside a `run:` line). In `.npmrc` the last line that sets the key wins, as npm reads it, and a key
    under an ini `[section]` is not read; in `pnpm-workspace.yaml` the first top-level line counts. A key must start its
-   line, so a comment line never sets it. A repository with no `package.json` at the top of the repository (Go, SwiftPM, none) has no setting to
-   hold: the README line says the rule is kept by hand, and it must say days (another unit reads `unknown unit`).
+   line, so a comment line never sets it. A repository with no `package.json` at the top of the repository (Go, SwiftPM, none), or one that
+   installs nothing from the registry, has no setting to hold: the README line says the rule is kept by hand, and it
+   must say days (another unit reads `unknown unit`). Such a `package.json` has none of `dependencies`,
+   `devDependencies`, `optionalDependencies`, `peerDependencies` and `workspaces`, or has them empty; an entry in any
+   of them asks for the real setting. A `package.json` that is not a JSON object reads `unknown`.
    Only the top of the repository is read, so a `package.json` in a subfolder is not seen. A lower value or a value
    that is no whole number says `too low`, nothing found says `missing`, and a file that cannot be read says
    `unknown`, which the "in sync" line names. Like the alerts it is a report: no mismatch, no change to the exit code.
