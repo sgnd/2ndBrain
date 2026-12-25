@@ -29,6 +29,7 @@ is ignored. The sample values below are made up; none of them is a real name, ad
 | `org.kit_dir` | ~/2ndbrain/starter | templates: where the kit lives, so that `{{org.kit_dir}}/tools/ship.sh` is a path that works in any repository |
 | `org.skills_dir` | ~/.claude/skills | update.sh: the folder that holds your copies of the skills (in a workspace made from `starter/workspace/`, its `work/machine/skills/`); it also holds the record `.kit-version`. Required by update.sh, which never creates the folder |
 | `org.skills_skip` | `write-swift, write-go` | update.sh: kit skills to leave out of your folder, separated by commas (default: none); a skill that left the kit and is named here is no longer reported. Sample values: delete the row to take every skill |
+| `org.min_free_gb` | 15 | start-branch.sh: below this many GB free on the disk of the checkout it warns and goes on (default 15; `0` never warns) |
 | `org.subject_pattern` | `^[a-z][a-z0-9/-]*: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title |
 
 ## One block per product

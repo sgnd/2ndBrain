@@ -5,6 +5,8 @@
 # Branch <kind>/<ID>-<slug> in a worktree wt-<ID>-<slug> beside the checkout. On a public repository whose row
 # IDs are private, the ID is left out of both names, because branch names are public.
 # The main checkout stays on the default branch. It refuses when origin is another GitHub repository than the product's.
+# It warns, and goes on, when the disk that holds the checkout has less than org.min_free_gb free (df -k; default 15,
+# 0 never warns): merged worktrees fill a disk, and sync-check.sh lists them. KIT_FREE_KB stands in for df in tests.
 # Exit: 0 made, 1 failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -25,8 +27,19 @@ b=$(branch)
 need_origin
 [ "$(visibility)" != public ] || private_names "$kind/$name"
 top=$(git rev-parse --show-toplevel)
+# free_warn <folder>: the warning about free space on the disk of that folder. A warning only: it never stops the tool.
+free_warn() {
+  _fg=$(org org.min_free_gb 15)
+  case $_fg in ''|*[!0-9]*) echo "$kit_name: warning: org.min_free_gb is a whole number of GB, not $_fg: 15 is used" >&2; _fg=15 ;; esac
+  [ "$_fg" -gt 0 ] || return 0
+  _fk=${KIT_FREE_KB:-$(df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $4 }')}
+  case $_fk in ''|*[!0-9]*) echo "$kit_name: warning: the free space on the disk of $1 cannot be read (df -k)" >&2; return 0 ;; esac
+  awk -v k="$_fk" -v g="$_fg" 'BEGIN { exit !(k < g * 1048576) }' || return 0
+  echo "$kit_name: warning: $(awk -v k="$_fk" 'BEGIN { printf "%.1f", k / 1048576 }') GB free on the disk of $1, less than $_fg GB: remove merged worktrees (sync-check.sh lists them)" >&2
+}
 git show-ref -q --verify "refs/heads/$kind/$name" && die "the branch $kind/$name exists already"
 [ ! -e "$(dirname "$top")/wt-$name" ] || die "$(dirname "$top")/wt-$name exists already"
+free_warn "$(dirname "$top")"
 git fetch -q origin
 run git worktree add -q -b "$kind/$name" "$(dirname "$top")/wt-$name" "origin/$b"
 [ "$dry" = 1 ] || say "branch $kind/$name in $(dirname "$top")/wt-$name, from origin/$b"

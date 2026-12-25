@@ -144,10 +144,21 @@ You run the tools by path, from inside your product repository. The kit is never
      (default 600); then it waits for the checks again and merges when they are green. `land.sh` prints each rerun
      ("Run again, <k> of <n>: ...") when the wait ends. It is the proof `--without-check` uses, and every job of the
      run must pass it, as `release.sh` judges its runs of the tag. A job that failed, or that got a runner or ran a step
-     before it was cancelled, is never run again, also when you named it with `--without-check`: "not green". At the limit it stops with the count. A check you name with
-     `--without-check` is passed, not run again. `merge-when-green.sh` by itself does the same, and its `--dry-run`
-     says the rerun and runs nothing. Once the reviews are read, the merge step runs nothing again: a check that lost
-     its runner then is a refusal; run `land.sh` again.
+     before it was cancelled, is never run again, also when you named it with `--without-check`: "not green". At the
+     limit it stops with the count. A check you name with `--without-check` is passed, not run again.
+     `merge-when-green.sh` by itself does the same, and its `--dry-run` says the rerun and runs nothing. Once the
+     reviews are read, the merge step runs nothing again: a check that lost its runner then is a refusal; run
+     `land.sh` again.
+   - Once the merge is on the default branch, `land.sh` removes the worktree that holds the branch of the pull
+     request (`git worktree remove`, never `--force`) and then deletes the local branch (`git branch -d`, never `-D`),
+     so merged worktrees do not fill the disk. It does so only when nothing can be lost: the branch is at the head that
+     landed, the worktree is neither the main checkout nor the one you run `land.sh` in, `git status --porcelain` there
+     is empty (with `--untracked-files=all --ignore-submodules=none`, so no config hides a file), no file there is
+     marked assume-unchanged or skip-worktree, and no stash entry names the branch. Files Git ignores (build output, installed packages) go with the
+     worktree. Each line starts `cleanup:` and says what it removed, or what it left and why; it never touches a
+     worktree of another branch and never changes the exit. `sync-check.sh` lists the merged worktrees that are left,
+     and `start-branch.sh` warns when the disk of the checkout has less than `org.min_free_gb` free (default 15 GB;
+     `0` never warns). The warning never stops it.
    - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
      open, `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
@@ -238,25 +249,25 @@ You run the tools by path, from inside your product repository. The kit is never
    ended without a release while such a run had skipped jobs, it reads the runs again on each read of the release, as
    a run or a draft GitHub lists late may still come. When that holds on 10 reads in a row (`KIT_WAIT` apart), or
    still at the end of the wait, it stops (exit 1) with the run, its skipped jobs, the command that runs it again and
-   the `--finish` command. One kind of
-   run the tool runs again by itself: a run whose jobs that are not green were all cancelled on the tagged commit with
-   no runner and no step, whatever the run's own conclusion says (GitHub can end such a run `failure`). That is a hosted runner that is scarce (macOS on arm64, say) and never came, so the jobs that
-   need it were skipped and no draft was made. The tool runs `gh run rerun <run> -R <repo> --failed`, says it with the
-   count, and reads the runs again after a wait, up to `--reruns <n>` times in all (default 6; `0` never runs a run
-   again) and `--rerun-wait <seconds>` apart (default 600; the wait is no read of `KIT_TRIES`). It says both numbers
-   when it starts to wait. A job that failed, or that got a runner or ran a step before it was cancelled, is never run
-   again: the tool stops as before. At the limit it stops with the count, and the release is left as it is. GitHub's
-   job data cannot tell such a run from one cancelled while its jobs waited for a runner for another reason: by you, or
-   by a concurrency group when a newer run joined it (a group shared across refs, one deploy group, say). The tool runs
-   those again too, after the newer run. So when you cancel a run of the tag, stop `release.sh` first; when a workflow
-   the tag starts shares a concurrency group with other refs, give `--reruns 0`. When the release is published already,
-   a run that is not green does not hold it and is not run again: the tool says what the run was, reads the release
-   back and names the run in the RELEASED line. Then it looks at the release. A workflow that published it: the tool
-   reads it back. A workflow that left a draft with the packages: the tool reads the asset list (and names a checksum
-   file when there is one), writes your notes and the title (the tag) into the draft and publishes it. Either way it
-   then reads back: published (no draft), titled with the tag, with assets and a `Rollback:` line in its notes. A draft
-   without assets is not published. The waits for the run and for the release share one limit (`KIT_TRIES` reads,
-   `KIT_WAIT` seconds apart).
+   the `--finish` command. One kind of run the tool runs again by itself: a run whose jobs that are not green were all
+   cancelled on the tagged commit with no runner and no step, whatever the run's own conclusion says (GitHub can end
+   such a run `failure`). That is a hosted runner that is scarce (macOS on arm64, say) and never came, so the jobs
+   that need it were skipped and no draft was made. The tool runs `gh run rerun <run> -R <repo> --failed`, says it
+   with the count, and reads the runs again after a wait, up to `--reruns <n>` times in all (default 6; `0` never runs
+   a run again) and `--rerun-wait <seconds>` apart (default 600; the wait is no read of `KIT_TRIES`). It says both
+   numbers when it starts to wait. A job that failed, or that got a runner or ran a step before it was cancelled, is
+   never run again: the tool stops as before. At the limit it stops with the count, and the release is left as it is.
+   GitHub's job data cannot tell such a run from one cancelled while its jobs waited for a runner for another reason:
+   by you, or by a concurrency group when a newer run joined it (a group shared across refs, one deploy group, say).
+   The tool runs those again too, after the newer run. So when you cancel a run of the tag, stop `release.sh` first;
+   when a workflow the tag starts shares a concurrency group with other refs, give `--reruns 0`. When the release is
+   published already, a run that is not green does not hold it and is not run again: the tool says what the run was,
+   reads the release back and names the run in the RELEASED line. Then it looks at the release. A workflow that
+   published it: the tool reads it back. A workflow that left a draft with the packages: the tool reads the asset list
+   (and names a checksum file when there is one), writes your notes and the title (the tag) into the draft and
+   publishes it. Either way it then reads back: published (no draft), titled with the tag, with assets and a
+   `Rollback:` line in its notes. A draft without assets is not published. The waits for the run and for the release
+   share one limit (`KIT_TRIES` reads, `KIT_WAIT` seconds apart).
    When the run or the release does not come in time the tool says "tag pushed, release not published yet" and exits 3.
    A draft that comes later is published with `sh $KIT/tools/release.sh v0.1.0 notes.md --finish`, which waits for the
    run the same way. Give it every `--without-check` of the first run: `--finish` then reads CI on the tagged commit
@@ -342,6 +353,11 @@ You run the tools by path, from inside your product repository. The kit is never
    gives the same answer from any folder. A pull request text with `Row: none, <reason>` counts as naming a row, as in `ship.sh`.
    `ship.sh`, `land.sh`, `release.sh` and `start-branch.sh` act on the checkout, so they refuse when origin is another
    GitHub repository than the product's.
+   `sync-check.sh` also lists the worktrees of the checkout you run it in whose branch is merged, each with its path,
+   branch and size, then their number and total size (with `--summary` the total only). Merged means the head of the
+   branch is the head of a merged pull request of the repository (of the newest 1000): `land.sh` squash-merges, so
+   Git alone cannot tell. Remove one with `git worktree remove <path>`, then `git branch -d <branch>`. Run elsewhere,
+   it says "not read". Like the alerts line, the list is a report and changes no exit code.
    Two more checks are tuned in the same file. `stale-pr` reports an open pull request opened more than
    `products.<name>.stale_pr_days` days ago (default 7) with no commit in those days; only commits count, a comment
    or a review does not; a draft pull request counts like any other; days are counted in UTC; `off` switches it off.

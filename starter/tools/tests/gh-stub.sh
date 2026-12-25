@@ -23,7 +23,7 @@
 # patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
 # first @@ line, as GitHub gives it, page by page: 30 a page, or per_page (at most 100), and only the first page without
 # --paginate. `api repos/<owner>/<repo>/pulls/<n>` answers changed_files, the count of that list, or the number in the file
-# changed-files when there is one, through the tool's -q filter; pr-get-fails (any file) makes it exit 1, pr-get-fails-once the next one only; `pr view --json headRefName` prints the branch. rules (the JSON array
+# changed-files when there is one, through the tool's -q filter; pr-get-fails (any file) makes it exit 1, pr-get-fails-once the next one only; `pr view --json headRefName` prints the branch; `pr list --state merged --json headRefOid` prints the head of each merged one (merged-heads-fail, any file: it exits 1). rules (the JSON array
 # `api repos/<owner>/<repo>/rules/branches/<branch>` answers, one page a line, default `[]`; only the first page
 # without --paginate), protection (the JSON of
 # `api repos/<owner>/<repo>/branches/<branch>/protection/required_status_checks`; no file: "Branch not protected", HTTP
@@ -167,7 +167,10 @@ case $cmd in
         continue
       fi
       if [ "$state" = open ] && [ "$(cat "$d/state")" = OPEN ] && [ "$(cat "$d/head")" = "$head" ]; then echo "$n"; break; fi
-      if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then printf '%s\t%s\n' "$n" "$(tr -d '\r' <"$d/body" | tr '\t' ' ' | tr '\n' '\037')"; fi
+      if [ "$state" = merged ] && [ "$(cat "$d/state")" = MERGED ]; then
+        [ ! -e "$D/merged-heads-fail" ] || [ "$json" != headRefOid ] || { echo "gh: HTTP 502" >&2; exit 1; }
+        if [ "$json" = headRefOid ]; then headsha "$n"; else printf '%s\t%s\n' "$n" "$(tr -d '\r' <"$d/body" | tr '\t' ' ' | tr '\n' '\037')"; fi
+      fi
     done ;;
   "pr view")
     [ ! -e "$D/pr-view-fails/$json" ] || { echo "gh: HTTP 502" >&2; exit 1; }

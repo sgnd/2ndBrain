@@ -540,6 +540,115 @@ mkpr feat/l8 "docs: add l8" "Row: AB01"; L=$PR; LH=$H; mark
 t "land: --no-main-run skips the read of main" 0 "main: not read" sh "$tools/land.sh" "$L" "$LH" --no-main-run
 t "land: no sha is a usage error" 2 "usage:" sh "$tools/land.sh" "$L"
 
+# ---------------------------------------------------------------- land, sync-check and start-branch: merged worktrees
+# mkwt <branch> <title> <body text>: a worktree beside the clone with a branch of one file, shipped from it with
+# ship.sh; sets W (the worktree), Wn (its last two names, as the tools print a path that macOS may resolve through
+# /private), PR and H. The clone stays on main.
+mkwt() {
+  slug=${1#*/}; W="$F/wt-$slug"; Wn="${F##*/}/wt-$slug"
+  git worktree add -q -b "$1" "$W" origin/main
+  (cd "$W" && echo "$1" >"file-$slug.txt" && git add "file-$slug.txt" && git commit -q -m "$2")
+  printf '%s\n' "$3" >"$F/body-$slug"
+  shipout=$(cd "$W" && sh "$tools/ship.sh" "$2" "$F/body-$slug" 2>&1)
+  PR=$(printf '%s\n' "$shipout" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); H=$(sha "$W")
+}
+fx wtclean
+mkwt feat/w1 "docs: add w1" "Row: AB01"; mark
+git worktree add -q -b feat/other "$F/wt-other" origin/main
+t "land: removes the clean worktree of the branch that landed" 0 "cleanup: removed the worktree " sh "$tools/land.sh" "$PR" "$H" --no-main-run
+present "land: it names that worktree" "/$Wn"
+present "land: and deletes its branch with -d" "cleanup: deleted the branch feat/w1"
+t "land: the LANDED line stays the last line" 0 "LANDED $PR" sh -c "printf '%s\n' \"\$1\" | tail -1" sh "$OUT"
+t "land: the worktree folder is gone" 1 - test -e "$W"
+t "land: the local branch is gone" 1 - git show-ref -q --verify refs/heads/feat/w1
+t "land: a worktree of another branch is not touched" 0 - test -d "$F/wt-other"
+t "land: nor its branch" 0 - git show-ref -q --verify refs/heads/feat/other
+t "land: the main checkout stays on main" 0 "main" git rev-parse --abbrev-ref HEAD
+fx wtdirty
+mkwt feat/w2 "docs: add w2" "Row: AB01"; mark; echo "draft" >"$W/notes.txt"
+t "land: a worktree with changes is left, with the reason" 0 "/$Wn: it has changes (git status --porcelain is not empty)" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+absent "land: and its branch is not deleted" "deleted the branch"
+t "land: the worktree with changes is still there" 0 "draft" cat "$W/notes.txt"
+t "sync-check: lists a merged worktree with its branch and size" 0 "/$Wn (feat/w2, " sh "$tools/sync-check.sh"
+present "sync-check: and the number and total" "Merged worktrees of demo/app: 1, "
+present "sync-check: the size is in MB" " MB in all"
+git worktree add -q -b feat/open "$F/wt-open" origin/main
+t "sync-check: a worktree whose branch is not merged is not listed" 0 "Merged worktrees of demo/app: 1, " sh "$tools/sync-check.sh"
+absent "sync-check: not that one" "wt-open"
+t "sync-check: with --summary only the total line" 0 "Merged worktrees of demo/app: 1, " sh "$tools/sync-check.sh" --summary
+absent "sync-check: no line for each worktree" "Merged worktree: "
+: >"$STUB_DIR/merged-heads-fail"
+t "sync-check: merged pull requests that cannot be read make the list unknown, the exit stays 0" 0 "Merged worktrees of demo/app: unknown (cannot read the merged pull requests)" sh "$tools/sync-check.sh"
+rm "${STUB_DIR:?}/merged-heads-fail"
+t "sync-check: run outside a checkout it does not read worktrees" 0 "Merged worktrees of demo/app: not read (this folder is no checkout of demo/app)" sh -c "cd '$T' && sh '$tools/sync-check.sh'"
+fx wthidden
+mkwt feat/w10 "docs: add w10" "Row: AB01"; mark; git -C "$W" config status.showUntrackedFiles no; echo "draft" >"$W/notes.txt"
+t "land: an untracked file that status.showUntrackedFiles=no hides still leaves the worktree" 0 "/$Wn: it has changes (git status --porcelain is not empty)" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+t "land: that untracked file is still there" 0 "draft" cat "$W/notes.txt"
+fx wtassume
+mkwt feat/w11 "docs: add w11" "Row: AB01"; mark; git -C "$W" update-index --assume-unchanged file-w11.txt; echo "local edit" >>"$W/file-w11.txt"
+t "land: an edit of an assume-unchanged file leaves the worktree" 0 "/$Wn: a file is marked assume-unchanged or skip-worktree" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+t "land: that edit is still there" 0 "local edit" cat "$W/file-w11.txt"
+fx wtskip
+mkwt feat/w12 "docs: add w12" "Row: AB01"; mark; git -C "$W" update-index --skip-worktree file-w12.txt; echo "local edit" >>"$W/file-w12.txt"
+t "land: an edit of a skip-worktree file leaves the worktree" 0 "/$Wn: a file is marked assume-unchanged or skip-worktree" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+t "land: that skip-worktree edit is still there" 0 "local edit" cat "$W/file-w12.txt"
+fx wtstash
+mkwt feat/w3 "docs: add w3" "Row: AB01"; mark
+(cd "$W" && echo "half" >>"file-w3.txt" && git stash push -q -m "half done")
+t "land: a worktree whose branch has a stash entry is left, with the reason" 0 "/$Wn: a stash entry names feat/w3 (git stash list)" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+t "land: the worktree with a stash is still there" 0 - test -d "$W"
+fx wtahead
+mkwt feat/w4 "docs: add w4" "Row: AB01"; mark
+(cd "$W" && echo "more" >more.txt && git add more.txt && git commit -q -m "docs: more")
+t "land: a branch with a commit that did not land is left, with the reason" 0 "cleanup: left the branch feat/w4: it is at" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+present "land: it says it is not the head that landed" "not at the head that landed"
+t "land: that worktree is still there" 0 - test -d "$W"
+fx wtmain
+git checkout -q -b feat/w5 origin/main; echo w5 >file-w5.txt; git add file-w5.txt; git commit -q -m "docs: add w5"
+printf 'Row: AB01\n' >"$F/body-w5"; PR=$(sh "$tools/ship.sh" "docs: add w5" "$F/body-w5" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); H=$(sha .); mark
+t "land: the main checkout that holds the branch is never touched" 0 "cleanup: left the branch feat/w5: the main checkout holds it" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+t "land: the main checkout stays on that branch" 0 "feat/w5" git rev-parse --abbrev-ref HEAD
+t "sync-check: the main checkout is never listed, also on a merged branch" 0 "Merged worktrees of demo/app: none" sh "$tools/sync-check.sh"
+fx wthere
+mkwt feat/w6 "docs: add w6" "Row: AB01"; mark
+t "land: the worktree land.sh runs in is left" 0 "/$Wn: land.sh runs in it" sh -c "cd '$W' && sh '$tools/land.sh' '$PR' '$H' --no-main-run"
+t "land: that worktree is still there" 0 - test -d "$W"
+fx wtlocked
+mkwt feat/w8 "docs: add w8" "Row: AB01"; mark; git worktree lock "$W"
+t "land: a worktree git refuses to remove (locked) is left, with git's reason" 0 "/$Wn: git worktree remove refused: " sh "$tools/land.sh" "$PR" "$H" --no-main-run
+t "land: the locked worktree is still there" 0 - test -d "$W"
+git worktree unlock "$W"
+fx wtnoup
+mkwt feat/w9 "docs: add w9" "Row: AB01"; mark; git -C "$W" branch -q --unset-upstream
+t "land: a branch git branch -d calls not merged is left, with git's reason, after its worktree went" 0 "cleanup: left the branch feat/w9: git branch -d refused: " sh "$tools/land.sh" "$PR" "$H" --no-main-run
+present "land: its worktree was removed" "cleanup: removed the worktree "
+t "land: that branch is still there" 0 - git show-ref -q --verify refs/heads/feat/w9
+fx wtnone
+mkwt feat/w7 "docs: add w7" "Row: AB01"; mark; git worktree remove "$W"; git branch -q -D feat/w7
+t "land: with no worktree and no local branch it says so" 0 "cleanup: no local branch feat/w7" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+fx wtfree
+t "start-branch: warns below 15 GB free and goes on" 0 "warning: 1.0 GB free on the disk of " env KIT_FREE_KB=1048576 sh "$tools/start-branch.sh" AB01 feat lowdisk
+present "start-branch: it names the folder and the limit" "/${F##*/}, less than 15 GB: remove merged worktrees (sync-check.sh lists them)"
+t "start-branch: the worktree is made all the same" 0 - test -d "$F/wt-AB01-lowdisk"
+t "start-branch: no warning at the limit" 0 "branch feat/AB01-atlimit" env KIT_FREE_KB=15728640 sh "$tools/start-branch.sh" AB01 feat atlimit
+absent "start-branch: not at the limit" "warning:"
+t "start-branch: a GB is 1048576 KB" 0 "warning: 14.6 GB free" env KIT_FREE_KB=15360000 sh "$tools/start-branch.sh" AB01 feat binarygb
+printf '| `org.min_free_gb` | 40 |\n' >>"$KIT_ORG"
+t "start-branch: the limit is set with org.min_free_gb" 0 "less than 40 GB" env KIT_FREE_KB=20971520 sh "$tools/start-branch.sh" AB01 feat setlimit
+printf '| `org.min_free_gb` | 0 |\n' >>"$KIT_ORG"
+t "start-branch: org.min_free_gb 0 never warns" 0 "branch feat/AB01-nolimit" env KIT_FREE_KB=1 sh "$tools/start-branch.sh" AB01 feat nolimit
+absent "start-branch: no warning with 0" "warning:"
+t "start-branch: org.min_free_gb 0 does not read the free space" 0 "branch feat/AB01-noread" env KIT_FREE_KB=x sh "$tools/start-branch.sh" AB01 feat noread
+absent "start-branch: no warning with 0, also when the free space cannot be read" "warning:"
+printf '| `org.min_free_gb` | lots |\n' >>"$KIT_ORG"
+t "start-branch: a limit that is no whole number warns and 15 is used" 0 "org.min_free_gb is a whole number of GB, not lots: 15 is used" env KIT_FREE_KB=1048576 sh "$tools/start-branch.sh" AB01 feat badlimit
+present "start-branch: and the free space is still checked against 15" "less than 15 GB"
+printf '| `org.min_free_gb` | 15 |\n' >>"$KIT_ORG"
+t "start-branch: a free space that cannot be read warns and goes on" 0 "/${F##*/} cannot be read (df -k)" env KIT_FREE_KB=x sh "$tools/start-branch.sh" AB01 feat nodf
+t "start-branch: the real df is read" 0 "branch feat/AB01-realdf" sh "$tools/start-branch.sh" AB01 feat realdf
+absent "start-branch: and read as a number" "cannot be read"
+
 # ---------------------------------------------------------------- release
 fx rel
 printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
@@ -1020,7 +1129,7 @@ t "release: the published release is not edited" 0 "0" calls "release edit v0.2.
 # The same with a draft: the tool stops and leaves the draft as it is.
 newhead reddraft; wfdraft release v0.3.0 true ''
 runsof "$STUB_DIR/tagruns/v0.3.0" 30:Release:completed:success 31:Docs:completed:failure
-t "release: a red run of the tag stops the tool while the release is a draft" 1 'the workflow run "Docs" of v0.3.0 ended failure: https://github.com/demo/app/actions/runs/31. The release is a draft and was not touched' sh "$tools/release.sh" v0.3.0 "$F/notes-ok"
+t "release: a red run of the tag stops the tool while the release is a draft" 1 'the workflow run "Docs" of v0.3.0 ended failure: https://github.com/demo/app/actions/runs/31. The release is a draft and was not touched' sh "$tools/release.sh" v0.3.0 "$F/notes-ok" --rerun-wait 0
 present "release: it names --without-check for a job that never got a runner" '--without-check "<job>=<reason>"'
 t "release: that draft stays a draft" 0 "true" cat "$STUB_DIR/release/v0.3.0/draft"
 t "release: and is not edited" 0 "0" calls "release edit v0.3.0 -R"
@@ -1036,7 +1145,7 @@ newhead ranstep; wfdraft release v0.5.0 true ''
 runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 51:Lint:completed:failure; runjob 51 lint failure 3 runner-1
 printf 'CI:completed:success:60\n' >"$STUB_DIR/runs/$(git rev-parse HEAD)"; runjob 60 test success 3 runner-1
 t "release: with workflow a named job that passed on the head is said and kept for the runs of the tag" 0 "\"test\" passed on main at $(git rev-parse HEAD) (success): it is kept for the runs of the tag v0.5.0" sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --dry-run --without-check "test=flaky"
-t "release: a named job of a run of the tag that ran a step is refused" 1 '"lint" got a runner or ran a step' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --without-check "lint=flaky"
+t "release: a named job of a run of the tag that ran a step is refused" 1 '"lint" got a runner or ran a step' sh "$tools/release.sh" v0.5.0 "$F/notes-ok" --without-check "lint=flaky" --rerun-wait 0
 present "release: with workflow a name that is no job on the head is said and kept for the runs of the tag" "\"lint\" is no job of CI on main at $(git rev-parse HEAD) (jobs: test): it is kept for the runs of the tag v0.5.0"
 t "release: and its draft is not edited" 0 "0" calls "release edit v0.5.0 -R"
 runsof "$STUB_DIR/tagruns/v0.5.0" 50:Release:completed:success 52:Deploy:completed:startup_failure; echo '{"jobs":[]}' >"$STUB_DIR/runjobs/52"
@@ -1070,7 +1179,7 @@ t "release: it waited the time given before it read the runs again" 0 - grep -qx
 t "release: the draft of the rerun is published" 0 "false" cat "$STUB_DIR/release/v0.1.0/draft"
 t "release: with the notes" 0 "Rollback: install the version before." cat "$STUB_DIR/release/v0.1.0/notes"
 newhead b; runsof "$STUB_DIR/tagruns/v0.2.0" 20:Release:completed:failure; smokerun 20 failure 0
-t "release: a run whose job failed is not run again, also with no runner and no step" 1 'the workflow run "Release" of v0.2.0 ended failure: https://github.com/demo/app/actions/runs/20. The release is not there and was not touched' sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
+t "release: a run whose job failed is not run again, also with no runner and no step" 1 'the workflow run "Release" of v0.2.0 ended failure: https://github.com/demo/app/actions/runs/20. The release is not there and was not touched' env PATH="$F/bin:$PATH" sh "$tools/release.sh" v0.2.0 "$F/notes-ok"
 present "release: by default the limit is 6 reruns, 600 seconds apart" "is run again up to 6 times, 600 seconds apart"
 t "release: that run was not run again" 0 "0" calls "run rerun 20"
 newhead c; runsof "$STUB_DIR/tagruns/v0.3.0" 30:Release:completed:failure; smokerun 30 cancelled 0; runjob 30 lint failure 3 runner-1
