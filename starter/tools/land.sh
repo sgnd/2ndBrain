@@ -22,8 +22,10 @@
 #      so others do not count), whatever the reason none is there: a review that was never posted, a post that was
 #      refused, reviews that answer empty. With products.<name>.require_review = no (default yes) only a change of
 #      more than products.<name>.review_lines changed lines (default 40), one that touches a path matching
-#      products.<name>.review_paths (default "^\.github/") or one of 100 or more files (the list GitHub returns may be
-#      cut short) needs one; a value other than yes or no stops the tool. What a review says decides:
+#      products.<name>.review_paths (default "^\.github/") or one of 100 or more files needs one; a value other than
+#      yes or no stops the tool. The files are read from every page of GitHub's list and counted against the
+#      pull request's changed_files (pr_files in lib.sh): a count that differs, a list that cannot be read, or 3000
+#      or more files (where GitHub's list stops) is a refusal. What a review says decides:
 #      of each such login the newest word on this head counts (by time, then by review id, which rises with
 #      time; when neither gives an order, a hold).
 #        "Verdict: ready", or an approval that says no more         opens the gate
@@ -135,7 +137,7 @@ for k in additions deletions; do
 done
 limit=$(pkey review_lines 40); paths=$(pkey review_paths '^\.github/'); require=$(pkey require_review yes)
 case $require in yes|no) ;; *) no "products.$(product).require_review is yes or no, not $require" ;; esac
-gh_read -e pr view "$pr" -R "$R" --json files -q '.files[].path' >"$T/files" || no "cannot read the files of the pull request"
+why=$(pr_files "$pr" "$T/files" '[.filename] | @tsv') || no "$why"
 nfiles=$(wc -l <"$T/files" | tr -d ' ')
 # grep exits 1 for "no match" and 2 or more for a pattern it cannot read: only the first means that no path matches.
 g=0; grep -E -e "$paths" "$T/files" >"$T/touched" || g=$?
@@ -230,7 +232,7 @@ counted=$any; [ "$require_other" != yes ] || counted=$other
 need=
 [ "$lines" -le "$limit" ] || need="$lines changed lines, more than $limit"
 [ -z "$touched" ] || need="it touches $touched"
-[ "$nfiles" -lt 100 ] || need="100 or more files (the list GitHub returns may be cut short)"
+[ "$nfiles" -lt 100 ] || need="100 or more files"
 [ "$require" != yes ] || need="products.$(product).require_review is yes"
 [ "$ci" != none ] || need="products.$(product).ci is none: a ready review records the local gate"
 [ -z "$walk" ] || need="$walk: a ready review records the walk"
