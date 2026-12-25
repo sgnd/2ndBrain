@@ -6,7 +6,8 @@
 # or person that did not write the change), each finding with its severity and state, what was checked and
 # what was not. land.sh reads that first line: "ready" opens its review gate, "ready after fixes" and "not
 # ready" hold the change until the same reader posts "ready" or the head changes. In a public repository it holds the verdict and a summary only, never the detail of an open
-# security finding, and it must pass the privacy gate.
+# security finding, and it must pass the privacy gate. With products.<name>.public_ids = no it holds no row ID of the
+# product either, on any line: such a review is refused with the line, not the ID.
 # A "Verdict: ready" review is held to the lines land.sh asks of it (review_check in lib.sh) before it is posted: with
 # products.<name>.require_skills_line = yes a line "Skills read: <names>" of its own (not a list item, not quoted), and
 # with products.<name>.ci = none the local gate "Local gate: passed on <head sha>: <commands>". A review land.sh would
@@ -30,6 +31,12 @@ done
 [ -n "$f" ] || { echo "usage: sh post-review.sh <pr number> <review file> [--dry-run]" >&2; exit 2; }
 need_number "$pr"
 [ -s "$f" ] || die "no review text in $f"
+# With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read) a row ID of the
+# product anywhere in the review is refused; the refusal names the line, not the ID (id_lines in lib.sh).
+if ! ids_public; then
+  hit=$(id_lines "$f") || exit 1
+  [ -z "$hit" ] || die "the review holds a row ID (line $hit), and row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue: nothing posted"
+fi
 head -1 "$f" | grep -qiE '^Verdict: *(ready|ready after fixes|not ready)$' ||
   die "the first line of $f is not 'Verdict: ready', 'Verdict: ready after fixes' or 'Verdict: not ready'"
 R=$(repo)

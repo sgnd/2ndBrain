@@ -11,7 +11,9 @@
 #     (part of the row; the row stays open) or "Row: none, <reason>" (the work has no row); a row must be in the list.
 #     With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read), a "Row:" line
 #     that holds a row ID is refused, so the ID reaches neither the text nor the ship record: write
-#     "Row: none, the public issue names the work" and "Closes #<n>". land.sh marks the rows that link that issue;
+#     "Row: none, the public issue names the work" and "Closes #<n>". land.sh marks the rows that link that issue.
+#     In such a repository a row ID of the product anywhere in the title or the text is refused too, and the
+#     refusal names the line, not the ID (id_lines in lib.sh says what counts as an ID);
 #     Optional: products.<name>.row_required_from = YYYY-MM-DD refuses from that day any text without a "Row:" line,
 #     an issue alone does not do (before the day: a warning). Not set: a row or an issue is enough;
 #   - a text that closes an issue of another repository;
@@ -72,16 +74,16 @@ if printf '%s\n' "$forms" | grep -q '^none'; then
   [ -n "$none" ] || die "'Row: none' needs a reason: write 'Row: none, <reason>'"
   [ -z "$(form "done")$(form part)" ] || die "the text names a row and 'none': pick one"
 fi
-# Row IDs that stay private: no ID in a Row: line, wherever it stands, also not in the reason after "none".
+# Row IDs that stay private: no ID in the title or anywhere in the text (id_lines in lib.sh), also not on a Row: line
+# or in the reason after "none". An ID on a Row: line that id_lines does not know is not in the list, refused below.
 rowhint="'Row: <ID>'"
 if ! ids_public; then
   rowhint="'Row: none, the public issue names the work'"
-  leak="$(form "done")$(form part)"
-  # in any letter case, and with something behind it ("AB12-x", "ab12b"); an ID holds letters, digits and hyphens only
-  for id in $known; do
-    if grep -i 'row:' "$body" | grep -qiE "(^|[^A-Za-z0-9])$id([^0-9]|\$)"; then leak=$id; fi
-  done
-  [ -z "$leak" ] || die "a Row: line names a row ID, and row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): write $rowhint and 'Closes #<n>'"
+  why="row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): write $rowhint and 'Closes #<n>', and name the work in words"
+  hit=$(printf '%s\n' "$title" | id_lines) || exit 1
+  [ -z "$hit" ] || die "the title holds a row ID, and $why"
+  hit=$(id_lines "$body") || exit 1
+  [ -z "$hit" ] || die "the text holds a row ID (line $hit), and $why"
 fi
 named=
 for id in $(form "done") $(form part); do

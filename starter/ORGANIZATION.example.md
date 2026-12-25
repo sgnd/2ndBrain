@@ -44,7 +44,7 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app-cloud.shares_list_with` | app | one product in several repositories: give each repository its own `products.<name>.repo` row, and a sibling names here the key that holds the list. It then takes `list`, `prefix` and `columns` from that key unless it sets its own |
 | `products.app.branch` | main | the default branch (default main) |
 | `products.app.visibility` | public | public or private (default: asked from GitHub) |
-| `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes). With no, ship.sh refuses a `Row:` line that holds an ID: write `Row: none, the public issue names the work` |
+| `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes). With no, ship.sh refuses a pull request title or text with a row ID on any line, a `Row:` line included, and post-review.sh a review with one: write `Row: none, the public issue names the work` and name the work in words |
 | `products.app.review_lines` | 40 | land.sh, with require_review no: more changed lines than this need a posted review (default 40) |
 | `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh, with require_review no: a change to a path that matches needs a posted review (default `^\.github/`). A value `grep -E` cannot read stops the tool |
 | `products.app.row_required_from` | 2027-01-01 | ship.sh: from this day (YYYY-MM-DD) a pull request text without a `Row:` line is refused (`Row: AB12`, `Row: AB12 part` or `Row: none, <reason>`); before it, a warning. An issue alone does not do. Default: not set, a row or an issue is enough |

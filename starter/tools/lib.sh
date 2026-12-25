@@ -319,6 +319,45 @@ ids_public() {
   esac
 }
 
+# id_lines [file]: the numbers of the lines of a text (standard input without a file) that hold a row ID of this
+# product, separated by commas; empty when none does. ship.sh and post-review.sh refuse such a text where ids_public
+# says no, and name the lines, never the ID. An ID is a whole word, with no letter or digit right before or after it:
+#   - a prefix of two or three letters (of products.<name>.prefix, or of an ID in the list, as rows.awk reads it),
+#     digits, and at most one lowercase letter (AB12, AB977 that no row has yet, ABC7b, A-MV1);
+#   - with a one-letter prefix, only an ID that is in the list (Q42b): words such as K8s, A11y, C2 or P1 are no IDs.
+# On a line where a word "Row:" stands, where ship.sh reads the rows from, the check is stricter: the letter case does
+# not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
+# It never runs blind: it stops when the list cannot be read, when products.<name>.prefix holds a value that is not one
+# to three capital letters, and when neither the prefix nor the list names a prefix.
+id_lines() {
+  _pre=$(pkey prefix "") || exit 1
+  _pre=$(printf '%s' "$_pre" | tr ',' ' ')
+  for _x in $_pre; do
+    printf '%s\n' "$_x" | grep -qxE '[A-Z]{1,3}' ||
+      die "products.$(product).prefix holds \"$_x\", not one to three capital letters: the row-ID check cannot run"
+  done
+  _ids=$(rows) || die "the list of planned work cannot be read: the row-ID check cannot run"
+  _ids=$(printf '%s\n' "$_ids" | cut -f1 | sed '/^$/d')
+  _known=$(printf '%s\n' "$_ids" | sed -n 's/^\([A-Z-]*[A-Z]\)[0-9].*$/\1/p' | tr '\n' ' ')
+  _ids=$(printf '%s' "$_ids" | tr '\n' ' ')
+  [ -n "$(printf '%s' "$_pre$_known" | tr -d ' ')" ] ||
+    die "products.$(product).prefix is empty and the list holds no row ID: the row-ID check has nothing to look for"
+  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre $_known" -v ids="$_ids" '
+    function add(a, x) { return a (a == "" ? "" : "|") x }
+    BEGIN { n = split(pre, p, " "); long = ""
+      for (i = 1; i <= n; i++) if (length(p[i]) > 1 && !(p[i] in seen)) { seen[p[i]] = 1; long = add(long, p[i]) }
+      n = split(ids, d, " "); one = ""; oneup = ""
+      for (i = 1; i <= n; i++) if (d[i] ~ /^[A-Z][0-9]/) { one = add(one, d[i]); oneup = add(oneup, toupper(d[i])) }
+      w = ""; wu = ""
+      if (long != "") { w = add(w, "(" long ")[0-9]+[a-z]?"); wu = add(wu, "(" long ")[0-9]+") }
+      if (one != "") { w = add(w, one); wu = add(wu, oneup) }
+      re = "(^|[^A-Za-z0-9])(" w ")([^A-Za-z0-9]|$)"
+      up = "(^|[^A-Z0-9])(" wu ")([^0-9]|$)" }
+    w != "" { l = $0; if (tolower(l) ~ /(^|[^a-z])row:/) { l = toupper(l); r = up } else r = re
+      if (l ~ r) hits = hits (hits == "" ? "" : ",") NR }
+    END { print hits }'
+}
+
 # sha256: the SHA-256 of standard input.
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 
