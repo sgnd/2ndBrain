@@ -344,6 +344,34 @@ You run the tools by path, from inside your product repository. The kit is never
    change no exit code; unknown ones are named in what the "in sync" line cannot see. Run it for every product
    repository in your weekly review. `land.sh` prints the same line after each merge, before it reads the CI of the
    default branch, as a report: it never holds a merge.
+   Right before the alerts line it prints the minimum release age of new package versions, as the default branch of
+   the repository holds it: a new version of a dependency is taken only once it is 14 days old. Which setting counts
+   depends on the package manager:
+
+   | Repository | Where | Setting | Passes at | The line says |
+   |---|---|---|---|---|
+   | pnpm (`pnpm-workspace.yaml` or `pnpm-lock.yaml` at the top) | `pnpm-workspace.yaml` | `minimumReleaseAge: 20160` at the top level | 20160 minutes or more | `20160 minutes in pnpm-workspace.yaml` |
+   | pnpm | `.npmrc` | `minimum-release-age=20160` | 20160 minutes or more | `20160 minutes in .npmrc (minimum-release-age)` |
+   | npm | `.npmrc` (npm 11) | `min-release-age=14` | 14 days or more | `14 days in .npmrc` |
+   | npm | a workflow under `.github/workflows/` | `npm_config_min_release_age: 14` as an env key | 14 days or more | `14 days in .github/workflows/<file>, CI only` |
+   | no `package.json` at the top of the repository | `README.md` | a line `Minimum release age: 14 days` (the label may be bold) | 14 days or more | `14 days by hand` |
+
+   In a pnpm repository npm's settings do not hold pnpm back: `min-release-age` in `.npmrc` or the workflow env there
+   reads `set for npm, not for pnpm`. Our own packages go under `minimumReleaseAgeExclude` (pnpm) or
+   `min-release-age-exclude[]` (npm). The workflow form is for a repository that keeps `.npmrc` out of the tree; the
+   line says `CI only` because a local install does not read it, and only `<key>:` at the start of a YAML line counts
+   (not the name inside a `run:` line). In `.npmrc` the last line that sets the key wins, as npm reads it, and a key
+   under an ini `[section]` is not read; in `pnpm-workspace.yaml` the first top-level line counts. A key must start its
+   line, so a comment line never sets it. A repository with no `package.json` at the top of the repository (Go, SwiftPM, none) has no setting to
+   hold: the README line says the rule is kept by hand, and it must say days (another unit reads `unknown unit`).
+   Only the top of the repository is read, so a `package.json` in a subfolder is not seen. A lower value or a value
+   that is no whole number says `too low`, nothing found says `missing`, and a file that cannot be read says
+   `unknown`, which the "in sync" line names. Like the alerts it is a report: no mismatch, no change to the exit code.
+   The trap when you set it on a repository that has a lock already: the package manager can refuse the old lock
+   (entries younger than 14 days), and a fresh resolution can pull a new major version of a tool that breaks the
+   build or the tests. In the same change, pin such a tool to the version you had with an override
+   (`pnpm.overrides` or npm `overrides`), then prove a frozen install (`pnpm install --frozen-lockfile` or `npm ci`)
+   and a full test run, and read the real exit code of each (`echo $?` right after it, not a pipe that hides it).
 
 ## What is yours and what is the kit's
 
