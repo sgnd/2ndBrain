@@ -64,9 +64,16 @@
 #      was cancelled with no runner and no step is run again, as merge-when-green.sh says: --reruns <n> rounds at most
 #      (default 6), --rerun-wait <seconds> apart (default 600), both given to it as they are. A check that runs again
 #      after the reviews are read is a refusal, not a second wait, and the merge step runs nothing again (--reruns 0).
-#      land.sh prints each rerun of the wait ("... Run again, <k> of <n>: gh run rerun ...") when the wait ends. With products.<name>.neutral_squash = yes the squash commit holds the title and the number only,
-#      with an empty body (for a public repository whose pull request text should not enter the history).
-#   4. The merge commit is on origin/<default branch>.
+#      land.sh prints each rerun of the wait ("... Run again, <k> of <n>: gh run rerun ...") when the wait ends.
+#      With products.<name>.neutral_squash = yes the squash commit holds the title and the number only, with an empty
+#      body (for a public repository whose pull request text should not enter the history).
+#   4. The merge commit is on origin/<default branch>. Then the worktree that holds the branch of the pull request is
+#      removed (git worktree remove, never --force) and the local branch deleted (git branch -d, never -D), each line
+#      starting "cleanup:", only when nothing can be lost: the branch is at the head that landed, the worktree is not the
+#      main checkout nor the one land.sh runs in, git status --porcelain --untracked-files=all --ignore-submodules=none
+#      there is empty, no file there is marked assume-unchanged or skip-worktree, and no stash entry names the branch.
+#      Files Git ignores (build output, installed packages) go with the worktree. Otherwise it says what it left and
+#      why. It never touches a worktree of another branch, and it never changes the exit.
 #   5. The issues of the record (only issues of this repository) are closed while the text still closes them: a text
 #      changed to "Refs #n" after ship takes the issue out, a text never adds one. A close that fails is read back
 #      first and made again, three times in all (write_sure in lib.sh); then land.sh prints the command. The rows of the record, and the
@@ -270,6 +277,43 @@ m=$(printf '%s\n' "$out" | tail -1 | sed -n 's/^MERGED //p')
 # 4. On the default branch.
 git fetch -q origin
 git merge-base --is-ancestor "$m" "origin/$b" || no "merged as $m, but that commit is not on origin/$b"
+
+# The worktree of the branch that landed goes, and then the branch, when nothing in them can be lost. A report only.
+# kept <what> <why>: says what stays. tidy <branch>: the steps (step 4 in the header).
+kept() { echo "cleanup: left $1: $2"; }
+tidy() {
+  _tb=$1
+  [ -n "$_tb" ] || { kept "the worktree and the branch" "the branch of the pull request cannot be read"; return 0; }
+  _th=$(git rev-parse -q --verify "refs/heads/$_tb^{commit}" 2>/dev/null) || { echo "cleanup: no local branch $_tb"; return 0; }
+  # A branch of the same name at another commit (more work, or the branch of a fork) is not the one that landed.
+  [ "$_th" = "$sha" ] || { kept "the branch $_tb" "it is at $(printf %s "$_th" | cut -c1-8), not at the head that landed"; return 0; }
+  git worktree list --porcelain >"$T/worktrees" 2>/dev/null || { kept "the branch $_tb" "git worktree list failed"; return 0; }
+  _tw=$(awk -v ref="branch refs/heads/$_tb" 'index($0, "worktree ") == 1 { w = substr($0, 10) } $0 == ref { print w; exit }' "$T/worktrees")
+  if [ -n "$_tw" ]; then
+    _tp=$(cd "$_tw" 2>/dev/null && pwd -P) || { kept "the worktree $_tw" "its folder cannot be read"; return 0; }
+    _tm=$(sed -n '1s/^worktree //p' "$T/worktrees")
+    [ "$_tp" != "$(cd "$_tm" 2>/dev/null && pwd -P)" ] || { kept "the branch $_tb" "the main checkout holds it"; return 0; }
+    [ "$_tp" != "$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" ] || { kept "the worktree $_tw" "land.sh runs in it"; return 0; }
+    # The flags keep a config (status.showUntrackedFiles, submodule.<name>.ignore) from hiding a file.
+    _ts=$(git -C "$_tw" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null) ||
+      { kept "the worktree $_tw" "git status cannot read it"; return 0; }
+    [ -z "$_ts" ] || { kept "the worktree $_tw" "it has changes (git status --porcelain is not empty)"; return 0; }
+    # A file marked assume-unchanged (a lower-case tag) or skip-worktree (S) hides its edits from git status.
+    _tv=$(git -C "$_tw" ls-files -v 2>/dev/null) || { kept "the worktree $_tw" "git ls-files cannot read it"; return 0; }
+    if printf '%s\n' "$_tv" | grep -q '^[a-zS] '; then
+      kept "the worktree $_tw" "a file is marked assume-unchanged or skip-worktree (git ls-files -v), so git status may hide its edits"
+      return 0
+    fi
+    if git stash list --format=%gs 2>/dev/null | awk -v b="$_tb" 'index($0, "WIP on " b ":") == 1 || index($0, "On " b ":") == 1 { f = 1 } END { exit !f }'; then
+      kept "the worktree $_tw" "a stash entry names $_tb (git stash list)"; return 0
+    fi
+    _te=$(git worktree remove "$_tw" 2>&1) || { kept "the worktree $_tw" "git worktree remove refused: $(printf '%s\n' "$_te" | head -1)"; return 0; }
+    echo "cleanup: removed the worktree $_tw"
+  fi
+  _te=$(git branch -d "$_tb" 2>&1) || { kept "the branch $_tb" "git branch -d refused: $(printf '%s\n' "$_te" | head -1)"; return 0; }
+  echo "cleanup: deleted the branch $_tb"
+}
+tidy "$(gh_read pr view "$pr" -R "$R" --json headRefName -q .headRefName)" || true
 
 # 5. The plan follows the merge, as the ship record says.
 rc=0

@@ -38,6 +38,11 @@
 #                           whose file name holds the version and the word "notice"; not asked for a tag up to
 #                           since_release), or a file named by a products.<name>.release_pin.<n> row still says another
 #                           version (asked whatever since_release says). Not set: not checked
+# Then the worktrees of the checkout you run it in whose branch is merged: one line each with its path, branch and size
+# (du -sk), then one line with their number and total size (with --summary that line only). Merged means its head is the
+# head of a merged pull request of the repository (land.sh squash-merges, so Git alone cannot tell; the newest 1000 are
+# read). A folder that is no checkout of the repository says "not read". It is no mismatch and changes no exit code; an
+# unknown one is named in what the "in sync" line cannot see.
 # Then one line with the minimum release age of new package versions, as the default branch of the repository holds it
 # (14 days). A pnpm repository (pnpm-workspace.yaml or pnpm-lock.yaml) passes only on pnpm's setting: minimumReleaseAge
 # in pnpm-workspace.yaml or minimum-release-age in .npmrc, in minutes; npm's setting there reads "set for npm, not for
@@ -50,7 +55,7 @@
 # Then one line with the open Dependabot alerts of the repository by severity, or "unknown" when they are off or cannot
 # be read (alerts_line in lib.sh), right before the SUMMARY, also with --summary. It is no mismatch and changes no exit
 # code; unknown alerts are named in what the "in sync" line cannot see.
-# Reads only: the list, the notice folder, and gh calls that list, view or read (gh api GET).
+# Reads only: the list, the notice folder, git and du on this checkout, and gh calls that list, view or read (gh api GET).
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
 # The "in sync" line says what the check cannot see.
 set -u
@@ -423,6 +428,38 @@ age_line() {
   fi
   say "missing ($pkg, and README.md has no line \"Minimum release age: $age_days days\")"
 }
+# The worktrees of this checkout whose branch is merged: its head is the head of a merged pull request of $R (land.sh
+# squash-merges, so Git alone cannot tell). Each with its size (du -sk), then the total. Read only, as the age line.
+# wt_lines: the lines, into stdout; a word in $wt_blind when they cannot be known.
+wt_blind=
+wt_lines() {
+  if ! git rev-parse --git-dir >/dev/null 2>&1 || ! git remote get-url origin >/dev/null 2>&1; then
+    say "Merged worktrees of $R: not read (this folder is no checkout of $R)"; return
+  fi
+  case $(git remote get-url origin) in
+    *github.com[:/]*) [ "$(origin_repo | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ] ||
+      { say "Merged worktrees of $R: not read (this folder is a checkout of $(origin_repo))"; return; } ;;
+  esac
+  git worktree list --porcelain >"$T/wt" 2>/dev/null || { say "Merged worktrees of $R: unknown (git worktree list failed)"; wt_blind=1; return; }
+  # path, branch and head of each worktree but the main checkout (the first), tab separated
+  awk 'index($0, "worktree ") == 1 { n++; w = substr($0, 10); h = ""; next }
+    index($0, "HEAD ") == 1 { h = substr($0, 6); next }
+    index($0, "branch refs/heads/") == 1 && n > 1 { print w "\t" substr($0, 19) "\t" h }' "$T/wt" >"$T/wtb"
+  [ -s "$T/wtb" ] || { say "Merged worktrees of $R: none"; return; }
+  kit_gh pr list -R "$R" --state merged --limit 1000 --json headRefOid -q '.[].headRefOid' >"$T/mheads" 2>/dev/null ||
+    { say "Merged worktrees of $R: unknown (cannot read the merged pull requests)"; wt_blind=1; return; }
+  _wn=0; _wk=0
+  while IFS="$tab" read -r _wp _wb _wh; do
+    grep -qxF -e "$_wh" "$T/mheads" || continue
+    _ws=$(du -sk "$_wp" 2>/dev/null | cut -f1); case $_ws in ''|*[!0-9]*) _ws=0 ;; esac
+    _wn=$((_wn + 1)); _wk=$((_wk + _ws))
+    [ "$summary" = 1 ] || say "Merged worktree: $_wp ($_wb, $(awk -v k="$_ws" 'BEGIN { printf "%.1f MB", k / 1024 }'))"
+  done <"$T/wtb"
+  if [ "$_wn" = 0 ]; then say "Merged worktrees of $R: none"; return; fi
+  say "Merged worktrees of $R: $_wn, $(awk -v k="$_wk" 'BEGIN { printf "%.1f MB", k / 1024 }') in all (land.sh removes a clean one when it lands it; by hand: git worktree remove <path>, then git branch -d <branch>)"
+}
+wt_lines
+[ -z "$wt_blind" ] || blind="$blind; the merged worktrees of this checkout are unknown"
 age="Minimum release age of $R: $(age_line)"; printf '%s\n' "$age"
 case $age in *"$R: unknown ("*) blind="$blind; the minimum release age of $R is unknown" ;; esac
 alerts=$(alerts_line "$T/alerts"); echo "$alerts"
