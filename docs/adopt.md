@@ -325,6 +325,9 @@ You run the tools by path, from inside your product repository. The kit is never
    `--prefix` to `next-id.sh` and `add-row.sh`.
    A product in several repositories gets one `products.<name>.repo` row per repository; the siblings set
    `products.<name>.shares_list_with` to the key that holds the list, prefix and columns.
+   `KIT_PRODUCT` takes a key as your rows write it: `shop_cloud` and `shop-cloud` are two keys. When it holds a hyphen,
+   no row has that key and `products.shop_cloud.repo` is there, the tools stop and say `use KIT_PRODUCT=shop_cloud`;
+   they do not read the other key for you.
    `sync-check.sh` reads the repository of the product (`KIT_PRODUCT`, or the origin of the folder when it is not set), so it
    gives the same answer from any folder. A pull request text with `Row: none, <reason>` counts as naming a row, as in `ship.sh`.
    `ship.sh`, `land.sh`, `release.sh` and `start-branch.sh` act on the checkout, so they refuse when origin is another
