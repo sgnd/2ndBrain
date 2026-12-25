@@ -43,7 +43,8 @@
 # in pnpm-workspace.yaml or minimum-release-age in .npmrc, in minutes; npm's setting there reads "set for npm, not for
 # pnpm". Another repository passes on min-release-age in .npmrc (days, the last line outside a [section]), on
 # npm_config_min_release_age as an env key of a workflow (days, CI only), or, with no package.json at the top of the
-# repository, on a README.md line "Minimum release age: 14 days" (by hand; another unit reads "unknown unit").
+# repository or one that has no dependencies, devDependencies, optionalDependencies, peerDependencies or workspaces
+# (absent or empty), on a README.md line "Minimum release age: 14 days" (by hand; another unit reads "unknown unit").
 # Otherwise too low, missing, or unknown when a file cannot be read. Like the alerts line it is no mismatch, changes no
 # exit code, and an unknown one is named in what the "in sync" line cannot see.
 # Then one line with the open Dependabot alerts of the repository by severity, or "unknown" when they are off or cannot
@@ -297,12 +298,13 @@ fi
 # characters.
 age_days=14
 say() { printf '%s\n' "$*"; }
-# age_read <path>: that file of the default branch into $T/age. 0 read, 1 not there (HTTP 404), 2 any other failure
-# (age_why says which).
+# age_read <path> [gh arguments]: that file of the default branch into $T/age, or what a -q filter makes of it. 0 read,
+# 1 not there (HTTP 404), 2 any other failure, a filter that fails included (age_why says which).
 age_read() {
-  kit_gh api "repos/$R/contents/$1" -H 'Accept: application/vnd.github.raw+json' >"$T/age" 2>"$T/age.err" </dev/null && return 0
+  _p=$1; shift
+  kit_gh api "repos/$R/contents/$_p" -H 'Accept: application/vnd.github.raw+json' "$@" >"$T/age" 2>"$T/age.err" </dev/null && return 0
   grep -q 'HTTP 404' "$T/age.err" && return 1
-  age_why="cannot read $1: $(age_err)"; return 2
+  age_why="cannot read $_p: $(age_err)"; return 2
 }
 # age_err: the last line gh printed on standard error, without "gh: ".
 age_err() { _e=$(tail -1 "$T/age.err" | sed 's/^gh: //'); printf '%s\n' "${_e:-no answer}"; }
@@ -346,13 +348,20 @@ age_workflows() {
   done <"$T/wf"
   return 0
 }
+# age_deps: the jq filter on package.json: "none" when it has no dependency field and no workspaces (each absent or
+# empty; workspaces bring the dependencies of other package.json files), else "some". No JSON object: an error.
+# shellcheck disable=SC2016  # a jq filter, not a shell text
+age_deps='if type != "object" then error("package.json is no JSON object") else . as $p
+  | if all("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "workspaces";
+      . as $k | ($p | has($k) | not) or $p[$k] == {} or ($k == "workspaces" and $p[$k] == []))
+    then "none" else "some" end end'
 # age_line: what follows "Minimum release age of <repo>: ".
 # A pnpm repository (pnpm-workspace.yaml or pnpm-lock.yaml at the top): only pnpm's setting counts, minimumReleaseAge
 # in pnpm-workspace.yaml or minimum-release-age in .npmrc, both in minutes; npm's min-release-age and the
 # npm_config_min_release_age env are named as set for npm, not for pnpm.
 # Otherwise: min-release-age in .npmrc (days), then npm_config_min_release_age as an env key of a workflow (days, CI
-# only). Without package.json at the top of the repository, a README.md line "Minimum release age: <N> days" says the
-# rule is kept by hand.
+# only). Without package.json at the top of the repository, or with one that installs nothing (age_deps), a README.md
+# line "Minimum release age: <N> days" says the rule is kept by hand.
 age_line() {
   mins=$((age_days * 1440))
   age_read pnpm-workspace.yaml; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
@@ -392,8 +401,15 @@ age_line() {
   age_workflows || return
   [ -z "$wf_ok" ] || { say "$v days in $wf_ok, CI only (a local install does not read it)"; return; }
   [ -z "$wf_low" ] || { say "too low ($wf_low; the least is $age_days days)"; return; }
-  age_read package.json; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
-  if [ $rc = 0 ]; then say "missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)"; return; fi
+  age_read package.json -q "$age_deps"; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+  pkg="no package.json"
+  if [ $rc = 0 ]; then
+    case $(cat "$T/age") in
+      none) pkg="package.json has no dependencies" ;;
+      some) say "missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)"; return ;;
+      *) say "unknown (package.json is no single JSON object)"; return ;;
+    esac
+  fi
   age_read README.md; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
   # The README line: the number and the word after it ("days" or "day"); any other unit is not guessed.
   if [ $rc = 0 ] && v=$(age_value "$T/age" 'minimum release age:[*_]*[[:space:]]*' 1); then
@@ -402,10 +418,10 @@ age_line() {
       day|days) ;;
       *) say "unknown unit (README.md says \"$v ${u:-}\"; write it in days: \"Minimum release age: $age_days days\")"; return ;;
     esac
-    if age_ok "$v" "$age_days"; then say "$v days by hand (no package.json; README.md says so)"
+    if age_ok "$v" "$age_days"; then say "$v days by hand ($pkg; README.md says so)"
     else say "too low (README.md says \"$v\" days; the least is $age_days days)"; fi; return
   fi
-  say "missing (no package.json, and README.md has no line \"Minimum release age: $age_days days\")"
+  say "missing ($pkg, and README.md has no line \"Minimum release age: $age_days days\")"
 }
 age="Minimum release age of $R: $(age_line)"; printf '%s\n' "$age"
 case $age in *"$R: unknown ("*) blind="$blind; the minimum release age of $R is unknown" ;; esac

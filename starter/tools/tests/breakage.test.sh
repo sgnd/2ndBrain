@@ -767,21 +767,32 @@ mutate sync-check.sh 'if (ci) l = tolower(l)' 'if (0) l = tolower(l)' 'a workflo
 mutate sync-check.sh 'f = 1; if (!ini) exit' 'f = 1; exit' 'in .npmrc the first setting wins, not the last'
 mutate sync-check.sh 'if (sec) next' 'if (0) next' 'a key under an ini section is read'
 mutate sync-check.sh ''"'"'^[[:space:]]*(-[[:space:]]+)?npm_config_min_release_age' ''"'"'npm_config_min_release_age' 'the workflow key counts inside a run line or a longer name'
-mutate sync-check.sh 'age_why="cannot read $1: $(age_err)"; return 2' 'age_why="cannot read $1: $(age_err)"; return 1' 'a file that cannot be read counts as not there'
+mutate sync-check.sh 'age_why="cannot read $_p: $(age_err)"; return 2' 'age_why="cannot read $_p: $(age_err)"; return 1' 'a file that cannot be read counts as not there'
 mutate sync-check.sh 'grep -q '"'"'HTTP 404'"'"' "$T/age.err" || { say "unknown (cannot read .github/workflows' 'true || { say "unknown (cannot read .github/workflows' 'a workflow folder that cannot be read counts as none'
 mutate sync-check.sh 'grep -Eq '"'"'^[A-Za-z0-9._-]+\.ya?ml$'"'"'' 'grep -Eq '"'"'.'"'"'' 'a file under .github/workflows that is no workflow is read'
 mutate sync-check.sh 'pnpm=0; [ $rc != 0 ] || pnpm=1' 'pnpm=0' 'a pnpm-workspace.yaml without the key does not make a pnpm repository'
 mutate sync-check.sh '    [ $rc != 0 ] || pnpm=1' '    :' 'a pnpm-lock.yaml does not make a pnpm repository'
 mutate sync-check.sh 'npmonly=; [ $rc != 0 ] || npmonly=".npmrc sets min-release-age"' 'npmonly=' 'npm'"'"'s .npmrc key in a pnpm repository is not named'
 mutate sync-check.sh 'if [ -n "$wf_ok" ]; then npmonly=' 'if false; then npmonly=' 'npm'"'"'s workflow env in a pnpm repository is not named'
-mutate sync-check.sh 'if [ $rc = 0 ]; then say "missing (no min-release-age' 'if false; then say "missing (no min-release-age' 'a README line counts beside a package.json'
+mutate sync-check.sh 'some) say "missing (no min-release-age' 'some) ;; never) say "missing (no min-release-age' 'a README line counts beside a package.json with dependencies'
 mutate sync-check.sh 'age_read pnpm-workspace.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-workspace.yaml; rc=$?; true ||' 'an unreadable pnpm-workspace.yaml is not unknown'
 mutate sync-check.sh 'age_read pnpm-lock.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-lock.yaml; rc=$?; true ||' 'an unreadable pnpm-lock.yaml is not unknown'
-mutate sync-check.sh 'age_read package.json; rc=$?; [ $rc != 2 ] ||' 'age_read package.json; rc=$?; true ||' 'an unreadable package.json falls through to the README route'
+mutate sync-check.sh 'age_read package.json -q "$age_deps"; rc=$?; [ $rc != 2 ] ||' 'age_read package.json -q "$age_deps"; rc=$?; true ||' 'an unreadable package.json or an invalid one falls through to the README route'
 mutate sync-check.sh 'age_read README.md; rc=$?; [ $rc != 2 ] ||' 'age_read README.md; rc=$?; true ||' 'an unreadable README.md is not unknown'
 mutate sync-check.sh 'age_read ".github/workflows/$w"; _r=$?; [ $_r != 2 ] ||' 'age_read ".github/workflows/$w"; _r=$?; true ||' 'an unreadable workflow file is skipped'
 mutate sync-check.sh 'day|days) ;;' 'day|days|minutes) ;;' 'a README line in minutes is read as days'
 mutate sync-check.sh ''"'"'minimum release age:[*_]*[[:space:]]*'"'"' 1)' ''"'"'minimum release age:[[:space:]]*'"'"' 1)' 'a README label in bold is not read'
+mutate sync-check.sh '$p[$k] == {} or' 'true or' "a package.json with dependencies passes on the README line"
+mutate sync-check.sh '"dependencies", ' '' "a dependency does not ask for the setting"
+mutate sync-check.sh '"devDependencies", ' '' "a devDependency does not ask for the setting"
+mutate sync-check.sh '"optionalDependencies", ' '' "an optional dependency does not ask for the setting"
+mutate sync-check.sh '"peerDependencies", ' '' "a peer dependency does not ask for the setting"
+mutate sync-check.sh ', "workspaces";' ';' "workspaces do not ask for the setting"
+mutate sync-check.sh '($k == "workspaces" and $p[$k] == [])' 'false' "an empty workspaces list asks for the setting"
+mutate sync-check.sh '($p | has($k) | not)' '$p[$k] == null' "a dependency field set to null passes"
+mutate sync-check.sh 'type != "object"' 'false' "a package.json that is no object passes"
+mutate sync-check.sh '*) say "unknown (package.json is no single JSON object)"; return ;;' '*) ;;' "an empty or doubled package.json passes"
+mutate sync-check.sh 'none) pkg="package.json has no dependencies" ;;' 'none) ;;' "the line says there is no package.json when there is one"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do
