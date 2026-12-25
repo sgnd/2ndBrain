@@ -287,6 +287,28 @@ You run the tools by path, from inside your product repository. The kit is never
    `release_entry` `workflow` the line goes into a draft the tool publishes with your notes; a release the workflow
    published itself keeps its own notes, and only the RELEASED line names the check.
 
+   Before the tag it reads whether Dependabot alerts are on for the repository (`gh api
+   repos/<repo>/vulnerability-alerts -i`: 204 on; 404 off, or the `gh` login has no admin access to the repository,
+   which GitHub answers the same way; an empty list of alerts is no proof that they are on), and
+   only then the open alerts (`gh api repos/<repo>/dependabot/alerts?state=open`, every page):
+
+   | Open alert | What `release.sh` does |
+   |---|---|
+   | Critical or high, in a package that ships (every dependency scope but `development`: `runtime`, none, an empty or a new one) | Stops the tag and lists each: package, severity, manifest, age in days |
+   | A severity other than low, medium, high and critical (none, or a new one), in any scope | Stops the tag and lists it |
+   | Critical or high, in a development package (scope `development`) | Says it, and tags |
+   | Medium or low | Counts it, and tags |
+   | None can be read: alerts are off (404 to whether they are on, or the list says they are disabled or not available), or another answer or a failed read three times | Unknown, never none: stops the tag |
+
+   Patch a stopping alert and release a head with the fix, or dismiss it in GitHub with its reason when it does not
+   apply. Turn the alerts on for every product repository, and run `release.sh` with a `gh` login that has admin access
+   to it: GitHub answers 404 to any other login, and the tool cannot tell that from alerts that are off. Any answer but
+   204 stops the tag, so such a login is stopped, never passed; do not take its 404 as a reason for `--without-alerts`.
+   Where they cannot be on, `--without-alerts "<reason>"` tags without them: the notes it writes get `Not run: "Dependabot alerts"
+   (<reason>)` before their `Rollback:` line, and the RELEASED line names it. It is refused while the alerts can be
+   read, and in a public repository a reason that holds private text is refused. With `release_entry` `workflow` every
+   `--finish` command the tool prints carries it.
+
    A deploy that runs on the tag checks it too: [A deploy never goes backwards](#a-deploy-never-goes-backwards).
 10. **Keep it in step.** Run `sync-check.sh` after every merge and before every release, and fix each line it
    prints. Rows you had before you adopted the kit: set `products.<name>.since_pr` to the last pull request
@@ -312,6 +334,12 @@ You run the tools by path, from inside your product repository. The kit is never
    another repository that pins this product's version (`owner/repo\|path\|pattern`). The pins are checked against the newest tag
    whatever `since_release` says. It looks only at the newest tag. When
    everything agrees, the "in sync" line still says what the check cannot see.
+   Right before its SUMMARY, also with `--summary`, it prints the open Dependabot alerts of the repository by severity
+   (`Dependabot alerts of <repo>: 3 open (critical=0 high=1 medium=2 low=0)`), or `unknown` with the reason when they
+   are off or cannot be read (a 404 to a login without admin access reads as off). Open alerts are no mismatch and
+   change no exit code; unknown ones are named in what the "in sync" line cannot see. Run it for every product
+   repository in your weekly review. `land.sh` prints the same line after each merge, before it reads the CI of the
+   default branch, as a report: it never holds a merge.
 
 ## What is yours and what is the kit's
 

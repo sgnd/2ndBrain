@@ -328,6 +328,67 @@ need_number() { case $1 in ''|*[!0-9]*) die "$1 is not a pull request number: gi
 # kit_login: the GitHub login the tools act as.
 kit_login() { kit_gh api user -q .login; }
 
+# alerts_read <file>: the open Dependabot alerts of $R into <file>, one alert a line, tab separated: severity (critical,
+# high, medium, low, another value GitHub gives, or unknown when it gives none or an empty one), scope (runtime,
+# development, another value GitHub gives, or unknown when it gives none or an empty one), age in days (from its
+# created_at to today, UTC; unknown when GitHub gives no date), package, manifest. Two reads, as an empty list of alerts is no proof
+# that they are on:
+#   1. gh api repos/<repo>/vulnerability-alerts -i: the status line 204 means the alerts are on, 404 that they are off or
+#      that the gh login has no admin access to the repository (GitHub answers 404 to it either way);
+#   2. only when on, gh api repos/<repo>/dependabot/alerts?state=open, every page.
+# Returns 0 when they were read, also when none is open. Returns 1 when they are unknown, and alerts_why says why:
+# alerts that are off (404 on the first read, or an answer of HTTP 403 or 404 to the second that says they are disabled,
+# or not available as for an archived repository) are not asked again; any other answer or failed read is made three
+# times in all, KIT_READ_WAIT seconds apart. Alerts that could not be read are never counted as none.
+alerts_read() {
+  _af=$1; alerts_why=; _ak=0
+  while :; do
+    _vo=$(kit_gh api "repos/$R/vulnerability-alerts" -i 2>"$_af.err" </dev/null) || :
+    _vc=$(printf '%s\n' "$_vo" | tr -d '\r' | awk 'NR == 1 && /^HTTP\// { print $2 } { exit }')
+    case $_vc in
+      204) kit_gh api "repos/$R/dependabot/alerts?state=open&per_page=100" --paginate -q '.[] | [
+          (.security_advisory.severity // .security_vulnerability.severity // "unknown"), (.dependency.scope // "unknown"),
+          ((.created_at // "") | .[0:10]), (.dependency.package.name // "unknown"), (.dependency.manifest_path // "unknown")
+        ] | @tsv' >"$_af" 2>"$_af.err" </dev/null && break ;;
+      404) alerts_why="alerts are off, or the gh login has no admin access to the repository: repos/$R/vulnerability-alerts answers HTTP 404"; rm -f "$_af.err"; : >"$_af"; return 1 ;;
+    esac
+    _ae=$(grep -m1 . "$_af.err" | tr -d '\r'); _ae=${_ae#gh: }
+    if printf '%s\n' "$_ae" | grep -qiE '(disabled|not available).*\(HTTP 40[34]\)'; then
+      alerts_why="alerts are off: $_ae"; rm -f "$_af.err"; : >"$_af"; return 1
+    fi
+    _ak=$((_ak + 1))
+    if [ "$_ak" -ge 3 ]; then alerts_why="they cannot be read: ${_ae:-no answer}"; rm -f "$_af.err"; : >"$_af"; return 1; fi
+    sleep "${KIT_READ_WAIT:-5}"
+  done
+  rm -f "$_af.err"
+  # Package and manifest names come from the repository's files: control characters are taken out before they are printed.
+  awk -F'\t' -v OFS='\t' -v today="${KIT_DATE:-$(date -u +%Y-%m-%d)}" '
+    function day(s,   y, m, d, era, yoe, mp) {
+      y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0; if (m <= 2) y--
+      era = int(y / 400); yoe = y - era * 400; mp = (m + 9) % 12
+      return era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + int((153 * mp + 2) / 5) + d - 1 }
+    NF {
+      for (i = 1; i <= 5; i++) gsub(/[[:cntrl:]]/, "", $i)
+      $1 = tolower($1); $2 = tolower($2); if ($1 == "") $1 = "unknown"; if ($2 == "") $2 = "unknown"
+      $3 = ($3 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) ? day(today) - day($3) : "unknown"
+      print $1, $2, $3, $4, $5 }' "$_af" >"$_af.new" && mv "$_af.new" "$_af"
+}
+
+# alerts_count <file>: the alerts of <file> (alerts_read) counted: "<n> open (critical=<n> high=<n> medium=<n> low=<n>)",
+# with " other=<n>" for a severity GitHub may add later.
+alerts_count() {
+  awk -F'\t' '{ c[$1]++; n++ } END { o = n - c["critical"] - c["high"] - c["medium"] - c["low"]
+    printf "%d open (critical=%d high=%d medium=%d low=%d%s)\n", n, c["critical"], c["high"], c["medium"], c["low"], (o ? " other=" o : "") }' "$1"
+}
+
+# alerts_line <file>: one line for a report, the alerts read with alerts_read into <file>: "Dependabot alerts of
+# <repo>: <alerts_count>", or "Dependabot alerts of <repo>: unknown (<why>)". It only reports, and always returns 0.
+alerts_line() {
+  if alerts_read "$1"; then printf 'Dependabot alerts of %s: %s\n' "$R" "$(alerts_count "$1")"
+  else printf 'Dependabot alerts of %s: unknown (%s)\n' "$R" "$alerts_why"; fi
+  return 0
+}
+
 # columns: "<issue cell> <status cell>" of the list, from products.<name>.columns ("<issue>,<status>", the ID cell
 # is 1, an issue of 0 means no issue cell). Default 7,8: | ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |.
 columns() {

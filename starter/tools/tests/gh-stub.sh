@@ -34,6 +34,15 @@
 # runjobs/<run id> (the JSON `api repos/<owner>/<repo>/actions/runs/<run id>/jobs` answers, {"jobs": [...]}, run through
 # the tool's -q filter with jq; no file: HTTP 404). runs/<commit> lines are "<name>:<status>:<conclusion>[:<run id>[:<event>]]",
 # printed as they are; when --json holds event, each line ends with its event (default push), the form release.sh asks.
+# Dependabot alerts: `api repos/<owner>/<repo>/dependabot/alerts?state=open...` answers alerts (one page a line, each a
+# JSON array of alerts as GitHub gives them: number, state, dependency.package.name, dependency.manifest_path,
+# dependency.scope, security_advisory.severity, security_vulnerability.severity, created_at; only the first page without
+# --paginate) through the tool's -q filter, page by page as gh runs it, or `[]` without that file, whatever alerts-status says (an empty list is no proof that alerts are on); a call that does not ask for
+# state=open fails. alerts-off (any file): HTTP 403 "Dependabot alerts are disabled for this repository.", or the file's
+# text as the message when it has one. alerts-fails (any file): exits 1 with `gh: HTTP 502`.
+# `api repos/<owner>/<repo>/vulnerability-alerts` answers alerts-status (default 204): 204 exits 0 with no body; another
+# number exits 1 with its JSON error and `gh: ... (HTTP <n>)` on standard error; offline answers nothing and exits 1. With
+# -i the answer starts with the status line `HTTP/2.0 <n> <text>` and a header, as gh prints it.
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
 # fails once as on a time-out, with no answer; the file goes), and write-partial/release-create (a create that stores
@@ -63,7 +72,7 @@ D=${STUB_DIR:?}; G=${STUB_BARE:?}
 mkdir -p "$D/pr" "$D/issue" "$D/release" "$D/runs" "$D/checks"
 printf '%s\n' "$*" >>"$D/calls"
 cmd="$1 $2"; shift 2
-limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first; rdraft=; br=; pre=false
+limit=; R=; q=; text=; json=; title=; subject=; bodyf=; head=; base=main; state=; sha=; commit=; gq=; draft=false; notes=; pos=; pages=first; rdraft=; br=; pre=false; inc=
 while [ $# -gt 0 ]; do
   case $1 in
     -R) R=$2; shift 2 ;;
@@ -87,6 +96,7 @@ while [ $# -gt 0 ]; do
     --prerelease) pre=true; shift ;;
     -d) draft=true; shift ;;
     --paginate) pages=all; shift ;;
+    -i|--include) inc=1; shift ;;
     --comment|--squash|--verify-tag|--failed) shift ;;
     *) pos="$pos $1"; shift ;;
   esac
@@ -234,6 +244,24 @@ case $cmd in
   "api repos/"*/actions/jobs/*) j=${cmd##*/}
     [ -f "$D/jobs/$j" ] || { echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
     jq -r "$q" "$D/jobs/$j" ;;
+  "api repos/"*/vulnerability-alerts)
+    st=$(cat "$D/alerts-status" 2>/dev/null || echo 204)
+    case $st in
+      204) [ -z "$inc" ] || printf 'HTTP/2.0 204 No Content\r\nX-Github-Api-Version-Selected: 2022-11-28\r\n\r\n' ;;
+      offline) echo "error connecting to api.github.com" >&2; exit 1 ;;
+      *) case $st in 404) txt="Not Found" ;; *) txt="Error" ;; esac
+        [ -z "$inc" ] || printf 'HTTP/2.0 %s %s\r\nContent-Type: application/json\r\n\r\n' "$st" "$txt"
+        jq -nc --arg m "$txt" --arg s "$st" '{message: $m, status: $s}'; echo "gh: $txt (HTTP $st)" >&2; exit 1 ;;
+    esac ;;
+  "api repos/"*/dependabot/alerts*)
+    case $cmd in *[?\&]state=open*) ;; *) echo "gh-stub: the alerts are asked without state=open" >&2; exit 1 ;; esac
+    if [ -e "$D/alerts-off" ]; then
+      m=$(cat "$D/alerts-off"); m=${m:-Dependabot alerts are disabled for this repository.}
+      jq -nc --arg m "$m" '{message: $m, status: "403"}'; echo "gh: $m (HTTP 403)" >&2; exit 1
+    fi
+    [ ! -e "$D/alerts-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    { cat "$D/alerts" 2>/dev/null || echo '[]'; } | { if [ "$pages" = all ]; then cat; else head -1; fi; } |
+      while IFS= read -r page; do printf '%s\n' "$page" | jq -r "$q"; done ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; cat "$D/contents/${f%%/contents/*}/${f#*/contents/}" 2>/dev/null || { echo "gh: HTTP 404" >&2; exit 1; } ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }

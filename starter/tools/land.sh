@@ -68,6 +68,8 @@
 #      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
 #      The rows the record names as "part" are marked part done and stay open.
+#   After the merge it prints one line with the open Dependabot alerts of the repository by severity, or "unknown" when
+#   they are off or cannot be read (alerts_line in lib.sh). It only reports: it never holds a merge or changes the exit.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
 #      --no-main-run skips this, for a repository whose CI does not run on the default branch; with ci = none it is
 #      skipped too ("main: no CI"). Without either, a repository with no CI run on the default branch makes land.sh
@@ -309,6 +311,9 @@ for id in $rec_part; do
 done
 # a row that a closed issue links is marked also when the text says "none" (row IDs that stay out of public text)
 [ -z "$rec" ] || [ "$rec_none" != yes ] || [ "$marked" = 1 ] || echo "row none: nothing to mark"
+
+# The open Dependabot alerts after the merge, as a report only.
+alerts_line "$T/alerts"
 
 # 6. The default branch's own runs.
 if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read$wol"; exit $rc; fi

@@ -38,6 +38,9 @@
 #                           whose file name holds the version and the word "notice"; not asked for a tag up to
 #                           since_release), or a file named by a products.<name>.release_pin.<n> row still says another
 #                           version (asked whatever since_release says). Not set: not checked
+# Then one line with the open Dependabot alerts of the repository by severity, or "unknown" when they are off or cannot
+# be read (alerts_line in lib.sh), right before the SUMMARY, also with --summary. It is no mismatch and changes no exit
+# code; unknown alerts are named in what the "in sync" line cannot see.
 # Reads only: the list, the notice folder, and gh calls that list, view or read (gh api GET).
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
 # The "in sync" line says what the check cannot see.
@@ -281,5 +284,7 @@ else
   [ ! -s "$T/pins" ] || reads="$reads, the release_pin files"
   blind="$blind; release-not-known reads only the newest tag$reads"
 fi
+alerts=$(alerts_line "$T/alerts"); echo "$alerts"
+case $alerts in *": unknown ("*) blind="$blind; the Dependabot alerts of $R are unknown" ;; esac
 if [ "$total" = 0 ]; then echo "$line in sync (cannot see: $blind)"; exit 0; fi
 echo "$line: NOT IN SYNC ($total)"; exit 1
