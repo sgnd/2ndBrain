@@ -123,6 +123,24 @@ t "product: an origin in another letter case is the same repository" 0 "AB03" en
 git remote set-url origin https://github.com/other/thing.git
 t "product: an origin that no products row names is refused" 1 "no products.<name>.repo row says other/thing" env -u KIT_PRODUCT sh "$tools/next-id.sh"
 
+# A hyphen typed for an underscore: the line names the key that holds the rows. Made-up names.
+fx hyphen
+printf '| `products.shop_cloud.repo` | demo/app |\n| `products.shop_cloud.list` | %s |\n| `products.shop_cloud.prefix` | SC |\n' "$F/notes/gaps.md" >>"$KIT_ORG"
+hint="products.shop_cloud.repo is: use KIT_PRODUCT=shop_cloud"
+t "product: a hyphen name with an underscore row names that key" 1 "no products.shop-cloud row is in $KIT_ORG, but $hint" env KIT_PRODUCT=shop-cloud sh "$tools/next-id.sh"
+absent "product: and the underscore key is not read instead" "SC01"
+t "product: a tool stops on it before a key that has a default" 2 "$hint" env KIT_PRODUCT=shop-cloud sh "$tools/sync-check.sh"
+t "product: every hyphen of the name becomes an underscore" 1 "the key products.a-b-c.list is missing" env KIT_PRODUCT=a-b-c sh "$tools/next-id.sh"
+printf '| `products.a_b_c.repo` | demo/app |\n' >>"$KIT_ORG"
+t "product: a name with two hyphens names its key" 1 "use KIT_PRODUCT=a_b_c" env KIT_PRODUCT=a-b-c sh "$tools/next-id.sh"
+t "product: a hyphen name with neither row gives the missing-key line" 1 "the key products.other-shop.list is missing" env KIT_PRODUCT=other-shop sh "$tools/next-id.sh"
+absent "product: and no hint" "use KIT_PRODUCT="
+printf '| `products.half_set.prefix` | HS |\n' >>"$KIT_ORG"
+t "product: an underscore form with no repo row is not suggested" 1 "the key products.half-set.list is missing" env KIT_PRODUCT=half-set sh "$tools/next-id.sh"
+t "product: the underscore name itself is read as before" 0 "SC01" env KIT_PRODUCT=shop_cloud sh "$tools/next-id.sh"
+printf '| `products.shop-cloud.list` | %s |\n| `products.shop-cloud.prefix` | HY |\n' "$F/notes/gaps.md" >>"$KIT_ORG"
+t "product: a hyphen name with a row of its own is read, also beside the underscore key" 0 "HY01" env KIT_PRODUCT=shop-cloud sh "$tools/next-id.sh"
+
 # ---------------------------------------------------------------- next-id, add-row, mark-row
 fx ids
 t "next-id: the next number after the highest" 0 "AB03" sh "$tools/next-id.sh"
