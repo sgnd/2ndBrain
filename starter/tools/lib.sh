@@ -247,8 +247,20 @@ need_origin() {
 
 # product: the product key of the current repository, found by its origin address in products.<name>.repo (GitHub
 # names have no letter case, so neither has the match).
+# A KIT_PRODUCT with a hyphen that no row knows, while its underscore form has a repo row, is a slip: it stops and
+# names that key. It does not read that key instead, so a tool only ever reads the key it was given.
 product() {
-  if [ -n "${KIT_PRODUCT:-}" ]; then printf '%s\n' "$KIT_PRODUCT"; return 0; fi
+  if [ -n "${KIT_PRODUCT:-}" ]; then
+    case $KIT_PRODUCT in
+      *-*)
+        _of=$(org_file) || exit 1
+        _u=$(printf '%s' "$KIT_PRODUCT" | tr - _)
+        org_all | awk -F'\t' -v own="products.$KIT_PRODUCT." -v other="products.$_u.repo" \
+          'index($1, own) == 1 { o = 1 } $1 == other && $2 != "" { u = 1 } END { exit !(u && !o) }' &&
+          die "no products.$KIT_PRODUCT row is in $_of, but products.$_u.repo is: use KIT_PRODUCT=$_u" ;;
+    esac
+    printf '%s\n' "$KIT_PRODUCT"; return 0
+  fi
   git remote get-url origin >/dev/null 2>&1 || die "no origin remote here: set KIT_PRODUCT"
   org_file >/dev/null || exit 1
   _r=$(origin_repo)

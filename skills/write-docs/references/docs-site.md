@@ -72,9 +72,38 @@ Selling the tool belongs on the first page a newcomer reads. Every other page st
 
 This file does not say how to order the concepts for a first-time reader. The source of this target has not settled that part (`SOURCES.md`).
 
+## 6. Product documentation for new users
+
+Use this list for pages read by someone who never used the tool. Sections 1 to 5 still hold.
+
+- Plain words. A term gets a few words and a link to its home where it first appears.
+- One idea per sentence. No filler.
+- Each quick start and guide says what it does, the command to type, what you see, and what to do when it fails.
+- The first line does not restate the title, and the page ends without a summary.
+- Guides go by job and start from nothing installed: step one is the install, or a link to it.
+- The reference is complete, and generated from the tool's source where it can be. The rest is written by hand (section 3).
+- The reviewer of a docs change plays a new user: follows the page from nothing and says where they got lost.
+
+A made-up page, before:
+
+```text
+# Export your notes
+In this guide we will walk you through exporting your notes, a powerful and seamless feature.
+Simply run the export command and you are all set.
+```
+
+After, under the same title:
+
+```text
+Save a copy of all your notes in one file, so you can move them to another computer.
+First, [install notes](install.md). Then type `notes export --out notes.zip`. You see `Saved 12 notes to notes.zip`.
+If you see `notes: command not found`, the tool is not installed: do the install step first.
+```
+
 ## Checks before you finish
 
 - [ ] Each mode has a quick start, each concept a home with a stable anchor, each public export an entry.
 - [ ] No fact is stated in two homes. A second place links, with one line at most.
 - [ ] The gaps against sections 2 to 4 are listed, with which of the five checks exist and which are only proposed.
 - [ ] Nothing was added to the build or the redirect list without the person's request.
+- [ ] Gaps against section 6 are listed; changed pages pass it; a reader playing a new user followed each, and steps not run are marked.
