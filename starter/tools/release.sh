@@ -74,7 +74,8 @@
 #     needs, so no draft comes. The runs are read again on each read of the release (a run or a draft GitHub lists
 #     late may still come); when that holds on 10 reads in a row, or still at the end of the wait, the tool stops
 #     (exit 1) with the run, its skipped jobs and the commands to run it again and to finish.
-#     Runs again: a run whose jobs that are not green were all cancelled on the tagged commit with no runner and no step
+#     Runs again: a run whose jobs that are not green were all cancelled on the tagged commit with no runner and no step,
+#     whatever the run's own conclusion (GitHub can end such a run failure; no_runner_run reads the jobs only)
 #     (without_job; a hosted runner that is scarce never came, so the jobs that need it were skipped and no draft was
 #     made) is run again while the release is a draft or not there: gh run rerun <run> -R <repo> --failed, said with its
 #     count, at most --reruns <n> times in all (default 6; 0: never), the runs read again --rerun-wait <seconds> later
@@ -144,12 +145,6 @@ for a in "$@"; do
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
 [ -z "$next" ] || { echo "$usage" >&2; exit 2; }
-# whole <what> <value> <pattern>: the value is digits only (grep reads line by line, so a line break is refused first)
-# and matches the pattern; else a usage error that says what it must be.
-whole() {
-  case $2 in ''|*[!0-9]*) ;; *) if printf '%s' "$2" | grep -qE "$3"; then return 0; fi ;; esac
-  echo "$kit_name: $1, not $2" >&2; exit 2
-}
 whole "--reruns is a whole number from 0 to 99" "$reruns" '^(0|[1-9][0-9]?)$'
 whole "--rerun-wait is a whole number of seconds from 0 to 99999" "$rerun_wait" '^(0|[1-9][0-9]{0,4})$'
 if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }

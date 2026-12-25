@@ -138,6 +138,15 @@ You run the tools by path, from inside your product repository. The kit is never
      Actions job (this repository, this head, this name, no runner, no step) and refuses a required check, a check
      that is not on the head and a check in any other state. It posts the names and reasons as a comment on the pull
      request before the merge, so write a reason that may be public, and the LANDED line names them.
+   - A check whose job was cancelled with no runner and no step, whatever the check shows (GitHub can call it failure),
+     is run again by `land.sh`, required or not, while it waits for green: `gh run rerun <run> -R <repo> --failed`,
+     said with the count, up to `--reruns <n>` rounds (default 6; `0` never) and `--rerun-wait <seconds>` apart
+     (default 600); then it waits for the checks again and merges when they are green. It is the proof `--without-check`
+     uses, and `release.sh` uses for its runs of the tag. A job that failed, or that got a runner or ran a step before
+     it was cancelled, is never run again: "not green". At the limit it stops with the count. A check you name with
+     `--without-check` is passed, not run again. `merge-when-green.sh` by itself does the same, and its `--dry-run`
+     says the rerun and runs nothing. Once the reviews are read, the merge step runs nothing again: a check that lost
+     its runner then is a refusal; run `land.sh` again.
    - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
      open, `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
@@ -230,7 +239,7 @@ You run the tools by path, from inside your product repository. The kit is never
    still at the end of the wait, it stops (exit 1) with the run, its skipped jobs, the command that runs it again and
    the `--finish` command. One kind of
    run the tool runs again by itself: a run whose jobs that are not green were all cancelled on the tagged commit with
-   no runner and no step. That is a hosted runner that is scarce (macOS on arm64, say) and never came, so the jobs that
+   no runner and no step, whatever the run's own conclusion says (GitHub can end such a run `failure`). That is a hosted runner that is scarce (macOS on arm64, say) and never came, so the jobs that
    need it were skipped and no draft was made. The tool runs `gh run rerun <run> -R <repo> --failed`, says it with the
    count, and reads the runs again after a wait, up to `--reruns <n>` times in all (default 6; `0` never runs a run
    again) and `--rerun-wait <seconds>` apart (default 600; the wait is no read of `KIT_TRIES`). It says both numbers

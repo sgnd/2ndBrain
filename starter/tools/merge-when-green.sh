@@ -1,6 +1,7 @@
 #!/bin/sh
 # merge-when-green.sh: squash-merges a pull request only when its checks passed on the reviewed head.
-# Usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run] [--no-ci] [--without-check "<name>=<reason>"]...
+# Usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run | --wait] [--no-ci] [--without-check "<name>=<reason>"]...
+#          [--reruns <n>] [--rerun-wait <seconds>]
 # Every check on the head decides, required or not: one that failed, was cancelled, timed out, needs action, failed to
 # start or ended in an error holds the merge, and while one is pending, queued or running the tool waits (KIT_WAIT
 # seconds, at most KIT_TRIES reads). Every check skipped is no pass.
@@ -26,6 +27,16 @@
 # refused at the first read of the checks. The tool prints each such check, and before the merge call it posts a comment on
 # the pull request that names the head, each check and its reason (public on a public repository). Naming a required
 # check, a check that is not on the head or a check in any other state is a refusal.
+# Runs again: when every check that is not green (and not named with --without-check) is a job of GitHub Actions of this
+# repository, for this head and this name, that was cancelled with no runner and no step (without_job in lib.sh, the
+# proof release.sh uses for its reruns), whatever the check itself says (GitHub can call such a check failure), the
+# runs of those jobs are run again: gh run rerun <run> -R <repo> --failed, said with the count, at most --reruns <n>
+# rounds in all (default 6; 0: never), the checks read again --rerun-wait <seconds> later (default 600), and after each
+# round the wait for running checks starts again (KIT_TRIES reads). The tool merges when they end green. A job that
+# failed, or that got a runner or ran a step before it was cancelled, is not run again: "not green". At the limit it
+# refuses with the count, and so it does when GitHub refuses the rerun. A dry run says the rerun and runs nothing.
+# --wait does all of it but the merge: it waits for green, runs again what never got a runner, posts nothing and ends
+# "green: ..." (land.sh waits so before it reads the reviews).
 # It refuses: a short sha; a base that is not the default branch; a draft; a head that moved away from <sha>; no checks.
 # products.<name>.neutral_squash = yes (default no) makes the squash commit neutral, for a public repository whose
 # pull request text should not enter the history: the subject is the title and the number ("<title> (#<n>)"), the
@@ -47,15 +58,22 @@
 # call ran but its state or merge commit could not be read (it may be merged: check it).
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run] [--no-ci] [--without-check "<name>=<reason>"]...'
+usage='usage: sh merge-when-green.sh <pr number> <full head sha> [--dry-run | --wait] [--no-ci] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>]'
 # wo: the checks named with --without-check (without_add in lib.sh).
-pr=; sha=; noci=0; next=
+pr=; sha=; noci=0; next=; wait_only=0; reruns=6; rerun_wait=600
 for a in "$@"; do
-  if [ -n "$next" ]; then next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue; fi
-  case $a in --dry-run) dry=1 ;; --no-ci) noci=1 ;; --without-check) next=1 ;; -*) echo "$usage" >&2; exit 2 ;;
+  case $next in
+    without) next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue ;;
+    reruns) next=; reruns=$a; continue ;;
+    rwait) next=; rerun_wait=$a; continue ;;
+  esac
+  case $a in --dry-run) dry=1 ;; --wait) wait_only=1 ;; --no-ci) noci=1 ;; --without-check) next=without ;;
+    --reruns) next=reruns ;; --rerun-wait) next=rwait ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$pr" ]; then pr=$a; else sha=$a; fi ;; esac
 done
-{ [ -z "$next" ] && [ -n "$sha" ]; } || { echo "$usage" >&2; exit 2; }
+{ [ -z "$next" ] && [ -n "$sha" ] && [ "$dry$wait_only" != 11 ]; } || { echo "$usage" >&2; exit 2; }
+whole "--reruns is a whole number from 0 to 99" "$reruns" '^(0|[1-9][0-9]?)$'
+whole "--rerun-wait is a whole number of seconds from 0 to 99999" "$rerun_wait" '^(0|[1-9][0-9]{0,4})$'
 need_number "$pr"
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "give the full 40-character head sha, not $sha"
 R=$(repo); b=$(branch); min=$(pkey min_checks 1); neutral=$(pkey neutral_squash no)
@@ -108,8 +126,41 @@ live() {
     printf '%s\n' "$states" | awk 'NR == FNR { w[$0] = 1; next } { s = $0; sub(/^[A-Z_]+ /, "", s); if (!(s in w)) print }' "$T/wo" -
   else printf '%s\n' "$states"; fi
 }
+# job_link <link>: "<run id> <job id>" when the link of a check is a job of GitHub Actions in this repository, else
+# nothing.
+lr=$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')
+job_link() {
+  _jl=$(printf '%s\n' "$1" | sed -n 's#^https://github\.com/\([^/]*/[^/]*\)/actions/runs/\([0-9][0-9]*\)/job/\([0-9][0-9]*\)\(?.*\)\{0,1\}$#\1 \2 \3#p')
+  [ -n "$_jl" ] && [ "$(printf '%s' "${_jl%% *}" | tr '[:upper:]' '[:lower:]')" = "$lr" ] || return 0
+  printf '%s\n' "${_jl#* }"
+}
+# read_links: the checks of the head as lines "<state><tab><name><tab><link>" in $T/links.
+read_links() {
+  _rc=0; kit_gh pr checks "$pr" -R "$R" --json name,state,link -q '.[] | "\(.state)\t\(.name)\t\(.link)"' >"$T/links" 2>"$T/err" || _rc=$?
+  case $_rc in 0|8) ;; *) die "could not read the links of the checks of $sha ($(head -1 "$T/err" | cut -c1-120)): try again. No merge" ;; esac
+}
+# unacquired <red lines>: every one of them is a check whose job of this head was cancelled with no runner and no step
+# (without_job in lib.sh), whatever state the check shows. Sets urun (the run ids, one a line) and unames (the checks).
+# Any other red check, a link that is no job of this repository, or a job that cannot be read: returns 1, and the
+# check stays red.
+unacquired() {
+  urun=; unames=
+  read_links
+  printf '%s\n' "$1" >"$T/red"
+  while IFS= read -r _l; do
+    _st=${_l%% *}; _n=${_l#* }
+    _lk=$(S=$_st N=$_n awk -F'\t' '$1 == ENVIRON["S"] && $2 == ENVIRON["N"] { print $3; exit }' "$T/links")
+    _ids=$(job_link "$_lk"); [ -n "$_ids" ] || return 1
+    _j=$(gh_read api "repos/$R/actions/jobs/${_ids#* }" -q "$job_fields" </dev/null) || return 1
+    without_job "$_n" CANCELLED "$_j" "$sha" "${_ids#* }" >/dev/null || return 1
+    urun="$urun${_ids% *}
+"; unames="$unames${unames:+, }\"$_n\""
+  done <"$T/red"
+  urun=$(printf '%s' "$urun" | sort -un)
+  [ -n "$urun" ]
+}
 never_ran="required check %s never ran on $sha: was the job renamed or removed? No merge"
-tries=0; settled=0
+tries=0; settled=0; rr=0
 while :; do
   head=$(field headRefOid)
   [ "$head" = "$sha" ] || die "the head is $head, not $sha: read the new head, then try again. No merge"
@@ -138,6 +189,19 @@ while :; do
     fi
     sleep "${KIT_WAIT:-30}"; continue
   fi
+  # A red check whose job never got a runner: its run is run again, and the checks are waited for once more.
+  red=$(live | grep -vE '^(SUCCESS|SKIPPED|NEUTRAL) ' || true)
+  if [ -n "$red" ] && unacquired "$red"; then
+    cmds=$(printf '%s\n' "$urun" | R=$R awk '{ printf "%sgh run rerun %s -R %s --failed", (NR > 1 ? "; " : ""), $0, ENVIRON["R"] }')
+    if [ "$dry" = 1 ]; then echo "dry-run: would run again the runs of $unames, which never got a runner ($cmds), then squash-merge $R#$pr at $sha once its checks are green"; exit 0; fi
+    [ "$rr" -lt "$reruns" ] || die "the checks $unames never got a runner, and their runs were run again $rr times, the limit (--reruns $reruns). Run them again later ($cmds), or name such a check that is not required with --without-check \"<name>=<reason>\". No merge"
+    rr=$((rr + 1))
+    say "the checks $unames never got a runner (cancelled with no runner and no step). Run again, $rr of $reruns: $cmds; the checks are read again in $rerun_wait seconds"
+    for u in $urun; do
+      kit_gh run rerun "$u" -R "$R" --failed >/dev/null || die "the run $u could not be run again: run it again by hand (gh run rerun $u -R $R --failed). No merge"
+    done
+    sleep "$rerun_wait"; tries=0; settled=0; continue
+  fi
   break
 done
 # without: what the comment on the pull request says of the checks passed without, "<name>" (<state>): <reason>.
@@ -148,9 +212,7 @@ else
   if [ -s "$T/wo" ]; then
     # Each named check, by its exact name: every line of it is cancelled or queued, and its link is a job of GitHub Actions in this
     # repository, for this head and this name, that is queued or was cancelled with no runner and no step.
-    _rc=0; kit_gh pr checks "$pr" -R "$R" --json name,state,link -q '.[] | "\(.state)\t\(.name)\t\(.link)"' >"$T/links" 2>"$T/err" || _rc=$?
-    case $_rc in 0|8) ;; *) die "could not read the links of the checks of $sha ($(head -1 "$T/err" | cut -c1-120)): try again. No merge" ;; esac
-    lr=$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')
+    read_links
     while IFS=$tab read -r n why; do
       N=$n awk -F'\t' '$2 == ENVIRON["N"]' "$T/links" >"$T/one"
       [ -s "$T/one" ] || die "\"$n\" is not a check on $sha: no merge"
@@ -158,9 +220,8 @@ else
       while IFS=$tab read -r st _ link; do
         case $st in CANCELLED|QUEUED|FAILURE) ;;
           *) die "\"$n\" is $st on $sha: --without-check passes only a check that is cancelled, queued or failed and never got a runner. No merge" ;; esac
-        job=$(printf '%s\n' "$link" | sed -n 's#^https://github\.com/\([^/]*/[^/]*\)/actions/runs/[0-9][0-9]*/job/\([0-9][0-9]*\)\(?.*\)\{0,1\}$#\1 \2#p')
-        { [ -n "$job" ] && [ "$(printf '%s' "${job% *}" | tr '[:upper:]' '[:lower:]')" = "$lr" ]; } ||
-          die "cannot show that \"$n\" never got a runner: its link is not a job of $R (${link:-no link}). No merge"
+        job=$(job_link "$link")
+        [ -n "$job" ] || die "cannot show that \"$n\" never got a runner: its link is not a job of $R (${link:-no link}). No merge"
         id=${job#* }
         j=$(gh_read api "repos/$R/actions/jobs/$id" -q "$job_fields" </dev/null) ||
           die "could not read the job of \"$n\" (repos/$R/actions/jobs/$id): try again. No merge"
@@ -171,7 +232,7 @@ else
       without="$without${without:+; }\"$n\" ($was): $why"
     done <"$T/wo.full"
   fi
-  red=$(live | grep -vE '^(SUCCESS|SKIPPED|NEUTRAL) ' || true)
+  # $red: the checks not green at the last read of the wait above.
   [ -z "$red" ] || { printf '%s\n' "$red" >&2; die "not green: no merge"; }
   pass=$(live | grep -c '^SUCCESS ' || true)
   [ -n "$reqs" ] || [ "$pass" -ge "$min" ] || die "$pass passing checks, fewer than $min: CI has not really run. No merge"
@@ -181,6 +242,7 @@ else
   passed="$pass checks passed${without:+, and without: $without}"
 fi
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($passed)"; exit 0; fi
+if [ "$wait_only" = 1 ]; then echo "green: $R#$pr at $sha ($passed)"; exit 0; fi
 # The record of the checks passed without comes before the merge call, so no merge happens without it.
 if [ -n "$without" ]; then
   comment_sure "$pr" "merge-when-green: merging $sha without the checks that are not required and never got a runner: $without" >/dev/null 2>&1 ||
