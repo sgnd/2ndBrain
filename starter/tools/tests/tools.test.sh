@@ -1622,6 +1622,13 @@ mpr 8 feat/r "Refs #1"
 t "sync-check: a merged pull request that refers to the issue of an open row names it and is in sync" 0 "in sync" sh "$tools/sync-check.sh"
 mpr 8 feat/r "Closes #1"
 t "sync-check: a merged pull request that closes the issue of an open row is reported" 1 "open-row-merged-pr AB02" sh "$tools/sync-check.sh"
+fx sync-partof
+mpr 8 feat/p "Part-of: AB01"
+t "sync-check: a merged Part-of pull request with the row still open is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-partof-issue
+t "sync-check: a row with an issue" 0 - sh "$tools/issue-for-row.sh" AB02
+mpr 8 feat/q "Part-of: #1"
+t "sync-check: a merged Part-of #n pull request with the row still open is in sync" 0 "in sync" sh "$tools/sync-check.sh"
 fx sync-rownone
 mpr 8 feat/n "$(printf 'Intro.\nRow: none, tooling only\n')"
 t "sync-check: a merged pull request with Row: none and a reason names a row, as ship.sh reads it" 0 "in sync" sh "$tools/sync-check.sh"
@@ -2553,7 +2560,7 @@ nb() { slug=${1#*/}; git checkout -q -b "$1" origin/main; echo "$1" >"file-$slug
 fx rf
 nb feat/rf0 "docs: add rf0"
 printf 'Row: none\n' >"$F/b1"; t "ship: 'Row: none' without a reason is refused" 1 "needs a reason" sh "$tools/ship.sh" "docs: add rf0" "$F/b1"
-printf 'Row: please\n' >"$F/b2"; t "ship: a Row: line that names nothing is refused" 1 "names no row ID and not 'none'" sh "$tools/ship.sh" "docs: add rf0" "$F/b2"
+printf 'Row: please\n' >"$F/b2"; t "ship: a Row: line that names nothing is refused" 1 "names no row ID (and a Row: line not 'none')" sh "$tools/ship.sh" "docs: add rf0" "$F/b2"
 printf 'Row: AB01\nRow: none, a chore\n' >"$F/b3"; t "ship: a row and 'none' together are refused" 1 "a row and 'none'" sh "$tools/ship.sh" "docs: add rf0" "$F/b3"
 printf 'Row: AB99 part\n' >"$F/b4"; t "ship: a part row that is not in the list is refused" 1 "names row AB99" sh "$tools/ship.sh" "docs: add rf0" "$F/b4"
 printf 'Row: AB01 part\n' >"$F/b5"; t "ship: 'Row: <ID> part' is accepted" 0 "row AB01 (part)" sh "$tools/ship.sh" "docs: add rf0" "$F/b5"
@@ -2601,6 +2608,45 @@ mkpr feat/ri "docs: add ri" "Row: AB01 part
 Closes #1"; P=$PR; PH=$H; mark
 t "land: a part row that its closed issue links stays part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
 absent "land: the linked issue does not mark the part row done" "row AB01: done"
+# Part-of: ships part of a row; the row and its issue stay open, and the text refers to the issue without closing it.
+fx partof
+t "partof: an issue linked to the row" 0 - sh "$tools/issue-for-row.sh" AB01
+git checkout -q -b feat/po origin/main; echo po >po.txt; git add po.txt; git commit -q -m "docs: add po"
+printf 'Part-of: AB01\nCloses #1\n' >"$F/bpc"
+t "ship: Part-of with Closes for that row's issue is refused" 1 "ships part of row AB01 and closes its issue demo/app#1" sh "$tools/ship.sh" "docs: add po" "$F/bpc" --dry-run
+printf 'Part-of: AB01\nRow: AB02\n' >"$F/bpd"
+t "ship: a Part-of row is a part row of the record" 0 "row AB02 row AB01 (part)" sh "$tools/ship.sh" "docs: add po" "$F/bpd" --dry-run
+printf 'Part-of: none\n' >"$F/bpn"
+t "ship: Part-of: none names no row" 1 "names no row ID" sh "$tools/ship.sh" "docs: add po" "$F/bpn" --dry-run
+printf 'Part-of: AB01\nRow: AB01\n' >"$F/bdp"
+t "ship: a row named as done and as part is refused" 1 "as done and as part" sh "$tools/ship.sh" "docs: add po" "$F/bdp" --dry-run
+git checkout -q main
+mkpr feat/pr "docs: add pr" "Part-of: AB01
+Refs #1"; P=$PR; PH=$H; mark
+t "land: a Part-of row is marked part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: a Part-of row is not done" "row AB01: done"
+t "land: the Part-of row links the pull request" 0 "Part done (2026-12-07): https://github.com/demo/app/pull/$P" grep '^| AB01' "$F/notes/gaps.md"
+t "land: the issue of a Part-of row stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
+# Where row IDs stay out of public text, "Part-of: #<n>" names the row by its issue.
+fx partof-issue
+printf '| `products.app.public_ids` | no |\n' >>"$KIT_ORG"
+t "partof-issue: an issue linked to the row" 0 - sh "$tools/issue-for-row.sh" AB01
+git checkout -q -b feat/pi origin/main; echo pi >pi.txt; git add pi.txt; git commit -q -m "docs: add pi"
+printf 'Part-of: #1\nCloses #1\n' >"$F/bic"
+t "ship: Part-of #n with Closes for that issue is refused" 1 "ships part of issue #1 and closes it" sh "$tools/ship.sh" "docs: add pi" "$F/bic" --dry-run
+printf 'Part-of: #7\n' >"$F/bin"
+"$KIT_GH" issue create -R demo/app -t second >/dev/null
+sed 's#^| AB01 |\(.*\)| demo/app\#1 |#| AB01 |\1| demo/app\#1 demo/app\#2 |#' "$F/notes/gaps.md" >"$F/g2" && mv "${F:?}/g2" "${F:?}/notes/gaps.md"
+printf 'Part-of: #1\nCloses #2\n' >"$F/bi2"
+t "ship: Part-of #n with Closes for another issue of that row is refused" 1 "closes its issue demo/app#2" sh "$tools/ship.sh" "docs: add pi" "$F/bi2" --dry-run
+t "ship: Part-of #n for an issue no row links is refused" 1 "which no row of" sh "$tools/ship.sh" "docs: add pi" "$F/bin" --dry-run
+git checkout -q main
+mkpr feat/pj "docs: add pj" "Part-of: #1
+Refs #1"; P=$PR; PH=$H; mark
+t "ship: the record names the part issue, no row ID" 0 "partissues=demo/app#1 " grep -h kit-ship "$STUB_DIR/pr/$P/comments"
+t "land: the row of a Part-of issue is marked part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: the row of a Part-of issue is not done" "row AB01: done"
+t "land: the Part-of issue stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
 # the squash text
 fx sq
 mkpr feat/s1 "docs: add s1" "Row: AB01
@@ -2976,7 +3022,7 @@ printf 'No row.\n' >"$F/bid"
 t "ship: public_ids no, a text that names nothing is told the right line" 1 "'Row: none, the public issue names the work'" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
 printf 'Row: none, the public issue names the work\n\nCloses #1\n' >"$F/bid"
 t "ship: public_ids no, the right line ships" 0 "SHIPPED demo/app#2" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
-t "ship: the record holds no row ID" 0 "rows= part= none=yes issues=demo/app#1" cat "$STUB_DIR/pr/2/comments"
+t "ship: the record holds no row ID" 0 "rows= part= none=yes partissues= issues=demo/app#1" cat "$STUB_DIR/pr/2/comments"
 V=2; VH=$(sha .); H=$VH; git checkout -q main; mark
 t "land: the row that the closed issue links is marked done" 0 "row AB01: done" sh "$tools/land.sh" "$V" "$VH"
 absent "land: it does not say that there is nothing to mark" "nothing to mark"

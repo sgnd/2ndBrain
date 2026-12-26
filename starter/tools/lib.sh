@@ -366,7 +366,7 @@ ids_public() {
 #   - a prefix of two or three letters (of products.<name>.prefix, or of an ID in the list, as rows.awk reads it),
 #     digits, and at most one lowercase letter (AB12, AB977 that no row has yet, ABC7b, A-MV1);
 #   - with a one-letter prefix, only an ID that is in the list (Q42b): words such as K8s, A11y, C2 or P1 are no IDs.
-# On a line where a word "Row:" stands, where ship.sh reads the rows from, the check is stricter: the letter case does
+# On a line where a word "Row:" or "Part-of:" stands, where ship.sh reads the rows from, the check is stricter: the letter case does
 # not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
 # It never runs blind: it stops when the list cannot be read, when products.<name>.prefix holds a value that is not one
 # to three capital letters, and when neither the prefix nor the list names a prefix.
@@ -394,7 +394,7 @@ id_lines() {
       if (one != "") { w = add(w, one); wu = add(wu, oneup) }
       re = "(^|[^A-Za-z0-9])(" w ")([^A-Za-z0-9]|$)"
       up = "(^|[^A-Z0-9])(" wu ")([^0-9]|$)" }
-    w != "" { l = $0; if (tolower(l) ~ /(^|[^a-z])row:/) { l = toupper(l); r = up } else r = re
+    w != "" { l = $0; if (tolower(l) ~ /(^|[^a-z])(row|part-of):/) { l = toupper(l); r = up } else r = re
       if (l ~ r) hits = hits (hits == "" ? "" : ",") NR }
     END { print hits }'
 }
