@@ -330,7 +330,7 @@ body_issues "$T/prbody" "$R" closing >"$T/closes"
 if [ -n "$rec_issues$rec_rows$rec_pi" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
 # "Part-of: #<n>": the rows that link a part issue of the record are part rows; the issue is not closed.
 for i in $rec_pi; do
-  rec_part="$rec_part $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), l, " "); for (k = 1; k <= n; k++) if (l[k] == tolower(i)) { print $1; break } }' "$T/rows" | tr '\n' ' ')"
+  rec_part="$rec_part $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), p, " "); for (k = 1; k <= n; k++) if (p[k] == tolower(i)) { print $1; break } }' "$T/rows" | tr '\n' ' ')"
 done
 # closed: the issue $i is closed, the read back of a close that failed (write_sure in lib.sh).
 # shellcheck disable=SC2329  # write_sure calls it

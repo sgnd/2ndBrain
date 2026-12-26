@@ -2636,7 +2636,7 @@ printf 'Part-of: #1\nCloses #1\n' >"$F/bic"
 t "ship: Part-of #n with Closes for that issue is refused" 1 "ships part of issue #1 and closes it" sh "$tools/ship.sh" "docs: add pi" "$F/bic" --dry-run
 printf 'Part-of: #7\n' >"$F/bin"
 "$KIT_GH" issue create -R demo/app -t second >/dev/null
-sed 's#^| AB01 |\(.*\)| demo/app\#1 |#| AB01 |\1| demo/app\#1 demo/app\#2 |#' "$F/notes/gaps.md" >"$F/g2" && mv "$F/g2" "$F/notes/gaps.md"
+sed 's#^| AB01 |\(.*\)| demo/app\#1 |#| AB01 |\1| demo/app\#1 demo/app\#2 |#' "$F/notes/gaps.md" >"$F/g2" && mv "${F:?}/g2" "${F:?}/notes/gaps.md"
 printf 'Part-of: #1\nCloses #2\n' >"$F/bi2"
 t "ship: Part-of #n with Closes for another issue of that row is refused" 1 "closes its issue demo/app#2" sh "$tools/ship.sh" "docs: add pi" "$F/bi2" --dry-run
 t "ship: Part-of #n for an issue no row links is refused" 1 "which no row of" sh "$tools/ship.sh" "docs: add pi" "$F/bin" --dry-run
