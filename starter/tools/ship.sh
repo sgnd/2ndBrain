@@ -91,6 +91,8 @@ if ! ids_public; then
   [ -z "$hit" ] || die "the text holds a row ID (line $hit), and $why"
 fi
 named=
+both=$(printf '%s\n%s\n' "$(form "done" | sort -u)" "$(form part | sort -u)" | sed '/^$/d' | sort | uniq -d | head -1)
+[ -z "$both" ] || die "the text names row $both as done and as part: pick one"
 for id in $(form "done") $(form part); do
   printf '%s\n' "$known" | grep -qx "$id" || die "the text names row $id, which is not in $(list_file)"
 done
@@ -121,6 +123,14 @@ for n in $(form partissue); do
   for c in $issues; do
     [ "$(printf '%s' "$c" | tr '[:upper:]' '[:lower:]')" != "$li" ] ||
       die "the text ships part of issue #$n and closes it: write 'Refs #$n', so the issue stays open with its row"
+  done
+  for id in $(rows | awk -F'\t' -v i="$li" '{ c = split(tolower($7), l, " "); for (k = 1; k <= c; k++) if (l[k] == i) print $1 }'); do
+    links=$(rows | awk -F'\t' -v id="$id" '$1 == id { print tolower($7); exit }')
+    for c in $issues; do
+      case " $links " in *" $(printf '%s' "$c" | tr '[:upper:]' '[:lower:]') "*)
+        die "the text ships part of the row of issue #$n and closes its issue $c: write 'Refs #${c#*#}', so the issue stays open with the row" ;;
+      esac
+    done
   done
   named="$named issue $i (part)"; partissues="$partissues${partissues:+,}$i"
 done
