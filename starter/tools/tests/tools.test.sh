@@ -1607,6 +1607,9 @@ mpr 8 feat/r "Refs #1"
 t "sync-check: a merged pull request that refers to the issue of an open row names it and is in sync" 0 "in sync" sh "$tools/sync-check.sh"
 mpr 8 feat/r "Closes #1"
 t "sync-check: a merged pull request that closes the issue of an open row is reported" 1 "open-row-merged-pr AB02" sh "$tools/sync-check.sh"
+fx sync-partof
+mpr 8 feat/p "Part-of: AB01"
+t "sync-check: a merged Part-of pull request with the row still open is in sync" 0 "in sync" sh "$tools/sync-check.sh"
 fx sync-rownone
 mpr 8 feat/n "$(printf 'Intro.\nRow: none, tooling only\n')"
 t "sync-check: a merged pull request with Row: none and a reason names a row, as ship.sh reads it" 0 "in sync" sh "$tools/sync-check.sh"
@@ -2586,6 +2589,23 @@ mkpr feat/ri "docs: add ri" "Row: AB01 part
 Closes #1"; P=$PR; PH=$H; mark
 t "land: a part row that its closed issue links stays part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
 absent "land: the linked issue does not mark the part row done" "row AB01: done"
+# Part-of: ships part of a row; the row and its issue stay open, and the text refers to the issue without closing it.
+fx partof
+t "partof: an issue linked to the row" 0 - sh "$tools/issue-for-row.sh" AB01
+git checkout -q -b feat/po origin/main; echo po >po.txt; git add po.txt; git commit -q -m "docs: add po"
+printf 'Part-of: AB01\nCloses #1\n' >"$F/bpc"
+t "ship: Part-of with Closes for that row's issue is refused" 1 "ships part of row AB01 and closes its issue demo/app#1" sh "$tools/ship.sh" "docs: add po" "$F/bpc" --dry-run
+printf 'Part-of: AB01\nRow: AB02\n' >"$F/bpd"
+t "ship: a Part-of row is a part row of the record" 0 "row AB02 row AB01 (part)" sh "$tools/ship.sh" "docs: add po" "$F/bpd" --dry-run
+printf 'Part-of: none\n' >"$F/bpn"
+t "ship: Part-of: none names no row" 1 "names no row ID" sh "$tools/ship.sh" "docs: add po" "$F/bpn" --dry-run
+git checkout -q main
+mkpr feat/pr "docs: add pr" "Part-of: AB01
+Refs #1"; P=$PR; PH=$H; mark
+t "land: a Part-of row is marked part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: a Part-of row is not done" "row AB01: done"
+t "land: the Part-of row links the pull request" 0 "Part done (2026-12-07): https://github.com/demo/app/pull/$P" grep '^| AB01' "$F/notes/gaps.md"
+t "land: the issue of a Part-of row stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
 # the squash text
 fx sq
 mkpr feat/s1 "docs: add s1" "Row: AB01

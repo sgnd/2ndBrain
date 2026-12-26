@@ -8,7 +8,9 @@
 #   - a commit that fails check-commits.sh (author, subject pattern, private text in a public repository);
 #   - a title that does not match org.subject_pattern;
 #   - a text that names no row and no issue. A row is named on a line "Row: AB12" (finishes the row), "Row: AB12 part"
-#     (part of the row; the row stays open) or "Row: none, <reason>" (the work has no row); a row must be in the list.
+#     (part of the row; the row stays open), "Part-of: AB12" (the same, and the row's issues stay open too, so a text
+#     that closes an issue of that row is refused: it says "Refs #<n>") or "Row: none, <reason>" (the work has no
+#     row); a row must be in the list.
 #     With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read), a "Row:" line
 #     that holds a row ID is refused, so the ID reaches neither the text nor the ship record: write
 #     "Row: none, the public issue names the work" and "Closes #<n>". land.sh marks the rows that link that issue.
@@ -55,19 +57,20 @@ sh "$kit_dir/check-commits.sh" "origin/$b..HEAD" >/dev/null || die "a commit fai
 pattern=$(org org.subject_pattern '^[a-z][a-z0-9/-]*: [^ ]')
 printf '%s\n' "$title" | grep -qE "$pattern" || die "the title does not match $pattern: $title"
 known=$(rows | cut -f1)
-# row_forms <file>: one line per fact of the "Row:" lines, tab separated: "done <ID>", "part <ID>" (the ID is
-# followed by "part"), "none <reason>" ("Row: none, <reason>") or "bad <text>" (a Row: line that names nothing).
+# row_forms <file>: one line per fact of the "Row:" and "Part-of:" lines, tab separated: "done <ID>", "part <ID>" (the
+# ID is followed by "part"), "partof <ID>" (on a Part-of: line; form part lists these too), "none <reason>"
+# ("Row: none, <reason>") or "bad <text>" (a line that names nothing; "Part-of: none" names nothing).
 row_forms() {
-  tr -d '\r' <"$1" | grep -iE '^Row:' | awk '{
-    l = $0; sub(/^[Rr][Oo][Ww]: */, "", l); k = 0
-    if (tolower(l) ~ /^none([,;. ]|$)/) { r = l; sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", r); print "none\t" r; next }
+  tr -d '\r' <"$1" | grep -iE '^(Row|Part-of):' | awk '{
+    l = $0; po = (tolower(l) ~ /^part-of:/); sub(/^[^:]*: */, "", l); k = 0
+    if (!po && tolower(l) ~ /^none([,;. ]|$)/) { r = l; sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", r); print "none\t" r; next }
     s = l; gsub(/[,;. ]+/, " ", s); n = split(s, w, " ")
-    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) { part = (tolower(w[i + 1]) == "part"); print (part ? "part" : "done") "\t" w[i]; k++ }
+    for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) { part = (tolower(w[i + 1]) == "part"); print (po ? "partof" : part ? "part" : "done") "\t" w[i]; k++ }
     if (!k) print "bad\t" $0 }' || true
 }
 forms=$(row_forms "$body")
-form() { printf '%s\n' "$forms" | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
-[ -z "$(form bad)" ] || die "the Row: line names no row ID and not 'none': $(form bad | head -1)"
+form() { printf '%s\n' "$forms" | awk -F'\t' -v k="$1" '$1 == k || (k == "part" && $1 == "partof") { print $2 }'; }
+[ -z "$(form bad)" ] || die "the Row: or Part-of: line names no row ID (and a Row: line not 'none'): $(form bad | head -1)"
 none=$(form none | head -1); hasnone=no
 if printf '%s\n' "$forms" | grep -q '^none'; then
   hasnone=yes
@@ -98,6 +101,15 @@ for i in $(body_issues "$body" "$R" closing); do
   [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ] || die "the text closes an issue of another repository ($i): the kit closes only issues of $R"
   issues="$issues $i"
 done
+# A row on a Part-of: line stays open, and so do its issues: closing one of them says the opposite.
+for id in $(form partof); do
+  links=$(rows | awk -F'\t' -v id="$id" '$1 == id { print tolower($7); exit }')
+  for i in $issues; do
+    case " $links " in *" $(printf '%s' "$i" | tr '[:upper:]' '[:lower:]') "*)
+      die "the text ships part of row $id and closes its issue $i: write 'Refs #${i#*#}', so the issue stays open with the row" ;;
+    esac
+  done
+done
 rowlist=$(form "done" | sort -u | tr '\n' ',' | sed 's/,$//')
 partlist=$(form part | sort -u | tr '\n' ',' | sed 's/,$//')
 # products.<name>.row_required_from (YYYY-MM-DD): from that day a text without a Row: line is refused, before it
@@ -107,7 +119,7 @@ case $from in
   ''|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
   *) die "products.$(product).row_required_from is \"$from\": write a date as YYYY-MM-DD" ;;
 esac
-if [ -n "$from" ] && ! grep -qiE '^Row:' "$body"; then
+if [ -n "$from" ] && ! grep -qiE '^(Row|Part-of):' "$body"; then
   if [ "$(printf '%s\n%s\n' "$from" "$(today)" | sort | head -1)" = "$from" ]; then
     die "the text has no 'Row: <ID>' line, required since $from (write 'Row: none, <reason>' for work without a row): no push"
   fi

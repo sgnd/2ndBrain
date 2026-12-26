@@ -13,8 +13,8 @@
 #                           (only the issues of this repository are read: an issue of another repository is never
 #                           known as closed or open, and the "in sync" line says how many rows link one)
 #   issue-without-row       an open issue that no row links and whose title names no row
-#   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" only links it), the
-#                           row is still open and does not record that pull request (its address with this owner and
+#   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" and "Part-of: <ID>" only link
+#                           it), the row is still open and does not record that pull request (its address with this owner and
 #                           repository, in any letter case: the same number in another repository is another one)
 #   merged-pr-without-row   a merged pull request names no row, no issue of a row and no "Row: none, <reason>" line, as
 #                           ship.sh reads it (only pull requests above products.<name>.since_pr, the last one before you
@@ -228,13 +228,18 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
   FILENAME == ARGV[1] { bare($1, $6); bare($1, $4); n[$1]++; st[$1] = $2; lnk[$1] = $7; stat[$1] = $4; nlk = split($7, ls, " "); for (q = 1; q <= nlk; q++) byissue[tolower(ls[q])] = $1; next }
   FILENAME == ARGV[2] { k = tolower(R "#" $1); ist[k] = $2; ttl[k] = $3; shown[k] = R "#" $1; next }
   {
-    pr = $1; body = $2; named = ""; noneok = 0
+    pr = $1; body = $2; named = ""; noneok = 0; partok = 0
     # The lines of the text are joined with the unit separator (character 31). "Row: none, <reason>" on a line of its
     # own, with a reason on that line, is the statement that the work has no row (the same reading as ship.sh).
     nl = split(body, ln, sprintf("%c", 31)); gsub(sprintf("%c", 31), " ", body)
     for (q = 1; q <= nl; q++) if (match(ln[q], /^[Rr][Oo][Ww]: */)) {
       l = substr(ln[q], RSTART + RLENGTH)
       if (tolower(l) ~ /^none([,;. ]|$)/) { sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", l); if (l != "") noneok = 1 }
+    }
+    # "Part-of: <IDs>" ships part of a row, which stays open: the pull request names the row, and an open row is no finding.
+    for (q = 1; q <= nl; q++) if (tolower(ln[q]) ~ /^part-of:/) {
+      l = ln[q]; sub(/^[^:]*: */, "", l); gsub(/[,;. ]+/, " ", l); np = split(l, pw, " ")
+      for (k = 1; k <= np; k++) if (pw[k] in st) partok = 1
     }
     t = body
     # The word after "Row:" runs over every letter, digit and hyphen (the characters of an ID), so "Q42bc" is no row Q42b. It names
@@ -252,7 +257,7 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
       if (st[id] != "done" && st[id] != "dropped" && tolower(stat[id]) !~ ("github[.]com/" rr "/pull/" pr "([^0-9]|$)"))
         print "open-row-merged-pr\t" id "\tpull request #" pr " merged; the row is still open" >> OUT
     }
-    if (!hit && !noneok && pr + 0 > since + 0) print "merged-pr-without-row\t#" pr "\tnames no row and no issue of a row" >> OUT
+    if (!hit && !noneok && !partok && pr + 0 > since + 0) print "merged-pr-without-row\t#" pr "\tnames no row and no issue of a row" >> OUT
   }
   END {
     for (id in n) {

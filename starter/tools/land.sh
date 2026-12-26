@@ -80,7 +80,8 @@
 #      rows that link those issues (by any of the issues in their links), are marked done with the pull request
 #      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
-#      The rows the record names as "part" are marked part done and stay open.
+#      The rows the record names as "part" ("Row: AB12 part" or "Part-of: AB12") are marked part done with the pull
+#      request address and stay open (for a Part-of: row ship.sh refuses a text that closes one of its issues).
 #   After the merge it prints one line with the open Dependabot alerts of the repository by severity, or "unknown" when
 #   they are off or cannot be read (alerts_line in lib.sh). It only reports: it never holds a merge or changes the exit.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
