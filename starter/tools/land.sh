@@ -81,7 +81,7 @@
 #      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
 #      The rows the record names as "part" ("Row: AB12 part" or "Part-of: AB12") are marked part done with the pull
-#      request address and stay open (for a Part-of: row ship.sh refuses a text that closes one of its issues).
+#      request address and stay open, and so do the rows that link an issue on a "Part-of: #<n>" line (for a Part-of: row ship.sh refuses a text that closes one of its issues).
 #   After the merge it prints one line with the open Dependabot alerts of the repository by severity, or "unknown" when
 #   they are off or cannot be read (alerts_line in lib.sh). It only reports: it never holds a merge or changes the exit.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
@@ -132,13 +132,14 @@ if [ -z "$rec" ]; then
   prev=$(awk -F'\t' -v me="$me" 'me == $1 && index($2, "kit-ship: head=") == 1 { l = $2 } END { print l }' "$T/comments" | sed -n 's/^kit-ship: head=\([0-9a-f]*\) .*/\1/p')
   [ -z "$prev" ] || no "the ship record is for an earlier head ($prev), not $sha: run ship.sh again on the branch of the pull request (it checks the new head and posts a record for it, without a second pull request), then land.sh; when ship.sh refuses that head, see docs/adopt.md, \"When ship.sh refuses a new head\""
 fi
-rec_rows=; rec_part=; rec_none=no; rec_issues=; rec_body=
+rec_rows=; rec_part=; rec_pi=; rec_none=no; rec_issues=; rec_body=
 if [ -n "$rec" ]; then
   rec_body=$(printf '%s\n' "$rec" | sed -n 's/.* body=\([^ ]*\).*/\1/p')
   rec_rows=$(printf '%s\n' "$rec" | sed -n 's/.* rows=\([^ ]*\).*/\1/p' | tr ',' ' ')
   rec_part=$(printf '%s\n' "$rec" | sed -n 's/.* part=\([^ ]*\).*/\1/p' | tr ',' ' ')
   rec_none=$(printf '%s\n' "$rec" | sed -n 's/.* none=\([^ ]*\).*/\1/p')
   rec_issues=$(printf '%s\n' "$rec" | sed -n 's/.* issues=\(.*\)$/\1/p')
+  rec_pi=$(printf '%s\n' "$rec" | sed -n 's/.* partissues=\([^ ]*\).*/\1/p' | tr ',' ' ')
   now_body=$(printf '%s' "$(cat "$T/prbody")" | sha256)
   if [ "$now_body" != "$rec_body" ]; then
     echo "NOTE: the text of the pull request changed after ship: the plan follows the ship record (rows: ${rec_rows:-none}${rec_part:+; part: $rec_part}; issues: ${rec_issues:-none}), not the text; an issue the text no longer closes stays open"
@@ -326,7 +327,11 @@ fi
 # The issues the text closes now: the record bounds what is closed, the text can only take an issue out.
 body_issues "$T/prbody" "$R" closing >"$T/closes"
 : >"$T/rows"
-if [ -n "$rec_issues$rec_rows" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
+if [ -n "$rec_issues$rec_rows$rec_pi" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
+# "Part-of: #<n>": the rows that link a part issue of the record are part rows; the issue is not closed.
+for i in $rec_pi; do
+  rec_part="$rec_part $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), l, " "); for (k = 1; k <= n; k++) if (l[k] == tolower(i)) { print $1; break } }' "$T/rows" | tr '\n' ' ')"
+done
 # closed: the issue $i is closed, the read back of a close that failed (write_sure in lib.sh).
 # shellcheck disable=SC2329  # write_sure calls it
 closed() { [ "$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null)" = CLOSED ]; }

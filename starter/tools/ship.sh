@@ -9,7 +9,8 @@
 #   - a title that does not match org.subject_pattern;
 #   - a text that names no row and no issue. A row is named on a line "Row: AB12" (finishes the row), "Row: AB12 part"
 #     (part of the row; the row stays open), "Part-of: AB12" (the same, and the row's issues stay open too, so a text
-#     that closes an issue of that row is refused: it says "Refs #<n>") or "Row: none, <reason>" (the work has no
+#     that closes an issue of that row is refused: it says "Refs #<n>"; where row IDs stay out of public text,
+#     "Part-of: #<n>" names the row by its issue <n>, and closing that issue is refused) or "Row: none, <reason>" (the work has no
 #     row); a row must be in the list.
 #     With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read), a "Row:" line
 #     that holds a row ID is refused, so the ID reaches neither the text nor the ship record: write
@@ -26,7 +27,7 @@
 # pushes, opens no second pull request, and posts a record for the new head, which land.sh needs. When it refuses that
 # head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
-# "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> issues=<owner/repo#n ...>". land.sh trusts the rows and
+# "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> partissues=<owner/repo#n,...> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.
 # The push, the new pull request and the ship record are writes: one that fails or times out is read back first (the
 # branch on origin, the pull request of the branch, your comments with that record) and made again only when it did not
@@ -59,12 +60,13 @@ printf '%s\n' "$title" | grep -qE "$pattern" || die "the title does not match $p
 known=$(rows | cut -f1)
 # row_forms <file>: one line per fact of the "Row:" and "Part-of:" lines, tab separated: "done <ID>", "part <ID>" (the
 # ID is followed by "part"), "partof <ID>" (on a Part-of: line; form part lists these too), "none <reason>"
-# ("Row: none, <reason>") or "bad <text>" (a line that names nothing; "Part-of: none" names nothing).
+# ("Row: none, <reason>"), "partissue <n>" ("Part-of: #<n>", the form where row IDs stay out of public text) or "bad <text>" (a line that names nothing; "Part-of: none" names nothing).
 row_forms() {
   tr -d '\r' <"$1" | grep -iE '^(Row|Part-of):' | awk '{
     l = $0; po = (tolower(l) ~ /^part-of:/); sub(/^[^:]*: */, "", l); k = 0
     if (!po && tolower(l) ~ /^none([,;. ]|$)/) { r = l; sub(/^[Nn][Oo][Nn][Ee][,;. ]*/, "", r); print "none\t" r; next }
     s = l; gsub(/[,;. ]+/, " ", s); n = split(s, w, " ")
+    if (po) for (i = 1; i <= n; i++) if (w[i] ~ /^#[0-9]+$/) { print "partissue\t" substr(w[i], 2); k++ }
     for (i = 1; i <= n; i++) if (w[i] ~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) { part = (tolower(w[i + 1]) == "part"); print (po ? "partof" : part ? "part" : "done") "\t" w[i]; k++ }
     if (!k) print "bad\t" $0 }' || true
 }
@@ -75,7 +77,7 @@ none=$(form none | head -1); hasnone=no
 if printf '%s\n' "$forms" | grep -q '^none'; then
   hasnone=yes
   [ -n "$none" ] || die "'Row: none' needs a reason: write 'Row: none, <reason>'"
-  [ -z "$(form "done")$(form part)" ] || die "the text names a row and 'none': pick one"
+  [ -z "$(form "done")$(form part)$(form partissue)" ] || die "the text names a row and 'none': pick one"
 fi
 # Row IDs that stay private: no ID in the title or anywhere in the text (id_lines in lib.sh), also not on a Row: line
 # or in the reason after "none". An ID on a Row: line that id_lines does not know is not in the list, refused below.
@@ -109,6 +111,18 @@ for id in $(form partof); do
       die "the text ships part of row $id and closes its issue $i: write 'Refs #${i#*#}', so the issue stays open with the row" ;;
     esac
   done
+done
+# "Part-of: #<n>": the rows that link issue <n> of this repository are part rows; the issue stays open with them.
+partissues=
+for n in $(form partissue); do
+  i="$R#$n"; li=$(printf '%s' "$i" | tr '[:upper:]' '[:lower:]')
+  rows | awk -F'\t' -v i="$li" '{ c = split(tolower($7), l, " "); for (k = 1; k <= c; k++) if (l[k] == i) f = 1 } END { exit !f }' ||
+    die "the text ships part of issue #$n, which no row of $(list_file) links"
+  for c in $issues; do
+    [ "$(printf '%s' "$c" | tr '[:upper:]' '[:lower:]')" != "$li" ] ||
+      die "the text ships part of issue #$n and closes it: write 'Refs #$n', so the issue stays open with its row"
+  done
+  named="$named issue $i (part)"; partissues="$partissues${partissues:+,}$i"
 done
 rowlist=$(form "done" | sort -u | tr '\n' ',' | sed 's/,$//')
 partlist=$(form part | sort -u | tr '\n' ',' | sed 's/,$//')
@@ -145,7 +159,7 @@ if [ -z "$pr" ]; then
 else
   say "pull request #$pr is open already: a new ship record for $sha (its title and text stay as they are)"
 fi
-record="kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist part=$partlist none=$hasnone issues=${issues# }"
+record="kit-ship: head=$sha body=$(printf '%s' "$(cat "$body")" | sha256) rows=$rowlist part=$partlist none=$hasnone partissues=$partissues issues=${issues# }"
 comment_sure "$pr" "$record" >/dev/null ||
   die "pull request #$pr is open, but its ship record could not be posted (three tries, each read back): run ship.sh again on $cur"
 echo "SHIPPED $R#$pr at $sha for:$named"

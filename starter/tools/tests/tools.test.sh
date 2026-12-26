@@ -1610,6 +1610,10 @@ t "sync-check: a merged pull request that closes the issue of an open row is rep
 fx sync-partof
 mpr 8 feat/p "Part-of: AB01"
 t "sync-check: a merged Part-of pull request with the row still open is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+fx sync-partof-issue
+t "sync-check: a row with an issue" 0 - sh "$tools/issue-for-row.sh" AB02
+mpr 8 feat/q "Part-of: #1"
+t "sync-check: a merged Part-of #n pull request with the row still open is in sync" 0 "in sync" sh "$tools/sync-check.sh"
 fx sync-rownone
 mpr 8 feat/n "$(printf 'Intro.\nRow: none, tooling only\n')"
 t "sync-check: a merged pull request with Row: none and a reason names a row, as ship.sh reads it" 0 "in sync" sh "$tools/sync-check.sh"
@@ -2606,6 +2610,22 @@ t "land: a Part-of row is marked part done" 0 "row AB01: part done" sh "$tools/l
 absent "land: a Part-of row is not done" "row AB01: done"
 t "land: the Part-of row links the pull request" 0 "Part done (2026-12-07): https://github.com/demo/app/pull/$P" grep '^| AB01' "$F/notes/gaps.md"
 t "land: the issue of a Part-of row stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
+# Where row IDs stay out of public text, "Part-of: #<n>" names the row by its issue.
+fx partof-issue
+printf '| `products.app.public_ids` | no |\n' >>"$KIT_ORG"
+t "partof-issue: an issue linked to the row" 0 - sh "$tools/issue-for-row.sh" AB01
+git checkout -q -b feat/pi origin/main; echo pi >pi.txt; git add pi.txt; git commit -q -m "docs: add pi"
+printf 'Part-of: #1\nCloses #1\n' >"$F/bic"
+t "ship: Part-of #n with Closes for that issue is refused" 1 "ships part of issue #1 and closes it" sh "$tools/ship.sh" "docs: add pi" "$F/bic" --dry-run
+printf 'Part-of: #7\n' >"$F/bin"
+t "ship: Part-of #n for an issue no row links is refused" 1 "which no row of" sh "$tools/ship.sh" "docs: add pi" "$F/bin" --dry-run
+git checkout -q main
+mkpr feat/pj "docs: add pj" "Part-of: #1
+Refs #1"; P=$PR; PH=$H; mark
+t "ship: the record names the part issue, no row ID" 0 "partissues=demo/app#1 " grep -h kit-ship "$STUB_DIR/pr/$P/comments"
+t "land: the row of a Part-of issue is marked part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: the row of a Part-of issue is not done" "row AB01: done"
+t "land: the Part-of issue stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
 # the squash text
 fx sq
 mkpr feat/s1 "docs: add s1" "Row: AB01

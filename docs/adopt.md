@@ -160,7 +160,7 @@ You run the tools by path, from inside your product repository. The kit is never
      and `start-branch.sh` warns when the disk of the checkout has less than `org.min_free_gb` free (default 15 GB;
      `0` never warns). The warning never stops it.
    - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
-     open (`Part-of: AP01` says the same on a line of its own; the text then says `Refs #<n>`, never `Closes #<n>`, for that row's issue), `Row: none, <reason>` says the work has no row. To make the line a habit, set
+     open (`Part-of: AP01` says the same on a line of its own; the text then says `Refs #<n>`, never `Closes #<n>`, for that row's issue; with `public_ids no` write `Part-of: #<n>`, the row's issue), `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
      `Row:` line; before it, it only warns.
    - For a public repository whose pull request text should not enter the history, set
