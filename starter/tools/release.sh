@@ -51,6 +51,9 @@
 #     '"Dependabot alerts" (<reason>)', and the RELEASED line names it. --without-alerts when the alerts could be read is
 #     refused (the check ran: leave it out). With release_entry workflow --finish takes it too, for the Not run line of a
 #     draft it publishes; it reads no alerts. In a public repository a reason that holds private text is refused.
+#   - a commit whose own pre-tag check fails: scripts/pre-tag-check.sh, when the commit has it, runs as
+#     "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit, also with --dry-run, and its output is said.
+#     No such file: one line says so, and the tool goes on.
 # Right before the push the new tag is read back: when it does not name that commit it is deleted and nothing is pushed.
 # Who writes the release entry: products.<name>.release_entry, tool (the default) or workflow.
 #   tool: release.sh writes it, titled with the tag alone. With assets, it writes checksums.txt (SHA-256) and attaches it
@@ -733,6 +736,23 @@ if [ "$rw" = yes ]; then
 $wl
 EOF
   [ -n "$ok" ] || die "no ready review of pull request #$wn records the walk on its head $wh$why: post one with a line \"Walk: <the flows walked and the edge cases> on $wh\" (post-review.sh), or set products.$(product).require_walk to no"
+fi
+# The pre-tag check of the repository: scripts/pre-tag-check.sh in the commit to tag, run as
+# "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit (a detached worktree, removed after). It holds
+# what only the repository knows, such as an install script that must name the new version: a tag that its own release
+# workflow refuses later cannot be taken back (a module proxy keeps it). A check that fails stops the tag, with its
+# output; a repository without one is said in one line.
+pc=scripts/pre-tag-check.sh
+if git cat-file -e "$target:$pc" 2>/dev/null; then
+  git worktree add -q --detach "$T/pretag" "$target" 2>/dev/null || die "cannot check out $target to run $pc: no tag"
+  pcr=0; pco=$(cd "$T/pretag" && sh "$pc" "$v" 2>&1) || pcr=$?
+  git worktree remove --force "$T/pretag" 2>/dev/null || true
+  [ "$pcr" = 0 ] || die "the pre-tag check $pc refused $v at $target (exit $pcr):
+$pco
+Fix it on $b first. No tag"
+  say "the pre-tag check $pc passed for $v"
+else
+  say "no pre-tag check ($pc) in $target: none run"
 fi
 if [ "$dry" = 1 ]; then
   [ -z "$wol" ] || echo "dry-run: the notes written get the line: Not run: $(joined "$wol")"

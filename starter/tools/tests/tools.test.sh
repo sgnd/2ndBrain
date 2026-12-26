@@ -686,7 +686,22 @@ printf 'Evidence:completed:success:2:schedule\n' >"$STUB_DIR/runs/$H0"
 t "release: a head with only scheduled runs has no CI run" 1 "no CI run on main at $H0 but scheduled runs and runs started by hand: no tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse origin/main)"
 t "release: a dry run tags nothing" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: a head without a pre-tag check is said in one line" "no pre-tag check (scripts/pre-tag-check.sh) in $(git rev-parse origin/main): none run"
 t "release: the dry run made no tag" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
+# The pre-tag check of the repository: scripts/pre-tag-check.sh in the commit to tag, given the version.
+mkdir -p scripts; printf 'grep -qx "NEWEST=$1" install.sh || { echo "install.sh does not name $1 as NEWEST"; exit 4; }\n' >scripts/pre-tag-check.sh
+echo NEWEST=v0.0.9 >install.sh; git add scripts install.sh; git commit -q -m "chore: pre-tag check"; git push -q origin HEAD:main
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
+t "release: a failing pre-tag check stops the dry run, with its output" 1 "install.sh does not name v0.1.0 as NEWEST" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it names the check and its exit" "the pre-tag check scripts/pre-tag-check.sh refused v0.1.0 at $(git rev-parse HEAD) (exit 4)"
+t "release: a failing pre-tag check stops the tag" 1 "install.sh does not name v0.1.0 as NEWEST" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: nothing was tagged after the refused check" 1 - git --git-dir="$STUB_BARE" rev-parse -q --verify refs/tags/v0.1.0
+t "release: the check's checkout is gone" 0 - sh -c "! git worktree list | grep -q pretag"
+echo NEWEST=v0.1.0 >install.sh; git commit -q -am "chore: newest v0.1.0"; git push -q origin HEAD:main
+echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
+echo NEWEST=v0.0.1 >install.sh
+t "release: the check runs on the commit to tag, not on the files here" 0 "the pre-tag check scripts/pre-tag-check.sh passed for v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+git checkout -q install.sh
 echo bin >"$F/app-linux"
 : >"$STUB_DIR/lag"
 t "release: tags, writes the entry with checksums, also when GitHub is slow to show the entry" 0 "RELEASED v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$F/app-linux"
