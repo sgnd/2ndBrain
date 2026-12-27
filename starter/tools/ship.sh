@@ -22,7 +22,10 @@
 #   - a text that closes an issue of another repository;
 #   - with products.<name>.require_skills_line = yes, a text without a line "Skills read: <names>" (the check of
 #     land.sh, skills_check in lib.sh), so a pull request that land.sh would hold is not opened;
-#   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate).
+#   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate);
+#   - in a public repository, a word that describes a fault in the title, the text, the branch name or a commit
+#     message of the branch (check-neutral.sh holds the words): GitHub keeps every old title in the public timeline,
+#     so the detail goes in the private issue. A false positive passes with KIT_NEUTRAL_OK=<reason>, printed.
 # Run it again on a branch whose pull request is open (after a commit pushed for a review fix): it checks the new head,
 # pushes, opens no second pull request, and posts a record for the new head, which land.sh needs. When it refuses that
 # head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
@@ -152,7 +155,11 @@ fi
 [ -n "$named" ] || die "the text names no row and no issue: add a line $rowhint or 'Closes #<n>'"
 # The rule land.sh holds the text to, so a pull request that cannot land is not opened.
 why=$(skills_check "$body") || die "$why"
-if [ "$(visibility)" = public ]; then private_check "$body"; private_names "$title" "$cur"; fi
+if [ "$(visibility)" = public ]; then
+  private_check "$body"; private_names "$title" "$cur"
+  sh "$kit_dir/check-neutral.sh" --name "$title" --name "$cur" --file "$body" --commits "origin/$b..HEAD" >&2 ||
+    die "a word that describes a fault would be public: see the lines above"
+fi
 sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request in $R for:$named"; exit 0; fi
 # Each write that fails is read back first and made again only when it did not take place (write_sure in lib.sh).

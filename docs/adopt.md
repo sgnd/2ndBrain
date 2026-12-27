@@ -443,6 +443,16 @@ compressed files and other binary files, and private facts that hold no word you
 read. The CI snippets above pass `--fail-on-binary`, so a binary file fails the gate; if your repository really holds
 images, name them with `--allow-binary '<regex of the paths>'`. Its header says the same. Of a symbolic link it reads the text of the target too, because git publishes that text.
 
+A fix is worded neutrally from its first push. GitHub keeps every old title of a pull request in its public timeline,
+readable without sign-in, so renaming it later does not hide it. In a public repository `ship.sh` runs
+`check-neutral.sh` on the title, the text, the branch name and every commit message of the branch, and refuses a word
+that describes a fault (`security`, `vulnerab*`, `exploit*`, `CVE-`, `inject*`, `XSS`, `CSRF`, `SSRF`, `RCE`,
+`bypass*`, `privilege escalation`, `path traversal`, `overflow`, `leak*`, `unauthori*`, `auth bypass`,
+`sandbox escape`, `secret exposed`; the header of `check-neutral.sh` holds the list). Name what the change does
+(`reader: check the length of a header`) and put the detail in the private issue. A false positive, such as the CSS
+property `overflow`, passes for one run with `KIT_NEUTRAL_OK="<reason>" sh $KIT/tools/ship.sh ...`; the run prints
+the hits and the reason. The gate reads words only: it cannot see a fault described in other words.
+
 ## Take updates
 
 Your workspace holds copies: the skills in your skills folder (for example `~/.claude/skills`) and the templates you
@@ -561,7 +571,7 @@ branch:
 | `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main -m "<area>: merge main"` (a subject `check-commits.sh` passes; git's own "Merge remote-tracking branch ..." does not), run your checks again, then `ship.sh` |
 | `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
 | `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
-| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
+| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
 
 A new branch for a commit that fails the checks, with `<old>` the branch of the refused pull request:
 
