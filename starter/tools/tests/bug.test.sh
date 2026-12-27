@@ -88,8 +88,8 @@ t "label: a missing label is created" 1 "demo/app: created the label bug" bl
 present "label: a label in place is left" "demo/web: the label bug is in place"
 present "label: a label that differs, whatever its letter case, is reported" "demo/app-cloud: the label Bug differs (colour ff0000"
 if grep -q "^create demo/app bug d73a4a $wdesc\$" "$S/calls"; then ok=$((ok + 1)); else fail "label: created with the colour and description"; fi
-if grep -q "demo/app-cloud" "$S/calls"; then fail "label: a label that differs is not changed without --fix"; else ok=$((ok + 1)); fi
-if grep -c . "$S/calls" | grep -qx 1; then ok=$((ok + 1)); else fail "label: a second run creates nothing again"; fi
+if grep -q "^edit demo/app-cloud" "$S/calls"; then fail "label: a label that differs is not changed without --fix"; else ok=$((ok + 1)); fi
+if grep -c "^create demo/app bug " "$S/calls" | grep -qx 1; then ok=$((ok + 1)); else fail "label: a second run creates nothing again"; fi
 t "label: --fix with --dry-run changes nothing" 0 "dry-run: demo/app-cloud: would set" bl --fix --dry-run
 t "label: --fix sets the colour and description, keeping the name" 0 "demo/app-cloud: set the colour and description of the label Bug" bl --fix
 if grep -q "^edit demo/app-cloud Bug d73a4a $wdesc\$" "$S/calls"; then ok=$((ok + 1)); else fail "label: edited by its own name"; fi
@@ -105,6 +105,20 @@ t "label: --product on a key not in the file fails" 1 "no products.nope.repo row
 t "label: a repository that cannot be read fails" 1 "demo/web: cannot read the labels" bl
 present "label: the others are still done" "demo/app: the label bug is in place"
 t "label: --repo works on a repository outside the file" 0 "demo/other: created the label bug" bl --repo demo/other
+# The labels for severity, platform, area and deliverable: one colour each, the same rules as bug.
+for l in "severity: high b60205" "severity: medium d93f0b" "severity: low fbca04" "platform: macos 1d76db" "platform: ios 1d76db" \
+    "area: pay 5319e7" "area: sign-in 5319e7" "area: plan 5319e7" "deliverable: cli 0e8a16" "deliverable: app 0e8a16" \
+    "deliverable: site 0e8a16" "deliverable: cloud 0e8a16"; do
+  if grep -q "^create demo/other $l " "$S/calls"; then ok=$((ok + 1)); else fail "label: creates $l"; fi
+done
+t "label: a second run finds every label in place" 0 "demo/other: the label severity: low is in place" bl --repo demo/other
+printf 'severity: LOW\tffffff\tmine\n' >"$S/labels/demo_more"
+t "label: a severity label that differs is reported" 1 "demo/more: the label severity: LOW differs" bl --repo demo/more
+present "label: the other labels are still created" "demo/more: created the label platform: android"
+t "label: dry run on a differing severity label changes nothing" 0 "dry-run: demo/more: would set the colour and description of the label severity: LOW" bl --repo demo/more --fix --dry-run
+t "label: --fix sets a severity label" 0 "demo/more: set the colour and description of the label severity: LOW" bl --repo demo/more --fix
+if grep -q "^edit demo/more severity: LOW fbca04 " "$S/calls"; then ok=$((ok + 1)); else fail "label: --fix edits the severity label by its own name"; fi
+if grep -q "Severity is judged by hand" "$tools/bug-label.sh" && grep -q "Never label bugs low in bulk" "$tools/bug-label.sh"; then ok=$((ok + 1)); else fail "label: the help names hand labelling and no bulk low"; fi
 
 # bug-count.sh
 cat >"$S/issues/demo_app" <<'EOF'
@@ -166,6 +180,97 @@ KIT_PRODUCT=web; export KIT_PRODUCT
 t "group: label --product is not chosen by KIT_PRODUCT" 0 "demo/app-cloud: the label Bug is in place" bl --product app
 t "group: KIT_PRODUCT does not choose a product" 0 "| app | demo/app |" bc
 unset KIT_PRODUCT
+KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
+
+# The bar: products.<key>.bug_bar gives a verdict per deliverable; a product without one prints counts only.
+cat >"$T/ORG3.md" <<EOF
+| Key | Value |
+|---|---|
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | $T/notes/app.md |
+| \`products.app.bug_bar\` | cli 5, app 2 per platform, site 3, cloud 5 |
+| \`products.app.platforms\` | macos |
+| \`products.app_apps.repo\` | demo/app-apps |
+| \`products.app_apps.shares_list_with\` | app |
+| \`products.app_cloud.repo\` | demo/app-cloud |
+| \`products.app_cloud.shares_list_with\` | app |
+| \`products.app_site.repo\` | demo/app-www |
+| \`products.app_site.shares_list_with\` | app |
+| \`products.web.repo\` | demo/web |
+| \`products.web.list\` | $T/notes/web.md |
+EOF
+KIT_ORG="$T/ORG3.md"; export KIT_ORG
+# i <number> <labels>: one open bug line of the stand-in.
+i() { printf 'OPEN\t2026-12-01T00:00:00Z\t\t%s\t%s\n' "$1" "$2"; }
+{ i 1 "bug,severity: high"; i 2 "bug,deliverable: site,severity: low"
+  printf 'CLOSED\t2026-12-01T00:00:00Z\t2026-12-02T00:00:00Z\t3\tbug,severity: medium\n'; } >"$S/issues/demo_app"
+{ i 4 "bug,platform: macos,severity: low"; i 5 "bug,platform: windows,severity: low"; } >"$S/issues/demo_app-apps"
+{ i 6 "bug,area: pay,severity: low"; i 7 "bug,severity: high"; } >"$S/issues/demo_app-cloud"
+i 8 "bug" >"$S/issues/demo_app-www"
+i 9 "bug,severity: high" >"$S/issues/demo_web"
+t "bar: a high bug is over" 0 "| app | cli | 1 | 0 | 0 | 5 | over |" bc
+present "bar: the deliverable label wins, a key ending in _site is site, a closed bug is left out, no severity is unknown" "| app | site | 0 | 0 | 1 | 3 | unknown (no severity: #8) |"
+present "bar: a listed app platform with low bugs under its bar is under" "| app | app macos | 0 | 0 | 1 | 2 | under |"
+present "bar: a platform with bugs that neither the bar nor platforms lists is unknown" "| app | app windows | 0 | 0 | 1 | 2 | unknown (platform not listed) |"
+present "bar: a platform with no bugs and not listed is unknown (no app yet)" "| app | app ios | 0 | 0 | 0 | 2 | unknown (no app yet) |"
+present "bar: cloud counts only bugs with an area label" "| app | cloud | 0 | 0 | 1 | 5 | under |"
+present "bar: other cloud bugs are listed outside the bar" "app: outside the bar: #7 (cloud, no area: pay, sign-in or plan)"
+absent "bar: a product without a bar gets no verdict" "| web | cli |"
+present "bar: the counts table is still there" "| web | demo/web | 1 |"
+i 10 "bug,severity: low" >>"$S/issues/demo_app-apps"
+t "bar: an app bug with no platform makes every platform unknown" 0 "| app | app macos | 0 | 0 | 1 | 2 | unknown (no platform: #10) |" bc --product app
+present "bar: also a platform with no bugs" "| app | app ios | 0 | 0 | 0 | 2 | unknown (no platform: #10) |"
+{ i 4 "bug,platform: macos,severity: low"; i 11 "bug,platform: macos,severity: low"; i 12 "bug,deliverable: app,platform: macos,severity: low"; } >"$S/issues/demo_app-apps"
+t "bar: more low bugs than the bar is over" 0 "| app | app macos | 0 | 0 | 3 | 2 | over |" bc --product app
+{ i 13 "bug,area: plan,severity: low"; i 14 "bug,area: sign-in,severity: low"; i 15 "bug,area: pay,severity: low"
+  i 16 "bug,area: pay,severity: low"; i 17 "bug,area: pay,severity: low"; } >"$S/issues/demo_app-cloud"
+t "bar: as many low bugs as the bar is under" 0 "| app | cloud | 0 | 0 | 5 | 5 | under |" bc --product app
+i 18 "bug,area: pay,severity: medium" >>"$S/issues/demo_app-cloud"
+t "bar: a medium bug is over" 0 "| app | cloud | 0 | 1 | 5 | 5 | over |" bc --product app
+t "bar: --repo prints no bar" 0 "| - | demo/app |" bc --repo demo/app
+absent "bar: --repo has no verdict" "| Deliverable |"
+sed 's/cli 5, app 2 per platform, site 3, cloud 5/cli five/' "$T/ORG3.md" >"$T/ORG4.md"
+KIT_ORG="$T/ORG4.md"; export KIT_ORG
+t "bar: a bar that cannot be read exits 2 and says why" 2 "products.app.bug_bar cannot be read" bc --product app
+sed 's/| macos |/| macos, ios |/; s/app 2 per platform/app 2 per platform, app windows 1/' "$T/ORG3.md" >"$T/ORG5.md"
+KIT_ORG="$T/ORG5.md"; export KIT_ORG
+i 5 "bug,platform: windows,severity: low" >"$S/issues/demo_app-apps"
+t "bar: platforms lists a platform, so no bugs there is under" 0 "| app | app ios | 0 | 0 | 0 | 2 | under |" bc --product app
+present "bar: a platform the bar names has its own bar and counts as listed" "| app | app windows | 0 | 0 | 1 | 1 | under |"
+rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www" "${S:?}/issues/demo_web"
+KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
+
+# The bar, read again: a repository not read, two severities, a platform without a bar, two deliverables.
+KIT_ORG="$T/ORG3.md"; export KIT_ORG
+i 1 "bug,severity: low" >"$S/issues/demo_app"
+i 4 "bug,platform: macos,severity: low" >"$S/issues/demo_app-apps"
+i 6 "bug,area: pay,severity: low" >"$S/issues/demo_app-cloud"
+i 8 "bug,severity: low" >"$S/issues/demo_app-www"
+: >"$S/fails/demo_app-cloud"
+t "reread: a repository that cannot be read makes the verdicts unknown" 2 "| app | cli | 0 | 0 | 1 | 5 | unknown (repo not read: demo/app-cloud) |" bc --product app
+absent "reread: a repository that cannot be read leaves no under" "| under |"
+rm "${S:?}/fails/demo_app-cloud"
+awk 'BEGIN { for (n = 100; n < 1100; n++) printf "CLOSED\t2026-01-01T00:00:00Z\t2026-01-02T00:00:00Z\t%d\tbug,severity: low\n", n }' >"$S/issues/demo_app-www"
+t "reread: a read at the limit makes the verdicts unknown" 2 "| app | site | 0 | 0 | 0 | 3 | unknown (repo not read: demo/app-www) |" bc --product app
+i 8 "bug,severity: low" >"$S/issues/demo_app-www"
+i 1 "bug,severity: high,severity: low" >"$S/issues/demo_app"
+t "reread: a bug with two severities counts as the worst" 0 "| app | cli | 1 | 0 | 0 | 5 | over |" bc --product app
+i 1 "bug,severity: low,severity: medium" >"$S/issues/demo_app"
+t "reread: the worst also when it comes last" 0 "| app | cli | 0 | 1 | 0 | 5 | over |" bc --product app
+sed 's/app 2 per platform/app ios 3/' "$T/ORG3.md" >"$T/ORG6.md"
+KIT_ORG="$T/ORG6.md"; export KIT_ORG
+i 1 "bug,severity: low" >"$S/issues/demo_app"
+{ i 5 "bug,platform: windows,severity: high"; i 4 "bug,platform: macos,severity: low"; } >"$S/issues/demo_app-apps"
+t "reread: a high bug on a platform without a bar is over, not dropped" 0 "| app | app windows | 1 | 0 | 0 | - | over |" bc --product app
+present "reread: a low bug on a platform without a bar is unknown" "| app | app macos | 0 | 0 | 1 | - | unknown (platform not listed) |"
+absent "reread: a platform without a bar and without bugs gets no row" "| app | app linux |"
+KIT_ORG="$T/ORG3.md"; export KIT_ORG
+i 4 "bug,platform: macos,severity: low" >"$S/issues/demo_app-apps"
+i 1 "bug,deliverable: cli,deliverable: site,severity: low" >"$S/issues/demo_app"
+: >"$S/issues/demo_app-www"
+t "reread: a bug with two deliverables counts for the first" 0 "| app | cli | 0 | 0 | 1 | 5 | under |" bc --product app
+present "reread: and for the second" "| app | site | 0 | 0 | 1 | 3 | under |"
+rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www"
 KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
 
 # The days are UTC: with no KIT_DATE, today is the UTC date, whatever the local zone.
