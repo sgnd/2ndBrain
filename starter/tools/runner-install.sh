@@ -72,8 +72,21 @@ if [ "$cmd" = remove ]; then
   dir=$home/actions-runner
   [ -n "$dry" ] || ask_secret "Removal token (GitHub, Settings, Actions, Runners, the runner, Remove)"
   # A service that was never installed (a partial install) is said and passed over.
-  in_dir run ./svc.sh stop || echo "runner-install: note: the service did not stop (it may not be installed); going on"
-  in_dir run ./svc.sh uninstall || echo "runner-install: note: the service was not uninstalled (it may not be installed); going on"
+  # Nothing in this folder runs as root here: a job could have changed any file in it. The unit name in .service is
+  # read as data and must have the form svc.sh writes; systemctl does the rest.
+  unit=
+  if [ -f "$dir/.service" ]; then
+    unit=$(head -n 1 "$dir/.service" | tr -d '\r')
+    printf '%s\n' "$unit" | grep -qE '^actions\.runner\.[A-Za-z0-9._-]+\.service$' || die "$dir/.service does not name a runner service: stopped"
+  fi
+  if [ -n "$unit" ]; then
+    run systemctl stop "$unit" || echo "runner-install: note: the service did not stop (it may not be running); going on"
+    run systemctl disable "$unit" || echo "runner-install: note: the service was not disabled; going on"
+    run rm -f "/etc/systemd/system/$unit"
+    run systemctl daemon-reload || echo "runner-install: note: systemctl daemon-reload failed; going on"
+  else
+    echo "runner-install: note: no service is recorded (a half-finished install); going on"
+  fi
   registered=1
   if ! in_dir as_user ./config.sh remove; then
     registered=
@@ -149,8 +162,9 @@ if getent passwd "$user" >/dev/null; then
   home=$(home_of)
   case $(getent passwd "$user" | cut -d: -f7) in */nologin|*/false) ;; *) die "user '$user' exists and has a login shell: it is not one this script made" ;; esac
   for g in $(id -nG "$user"); do
-    case $g in sudo|wheel|admin|docker|lxd|adm) die "user '$user' exists and is in the group '$g': it is not one this script made" ;; esac
+    case $g in sudo|wheel|admin|docker|lxd|adm|disk|shadow|kvm) die "user '$user' exists and is in the group '$g': it is not one this script made" ;; esac
   done
+  ! sudo -l -U "$user" 2>/dev/null | grep -q 'may run the following' || die "user '$user' exists and has sudo rights: it is not one this script made"
   [ ! -e "$home/actions-runner/.runner" ] || die "a runner is already set up for user '$user': run 'sh runner-install.sh remove' first"
   echo "runner-install: user '$user' exists; using it"
 else
@@ -165,6 +179,8 @@ run cp -R "$T/runner/." "${dir:?}"
 run chown -R "$user:" "$home"
 in_dir as_user ./config.sh --unattended --url "$url" --name "$name" --labels "$labels" --work _work
 tok=
+# svc.sh runs as root here, safe only because its files came from the checked tarball a moment ago and no job has run
+# yet. remove never runs it.
 in_dir run ./svc.sh install "$user"
 in_dir run ./svc.sh start
 

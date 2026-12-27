@@ -23,7 +23,8 @@ machine. The last section is for the owner of the GitHub organization, who does 
    user is made.
 7. Makes the system user `ghrunner`, with no sudo rights and no login shell, closes its home folder to other users
    (`chmod 700`), and copies the runner into `actions-runner` there. An existing `ghrunner` with a login shell, or in
-   one of the groups `sudo`, `wheel`, `admin`, `docker`, `lxd` or `adm`, is refused.
+   one of the groups `sudo`, `wheel`, `admin`, `docker`, `lxd`, `adm`, `disk`, `shadow` or `kvm`, or with any
+   sudo rights, is refused.
 8. Registers the runner with GitHub and installs it as a systemd service that runs as `ghrunner`, then starts it.
 9. Prints the command that removes it again.
 
@@ -31,12 +32,13 @@ machine. The last section is for the owner of the GitHub organization, who does 
 
 | As root | As `ghrunner` |
 |---|---|
-| the download and the SHA-256 check, unpacking, `installdependencies.sh`, making the user, `svc.sh` (installs, starts, stops and removes the service) | `config.sh` (registers and deregisters), the runner itself and every job it runs |
+| the download and the SHA-256 check, unpacking, `installdependencies.sh`, making the user, `svc.sh install` and `svc.sh start` during the install (fresh from the checked download, before any job ran); at removal `systemctl` and nothing from the runner's folder | `config.sh` (registers and deregisters), the runner itself and every job it runs |
 
 ## What it does not do
 
 - It changes nothing in GitHub besides adding this one runner: no runner group, no repository access, no secret.
-- It gives `ghrunner` no sudo rights and no password. A job on this runner cannot become root through it.
+- It gives `ghrunner` no sudo rights and no password, and `remove` runs no file from the runner's folder as root
+  (a job can change those files). A job on this runner cannot become root through the runner or this script.
 - It does not fence the machine off. A job runs any code from the repositories allowed to use this runner, as
   `ghrunner`, and reaches what that user reaches: the internet, the local network (the router, a NAS, other devices
   in the house or office) and every file on the machine that other users may read. If the local network matters, put
@@ -73,8 +75,9 @@ sudo sh runner-install.sh remove
 ```
 
 It stops and removes the service, then deregisters the runner. That needs a removal token: GitHub, Settings, Actions,
-Runners, the runner, Remove. It asks, hidden. A service that was never installed (a half-finished install) is noted
-and passed over. When GitHub does not confirm the removal, the script deletes the runner's settings and credentials on
+Runners, the runner, Remove. It asks, hidden. It reads the service name the runner recorded in `.service`,
+checks its form, and stops, disables and deletes that systemd unit with `systemctl`; it runs nothing from the runner's
+folder as root. A service that was never installed (a half-finished install) is noted and passed over. When GitHub does not confirm the removal, the script deletes the runner's settings and credentials on
 this machine (`.runner`, `.credentials`, `.credentials_rsaparams`), says so, and ends with an error: then delete the
 runner in GitHub yourself (Settings, Actions, Runners, the runner, Remove). Last it asks whether to delete the user `ghrunner` and its folder; only
 `yes` deletes them.
