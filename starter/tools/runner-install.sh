@@ -49,8 +49,10 @@ if [ -z "$dry" ] && [ "$(id -u)" != 0 ]; then
   exec sudo sh "$0" "$cmd" ${version:+--version "$version"} --apt-wait "$apt_wait"
 fi
 
-T=
-trap 'stty echo 2>/dev/null || true; [ -z "$T" ] || rm -rf "${T:?}"' EXIT
+T=; wipe=
+# On any exit: echo back on, the temporary folder gone, and, when wipe names a runner folder, its credentials gone.
+trap 'stty echo 2>/dev/null || true; [ -z "$T" ] || rm -rf "${T:?}"
+  [ -z "$wipe" ] || rm -f "${wipe:?}/.runner" "${wipe:?}/.credentials" "${wipe:?}/.credentials_rsaparams"' EXIT
 trap 'exit 130' INT TERM HUP
 run() { if [ -n "$dry" ]; then echo "would run: $*"; else "$@"; fi; }
 # as_user <command ...>: runs the command as the runner user. Only this call gets the token, in its environment.
@@ -68,7 +70,9 @@ ask_secret() {
   if [ -t 0 ]; then stty echo; fi
   echo >&2
   [ -n "$tok" ] || [ "${2:-}" != optional ] || return 0
-  printf '%s\n' "$tok" | grep -qE '^[A-Za-z0-9_-]{20,200}$' || die "that is not a token (letters, digits, - and _ only)"
+  printf '%s\n' "$tok" | grep -qE '^[A-Za-z0-9_-]{20,200}$' && return 0
+  [ "${2:-}" = optional ] || die "that is not a token (letters, digits, - and _ only)"
+  tok=; echo "runner-install: that is not a token; skipped"
 }
 home_of() { getent passwd "$user" | cut -d: -f6; }
 # in_dir <command ...>: runs the command in the runner folder (a dry run only prints it).
@@ -261,11 +265,13 @@ if [ -z "$dry" ] && [ -n "$group" ]; then
     # delete its credentials so nothing on this machine can bring it online.
     if [ -n "$got" ]; then echo "runner-install: the runner was registered in the group '$got', not '$group'"
     else echo "runner-install: the runner's settings do not name its group, so it cannot be checked"; fi
+    [ -n "$dry" ] || wipe=$dir
     ask_secret "To deregister it now, a removal token (GitHub, Settings, Actions, Runners, the runner, Remove); Enter skips" optional
     dereg=
     if [ -n "$tok" ] && in_dir as_user ./config.sh remove; then dereg=1; fi
     tok=
     for f in .runner .credentials .credentials_rsaparams; do run rm -f "${dir:?}/$f"; done
+    wipe=
     echo "runner-install: the runner's settings and credentials on this machine are deleted; no service was installed."
     [ -n "$dereg" ] || echo "runner-install: the runner is still listed in GitHub: delete it there (Settings, Actions, Runners, the runner, Remove)."
     die "the runner group could not be confirmed: stopped before the service"

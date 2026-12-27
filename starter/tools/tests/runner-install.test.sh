@@ -311,6 +311,22 @@ creds_gone "another group"; absent "another group: deregistered, so GitHub is no
 reset; : >"$S/pool-other"; OUT=$(printf '%s\n\n' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "another group, skipped" 1; not_called "skipped: no deregistration" "config.sh remove"; creds_gone "skipped"
 present "skipped: GitHub is named" "still listed in GitHub: delete it there"; not_called "skipped: no service" "^svc.sh"
+# An invalid removal token counts as skipped; credentials still go.
+reset; : >"$S/pool-other"; OUT=$(printf '%s\nshort\n' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "an invalid removal token" 1; present "invalid: skipped" "that is not a token; skipped"; absent "invalid: not echoed" "short"
+not_called "invalid: no deregistration" "config.sh remove"; creds_gone "invalid token"; present "invalid: GitHub named" "still listed in GitHub"
+# End of input at that prompt (as when it is cut off): credentials still go.
+reset; : >"$S/pool-other"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "end of input at the removal prompt" 1; creds_gone "end of input"; not_called "end of input: no service" "^svc.sh"
+# A signal at that prompt (TERM; a background job ignores INT): the exit path still deletes them. The script waits on
+# a pipe that stays open, and gets the signal once it asks for the removal token.
+reset; : >"$S/pool-other"; mkfifo "$T/in" || exit 1
+PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" <"$T/in" >"$T/out" 2>&1 &
+pid=$!
+exec 3>"$T/in"; printf '%s\n' "$(org lab)" >&3
+n=0; until grep -q "To deregister it now" "$T/out" 2>/dev/null || [ "$n" -ge 100 ]; do sleep 0.1; n=$((n + 1)); done
+kill -TERM "$pid"; wait "$pid"; RC=$?; exec 3>&-; rm -f "${T:?}/in"
+rc "a signal at the removal prompt (the trap exits 130)" 130; creds_gone "a signal at the removal prompt"
 # No group in the settings: the same as a wrong one.
 reset; : >"$S/pool-empty"; OUT=$(printf '%s\n\n' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "an empty group read back stops it" 1; present "empty group said" "do not name its group"; not_called "empty group: no service" "^svc.sh"; creds_gone "empty group"
