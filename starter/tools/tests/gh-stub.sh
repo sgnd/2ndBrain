@@ -131,6 +131,15 @@ newlatest() {
 num() { n=$(cat "$D/next" 2>/dev/null || echo 1); echo $((n + 1)) >"$D/next"; echo "$n"; }
 login() { cat "$D/login" 2>/dev/null || echo maintainer; }
 headsha() { if [ -f "$D/pr/$1/headsha" ]; then cat "$D/pr/$1/headsha"; else git --git-dir="$G" rev-parse "refs/heads/$(cat "$D/pr/$1/head")"; fi; }
+# otherrepo: the folder of the repository -R names when it is another one with a folder under repos/; fails with
+# "HTTP 404" (return 2) when that folder holds the knob fails. orc: 0 that folder, 1 this repository, 2 fail.
+orc() { _rc=0; other=$(otherrepo) || _rc=$?; [ $_rc != 2 ] || exit 1; return $_rc; }
+otherrepo() {
+  _r=$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')
+  [ -n "$_r" ] && [ "$_r" != "$(printf '%s' "$STUB_REPO" | tr '[:upper:]' '[:lower:]')" ] && [ -d "$D/repos/$_r" ] || return 1
+  [ ! -e "$D/repos/$_r/fails" ] || { echo "gh: HTTP 404" >&2; return 2; }
+  printf '%s\n' "$D/repos/$_r"
+}
 case $cmd in
   "repo view")
     [ ! -e "$D/repo-view-fails" ] || { echo "gh: HTTP 401" >&2; exit 1; }
@@ -146,6 +155,11 @@ case $cmd in
     else cat "$D/other/$r/$1" 2>/dev/null || { echo "gh: Could not resolve to an issue with the number of $1." >&2; exit 1; }; fi ;;
   "issue close") wfail issue-close; echo CLOSED >"$D/issue/$1/state"; wtimeout issue-close ;;
   "issue list")
+    # Another repository: repos/<owner>/<repo>/ (lower case) holds its issue/ and pr/ folders, and the knob
+    # repos/<owner>/<repo>/fails fails its reads. Without that folder every repository reads this one, as before.
+    if orc; then
+      for d in "$other"/issue/*; do [ -d "$d" ] || continue; printf '%s\t%s\t%s\n' "${d##*/}" "$(cat "$d/state")" "$(cat "$d/title")"; done; exit 0
+    fi
     for d in "$D"/issue/*; do [ -d "$d" ] || continue; printf '%s\t%s\t%s\n' "${d##*/}" "$(cat "$d/state")" "$(cat "$d/title")"; done ;;
   "pr create")
     wfail pr-create
@@ -155,6 +169,9 @@ case $cmd in
     wtimeout pr-create
     echo "https://github.com/$R/pull/$n" ;;
   "pr list")
+    if [ "$state" = merged ] && [ "$json" != headRefOid ] && orc; then
+      for d in "$other"/pr/*; do [ -d "$d" ] || continue; printf '%s\t%s\n' "${d##*/}" "$(tr -d '\r' <"$d/body" | tr '\t' ' ' | tr '\n' '\037')"; done; exit 0
+    fi
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     if [ -n "$head" ] && stale; then exit 0; fi
     shown=0
