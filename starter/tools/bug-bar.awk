@@ -1,6 +1,7 @@
 # bug-bar.awk: the bar table of bug-count.sh for one product (its rules are in the header of bug-count.sh).
 # Input: "<product>\t<repository>\t<key>\t<state>\t<createdAt>\t<closedAt>\t<number>\t<labels, comma separated>".
-# -v h=<product> -v bar=<products.<h>.bug_bar> -v plats=<products.<h>.platforms> -v unread=<repositories of h not read whole>.
+# -v h=<product> -v bar=<products.<h>.bug_bar> -v plats=<products.<h>.platforms> -v dels=<products.<h>.deliverables> -v delset=<1 when it is set>
+#   -v unread=<repositories of h not read whole>.
 # Prints the rows of that product; exits 1 with a message on stderr when the bar cannot be read.
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function add(list, n) { return list == "" ? "#" n : list ", #" n }
@@ -17,14 +18,21 @@ BEGIN {
     w = split(trim(item[i]), x, /[ \t]+/)
     if (w == 2 && x[1] ~ /^(cli|site|cloud)$/ && x[2] ~ /^[0-9]+$/) { lim[x[1]] = x[2] + 0; continue }
     if (w == 4 && x[1] == "app" && x[2] ~ /^[0-9]+$/ && x[3] == "per" && x[4] == "platform") { lim["app"] = x[2] + 0; continue }
-    if (w == 3 && x[1] == "app" && (x[2] in isplat) && x[3] ~ /^[0-9]+$/) { plim[x[2]] = x[3] + 0; listed[x[2]] = 1; continue }
+    if (w == 3 && x[1] == "app" && (x[2] in isplat) && x[3] ~ /^[0-9]+$/) { plim[x[2]] = x[3] + 0; continue }
     print "\"" trim(item[i]) "\" is not of the form \"cli 5, app 5 per platform, app ios 3, site 3, cloud 5\"" > "/dev/stderr"; bad = 1; exit 1
   }
   m = split(plats, y, ",")
   for (i = 1; i <= m; i++) {
     p = trim(y[i]); if (p == "") continue
     if (!(p in isplat)) { print "products." h ".platforms names \"" p "\", not one of macos, windows, linux, android, ios" > "/dev/stderr"; bad = 1; exit 1 }
-    listed[p] = 1
+    built["app " p] = 1
+  }
+  m = split(dels, y, ",")
+  for (i = 1; i <= m; i++) {
+    w = split(trim(y[i]), x, /[ \t]+/); if (w == 0) continue
+    if (w > 2 || x[1] !~ /^(cli|site|cloud)$/ || (w == 2 && x[2] != "rc")) {
+      print "products." h ".deliverables names \"" trim(y[i]) "\", not of the form \"cli, site rc, cloud\" (an app is in platforms)" > "/dev/stderr"; bad = 1; exit 1 }
+    built[x[1]] = 1; if (w == 2) rc[x[1]] = 1
   }
   hasapp = ("app" in lim); for (p in plim) hasapp = 1
 }
@@ -64,9 +72,16 @@ function bump(k, s, num) {
   else nosev[k] = add(nosev[k], num)
   seen[k] = 1
 }
-# row: prints one row; a verdict that is not over becomes unknown when a repository of the product was not read whole.
+# row: prints one row. A verdict that is not over becomes unknown when the deliverables are not set, the deliverable
+# or platform does not exist yet, or a repository of the product was not read whole; one that exists only as a
+# release candidate gets " (rc only)".
 function row(label, k, b, v) {
-  if (v != "over" && unread != "") v = "unknown (repo not read: " unread ")"
+  if (v != "over") {
+    if (!delset) v = "unknown (deliverables not set)"
+    else if (!(k in built)) v = "unknown (not built yet)"
+    else if (unread != "") v = "unknown (repo not read: " unread ")"
+  }
+  if (k in rc) v = v " (rc only)"
   printf "| %s | %s | %d | %d | %d | %s | %s |\n", h, label, high[k], med[k], low[k], b, v
 }
 END {
@@ -77,15 +92,11 @@ END {
     if (b == "") {
       # A platform with no bar of its own: its bugs still get a row, never dropped.
       if (!(k in seen)) continue
-      v = (high[k] + med[k] > 0) ? "over" : "unknown (platform not listed)"
+      v = (high[k] + med[k] > 0) ? "over" : "unknown (no bar for this platform)"
       row("app " p, k, "-", v); continue
     }
     v = verdict(k, b)
-    if (v != "over") {
-      if (noplat != "") v = "unknown (no platform: " noplat ")"
-      else if (!(p in listed) && !(k in seen)) v = "unknown (no app yet)"
-      else if (!(p in listed)) v = "unknown (platform not listed)"
-    }
+    if (v != "over" && noplat != "") v = "unknown (no platform: " noplat ")"
     row("app " p, k, b, v)
   }
   if ("site" in lim) row("site", "site", lim["site"], verdict("site", lim["site"]))

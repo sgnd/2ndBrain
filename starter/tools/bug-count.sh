@@ -16,21 +16,27 @@
 # Then, for each product whose organization file sets products.<key>.bug_bar (on the key that names the product), a
 # second table of its open bugs against that bar. Other products get counts only, no verdict.
 #   bug_bar     "cli 5, app 5 per platform, site 3, cloud 5": the most open low bugs each deliverable may have. Leave
-#               out a deliverable the product does not ship. "app ios 3" sets the bar of one platform and lists it.
-#   platforms   products.<key>.platforms, such as "macos, ios": the platforms the product has an app on.
+#               out a deliverable the product does not ship. "app ios 3" only sets the bar of one platform; that
+#               platform exists only when platforms names it.
+#   deliverables  products.<key>.deliverables, such as "cli, site rc, cloud": the deliverables that exist today, that is
+#               a person outside can get them (a published release or a live address). "rc" after a name: it exists
+#               only as a release candidate, and its verdict ends in " (rc only)". The app is in platforms.
+#   platforms   products.<key>.platforms, such as "macos, ios": the app platforms that exist (have a release).
 # Deliverable of a bug: its label "deliverable: cli|app|site|cloud" wins; else the repository: a key ending in _site or
 # -site, or a repository name ending in -site, is site; a name ending in -apps is app, in -cloud cloud; else cli.
-# Rows: cli, one row for each app platform (macos, windows, linux, android, ios), site, cloud, as the bar names them.
+# Rows: cli, one row for each app platform, site, cloud, as the bar names them ("app 5 per platform" names all five:
+# macos, windows, linux, android, ios).
 # Cloud counts only bugs labelled "area: pay", "area: sign-in" or "area: plan"; other cloud bugs, and bugs of a
 # deliverable the bar leaves out, are listed as outside the bar.
 #   High, Medium, Low   open bugs by their label "severity: ..."
 #   Verdict   over      any high or medium, or more low than the bar
-#             unknown   an open bug of that deliverable has no severity label (listed); an app bug has no "platform:"
-#                       label (listed, and every platform of the product is unknown); or a platform with no bugs that
-#                       neither the bar nor platforms lists: "unknown (no app yet)"; a platform with bugs and no bar
-#                       of its own gets a row, bar "-", over or "unknown (platform not listed)"; a repository of the
-#                       product that could not be read, or reached the limit: "unknown (repo not read: <repo>)".
-#                       Unknown is never under.
+#             unknown   deliverables is not set: "unknown (deliverables not set)", on every row; a deliverable not in
+#                       deliverables, or a platform not in platforms, even with no bugs: "unknown (not built yet)";
+#                       a repository of the product that could not be read, or reached the limit: "unknown (repo not
+#                       read: <repo>)"; an open bug of that deliverable has no severity label (listed); an app bug has
+#                       no "platform:" label (listed, and every platform of the product is unknown); a platform with
+#                       bugs and no bar of its own gets a row, bar "-", over or "unknown (no bar for this platform)".
+#                       Unknown is never under, and over beats unknown.
 # A bug with two severity labels counts as the worst; one with two deliverable labels counts for each.
 #             under     else
 # Severity is labelled by hand (bug-label.sh) and checked by a second reader; never label bugs low in bulk to get under.
@@ -119,11 +125,12 @@ while IFS= read -r h; do
   bar=$(org "products.$h.bug_bar" "") || exit 2
   [ -n "$bar" ] || continue
   plats=$(org "products.$h.platforms" "") || exit 2
+  dels=$(org "products.$h.deliverables" "") || exit 2
   if [ "$head" = 0 ]; then
     echo; echo "| Product | Deliverable | High | Medium | Low | Bar | Verdict |"; echo "|---|---|---|---|---|---|---|"; head=1
   fi
   unread=$(awk -F'\t' -v h="$h" '$1 == h { printf "%s%s", (n++ ? ", " : ""), $2 }' "$T/unread")
-  awk -F'\t' -v h="$h" -v bar="$bar" -v plats="$plats" -v unread="$unread" -f "$kit_dir/bug-bar.awk" "$T/all" >"$T/bar" 2>"$T/err" ||
+  awk -F'\t' -v h="$h" -v bar="$bar" -v plats="$plats" -v dels="$dels" -v delset="${dels:+1}" -v unread="$unread" -f "$kit_dir/bug-bar.awk" "$T/all" >"$T/bar" 2>"$T/err" ||
     note "products.$h.bug_bar cannot be read ($(head -1 "$T/err"))"
   grep '^|' "$T/bar" || true
   grep -v '^|' "$T/bar" >>"$T/outside" || true

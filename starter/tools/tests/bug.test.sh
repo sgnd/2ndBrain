@@ -190,6 +190,7 @@ cat >"$T/ORG3.md" <<EOF
 | \`products.app.list\` | $T/notes/app.md |
 | \`products.app.bug_bar\` | cli 5, app 2 per platform, site 3, cloud 5 |
 | \`products.app.platforms\` | macos |
+| \`products.app.deliverables\` | cli, site, cloud |
 | \`products.app_apps.repo\` | demo/app-apps |
 | \`products.app_apps.shares_list_with\` | app |
 | \`products.app_cloud.repo\` | demo/app-cloud |
@@ -211,15 +212,17 @@ i 9 "bug,severity: high" >"$S/issues/demo_web"
 t "bar: a high bug is over" 0 "| app | cli | 1 | 0 | 0 | 5 | over |" bc
 present "bar: the deliverable label wins, a key ending in _site is site, a closed bug is left out, no severity is unknown" "| app | site | 0 | 0 | 1 | 3 | unknown (no severity: #8) |"
 present "bar: a listed app platform with low bugs under its bar is under" "| app | app macos | 0 | 0 | 1 | 2 | under |"
-present "bar: a platform with bugs that neither the bar nor platforms lists is unknown" "| app | app windows | 0 | 0 | 1 | 2 | unknown (platform not listed) |"
-present "bar: a platform with no bugs and not listed is unknown (no app yet)" "| app | app ios | 0 | 0 | 0 | 2 | unknown (no app yet) |"
+present "bar: a platform with bugs that platforms leaves out is not built yet" "| app | app windows | 0 | 0 | 1 | 2 | unknown (not built yet) |"
+present "bar: a platform with no bugs that platforms leaves out is not built yet, never under" "| app | app ios | 0 | 0 | 0 | 2 | unknown (not built yet) |"
+present "bar: app N per platform shows all five platforms" "| app | app linux | 0 | 0 | 0 | 2 | unknown (not built yet) |"
+present "bar: and android" "| app | app android | 0 | 0 | 0 | 2 | unknown (not built yet) |"
 present "bar: cloud counts only bugs with an area label" "| app | cloud | 0 | 0 | 1 | 5 | under |"
 present "bar: other cloud bugs are listed outside the bar" "app: outside the bar: #7 (cloud, no area: pay, sign-in or plan)"
 absent "bar: a product without a bar gets no verdict" "| web | cli |"
 present "bar: the counts table is still there" "| web | demo/web | 1 |"
 i 10 "bug,severity: low" >>"$S/issues/demo_app-apps"
 t "bar: an app bug with no platform makes every platform unknown" 0 "| app | app macos | 0 | 0 | 1 | 2 | unknown (no platform: #10) |" bc --product app
-present "bar: also a platform with no bugs" "| app | app ios | 0 | 0 | 0 | 2 | unknown (no platform: #10) |"
+present "bar: a platform that is not built stays not built yet" "| app | app ios | 0 | 0 | 0 | 2 | unknown (not built yet) |"
 { i 4 "bug,platform: macos,severity: low"; i 11 "bug,platform: macos,severity: low"; i 12 "bug,deliverable: app,platform: macos,severity: low"; } >"$S/issues/demo_app-apps"
 t "bar: more low bugs than the bar is over" 0 "| app | app macos | 0 | 0 | 3 | 2 | over |" bc --product app
 { i 13 "bug,area: plan,severity: low"; i 14 "bug,area: sign-in,severity: low"; i 15 "bug,area: pay,severity: low"
@@ -236,7 +239,7 @@ sed 's/| macos |/| macos, ios |/; s/app 2 per platform/app 2 per platform, app w
 KIT_ORG="$T/ORG5.md"; export KIT_ORG
 i 5 "bug,platform: windows,severity: low" >"$S/issues/demo_app-apps"
 t "bar: platforms lists a platform, so no bugs there is under" 0 "| app | app ios | 0 | 0 | 0 | 2 | under |" bc --product app
-present "bar: a platform the bar names has its own bar and counts as listed" "| app | app windows | 0 | 0 | 1 | 1 | under |"
+present "bar: a platform the bar names but platforms leaves out is not built yet" "| app | app windows | 0 | 0 | 1 | 1 | unknown (not built yet) |"
 rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www" "${S:?}/issues/demo_web"
 KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
 
@@ -262,7 +265,8 @@ KIT_ORG="$T/ORG6.md"; export KIT_ORG
 i 1 "bug,severity: low" >"$S/issues/demo_app"
 { i 5 "bug,platform: windows,severity: high"; i 4 "bug,platform: macos,severity: low"; } >"$S/issues/demo_app-apps"
 t "reread: a high bug on a platform without a bar is over, not dropped" 0 "| app | app windows | 1 | 0 | 0 | - | over |" bc --product app
-present "reread: a low bug on a platform without a bar is unknown" "| app | app macos | 0 | 0 | 1 | - | unknown (platform not listed) |"
+present "reread: a low bug on a platform without a bar is unknown" "| app | app macos | 0 | 0 | 1 | - | unknown (no bar for this platform) |"
+present "reread: a platform only the bar names is not built yet" "| app | app ios | 0 | 0 | 0 | 3 | unknown (not built yet) |"
 absent "reread: a platform without a bar and without bugs gets no row" "| app | app linux |"
 KIT_ORG="$T/ORG3.md"; export KIT_ORG
 i 4 "bug,platform: macos,severity: low" >"$S/issues/demo_app-apps"
@@ -271,6 +275,30 @@ i 1 "bug,deliverable: cli,deliverable: site,severity: low" >"$S/issues/demo_app"
 t "reread: a bug with two deliverables counts for the first" 0 "| app | cli | 0 | 0 | 1 | 5 | under |" bc --product app
 present "reread: and for the second" "| app | site | 0 | 0 | 1 | 3 | under |"
 rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www"
+
+# What exists: products.<key>.deliverables and platforms; a thing that does not exist is never under.
+sed '/products.app.deliverables/d' "$T/ORG3.md" >"$T/ORG7.md"
+KIT_ORG="$T/ORG7.md"; export KIT_ORG
+i 4 "bug,platform: macos,severity: low" >"$S/issues/demo_app-apps"
+t "exists: no deliverables key makes every row unknown, also with no bugs" 0 "| app | cli | 0 | 0 | 0 | 5 | unknown (deliverables not set) |" bc --product app
+present "exists: also an app platform" "| app | app macos | 0 | 0 | 1 | 2 | unknown (deliverables not set) |"
+absent "exists: no deliverables key leaves no under" "| under |"
+i 1 "bug,severity: high" >"$S/issues/demo_app"
+t "exists: over beats deliverables not set" 0 "| app | cli | 1 | 0 | 0 | 5 | over |" bc --product app
+sed 's/| cli, site, cloud |/| cli rc, cloud |/; s/| macos |/| |/' "$T/ORG3.md" >"$T/ORG8.md"
+KIT_ORG="$T/ORG8.md"; export KIT_ORG
+: >"$S/issues/demo_app"; : >"$S/issues/demo_app-apps"
+t "exists: a deliverable left out of deliverables is not built yet with no bugs" 0 "| app | site | 0 | 0 | 0 | 3 | unknown (not built yet) |" bc --product app
+present "exists: rc only is said after the verdict" "| app | cli | 0 | 0 | 0 | 5 | under (rc only) |"
+present "exists: no platforms means no app platform is built" "| app | app macos | 0 | 0 | 0 | 2 | unknown (not built yet) |"
+present "exists: and that holds for all five" "| app | app ios | 0 | 0 | 0 | 2 | unknown (not built yet) |"
+present "exists: a deliverable in the list is under with no bugs" "| app | cloud | 0 | 0 | 0 | 5 | under |"
+i 2 "bug,deliverable: site,severity: medium" >"$S/issues/demo_app"
+t "exists: over beats not built yet" 0 "| app | site | 0 | 1 | 0 | 3 | over |" bc --product app
+sed 's/| cli, site, cloud |/| cli beta, app |/' "$T/ORG3.md" >"$T/ORG9.md"
+KIT_ORG="$T/ORG9.md"; export KIT_ORG
+t "exists: deliverables that cannot be read exit 2 and say why" 2 "products.app.deliverables names \"cli beta\"" bc --product app
+rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps"
 KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
 
 # The days are UTC: with no KIT_DATE, today is the UTC date, whatever the local zone.
