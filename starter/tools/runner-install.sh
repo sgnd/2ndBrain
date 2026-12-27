@@ -59,7 +59,7 @@ as_user() {
   ACTIONS_RUNNER_INPUT_TOKEN=$tok sudo -u "$user" --preserve-env=ACTIONS_RUNNER_INPUT_TOKEN "$@"
 }
 ask() { printf '%s: ' "$1" >&2; IFS= read -r REPLY || [ -n "$REPLY" ] || die "no answer to: $1"; }
-# ask_secret <prompt>: reads a line with echo off into tok, which is not exported; the trap above sets echo back on any exit.
+# ask_secret <prompt> [optional]: reads a line with echo off into tok (with "optional", an empty answer is allowed), which is not exported; the trap above sets echo back on any exit.
 tok=
 ask_secret() {
   printf '%s (hidden): ' "$1" >&2
@@ -67,6 +67,7 @@ ask_secret() {
   IFS= read -r tok || true
   if [ -t 0 ]; then stty echo; fi
   echo >&2
+  [ -n "$tok" ] || [ "${2:-}" != optional ] || return 0
   printf '%s\n' "$tok" | grep -qE '^[A-Za-z0-9_-]{20,200}$' || die "that is not a token (letters, digits, - and _ only)"
 }
 home_of() { getent passwd "$user" | cut -d: -f6; }
@@ -234,6 +235,7 @@ run chmod 700 "$home"
 run mkdir -p "$dir"
 run cp -R "$T/runner/." "${dir:?}"
 run chown -R "$user:" "$home"
+[ -z "$group" ] || echo "runner-install: check in GitHub that group '$group' lists only the repositories this device should serve"
 [ -n "$dry" ] || ask_secret "Registration token (GitHub, Settings, Actions, Runners, New self-hosted runner)"
 # config.sh's own output is shown, with the token cut out should it ever appear there.
 rc=0
@@ -249,13 +251,24 @@ if [ "$rc" != 0 ]; then
 fi
 # Read the group back from the runner's own settings (.runner, written by config.sh just now). No token is needed.
 if [ -z "$dry" ] && [ -n "$group" ]; then
-  got=$(grep -oE '"poolName": ?"[^"]*"' "$dir/.runner" 2>/dev/null | sed 's/.*: \{0,1\}"//; s/"$//') || true
-  if [ -z "$got" ]; then
-    echo "runner-install: note: the runner's settings do not name its group; check it in GitHub: Settings, Actions, Runner groups, $group"
-  elif [ "$got" != "$group" ]; then
-    die "the runner was registered in the group '$got', not '$group': stopped before the service. Run 'sudo sh runner-install.sh remove'."
-  else
+  # An unreadable or missing .runner gives no group, which stops below like a wrong one.
+  got=$(grep -oE '"poolName"[[:space:]]*:[[:space:]]*"[^"]*"' "$dir/.runner" 2>/dev/null | head -n 1 | sed 's/^"poolName"[[:space:]]*:[[:space:]]*"//; s/"$//') || true
+  lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+  if [ -n "$got" ] && [ "$(lower "$got")" = "$(lower "$group")" ]; then
     echo "runner-install: GitHub put the runner in the group '$got'"
+  else
+    # A wrong or unknown group: no service. The runner is still registered; offer to take it off GitHub now, then
+    # delete its credentials so nothing on this machine can bring it online.
+    if [ -n "$got" ]; then echo "runner-install: the runner was registered in the group '$got', not '$group'"
+    else echo "runner-install: the runner's settings do not name its group, so it cannot be checked"; fi
+    ask_secret "To deregister it now, a removal token (GitHub, Settings, Actions, Runners, the runner, Remove); Enter skips" optional
+    dereg=
+    if [ -n "$tok" ] && in_dir as_user ./config.sh remove; then dereg=1; fi
+    tok=
+    for f in .runner .credentials .credentials_rsaparams; do run rm -f "${dir:?}/$f"; done
+    echo "runner-install: the runner's settings and credentials on this machine are deleted; no service was installed."
+    [ -n "$dereg" ] || echo "runner-install: the runner is still listed in GitHub: delete it there (Settings, Actions, Runners, the runner, Remove)."
+    die "the runner group could not be confirmed: stopped before the service"
   fi
 fi
 # svc.sh runs as root here, safe only because its files came from the checked tarball a moment ago and no job has run

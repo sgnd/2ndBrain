@@ -59,9 +59,15 @@ printf %s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"
 if [ -e "$S/config-404" ]; then
   echo "Http response code: NotFound from 'POST https://api.github.com/actions/runner-registration' (sent: $ACTIONS_RUNNER_INPUT_TOKEN)"; exit 1
 fi
+first=${1:-}
 g=Default; while [ $# -gt 0 ]; do [ "$1" != --runnergroup ] || g=$2; shift; done
 [ ! -e "$S/pool-other" ] || g=Other
-[ "${1:-}" = remove ] || printf '{"agentName": "x", "poolName": "%s"}\n' "$g" >.runner
+[ ! -e "$S/pool-case" ] || g=$(printf '%s' "$g" | tr '[:lower:]' '[:upper:]')
+[ ! -e "$S/pool-empty" ] || g=
+if [ "$first" != remove ]; then
+  if [ -e "$S/pool-spaced" ]; then printf '{\n  "agentName" : "x",\n  "poolName" : "%s"\n}\n' "$g" >.runner
+  else printf '{"agentName": "x", "poolName": "%s"}\n' "$g" >.runner; fi; : >.credentials; : >.credentials_rsaparams
+fi
 echo "Runner successfully added"
 EOF
 printf '#!/bin/sh\necho "svc.sh $* token=${ACTIONS_RUNNER_INPUT_TOKEN:+set}" >>"$S/calls"\n[ ! -e "$S/svc-fails" ]\n' >"$T/pkg/svc.sh"
@@ -85,7 +91,7 @@ release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
 release 2.0.0 "$(printf '%064d' 0)"
 printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
 
-reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy" "${S:?}/pg" "${S:?}/config-404" "${S:?}/pool-other"; : >"$S/calls"; }
+reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy" "${S:?}/pg" "${S:?}/config-404" "${S:?}/pool-other" "${S:?}/pool-case" "${S:?}/pool-empty" "${S:?}/pool-spaced"; : >"$S/calls"; }
 # go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
 go() { input=$1; shift; reset
   OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
@@ -188,7 +194,7 @@ OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh
 rc "a second install over a set-up runner is refused" 1; present "second install named" "already set up"
 reset; echo /bin/bash >"$S/user"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" --version 2.1.0 2>&1); RC=$?
 rc "an existing user with a login shell is refused" 1; present "a login user is named" "has a login shell"
-go "$(printf 'https://github.com/acme\nbox\nlbl\nshort\n')"; rc "a value that is no token is refused" 1; absent "the refused value is not echoed" "short"
+go "$(printf 'https://github.com/acme/app\nbox\nlbl\nshort\n')"; rc "a value that is no token is refused" 1; absent "the refused value is not echoed" "short"
 not_called "a refused token runs no config.sh" "^config.sh"
 
 # Remove: the service goes, the runner is deregistered with a hidden token, the user only after a yes.
@@ -294,9 +300,26 @@ go "$(printf 'https://github.com/acme\nbox-1\nlbl\nDefault\nI understand Default
 rc "Default with the phrase" 0; called "Default is passed" "--runnergroup Default"
 go "$(ans)"; rc "a repository runner" 0; present "a repository address skips the group" "runner groups apply to organizations only"
 absent "a repository runner is asked no group" "Runner group"; not_called "a repository runner passes no group" "--runnergroup"
-reset; : >"$S/pool-other"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+go "$(org 'home lab')"; present "the group is to be checked in GitHub" "check in GitHub that group 'home lab' lists only the repositories this device should serve"
+creds_gone() { if [ ! -e "$S/h/actions-runner/.runner" ] && [ ! -e "$S/h/actions-runner/.credentials" ] && [ ! -e "$S/h/actions-runner/.credentials_rsaparams" ]; then ok=$((ok + 1)); else fail "$1: the credentials are deleted"; fi; }
+# A wrong group, removal token given: deregistered, credentials gone, no service.
+reset; : >"$S/pool-other"; OUT=$(printf '%s\n%s\n' "$(org lab)" "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "another group read back stops it" 1; present "the other group is named" "registered in the group 'Other', not 'lab'"
-not_called "another group: no service" "^svc.sh"
+not_called "another group: no service" "^svc.sh"; called "another group: deregistered with the token" "config.sh remove"
+creds_gone "another group"; absent "another group: deregistered, so GitHub is not named" "still listed in GitHub"; absent "another group: no token shown" "$TOKEN"
+# A wrong group, Enter at the removal token: no deregistration, credentials gone, GitHub named.
+reset; : >"$S/pool-other"; OUT=$(printf '%s\n\n' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "another group, skipped" 1; not_called "skipped: no deregistration" "config.sh remove"; creds_gone "skipped"
+present "skipped: GitHub is named" "still listed in GitHub: delete it there"; not_called "skipped: no service" "^svc.sh"
+# No group in the settings: the same as a wrong one.
+reset; : >"$S/pool-empty"; OUT=$(printf '%s\n\n' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "an empty group read back stops it" 1; present "empty group said" "do not name its group"; not_called "empty group: no service" "^svc.sh"; creds_gone "empty group"
+# JSON spacing around the colon is read.
+reset; : >"$S/pool-spaced"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "poolName with spaces around the colon" 0; present "spaced: the group is read" "GitHub put the runner in the group 'lab'"
+# Another letter case is the same group, printed as GitHub spells it.
+reset; : >"$S/pool-case"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "the group in another letter case" 0; present "GitHub's spelling is printed" "GitHub put the runner in the group 'LAB'"; called "case: the service" "svc.sh start"
 # A failed registration.
 reset; : >"$S/config-404"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "a 404 from GitHub stops it" 1

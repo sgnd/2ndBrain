@@ -67,7 +67,10 @@ The script asks five questions, in this order:
    must exist in GitHub first ("For the owner of the GitHub organization", item 1). The group `Default` is refused,
    because it may serve every repository of the organization, public ones too; only typing the exact sentence
    `I understand Default may serve every repository` at the next question lets it through. After the registration
-   the script reads the group back from the runner's settings and stops before the service when it differs.
+   the script reads the group back from the runner's settings (letter case does not count). When it differs or cannot be
+   read, it installs no service, offers to deregister the runner with a removal token (Enter skips), and deletes the
+   runner's credentials on this machine. Before the token it asks you to check in GitHub that the group lists only
+   the repositories this device should serve.
 5. Registration token. Type or paste it at this last question: nothing shows on the screen while you type. Then press
    Enter. `--dry-run` asks the first four only.
 
@@ -94,7 +97,7 @@ hour, and a wait before it no longer uses it up.
 | You see | What it means | What to do |
 |---|---|---|
 | `Http response code: NotFound from 'POST https://api.github.com/actions/runner-registration'`, with the line "the token does not belong to this address, or it is older than one hour" | GitHub did not accept the registration token for this address | Make a new token on the page of exactly the address you typed (the organization's page for an organization address, the repository's page for a repository address), and run the script again within the hour. The user `ghrunner` and the runner files stay on the machine, with no service; running again is safe |
-| The script says the runner's settings do not name its group | The runner's settings did not record the group | Check it in GitHub: organization Settings, Actions, Runner groups, the group, where the runner must be listed |
+| The script says the runner's settings do not name its group, or names another group | The group the runner got cannot be confirmed as the one you typed (letter case does not count). The script stopped before the service, deleted the runner's settings and credentials on this machine, and offered to deregister it with a removal token | If you skipped that, delete the runner in GitHub (Settings, Actions, Runners, the runner, Remove). Ask the owner which group to use, check in GitHub that it exists and is not the organization's default group, and run the script again with a new registration token |
 | `Could not get lock /var/lib/dpkg/lock-frontend. It is held by process N (unattended-upgr)` | The system is installing its own updates (`unattended-upgrades`), and only one program may install packages at a time. The script waits for it, up to `--apt-wait` minutes | Wait. If the script stopped with "the system is still installing updates", let the updates end (`ps -p N` shows whether the process still runs) and run the script again, or give a longer wait: `--apt-wait 30`. Do not remove the lock file and do not stop the process: a package install cut off halfway can break the system |
 
 ## Remove it
@@ -128,11 +131,17 @@ The download goes to a temporary folder, removed when the script ends.
 
 Set these in GitHub before anyone runs the script. The script changes none of them.
 
+First, a check of the default group: open Organization settings, Actions, Runner groups, `Default` (or whichever group
+is the default). It must NOT be set to "All repositories" and must NOT allow public repositories. "Selected
+repositories" (or none) with public repositories off is safe: a runner registered without a group then serves nothing
+until someone places it.
+
 1. **A runner group limited to the repositories that need it.** Organization settings, Actions, Runner groups: make a
    group, choose "Selected repositories" and only private ones, and give its name to the person at the machine. The
    script asks for it and registers the runner there. Without a group, GitHub puts a runner in `Default`, which often
    serves every repository and allows public ones; the script refuses `Default` unless the person types a sentence
-   that names that risk. Any other repository cannot send a job to the group.
+   that names that risk. The group must not be the organization's default group, whatever it is called: GitHub marks
+   the default group by a setting, not by its name, so a renamed default group passes the script's name check. Any other repository cannot send a job to the group.
 2. **No deploy or production secret reachable from that group.** A job on this machine can read every secret its
    workflow can read. Keep deploy keys and production secrets in environments whose workflows run elsewhere.
 3. **Private repositories only.** A pull request from a fork of a public repository can run its own code on a
