@@ -1,0 +1,154 @@
+#!/bin/sh
+# runner-install.test.sh: runner-install.sh against stand-ins for uname, id, date, curl, sudo, getent, useradd, userdel,
+# chown and the runner's own config.sh and svc.sh, written below. Nothing leaves the machine and nothing outside a
+# temporary folder is touched: the runner user's home is a folder in it.
+# Usage: sh starter/tools/tests/runner-install.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
+#   The folder defaults to the one beside tests/.
+# Needs: awk, sed, tar, cksum, and sha256sum or shasum. Ends with "runner-install: N cases as expected, M not". Exit 0
+# when every case went as expected.
+# shellcheck disable=SC2016  # the stand-ins are written as text; their variables expand when they run
+set -u
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-runner-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+ok=0; bad=0; OUT=
+fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
+present() { case $OUT in *"$2"*) ok=$((ok + 1)) ;; *) fail "$1 (the output lacks \"$2\")"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac; }
+absent() { case $OUT in *"$2"*) fail "$1 (the output holds \"$2\")" ;; *) ok=$((ok + 1)) ;; esac; }
+called() { if grep -qF -e "$2" "$S/calls" 2>/dev/null; then ok=$((ok + 1)); else fail "$1 (no call \"$2\")"; sed 's/^/    called: /' "$S/calls" 2>/dev/null; fi; }
+not_called() { if grep -qE -e "$2" "$S/calls" 2>/dev/null; then fail "$1 (a call matches \"$2\")"; grep -E -e "$2" "$S/calls" | sed 's/^/    /'; else ok=$((ok + 1)); fi; }
+
+TOKEN=AAAtokenForTheTest_123456789xyz
+S=$T/s; B=$T/bin; mkdir -p "$S" "$B"
+# The stand-ins. Each writes one line to $S/calls. STUB_ARCH, STUB_OS and STUB_UID choose what uname and id say.
+stub() { printf '#!/bin/sh\n%s\n' "$2" >"$B/$1"; chmod 755 "$B/$1"; }
+stub uname 'case $1 in -s) echo "${STUB_OS:-Linux}" ;; -m) echo "${STUB_ARCH:-x86_64}" ;; esac'
+stub id 'echo "${STUB_UID:-0}"'
+stub date 'echo 1767225600'   # 2026-01-01T00:00:00Z
+stub curl 'echo "curl $*" >>"$S/calls"; o=; for a; do case $p in -o) o=$a ;; esac; p=$a; u=$a; done
+case $u in *"releases?per_page="*) f=$S/list.json ;; */releases/tags/v*) f=$S/rel-${u##*/v}.json ;; */download/*) f=$S/tarball ;; *) exit 22 ;; esac
+[ -f "$f" ] || exit 22; cat "$f" >"$o"'
+stub sudo 'echo "sudo $*" >>"$S/calls"; [ "$1" = -u ] || exit 0; shift 2; case $1 in --preserve-env=*) shift ;; esac; exec "$@"'
+stub getent '[ -f "$S/user" ] && echo "ghrunner:x:999:999::$S/h:$(cat "$S/user")"'
+stub useradd 'echo "useradd $*" >>"$S/calls"; echo /usr/sbin/nologin >"$S/user"; mkdir -p "$S/h"'
+stub userdel 'echo "userdel $*" >>"$S/calls"'
+stub chown 'echo "chown $*" >>"$S/calls"'
+stub sha256sum 'if command -v shasum >/dev/null; then shasum -a 256 "$@"; else PATH=/usr/bin:/bin exec sha256sum "$@"; fi'
+# The runner release: config.sh writes its arguments, and a checksum of the token it got (never the token).
+mkdir -p "$T/pkg"
+printf '#!/bin/sh\necho "config.sh $*" >>"$S/calls"\nprintf %%s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"\n' >"$T/pkg/config.sh"
+printf '#!/bin/sh\necho "svc.sh $*" >>"$S/calls"\n' >"$T/pkg/svc.sh"
+chmod 755 "$T/pkg/config.sh" "$T/pkg/svc.sh"
+(cd "$T/pkg" && tar -czf "$S/tarball" config.sh svc.sh) || exit 1
+SUM=$("$B/sha256sum" "$S/tarball" | cut -d' ' -f1)
+want_sum=$(printf %s "$TOKEN" | cksum)
+# release <version> <sha line or ->: the notes of one release.
+release() { printf '{"tag_name": "v%s", "body": "notes\\r\\n<!-- BEGIN SHA linux-x64 -->%s<!-- END SHA linux-x64 -->\\r\\n<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$1" "$2" "$2" >"$S/rel-$1.json"; }
+# The list: 2.2.5 is exactly 14 days old and the newest that may be taken; the others are too new, a prerelease or a draft.
+cat >"$S/list.json" <<'EOF'
+[{"tag_name": "v2.2.6", "draft": false, "prerelease": false, "published_at": "2025-12-18T00:00:01Z", "body": "x \"tag_name\": \"v9.9.9\""},
+{"tag_name":"v2.4.0","draft":false,"prerelease":true,"published_at":"2025-12-02T00:00:00Z"},
+{"tag_name": "v2.3.0", "draft": true, "prerelease": false, "published_at": null},
+{"tag_name": "v2.3.1", "draft": true, "prerelease": false, "published_at": "2025-12-10T00:00:00Z"},
+{"tag_name": "v2.2.5", "draft": false, "prerelease": false, "published_at": "2025-12-18T00:00:00Z"},
+{"tag_name": "v2.1.0", "draft": false, "prerelease": false, "published_at": "2025-11-02T00:00:00Z"}]
+EOF
+release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
+release 2.0.0 "$(printf '%064d' 0)"
+printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
+
+reset() { rm -rf "${S:?}/h"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum"; : >"$S/calls"; }
+# go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
+go() { input=$1; shift; reset
+  OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
+rc() { if [ "$RC" = "$2" ]; then ok=$((ok + 1)); else fail "$1 (exit $RC, wanted $2)"; printf '%s\n' "$OUT" | sed 's/^/    /'; fi; }
+ans() { printf 'https://github.com/acme/app\nbox-1\ndevice-test\n%s\n' "$TOKEN"; }
+
+# Usage.
+go "" --bogus; rc "an unknown argument is a usage error" 2
+go "" --version 2.x; rc "--version takes X.Y.Z only" 1
+
+# The machine: Linux on x64 or arm64.
+STUB_ARCH=armv7l; export STUB_ARCH; go "$(ans)" --dry-run; rc "armv7l is refused" 1; present "armv7l names the reason" "not supported"
+STUB_ARCH=aarch64; go "$(ans)" --version 1.9.0 --dry-run; rc "aarch64 is taken as arm64" 0; present "arm64 tarball" "linux-arm64-1.9.0"
+unset STUB_ARCH
+STUB_OS=Darwin; export STUB_OS; go "$(ans)" --dry-run; rc "another system is refused" 1; present "Linux only" "Linux only"; unset STUB_OS
+
+# The address.
+for u in http://github.com/acme https://github.com/ https://github.com/acme/ https://github.com/acme/app/x \
+  https://gitlab.com/acme https://github.com/-acme 'https://github.com/acme/..' 'https://github.com/ac me' \
+  https://github.com.evil.example/acme 'https://github.com@evil.example/acme' 'https://github.com/acme/app;id'; do
+  go "$(printf '%s\nbox\nlbl\n' "$u")" --dry-run; rc "address refused: $u" 1; present "address refused: $u names it" "not an organization or repository address"
+done
+for u in https://github.com/acme https://github.com/acme/app.web https://github.com/a-b/c_d; do
+  go "$(printf '%s\nbox\nlbl\n' "$u")" --dry-run; rc "address taken: $u" 0
+done
+go "$(printf 'https://github.com/acme\nbad name\nlbl\n')" --dry-run; rc "a runner name with a space is refused" 1
+go "$(printf 'https://github.com/acme\nbox\nci,,cd\n')" --dry-run; rc "an empty label is refused" 1
+
+# The 14-day pick: the newest release that is no draft, no prerelease and at least 14 days old.
+go "$(ans)" --dry-run; rc "dry run with the pick" 0
+present "the pick is 2.2.5, exactly 14 days old" "runner 2.2.5 for linux-x64"
+called "the pick reads the list of releases" "releases?per_page=30"
+go "$(ans)" --version 2.1.0 --dry-run; rc "--version is used as given" 0; present "--version 2.1.0" "runner 2.1.0"
+not_called "--version reads no list" "per_page"
+cp "$S/list.json" "${T:?}/list.keep"
+printf '[{"tag_name": "v3.0.0", "draft": false, "prerelease": false, "published_at": "2025-12-30T00:00:00Z"}]\n' >"$S/list.json"
+go "$(ans)" --dry-run; rc "no release old enough stops it" 1; present "no release old enough names it" "14 days old"
+printf '%s\n' '[{"tag_name": "v2.9.0", "draft": true, "prerelease": false, "published_at": "2025-12-15T00:00:00Z"},' \
+  '{"tag_name": "v2.8.0", "draft": false, "prerelease": true, "published_at": "2025-12-14T00:00:00Z"},' \
+  '{"tag_name": "v2.1.0", "draft": false, "prerelease": false, "published_at": "2025-11-02T00:00:00Z"}]' >"$S/list.json"
+go "$(ans)" --dry-run; rc "an older draft and prerelease are passed over" 0; present "the pick skips a draft and a prerelease" "runner 2.1.0 for"
+cp "$T/list.keep" "${S:?}/list.json"
+
+# --dry-run changes nothing: no download of the runner, no sudo, no user, no folder, no config.sh, no service.
+STUB_UID=1000; export STUB_UID; go "$(ans)" --dry-run; unset STUB_UID
+rc "a dry run as a plain user works" 0; present "a dry run says what it would do" "would run: useradd"
+not_called "a dry run downloads no runner" "download"
+not_called "a dry run calls no sudo, useradd, chown, config.sh or svc.sh" "^(sudo|useradd|userdel|chown|config.sh|svc.sh)"
+if [ ! -e "$S/h" ] && [ ! -e "$S/user" ]; then ok=$((ok + 1)); else fail "a dry run made a user or a folder"; fi
+absent "a dry run never asks for the token" "Registration token"
+
+# The checksum: a mismatch or a missing value stops before anything is installed.
+go "$(ans)" --version 2.0.0; rc "a checksum mismatch stops it" 1; present "mismatch named" "SHA-256 mismatch"
+not_called "a mismatch makes no user and runs no config.sh" "^(useradd|config.sh|svc.sh)"
+go "$(ans)" --version 1.9.0; rc "no checksum for this machine stops it" 1; present "missing checksum named" "no SHA-256 for linux-x64"
+not_called "a missing checksum downloads nothing" "download"
+go "$(ans)" --version 1.8.0; rc "a release that cannot be read stops it" 1
+
+# A plain user is sent through sudo once, with the reason.
+STUB_UID=1000; export STUB_UID; go "$(ans)" --version 2.1.0; unset STUB_UID
+present "sudo is explained" "root is needed"; called "the script runs itself again with sudo" "sudo sh "
+
+# The install, and the token: never in any output, never an argument, never in a file.
+go "$(ans)"; rc "the install" 0
+absent "the token is not in the output" "$TOKEN"
+not_called "the token is no argument of any call" "$TOKEN"
+called "config.sh gets the asked values" "config.sh --unattended --url https://github.com/acme/app --name box-1 --labels device-test --work _work"
+if [ "$(cat "$S/token-sum" 2>/dev/null)" = "$want_sum" ]; then ok=$((ok + 1)); else fail "config.sh got the token through ACTIONS_RUNNER_INPUT_TOKEN"; fi
+if grep -rqF -e "$TOKEN" "$T"; then fail "a file holds the token"; else ok=$((ok + 1)); fi
+called "the user has no login shell" "useradd --system --create-home --home-dir"; called "nologin" "--shell /usr/sbin/nologin ghrunner"
+called "the service runs as the user" "svc.sh install ghrunner"; called "the service starts" "svc.sh start"
+present "the remove command is printed" "sudo sh runner-install.sh remove"
+printf '[Unit]\n' >"$S/h/actions-runner/.runner"
+OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "a second install over a set-up runner is refused" 1; present "second install named" "already set up"
+reset; echo /bin/bash >"$S/user"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" --version 2.1.0 2>&1); RC=$?
+rc "an existing user with a login shell is refused" 1; present "a login user is named" "has a login shell"
+go "$(printf 'https://github.com/acme\nbox\nlbl\nshort\n')"; rc "a value that is no token is refused" 1; absent "the refused value is not echoed" "short"
+not_called "a refused token runs no config.sh" "^config.sh"
+
+# Remove: the service goes, the runner is deregistered with a hidden token, the user only after a yes.
+setup() { reset; echo /usr/sbin/nologin >"$S/user"; mkdir -p "$S/h/actions-runner"; cp "$T/pkg/config.sh" "$T/pkg/svc.sh" "${S:?}/h/actions-runner/"; }
+setup; OUT=$(printf '%s\nyes\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+rc "remove with yes" 0; absent "remove never shows the token" "$TOKEN"; not_called "the removal token is no argument" "$TOKEN"
+called "the service stops" "svc.sh stop"; called "the service is removed" "svc.sh uninstall"; called "the runner is deregistered" "config.sh remove"
+if [ "$(cat "$S/token-sum" 2>/dev/null)" = "$want_sum" ]; then ok=$((ok + 1)); else fail "config.sh remove got the token through its input variable"; fi
+called "the user goes after a yes" "userdel -r ghrunner"
+setup; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+rc "remove with no" 0; not_called "the user stays without a yes" "^userdel"; present "what stays is said" "kept: user"
+reset; OUT=$(printf '' | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+rc "remove with no runner stops" 1
+
+echo "runner-install: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]

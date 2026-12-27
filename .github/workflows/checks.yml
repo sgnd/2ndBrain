@@ -63,3 +63,5 @@ jobs:
         run: sh starter/tools/tests/bug.test.sh
       - name: Neutral-word tests, no fault word in what a public repository shows
         run: sh starter/tools/tests/neutral.test.sh
+      - name: Runner-install tests, the runner installer against stand-ins
+        run: sh starter/tools/tests/runner-install.test.sh
