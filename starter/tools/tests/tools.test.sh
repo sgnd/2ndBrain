@@ -3548,6 +3548,7 @@ mkpr feat/rw "docs: add rw" "Row: AB01"; V=$PR; VH=$H; RVC=$H; mark
 sh "$tools/land.sh" "$V" "$VH" --no-main-run >/dev/null 2>&1
 echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-parse main)"
 t "release: a head whose pull request has no review with the walk is not tagged" 1 "no ready review of pull request #$V records the walk on its head $VH" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it says the way out" "a release is one pull request; if it was split over several, rebase the last pull request onto the others, walk it again on its new head, and post the review with that Walk line"
 rv maintainer COMMENTED "$(printf 'Verdict: not ready\n\n%s' "$(walkline "$VH")")"
 t "release: a not ready review with the walk does not count" 1 "no ready review of pull request #$V" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 rv stranger COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
@@ -3568,12 +3569,14 @@ echo other >other.txt; git add other.txt; git commit -q -m "docs: other change o
 echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-parse main)"
 rv maintainer COMMENTED "$(printf 'Verdict: ready\n\n%s' "$(walkline "$VH")")"
 t "release: a merge that holds changes the walked head did not have is not tagged" 1 "holds changes the walked head $VH did not have" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it says the way out" "a release is one pull request; if it was split over several, rebase the last pull request onto the others, walk it again on its new head, and post the review with that Walk line"
 printf '| `products.app.require_walk` | maybe |\n' >>"$KIT_ORG"
 t "release: require_walk other than yes or no stops the tool" 1 "products.app.require_walk is yes or no, not maybe" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 printf '| `products.app.require_walk` | yes |\n' >>"$KIT_ORG"
 git pull -q origin main; git commit -q --allow-empty -m "docs: straight to main"; git push -q origin main
 echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"
 t "release: a head pushed straight to main is not tagged" 1 "is no squash merge of a pull request" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+present "release: it says the way out" "a release is one pull request; if it was split over several, rebase the last pull request onto the others, walk it again on its new head, and post the review with that Walk line"
 printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
 t "release: require_walk no tags it" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 
