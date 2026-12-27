@@ -16,7 +16,8 @@
 # Then, for each product whose organization file sets products.<key>.bug_bar (on the key that names the product), a
 # second table of its open bugs against that bar. Other products get counts only, no verdict.
 #   bug_bar     "cli 5, app 5 per platform, site 3, cloud 5": the most open low bugs each deliverable may have. Leave
-#               out a deliverable the product does not ship. "app ios 3" sets the bar of one platform and lists it.
+#               out a deliverable the product does not ship. "app ios 3" only sets the bar of one platform; that
+#               platform exists only when platforms names it.
 #   deliverables  products.<key>.deliverables, such as "cli, site rc, cloud": the deliverables that exist today, that is
 #               a person outside can get them (a published release or a live address). "rc" after a name: it exists
 #               only as a release candidate, and its verdict ends in " (rc only)". The app is in platforms.
