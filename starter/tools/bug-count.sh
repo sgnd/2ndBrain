@@ -1,0 +1,109 @@
+#!/bin/sh
+# bug-count.sh: counts the bugs of every product, so that "stable" (few bugs open) can be read, not guessed.
+# Usage: sh bug-count.sh [--product <name> | --repo <owner/name>]
+#   No option: every products.<name>.repo row of the organization file. --product: that product's repository only.
+#   --repo: that repository only, with no list of planned work.
+# Prints one table: a line for each repository, then a total for each product with more than one repository. A product
+# is the key that holds the list: a key with products.<name>.shares_list_with counts under the key it names.
+#   Open                the issues labelled bug that are open now
+#   Opened 7d, 30d      the issues labelled bug opened in the last 7 and 30 days (today counts as one), open or closed now
+#   Closed 7d, 30d      the issues labelled bug closed in the last 7 and 30 days
+# A bug is an issue with the label bug (bug-label.sh makes it). Days are UTC dates; KIT_DATE sets today.
+# Then, for each product, the open rows of its list of planned work whose issue cell says private or whose text says
+# "issue: private" (a security finding has no public issue). The list has no kind cell (docs/planned-work.md), so
+# which of these rows are bugs cannot be seen: the line says so.
+# Last, one line "Cannot see:" with what the numbers leave out: the repositories that could not be read, a read that
+# reached the limit of 1000 issues, the lists that could not be read, the private rows, and pull requests (not counted).
+# Reads only: the organization file, the lists, and gh issue list.
+# Needs: gh. Exit: 0 every repository and list was read, 2 usage error or something could not be read.
+set -eu
+. "$(dirname "$0")/lib.sh"
+usage() { echo "usage: sh bug-count.sh [--product <name> | --repo <owner/name>]" >&2; exit 2; }
+# as_product <key> <command ...>: runs a lib.sh helper for that product (call it in $(...), so the key stays there).
+as_product() { KIT_PRODUCT=$1; export KIT_PRODUCT; shift; "$@"; }
+only_p='' only_r=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --product) [ $# -ge 2 ] || usage; only_p=$2; shift 2 ;;
+    --repo) [ $# -ge 2 ] || usage; only_r=$2; shift 2 ;;
+    *) usage ;;
+  esac
+done
+[ -z "$only_p" ] || [ -z "$only_r" ] || usage
+case $only_r in ''|*/*) ;; *) usage ;; esac
+limit=1000
+
+# targets: one line a repository, "<product key>\t<repository>\t<key that holds the list>"; "-" for no product.
+if [ -n "$only_r" ]; then targets="-$tab$only_r$tab-"
+else
+  if [ -n "$only_p" ]; then keys=$only_p
+  else keys=$(org_all | awk -F'\t' '$1 ~ /^products\.[^.]+\.repo$/ && $2 != "" { split($1, a, "."); print a[2] }') || exit 1
+  fi
+  [ -n "$keys" ] || { echo "$kit_name: no products.<name>.repo row is in $(org_file)" >&2; exit 2; }
+  targets=
+  for k in $keys; do
+    r=$(as_product "$k" repo) || exit 2
+    h=$(as_product "$k" org "products.$k.shares_list_with" "") || exit 2
+    targets="$targets${targets:+
+}$k$tab$r$tab${h:-$k}"
+  done
+fi
+
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-bugs.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+unseen='' rc=0
+note() { unseen="$unseen${unseen:+; }$1"; rc=2; }
+: >"$T/counts"
+printf '%s\n' "$targets" | while IFS=$tab read -r k r h; do
+  if kit_gh issue list -R "$r" --label bug --state all --limit "$limit" --json state,createdAt,closedAt \
+      -q '.[] | "\(.state)\t\(.createdAt)\t\(.closedAt // "")"' >"$T/one" 2>"$T/err"; then
+    n=$(grep -c . "$T/one" || true)
+    [ "$n" -lt "$limit" ] || echo "$r: the read reached $limit issues, so older bugs are left out" >>"$T/unseen"
+    awk -F'\t' -v today="$(today)" -v h="$h" -v r="$r" '
+      function day(s,   y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+        if (m <= 2) { y--; m += 12 }
+        return 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d }
+      BEGIN { t = day(today) }
+      { if (toupper($1) == "OPEN") o++
+        a = t - day($2); if (a >= 0 && a < 7) o7++; if (a >= 0 && a < 30) o30++
+        if ($3 != "") { c = t - day($3); if (c >= 0 && c < 7) c7++; if (c >= 0 && c < 30) c30++ } }
+      END { printf "%s\t%s\t%d\t%d\t%d\t%d\t%d\n", h, r, o, o7, c7, o30, c30 }' "$T/one" >>"$T/counts"
+  else
+    echo "$r: could not be read ($(head -1 "$T/err"))" >>"$T/unseen"
+    printf '%s\t%s\t?\t?\t?\t?\t?\n' "$h" "$r" >>"$T/counts"
+  fi
+done
+[ ! -s "$T/unseen" ] || { while IFS= read -r l; do note "$l"; done <"$T/unseen"; }
+
+echo "| Product | Repository | Open | Opened 7d | Closed 7d | Opened 30d | Closed 30d |"
+echo "|---|---|---|---|---|---|---|"
+awk -F'\t' '
+  { k[NR] = $1; line[NR] = $0; n[$1]++ }
+  END {
+    for (i = 1; i <= NR; i++) {
+      split(line[i], f, "\t"); printf "| %s | %s | %s | %s | %s | %s | %s |\n", f[1], f[2], f[3], f[4], f[5], f[6], f[7]
+      for (j = 3; j <= 7; j++) { if (f[j] == "?") bad[f[1]] = 1; else sum[f[1], j] += f[j] }
+      last = 1; for (m = i + 1; m <= NR; m++) if (k[m] == f[1]) last = 0
+      if (last && n[f[1]] > 1) {
+        printf "| %s | total |", f[1]
+        for (j = 3; j <= 7; j++) printf " %s%s |", sum[f[1], j], (f[1] in bad ? " or more" : "")
+        printf "\n"
+      }
+    }
+  }' "$T/counts"
+
+# The private rows, once for each key that holds a list.
+private=0
+# shellcheck disable=SC2013  # a key is one word
+for h in $(cut -f1 "$T/counts" | awk '!s[$0]++'); do
+  [ "$h" != - ] || continue
+  if ! out=$(as_product "$h" rows 2>"$T/err"); then note "the list of $h could not be read ($(head -1 "$T/err"))"; continue; fi
+  c=$(printf '%s\n' "$out" | awk -F'\t' '$2 == "open" || $2 == "deferred" {
+        i = tolower($3); g = tolower($6)
+        if (i ~ /^ *private *$/ || g ~ /issue: *private/) c++ }
+      END { print c + 0 }')
+  echo "$h: $c open rows with issue: private; the list has no kind cell, so how many of them are bugs cannot be seen"
+  [ "$c" = 0 ] || private=1
+done
+[ "$private" = 0 ] || unseen="$unseen${unseen:+; }the bugs among the rows with issue: private"
+echo "Cannot see: ${unseen:+$unseen; }pull requests labelled bug (not counted)"
+exit "$rc"

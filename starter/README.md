@@ -20,7 +20,7 @@ you comes from one file, `ORGANIZATION.md`, which you fill in and Git never trac
 | Templates | `AGENTS.example.md`, `CLAUDE.example.md` | Working rules for agents, with {{placeholders}} that `tools/fill-template.sh` fills from your organization file. |
 | Notes | `notes/` | Plain Markdown files, ready after a clone: the list of planned work, plans, handovers and minutes, each folder with an `index.md` and one example. No app is needed: [notes are plain files](../docs/notes-are-plain-files.md). |
 | Workspace | `workspace/` | The skeleton of a repository for several owners and products: notes and work trees, the folders for the rules of your assistants, rule files, a memory folder, a `.gitignore` for checkouts. Copy it; `check-kit.sh --layout` tells whether a workspace still has its shape. See [the layout](../docs/layout-owners-products.md). |
-| Tests | `tools/tests/` | `walk.test.sh` walks the whole chain, `tools.test.sh` tests every tool's refusals, `update.test.sh`, `now-page.test.sh`, `layout.test.sh`, `links.test.sh` and `check-live.test.sh` test one tool each on fixtures, `guards.test.sh` keeps the test files themselves safe, and `breakage.test.sh` proves the tests can fail. |
+| Tests | `tools/tests/` | `walk.test.sh` walks the whole chain, `tools.test.sh` tests every tool's refusals, `update.test.sh`, `now-page.test.sh`, `layout.test.sh`, `links.test.sh` and `check-live.test.sh` test one tool each, `bug.test.sh` tests `bug-label.sh` and `bug-count.sh` on fixtures, `guards.test.sh` keeps the test files themselves safe, and `breakage.test.sh` proves the tests can fail. |
 
 ## The tools
 
@@ -35,6 +35,8 @@ read"; each tool's header says so). A tool that changes a list, a repository, Gi
 | `next-id.sh` | Prints the next free ID. A list with other cells than the eight of `docs/planned-work.md` is read through `products.<name>.columns` (`<issue cell>,<status cell>`, default `7,8`); `rows.awk`, `mark-row.sh`, `add-row.sh` and `sync-check.sh` use the same setting. |
 | `mark-row.sh` | Writes a new state at the start of a row's status: `open` (a dated note on a row that stays open), `done`, `part`, `released`, `deferred` or `dropped`. |
 | `issue-for-row.sh` | Opens the issue for a row and writes it into the row. An address "Issue: https://github.com/..." in the gap text counts as the link when the issue cell is empty. |
+| `bug-label.sh` | Gives every repository of every product (or one, with `--product` or `--repo`) the label `bug` (colour `d73a4a`), so that bugs can be counted. A `bug` label with another colour or description is reported and left as it is; `--fix` sets them. `--dry-run` changes nothing. |
+| `bug-count.sh` | Reads only. Prints a table of the issues labelled `bug` for each repository and product: open now, opened and closed in the last 7 and 30 days. Then the open rows with `issue: private`, which the list cannot tell bugs from, and one line with what it cannot see. A product is called stable on few open bugs. |
 | `start-branch.sh` | Makes the branch and worktree for a row from the newest main. Warns, and goes on, when the disk of the checkout has less than `org.min_free_gb` free (default 15 GB). |
 | `check-commits.sh` | Checks author, subject and private text of the commits of a branch. |
 | `check-private.sh` | The privacy gate: refuses tokens, home paths, emails and your private words in files, file names, commit messages, titles, branch names and the targets of symbolic links. Fails closed without a word list. |

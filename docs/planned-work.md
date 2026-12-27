@@ -33,6 +33,8 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 | `Deferred` | deferred | Waiting. The text says why and on what. |
 | `Dropped`, `Closed`, `Superseded` | dropped | Only on a person's word. |
 
+The list has no cell for the kind of work, so a tool cannot tell a bug row from another. Bugs are counted on GitHub, by the label `bug` (`bug-label.sh`, `bug-count.sh`); a row whose issue is private is counted, and said to be unseen.
+
 ## How the chain uses the list
 
 | Link | Where the list is read or written |
