@@ -18,6 +18,10 @@ absent() { case $OUT in *"$2"*) fail "$1 (the output holds \"$2\")" ;; *) ok=$((
 called() { if grep -qF -e "$2" "$S/calls" 2>/dev/null; then ok=$((ok + 1)); else fail "$1 (no call \"$2\")"; sed 's/^/    called: /' "$S/calls" 2>/dev/null; fi; }
 not_called() { if grep -qE -e "$2" "$S/calls" 2>/dev/null; then fail "$1 (a call matches \"$2\")"; grep -E -e "$2" "$S/calls" | sed 's/^/    /'; else ok=$((ok + 1)); fi; }
 
+mkdir "$T/tools" || exit 1
+sed "s|^unitdir=/etc/systemd/system\$|unitdir=$T/s/systemd/system|" "$tools/runner-install.sh" >"$T/tools/runner-install.sh" || exit 1
+grep -q "^unitdir=$T/s/systemd/system\$" "$T/tools/runner-install.sh" || { echo "FAIL: the unit folder line of runner-install.sh was not found"; exit 1; }
+tools=$T/tools
 TOKEN=AAAtokenForTheTest_123456789xyz
 S=$T/s; B=$T/bin; mkdir -p "$S" "$B"
 # The stand-ins. Each writes one line to $S/calls. STUB_ARCH, STUB_OS and STUB_UID choose what uname and id say.
@@ -29,7 +33,7 @@ stub date 'echo 1767225600'   # 2026-01-01T00:00:00Z
 stub curl 'echo "curl $*" >>"$S/calls"; o=; for a; do case $p in -o) o=$a ;; esac; p=$a; u=$a; done
 case $u in *"releases?per_page="*) f=$S/list.json ;; */releases/tags/v*) f=$S/rel-${u##*/v}.json ;; */download/*) f=$S/tarball ;; *) exit 22 ;; esac
 [ -f "$f" ] || exit 22; cat "$f" >"$o"'
-stub sudo 'echo "sudo $*" >>"$S/calls"; if [ "$1" = -l ]; then [ -z "${STUB_SUDO_RIGHTS:-}" ] || echo "User ghrunner may run the following commands on box:"; exit 0; fi; [ "$1" = -u ] || exit 0; shift 2; case $1 in --preserve-env=*) shift ;; esac; exec "$@"'
+stub sudo 'echo "sudo $*" >>"$S/calls"; if [ "$1" = -n ]; then case ${STUB_SUDO:-no} in no) echo "User ghrunner is not allowed to run sudo on box."; exit 1 ;; may) echo "User ghrunner may run the following commands on box:" ;; local) echo "Benutzer ghrunner darf sudo nicht ausführen." ;; err) exit 1 ;; esac; exit 0; fi; [ "$1" = -u ] || exit 0; shift 2; case $1 in --preserve-env=*) shift ;; esac; exec "$@"'
 stub getent '[ -f "$S/user" ] && echo "ghrunner:x:999:999::$S/h:$(cat "$S/user")"'
 stub useradd 'echo "useradd $*" >>"$S/calls"; echo /usr/sbin/nologin >"$S/user"; mkdir -p "$S/h"'
 stub userdel 'echo "userdel $*" >>"$S/calls"'
@@ -61,7 +65,7 @@ release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
 release 2.0.0 "$(printf '%064d' 0)"
 printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
 
-reset() { rm -rf "${S:?}/h"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails"; : >"$S/calls"; }
+reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails"; : >"$S/calls"; }
 # go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
 go() { input=$1; shift; reset
   OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
@@ -144,8 +148,15 @@ reset; : >"$S/deps-fail"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh
 rc "a failed dependency install stops it" 1; present "dependency failure named" "installdependencies.sh failed"
 not_called "a failed dependency install makes no user" "^(useradd|config.sh)"
 reset; echo /usr/sbin/nologin >"$S/user"
-OUT=$(printf '%s' "$(ans)" | STUB_SUDO_RIGHTS=1 PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
-rc "an existing user with sudo rights is refused" 1; present "sudo rights named" "has sudo rights"
+for m in may local err; do
+  reset; echo /usr/sbin/nologin >"$S/user"
+  OUT=$(printf '%s' "$(ans)" | STUB_SUDO=$m PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+  rc "sudo answer '$m' refuses an existing user" 1; present "sudo answer '$m' is named" "could not confirm that user 'ghrunner' has no sudo rights"
+done
+called "sudo is asked in the C locale without a prompt" "sudo -n -l -U ghrunner"
+reset; echo /usr/sbin/nologin >"$S/user"
+OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "sudo's not-allowed text lets an existing user through" 0
 for g in sudo wheel docker disk shadow kvm; do
   reset; echo /usr/sbin/nologin >"$S/user"
   OUT=$(printf '%s' "$(ans)" | STUB_GROUPS="ghrunner $g" PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
@@ -160,11 +171,14 @@ go "$(printf 'https://github.com/acme\nbox\nlbl\nshort\n')"; rc "a value that is
 not_called "a refused token runs no config.sh" "^config.sh"
 
 # Remove: the service goes, the runner is deregistered with a hidden token, the user only after a yes.
-setup() { reset; echo /usr/sbin/nologin >"$S/user"; mkdir -p "$S/h/actions-runner"; cp "$T/pkg/config.sh" "$T/pkg/svc.sh" "${S:?}/h/actions-runner/"; echo actions.runner.acme-app.box-1.service >"$S/h/actions-runner/.service"; }
+setup() { reset; echo /usr/sbin/nologin >"$S/user"; mkdir -p "$S/h/actions-runner"; cp "$T/pkg/config.sh" "$T/pkg/svc.sh" "${S:?}/h/actions-runner/"; echo actions.runner.acme-app.box-1.service >"$S/h/actions-runner/.service"
+  unit "$S/h/actions-runner"; }
+# unit <runner folder> [<user> [<name>]]: the unit file svc.sh would have written for a runner in that folder.
+unit() { mkdir -p "$S/systemd/system"; printf '[Service]\nExecStart=%s/runsvc.sh\nUser=%s\nWorkingDirectory=%s\n' "$1" "${2:-ghrunner}" "$1" >"$S/systemd/system/actions.runner.${3:-acme-app.box-1}.service"; }
 setup; OUT=$(printf '%s\nyes\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
 rc "remove with yes" 0; absent "remove never shows the token" "$TOKEN"; not_called "the removal token is no argument" "$TOKEN"
 called "the service stops" "systemctl stop actions.runner.acme-app.box-1.service"; called "the service is disabled" "systemctl disable actions.runner.acme-app.box-1.service"
-called "the unit file goes" "rm -f /etc/systemd/system/actions.runner.acme-app.box-1.service"; called "systemd reloads" "systemctl daemon-reload"
+called "the unit file goes" "$(printf 'rm -f %s' "$S/systemd/system/actions.runner.acme-app.box-1.service")"; called "systemd reloads" "systemctl daemon-reload"
 not_called "remove runs no svc.sh" "^svc.sh" called "the runner is deregistered" "config.sh remove"
 if [ "$(cat "$S/token-sum" 2>/dev/null)" = "$want_sum" ]; then ok=$((ok + 1)); else fail "config.sh remove got the token through its input variable"; fi
 called "the user goes after a yes" "userdel -r ghrunner"
@@ -172,10 +186,32 @@ setup; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runn
 rc "remove with no" 0; not_called "the user stays without a yes" "^userdel"; present "what stays is said" "kept: user"
 setup; printf '#!/bin/sh\necho "svc.sh $*" >>"$S/calls"\n' >"$S/h/actions-runner/svc.sh"; printf 'x; touch /tmp/owned\n' >"$S/h/actions-runner/.service"
 OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
-rc "a .service that names no runner service stops remove" 1; present "the bad .service is named" "does not name a runner service"
-not_called "a bad .service runs nothing" "^(systemctl|svc.sh|config.sh|rm )"
-setup; rm -f "${S:?}/h/actions-runner/.service"; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
-rc "remove with no recorded service" 0; present "no service is said" "no service is recorded"; called "no service: still deregisters" "config.sh remove"
+rc "a .service with no unit name: the runner's unit is found" 0; present "the search is said" "names no service"
+called "a bad .service: the found unit stops" "systemctl stop actions.runner.acme-app.box-1.service"
+not_called "a bad .service runs no svc.sh and nothing it names" "^svc.sh|owned"
+rmservice() { rm -f "${S:?}/h/actions-runner/.service"; }
+removing() { OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?; }
+setup; rmservice; removing
+rc "a deleted .service: the runner's unit is found" 0; called "the found unit is stopped" "systemctl stop actions.runner.acme-app.box-1.service"
+called "the found unit file goes" "$(printf 'rm -f %s' "$S/systemd/system/actions.runner.acme-app.box-1.service")"
+setup; rmservice; rm -rf "${S:?}/systemd"; removing
+rc "remove with no service at all" 0; present "none found is said" "no service of this runner was found"; called "no service: still deregisters" "config.sh remove"
+not_called "no service: no systemctl" "^systemctl"
+setup; rmservice; unit /srv/other/actions-runner ghrunner acme-app.box-1; unit /srv/x/actions-runner ghrunner other.box; removing
+rc "only another runner's unit: none found" 0; present "another runner's unit is not taken" "no service of this runner was found"
+not_called "another runner's unit is not touched" "^(systemctl|rm )"
+setup; rmservice; unit "$S/h/actions-runner" ghrunner acme-app.box-2; removing
+rc "two units of this runner are refused" 1; present "the count is said" "2 services belong"
+present "both are listed" "actions.runner.acme-app.box-2.service"; not_called "with two, nothing is stopped" "^(systemctl|rm )"
+for other in "/srv/other/actions-runner" "$S/h/actions-runner-two" "$S/h/actions-runner:root"; do
+  setup; case $other in *:root) unit "${other%:root}" root ;; *) unit "$other" ;; esac
+  OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+  rc "a unit of another runner is refused ($other)" 1; present "another unit is named ($other)" "Remove that service by hand"
+  not_called "another unit is not touched ($other)" "^(systemctl|rm )"
+done
+setup; rm -f "${S:?}/systemd/system/actions.runner.acme-app.box-1.service"
+OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+rc "a missing unit file is refused" 1; not_called "a missing unit file runs no systemctl" "^systemctl"
 setup; : >"$S/systemctl-fails"; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
 rc "remove after a partial install" 0; present "a service that does not stop is said" "did not stop"
 called "remove goes on to deregister" "config.sh remove"

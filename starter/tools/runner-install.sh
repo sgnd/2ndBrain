@@ -18,6 +18,7 @@ gh=https://github.com
 api=https://api.github.com
 src=actions/runner
 min_age_days=14
+unitdir=/etc/systemd/system
 
 die() { echo "runner-install: $*" >&2; exit 1; }
 usage() { echo "usage: sh runner-install.sh [install|remove] [--version X.Y.Z] [--dry-run]" >&2; exit 2; }
@@ -71,21 +72,33 @@ if [ "$cmd" = remove ]; then
   [ -n "$home" ] && [ -d "$home/actions-runner" ] || die "no runner of user '$user' on this machine"
   dir=$home/actions-runner
   [ -n "$dry" ] || ask_secret "Removal token (GitHub, Settings, Actions, Runners, the runner, Remove)"
-  # A service that was never installed (a partial install) is said and passed over.
   # Nothing in this folder runs as root here: a job could have changed any file in it. The unit name in .service is
-  # read as data and must have the form svc.sh writes; systemctl does the rest.
+  # read as data and must have the form svc.sh writes; systemctl does the rest. A unit counts as this runner's only
+  # when it runs as this user from this folder; another runner's unit is left alone.
+  ours() { [ -f "$1" ] && grep -qx "User=$user" "$1" &&
+    awk -v d="$dir" '$0 == "WorkingDirectory=" d || index($0, "ExecStart=" d "/") == 1 { f = 1 } END { exit !f }' "$1"; }
   unit=
-  if [ -f "$dir/.service" ]; then
-    unit=$(head -n 1 "$dir/.service" | tr -d '\r')
-    printf '%s\n' "$unit" | grep -qE '^actions\.runner\.[A-Za-z0-9._-]+\.service$' || die "$dir/.service does not name a runner service: stopped"
+  [ ! -f "$dir/.service" ] || unit=$(head -n 1 "$dir/.service" | tr -d '\r')
+  if printf '%s\n' "$unit" | grep -qE '^actions\.runner\.[A-Za-z0-9._-]+\.service$'; then
+    ours "$unitdir/$unit" || die "$unitdir/$unit is missing or is not the service of the runner in $dir: stopped. Remove that service by hand."
+  else
+    # .service is gone or holds no unit name (a job can delete or change it): look for this runner's unit instead.
+    echo "runner-install: note: $dir/.service names no service; looking in $unitdir"
+    unit=; found=0
+    for f in "$unitdir"/actions.runner.*.service; do
+      ours "$f" || continue
+      found=$((found + 1)); unit=${f##*/}; echo "  found: $f"
+    done
+    [ "$found" -le 1 ] || die "$found services belong to the runner in $dir (listed above): stopped. Remove them by hand."
   fi
   if [ -n "$unit" ]; then
+    unitfile=$unitdir/$unit
     run systemctl stop "$unit" || echo "runner-install: note: the service did not stop (it may not be running); going on"
     run systemctl disable "$unit" || echo "runner-install: note: the service was not disabled; going on"
-    run rm -f "/etc/systemd/system/$unit"
+    run rm -f "$unitfile"
     run systemctl daemon-reload || echo "runner-install: note: systemctl daemon-reload failed; going on"
   else
-    echo "runner-install: note: no service is recorded (a half-finished install); going on"
+    echo "runner-install: note: no service of this runner was found (a half-finished install); going on"
   fi
   registered=1
   if ! in_dir as_user ./config.sh remove; then
@@ -164,7 +177,9 @@ if getent passwd "$user" >/dev/null; then
   for g in $(id -nG "$user"); do
     case $g in sudo|wheel|admin|docker|lxd|adm|disk|shadow|kvm) die "user '$user' exists and is in the group '$g': it is not one this script made" ;; esac
   done
-  ! sudo -l -U "$user" 2>/dev/null | grep -q 'may run the following' || die "user '$user' exists and has sudo rights: it is not one this script made"
+  # Fail closed: only sudo's own "not allowed" text passes. Its exit code is not read: older sudo exits non-zero then too.
+  out=$(LC_ALL=C LANGUAGE=C sudo -n -l -U "$user" 2>&1) || true
+  case $out in *"is not allowed to run sudo"*) ;; *) die "could not confirm that user '$user' has no sudo rights: it is not one this script made" ;; esac
   [ ! -e "$home/actions-runner/.runner" ] || die "a runner is already set up for user '$user': run 'sh runner-install.sh remove' first"
   echo "runner-install: user '$user' exists; using it"
 else
