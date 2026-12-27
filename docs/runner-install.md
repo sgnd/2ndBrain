@@ -8,29 +8,47 @@ machine. The last section is for the owner of the GitHub organization, who does 
 ## What it does
 
 1. Checks the machine: Linux on x64 or arm64. Anything else is refused.
-2. Asks for sudo once: root is needed to make a user and a systemd service. Nothing else runs as root.
+2. Asks for sudo once: root is needed for the system packages, the user and the systemd service (the table under
+   "Who runs what" says which step runs as whom).
 3. Asks four things: the organization or repository address (`https://github.com/<org>` or
    `https://github.com/<org>/<repo>`), the runner name, the labels, and the registration token. The token is typed
    with the screen hidden.
 4. Picks the runner release: the one you name with `--version X.Y.Z`, or else the newest release that is at least
    14 days old (a fresh release has had less time for a fault to be found).
 5. Downloads it and compares its SHA-256 with the value GitHub prints in that release's notes. A mismatch, or no value,
-   stops the script before anything is installed.
-6. Makes the system user `ghrunner`, with no sudo rights and no login shell (an existing `ghrunner` with a login
-   shell is refused), and unpacks the runner into
-   `actions-runner` in its home folder.
-7. Registers the runner with GitHub and installs it as a systemd service that runs as `ghrunner`, then starts it.
-8. Prints the command that removes it again.
+   stops the script before anything is installed. This catches a broken or changed download; it cannot catch a
+   release that was bad when GitHub published it.
+6. Unpacks the runner in a temporary folder and runs its own `bin/installdependencies.sh`, which installs the system
+   packages the runner needs (ICU and others; a minimal system often lacks them). A failure stops the script before a
+   user is made.
+7. Makes the system user `ghrunner`, with no sudo rights and no login shell, closes its home folder to other users
+   (`chmod 700`), and copies the runner into `actions-runner` there. An existing `ghrunner` with a login shell, or in
+   one of the groups `sudo`, `wheel`, `admin`, `docker`, `lxd` or `adm`, is refused.
+8. Registers the runner with GitHub and installs it as a systemd service that runs as `ghrunner`, then starts it.
+9. Prints the command that removes it again.
+
+## Who runs what
+
+| As root | As `ghrunner` |
+|---|---|
+| the download and the SHA-256 check, unpacking, `installdependencies.sh`, making the user, `svc.sh` (installs, starts, stops and removes the service) | `config.sh` (registers and deregisters), the runner itself and every job it runs |
 
 ## What it does not do
 
 - It changes nothing in GitHub besides adding this one runner: no runner group, no repository access, no secret.
 - It gives `ghrunner` no sudo rights and no password. A job on this runner cannot become root through it.
+- It does not fence the machine off. A job runs any code from the repositories allowed to use this runner, as
+  `ghrunner`, and reaches what that user reaches: the internet, the local network (the router, a NAS, other devices
+  in the house or office) and every file on the machine that other users may read. If the local network matters, put
+  the machine on a network of its own, or block the local network in its firewall.
 - It never stores the token. The token is not an argument, not in a file, and not in your shell history. It reaches the
-  runner's `config.sh` through the variable `ACTIONS_RUNNER_INPUT_TOKEN`, which `ps` does not show. Limit: a process
+  runner's `config.sh` through the variable `ACTIONS_RUNNER_INPUT_TOKEN`, set only for that one command, which
+  `ps` does not show. Limit: a process
   running as `ghrunner` or as root during those seconds can read that variable. A registration token works for one
   hour only.
-- It does not update the runner. The runner updates itself.
+- It does not update the runner. The runner updates itself after the install, so the 14-day rule holds for the first
+  install only. The runner's `config.sh` takes `--disableupdate` to stop that; then you update it by hand, and GitHub
+  stops sending jobs to a runner that is too old.
 
 ## Run it
 
@@ -55,7 +73,10 @@ sudo sh runner-install.sh remove
 ```
 
 It stops and removes the service, then deregisters the runner. That needs a removal token: GitHub, Settings, Actions,
-Runners, the runner, Remove. It asks, hidden. Last it asks whether to delete the user `ghrunner` and its folder; only
+Runners, the runner, Remove. It asks, hidden. A service that was never installed (a half-finished install) is noted
+and passed over. When GitHub does not confirm the removal, the script deletes the runner's settings and credentials on
+this machine (`.runner`, `.credentials`, `.credentials_rsaparams`), says so, and ends with an error: then delete the
+runner in GitHub yourself (Settings, Actions, Runners, the runner, Remove). Last it asks whether to delete the user `ghrunner` and its folder; only
 `yes` deletes them.
 
 ## What stays on the machine
@@ -70,7 +91,7 @@ The download goes to a temporary folder, removed when the script ends.
 
 ## For the owner of the GitHub organization
 
-Set these three in GitHub before anyone runs the script. The script changes none of them.
+Set these in GitHub before anyone runs the script. The script changes none of them.
 
 1. **A runner group limited to the repositories that need it.** Organization settings, Actions, Runner groups: make a
    group, choose "Selected repositories", and put the new runner in it. Any other repository cannot send a job there.
@@ -78,6 +99,18 @@ Set these three in GitHub before anyone runs the script. The script changes none
    workflow can read. Keep deploy keys and production secrets in environments whose workflows run elsewhere.
 3. **Private repositories only.** A pull request from a fork of a public repository can run its own code on a
    self-hosted runner. Allow the group only for private repositories, and untick "Allow public repositories".
+4. **No fork pull requests.** In those private repositories keep "Run workflows from fork pull requests" off, or
+   require approval for them.
+5. **One repository per runner group, or "Selected workflows".** The runner is persistent: its `_work` folder, its
+   caches and any process a job leaves behind carry over to the next job, from any repository in the group. The
+   stricter choice is to register with `--ephemeral`: the runner takes one job and is then removed, so someone must
+   register it again (with a new token) for every job. A middle way is a job-completed hook
+   (`ACTIONS_RUNNER_HOOK_JOB_COMPLETED`) that empties `_work`.
+
+Trust the person who owns the machine. They have root on it, so they can read the runner's credentials, every secret
+sent to a job of this group, the `GITHUB_TOKEN` of each job, and the private source it checks out. Give them only what
+you would give them directly, and set `permissions: contents: read` (or less) in the workflows that run here, so a
+`GITHUB_TOKEN` read on the machine can change nothing.
 
 And: a runner that tests on a real device gets its own label, never a CI or CD label, so a build or deploy job never
 lands on it.

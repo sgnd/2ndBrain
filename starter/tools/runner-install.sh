@@ -46,17 +46,21 @@ T=
 trap 'stty echo 2>/dev/null || true; [ -z "$T" ] || rm -rf "${T:?}"' EXIT
 trap 'exit 130' INT TERM HUP
 run() { if [ -n "$dry" ]; then echo "would run: $*"; else "$@"; fi; }
-as_user() { run sudo -u "$user" --preserve-env=ACTIONS_RUNNER_INPUT_TOKEN "$@"; }
+# as_user <command ...>: runs the command as the runner user. Only this call gets the token, in its environment.
+as_user() {
+  if [ -n "$dry" ]; then echo "would run: sudo -u $user $*"; return 0; fi
+  ACTIONS_RUNNER_INPUT_TOKEN=$tok sudo -u "$user" --preserve-env=ACTIONS_RUNNER_INPUT_TOKEN "$@"
+}
 ask() { printf '%s: ' "$1" >&2; IFS= read -r REPLY || [ -n "$REPLY" ] || die "no answer to: $1"; }
-# ask_secret <prompt>: reads a line with echo off; the trap above sets echo back on any exit. Sets ACTIONS_RUNNER_INPUT_TOKEN.
+# ask_secret <prompt>: reads a line with echo off into tok, which is not exported; the trap above sets echo back on any exit.
+tok=
 ask_secret() {
   printf '%s (hidden): ' "$1" >&2
   if [ -t 0 ]; then stty -echo; fi
-  IFS= read -r ACTIONS_RUNNER_INPUT_TOKEN || true
+  IFS= read -r tok || true
   if [ -t 0 ]; then stty echo; fi
   echo >&2
-  printf '%s\n' "$ACTIONS_RUNNER_INPUT_TOKEN" | grep -qE '^[A-Za-z0-9_-]{20,200}$' || die "that is not a token (letters, digits, - and _ only)"
-  export ACTIONS_RUNNER_INPUT_TOKEN
+  printf '%s\n' "$tok" | grep -qE '^[A-Za-z0-9_-]{20,200}$' || die "that is not a token (letters, digits, - and _ only)"
 }
 home_of() { getent passwd "$user" | cut -d: -f6; }
 # in_dir <command ...>: runs the command in the runner folder (a dry run only prints it).
@@ -67,11 +71,20 @@ if [ "$cmd" = remove ]; then
   [ -n "$home" ] && [ -d "$home/actions-runner" ] || die "no runner of user '$user' on this machine"
   dir=$home/actions-runner
   [ -n "$dry" ] || ask_secret "Removal token (GitHub, Settings, Actions, Runners, the runner, Remove)"
-  in_dir run ./svc.sh stop
-  in_dir run ./svc.sh uninstall
-  in_dir as_user ./config.sh remove
+  # A service that was never installed (a partial install) is said and passed over.
+  in_dir run ./svc.sh stop || echo "runner-install: note: the service did not stop (it may not be installed); going on"
+  in_dir run ./svc.sh uninstall || echo "runner-install: note: the service was not uninstalled (it may not be installed); going on"
+  registered=1
+  if ! in_dir as_user ./config.sh remove; then
+    registered=
+    for f in .runner .credentials .credentials_rsaparams; do run rm -f "${dir:?}/$f"; done
+    echo "runner-install: GitHub did not confirm the removal. The runner's settings and credentials on this machine are deleted;"
+    echo "  delete the runner in GitHub too: Settings, Actions, Runners, the runner, Remove."
+  fi
+  tok=
   ask "Remove the user '$user' and its folder $home too? Type yes"
   if [ "$REPLY" = yes ]; then run userdel -r "$user"; else echo "kept: user '$user' and $home"; fi
+  [ -n "$registered" ] || die "the runner is still listed in GitHub: delete it there"
   echo "runner-install: removed"
   exit 0
 fi
@@ -124,11 +137,20 @@ else
   ask_secret "Registration token (GitHub, Settings, Actions, Runners, New self-hosted runner)"
 fi
 
+# Unpack in the temporary folder and install what the runner needs from the system (ICU and others) as root,
+# before any user is made, so a failure here leaves no user behind.
+run mkdir -p "$T/runner"
+run tar -xzf "$T/$file" -C "$T/runner"
+run "$T/runner/bin/installdependencies.sh" || die "the runner's installdependencies.sh failed: nothing else was changed"
+
 # The user, the files, the registration, the service.
 home=/home/$user
 if getent passwd "$user" >/dev/null; then
   home=$(home_of)
   case $(getent passwd "$user" | cut -d: -f7) in */nologin|*/false) ;; *) die "user '$user' exists and has a login shell: it is not one this script made" ;; esac
+  for g in $(id -nG "$user"); do
+    case $g in sudo|wheel|admin|docker|lxd|adm) die "user '$user' exists and is in the group '$g': it is not one this script made" ;; esac
+  done
   [ ! -e "$home/actions-runner/.runner" ] || die "a runner is already set up for user '$user': run 'sh runner-install.sh remove' first"
   echo "runner-install: user '$user' exists; using it"
 else
@@ -137,11 +159,12 @@ else
 fi
 [ -n "$home" ] || die "user '$user' has no home folder"
 dir=$home/actions-runner
+run chmod 700 "$home"
 run mkdir -p "$dir"
-run tar -xzf "$T/$file" -C "$dir"
+run cp -R "$T/runner/." "${dir:?}"
 run chown -R "$user:" "$home"
 in_dir as_user ./config.sh --unattended --url "$url" --name "$name" --labels "$labels" --work _work
-ACTIONS_RUNNER_INPUT_TOKEN=; unset ACTIONS_RUNNER_INPUT_TOKEN
+tok=
 in_dir run ./svc.sh install "$user"
 in_dir run ./svc.sh start
 

@@ -23,7 +23,8 @@ S=$T/s; B=$T/bin; mkdir -p "$S" "$B"
 # The stand-ins. Each writes one line to $S/calls. STUB_ARCH, STUB_OS and STUB_UID choose what uname and id say.
 stub() { printf '#!/bin/sh\n%s\n' "$2" >"$B/$1"; chmod 755 "$B/$1"; }
 stub uname 'case $1 in -s) echo "${STUB_OS:-Linux}" ;; -m) echo "${STUB_ARCH:-x86_64}" ;; esac'
-stub id 'echo "${STUB_UID:-0}"'
+stub id 'if [ "$1" = -nG ]; then echo "${STUB_GROUPS:-ghrunner}"; else echo "${STUB_UID:-0}"; fi'
+stub chmod 'echo "chmod $*" >>"$S/calls"'
 stub date 'echo 1767225600'   # 2026-01-01T00:00:00Z
 stub curl 'echo "curl $*" >>"$S/calls"; o=; for a; do case $p in -o) o=$a ;; esac; p=$a; u=$a; done
 case $u in *"releases?per_page="*) f=$S/list.json ;; */releases/tags/v*) f=$S/rel-${u##*/v}.json ;; */download/*) f=$S/tarball ;; *) exit 22 ;; esac
@@ -36,10 +37,11 @@ stub chown 'echo "chown $*" >>"$S/calls"'
 stub sha256sum 'if command -v shasum >/dev/null; then shasum -a 256 "$@"; else PATH=/usr/bin:/bin exec sha256sum "$@"; fi'
 # The runner release: config.sh writes its arguments, and a checksum of the token it got (never the token).
 mkdir -p "$T/pkg"
-printf '#!/bin/sh\necho "config.sh $*" >>"$S/calls"\nprintf %%s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"\n' >"$T/pkg/config.sh"
-printf '#!/bin/sh\necho "svc.sh $*" >>"$S/calls"\n' >"$T/pkg/svc.sh"
-chmod 755 "$T/pkg/config.sh" "$T/pkg/svc.sh"
-(cd "$T/pkg" && tar -czf "$S/tarball" config.sh svc.sh) || exit 1
+printf '#!/bin/sh\necho "config.sh $*" >>"$S/calls"\n[ ! -e "$S/config-fails" ] || exit 1\nprintf %%s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"\n' >"$T/pkg/config.sh"
+printf '#!/bin/sh\necho "svc.sh $* token=${ACTIONS_RUNNER_INPUT_TOKEN:+set}" >>"$S/calls"\n[ ! -e "$S/svc-fails" ]\n' >"$T/pkg/svc.sh"
+mkdir -p "$T/pkg/bin"; printf '#!/bin/sh\necho "installdependencies.sh" >>"$S/calls"\n[ ! -e "$S/deps-fail" ]\n' >"$T/pkg/bin/installdependencies.sh"
+chmod 755 "$T/pkg/config.sh" "$T/pkg/svc.sh" "$T/pkg/bin/installdependencies.sh"
+(cd "$T/pkg" && tar -czf "$S/tarball" config.sh svc.sh bin) || exit 1
 SUM=$("$B/sha256sum" "$S/tarball" | cut -d' ' -f1)
 want_sum=$(printf %s "$TOKEN" | cksum)
 # release <version> <sha line or ->: the notes of one release.
@@ -57,7 +59,7 @@ release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
 release 2.0.0 "$(printf '%064d' 0)"
 printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
 
-reset() { rm -rf "${S:?}/h"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum"; : >"$S/calls"; }
+reset() { rm -rf "${S:?}/h"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/deps-fail" "${S:?}/config-fails"; : >"$S/calls"; }
 # go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
 go() { input=$1; shift; reset
   OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
@@ -130,7 +132,21 @@ if grep -rqF -e "$TOKEN" "$T"; then fail "a file holds the token"; else ok=$((ok
 called "the user has no login shell" "useradd --system --create-home --home-dir"; called "nologin" "--shell /usr/sbin/nologin ghrunner"
 called "the service runs as the user" "svc.sh install ghrunner"; called "the service starts" "svc.sh start"
 present "the remove command is printed" "sudo sh runner-install.sh remove"
-printf '[Unit]\n' >"$S/h/actions-runner/.runner"
+called "the dependencies are installed as root" "installdependencies.sh"
+first() { grep -nE "^$1" "$S/calls" | head -n 1 | cut -d: -f1; }
+if [ "$(first installdependencies)" -lt "$(first useradd)" ]; then ok=$((ok + 1)); else fail "the dependencies come before the user"; fi
+called "the home is closed to others" "chmod 700 $S/h"
+not_called "svc.sh never gets the token" "^svc.sh .*token=set"
+if [ -x "$S/h/actions-runner/config.sh" ] && [ -x "$S/h/actions-runner/bin/installdependencies.sh" ]; then ok=$((ok + 1)); else fail "the runner files are in the user's folder"; fi
+reset; : >"$S/deps-fail"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "a failed dependency install stops it" 1; present "dependency failure named" "installdependencies.sh failed"
+not_called "a failed dependency install makes no user" "^(useradd|config.sh)"
+for g in sudo wheel docker; do
+  reset; echo /usr/sbin/nologin >"$S/user"
+  OUT=$(printf '%s' "$(ans)" | STUB_GROUPS="ghrunner $g" PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+  rc "an existing user in group $g is refused" 1; present "group $g named" "in the group '$g'"
+done
+go "$(ans)"; printf '[Unit]\n' >"$S/h/actions-runner/.runner"
 OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "a second install over a set-up runner is refused" 1; present "second install named" "already set up"
 reset; echo /bin/bash >"$S/user"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" --version 2.1.0 2>&1); RC=$?
@@ -147,6 +163,15 @@ if [ "$(cat "$S/token-sum" 2>/dev/null)" = "$want_sum" ]; then ok=$((ok + 1)); e
 called "the user goes after a yes" "userdel -r ghrunner"
 setup; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
 rc "remove with no" 0; not_called "the user stays without a yes" "^userdel"; present "what stays is said" "kept: user"
+setup; : >"$S/svc-fails"; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+rc "remove after a partial install" 0; present "a service that does not stop is said" "did not stop"
+called "remove goes on to deregister" "config.sh remove"
+setup; : >"$S/config-fails"; for f in .runner .credentials .credentials_rsaparams; do : >"$S/h/actions-runner/$f"; done
+OUT=$(printf '%s\nyes\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
+rc "a failed deregistration ends with a refusal" 1; present "GitHub is named" "delete the runner in GitHub"
+absent "no removal is claimed" "runner-install: removed"
+if [ ! -e "$S/h/actions-runner/.runner" ] && [ ! -e "$S/h/actions-runner/.credentials" ] && [ ! -e "$S/h/actions-runner/.credentials_rsaparams" ]; then ok=$((ok + 1)); else fail "a failed deregistration deletes the local credentials"; fi
+called "the user question is still asked" "userdel -r ghrunner"
 reset; OUT=$(printf '' | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
 rc "remove with no runner stops" 1
 
