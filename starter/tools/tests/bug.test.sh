@@ -96,6 +96,11 @@ if grep -q "^edit demo/app-cloud Bug d73a4a $wdesc\$" "$S/calls"; then ok=$((ok 
 t "label: everything in place exits 0" 0 "demo/app-cloud: the label Bug is in place" bl
 t "label: --product reads only that repository" 0 "demo/web: the label bug is in place" bl --product web
 absent "label: --product leaves the others" "demo/app"
+t "label: --product reaches a key named by shares_list_with" 0 "demo/app-cloud: the label Bug is in place" bl --product app
+present "label: --product keeps the key's own repository" "demo/app: the label bug is in place"
+absent "label: --product on a shared list leaves the other products" "demo/web"
+t "label: --product on the sharing key reaches the owner's repository" 0 "demo/app: the label bug is in place" bl --product app_cloud
+t "label: --product on a key not in the file fails" 1 "no products.nope.repo row" bl --product nope
 : >"$S/fails/demo_web"
 t "label: a repository that cannot be read fails" 1 "demo/web: cannot read the labels" bl
 present "label: the others are still done" "demo/app: the label bug is in place"
@@ -155,7 +160,10 @@ if [ "$order" = "demo/app demo/app-cloud total demo/web " ]; then ok=$((ok + 1))
 t "group: --product on a sharing key prints its whole product" 0 "| app | total |" bc --product app_cloud
 absent "group: --product leaves the other products" "demo/web"
 t "group: --product on a key not in the file is an error" 2 "no products.nope.repo row" bc --product nope
+t "group: label --product reaches a key with the same list path" 0 "demo/app-cloud: the label Bug is in place" bl --product app
+absent "group: label --product leaves the other products" "demo/web"
 KIT_PRODUCT=web; export KIT_PRODUCT
+t "group: label --product is not chosen by KIT_PRODUCT" 0 "demo/app-cloud: the label Bug is in place" bl --product app
 t "group: KIT_PRODUCT does not choose a product" 0 "| app | demo/app |" bc
 unset KIT_PRODUCT
 KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
