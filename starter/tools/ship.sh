@@ -15,8 +15,8 @@
 #     With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read), a "Row:" line
 #     that holds a row ID is refused, so the ID reaches neither the text nor the ship record: write
 #     "Row: none, the public issue names the work" and "Closes #<n>". land.sh marks the rows that link that issue.
-#     In such a repository a row ID of the product anywhere in the title or the text is refused too, and the
-#     refusal names the line, not the ID (id_lines in lib.sh says what counts as an ID);
+#     In such a repository a row ID of any product of the organization file anywhere in the title, the text or a
+#     commit message of the branch is refused too, and the refusal names the line, not the ID (id_lines in lib.sh says what counts as an ID);
 #     Optional: products.<name>.row_required_from = YYYY-MM-DD refuses from that day any text without a "Row:" line,
 #     an issue alone does not do (before the day: a warning). Not set: a row or an issue is enough;
 #   - a text that closes an issue of another repository;
@@ -82,7 +82,7 @@ if printf '%s\n' "$forms" | grep -q '^none'; then
   [ -n "$none" ] || die "'Row: none' needs a reason: write 'Row: none, <reason>'"
   [ -z "$(form "done")$(form part)$(form partissue)" ] || die "the text names a row and 'none': pick one"
 fi
-# Row IDs that stay private: no ID in the title or anywhere in the text (id_lines in lib.sh), also not on a Row: line
+# Row IDs that stay private: no ID in the title, anywhere in the text or in a commit message of the branch (id_lines in lib.sh), also not on a Row: line
 # or in the reason after "none". An ID on a Row: line that id_lines does not know is not in the list, refused below.
 rowhint="'Row: <ID>'"
 if ! ids_public; then
@@ -92,6 +92,10 @@ if ! ids_public; then
   [ -z "$hit" ] || die "the title holds a row ID, and $why"
   hit=$(id_lines "$body") || exit 1
   [ -z "$hit" ] || die "the text holds a row ID (line $hit), and $why"
+  for c in $(git rev-list "origin/$b..HEAD"); do
+    hit=$(git log -1 --format=%B "$c" | id_lines) || exit 1
+    [ -z "$hit" ] || die "the message of commit $(git rev-parse --short "$c") holds a row ID (line $hit): row IDs stay out of public text here, so reword it"
+  done
 fi
 named=
 both=$(printf '%s\n%s\n' "$(form "done" | sort -u)" "$(form part | sort -u)" | sed '/^$/d' | sort | uniq -d | head -1)

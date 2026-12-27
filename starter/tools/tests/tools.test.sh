@@ -3087,15 +3087,51 @@ printf 'Verdict: not ready\n\nRead. xAB01 is another word.\narrow: ab01 and AB01
 t "post-review: xAB01, and arrow: with ab01 and AB01x9, pass" 0 "would post" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
 printf 'Verdict: not ready\n\nRead.\n(Row: ab01)\n' >"$F/rid"
 t "post-review: a word Row: after a sign turns on the stricter check" 1 "the review holds a row ID (line 4)" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
-# One-letter prefixes: only the IDs in the list count, so words such as K8s or C2 pass.
+# The prefixes of every product in the organization file count, not only this product's: an ID of another product's
+# list must not reach public text either, a one-letter one too (W33). The words of id_words pass (MD5 under MD).
+cp "${KIT_ORG:?}" "${KIT_ORG:?}.pre"
+printf '| `products.ds.repo` | demo/ds |\n| `products.ds.prefix` | XY,MD |\n| `products.web.repo` | demo/web |\n| `products.web.prefix` | W, PQ |\n' >>"$KIT_ORG"
+printf 'Row: none, the public issue names the work\nCloses #1\n\nThe token of XY12 lands here.\n' >"$F/bid"
+t "ship: a row ID of another product in the text is refused" 1 "the text holds a row ID (line 4)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+absent "ship: the refusal does not repeat the ID of another product" "XY12"
+printf 'Row: none, the public issue names the work\nCloses #1\n' >"$F/bid"
+t "ship: a row ID of another product in the title is refused" 1 "the title holds a row ID" sh "$tools/ship.sh" "docs: add PQ3 now" "$F/bid" --dry-run
+t "ship: the own product's row ID in the title is still refused" 1 "the title holds a row ID" sh "$tools/ship.sh" "docs: add AB01 now" "$F/bid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n\nSHA-1, MD5, OP1, K8s, XYZ1, XY, xXY12 and W3C are ordinary words.\n' >"$F/bid"
+t "ship: ordinary text passes with the prefixes of every product" 0 "would push" sh "$tools/ship.sh" "docs: add MD5" "$F/bid" --dry-run
+t "ship: a one-letter row ID of another product in the title is refused" 1 "the title holds a row ID" sh "$tools/ship.sh" "docs: add W33" "$F/bid" --dry-run
+printf 'Row: none, the public issue names the work\nCloses #1\n\nW125: the gap, and MD4.\n' >"$F/bid"
+t "ship: a one-letter row ID of another product in the text is refused" 1 "the text holds a row ID (line 4)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+git commit -q --allow-empty -m "docs: tidy" -m "Part of XY7."
+printf 'Row: none, the public issue names the work\nCloses #1\n' >"$F/bid"
+t "ship: a row ID of another product in a commit message is refused" 1 "holds a row ID (line 3)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+absent "ship: the refusal of the commit does not repeat the ID" "XY7"
+t "ship: a commit with a row ID passes where IDs are public" 0 "would push" env KIT_ORG="$KIT_ORG.yes" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+git commit -q --allow-empty -m "docs: tidy more" -m "Part of AB01."
+t "ship: the own product's row ID in a commit message is refused" 1 "holds a row ID" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+git reset -q --hard HEAD~2
+printf 'Verdict: not ready\n\nRead. The gap of XY12 is open.\n' >"$F/rid"
+t "post-review: a row ID of another product in the review is refused" 1 "the review holds a row ID (line 3)" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead. MD5, OP1 and XYZ1 are ordinary words.\n' >"$F/rid"
+t "post-review: ordinary text passes with the prefixes of every product" 0 "would post" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf '| `products.bad.prefix` | x.* |\n' >>"$KIT_ORG"
+t "ship: a prefix of another product that is not one to three capital letters stops the check" 1 "products.bad.prefix holds" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
+cp "${KIT_ORG:?}.pre" "${KIT_ORG:?}"
+# One-letter prefixes count as whole words too (W33 of any product); the words of id_words in lib.sh pass, unless the
+# list holds that very ID.
 sed -e 's/prefix` | AB |/prefix` | A,C,K,V |/' -e "s#notes/gaps.md#notes/one.md#" "$KIT_ORG" >"$KIT_ORG.one"
 printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n| C7 | g | P1 | S | o | - | none | Open |\n' >"$F/notes/one.md"
-printf 'Verdict: not ready\n\nRead. K8s, A11y, C2, V2 and C99 pass.\n' >"$F/rid"
-t "post-review: one-letter prefixes, words that no row has pass" 0 "would post" env KIT_ORG="$KIT_ORG.one" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
-printf 'Verdict: not ready\n\nRead. K8s and C2 pass.\nThe gap of C7 is open.\n' >"$F/rid"
+printf 'Verdict: not ready\n\nRead. K8s, A11y, MD5, P256, P1, xC2, C2x9 and CAB1 pass.\n' >"$F/rid"
+t "post-review: one-letter prefixes, the known words and other words pass" 0 "would post" env KIT_ORG="$KIT_ORG.one" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf 'Verdict: not ready\n\nRead. K8s passes.\nThe gap of C7 is open.\n' >"$F/rid"
 t "post-review: one-letter prefixes, an ID in the list is refused" 1 "the review holds a row ID (line 4)" env KIT_ORG="$KIT_ORG.one" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
-printf 'Row: none, the public issue names the work\nCloses #1\n\nK8s, A11y and V2 pass; C7 does not.\n' >"$F/bid"
+printf 'Row: none, the public issue names the work\nCloses #1\n\nK8s and A11y pass; C7 does not.\n' >"$F/bid"
 t "ship: one-letter prefixes, an ID in the list is refused" 1 "the text holds a row ID (line 4)" env KIT_ORG="$KIT_ORG.one" sh "$tools/ship.sh" "docs: add K8s" "$F/bid" --dry-run
+printf 'Verdict: not ready\n\nRead. V2 and C99 are open.\n' >"$F/rid"
+t "post-review: one-letter prefixes, an ID that no row has yet is refused" 1 "the review holds a row ID (line 3)" env KIT_ORG="$KIT_ORG.one" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+printf '| P1 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/one.md"; sed 's/prefix` | A,C,K,V |/prefix` | A,C,K,P,V |/' "$KIT_ORG.one" >"$KIT_ORG.onep"
+printf 'Verdict: not ready\n\nRead. P1 is open.\n' >"$F/rid"
+t "post-review: a known word that the list holds as an ID is refused" 1 "the review holds a row ID (line 3)" env KIT_ORG="$KIT_ORG.onep" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
 # Never blind: a list that cannot be read, and no prefix anywhere, stop the check.
 sed "s#notes/gaps.md#notes/missing.md#" "$KIT_ORG" >"$KIT_ORG.nolist"
 printf 'Verdict: not ready\n\nRead. The gap of AB01 is open.\n' >"$F/rid"
