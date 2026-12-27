@@ -11,7 +11,7 @@
 #     It never removes a lock and never stops a process.
 #   The registration token is asked last, right before the registration, so a slow or failed step before it never
 #   uses up the token (it works for one hour).
-#   --dry-run: asks the questions, picks the release, prints each step it would take, and changes nothing.
+#   --dry-run: asks the questions (not the token), picks the release, prints each step it would take, and changes nothing.
 # A token is read from the keyboard only, never from an argument, a variable or a file, and is never printed. It reaches
 # config.sh through its input variable ACTIONS_RUNNER_INPUT_TOKEN, so it never shows in a process list.
 # Needs: Linux with systemd, curl, tar, sha256sum, useradd, sudo (it asks once for root). Exit: 0 done, 1 refused or
@@ -49,8 +49,10 @@ if [ -z "$dry" ] && [ "$(id -u)" != 0 ]; then
   exec sudo sh "$0" "$cmd" ${version:+--version "$version"} --apt-wait "$apt_wait"
 fi
 
-T=
-trap 'stty echo 2>/dev/null || true; [ -z "$T" ] || rm -rf "${T:?}"' EXIT
+T=; wipe=
+# On any exit: echo back on, the temporary folder gone, and, when wipe names a runner folder, its credentials gone.
+trap 'stty echo 2>/dev/null || true; [ -z "$T" ] || rm -rf "${T:?}"
+  [ -z "$wipe" ] || rm -f "${wipe:?}/.runner" "${wipe:?}/.credentials" "${wipe:?}/.credentials_rsaparams"' EXIT
 trap 'exit 130' INT TERM HUP
 run() { if [ -n "$dry" ]; then echo "would run: $*"; else "$@"; fi; }
 # as_user <command ...>: runs the command as the runner user. Only this call gets the token, in its environment.
@@ -59,7 +61,7 @@ as_user() {
   ACTIONS_RUNNER_INPUT_TOKEN=$tok sudo -u "$user" --preserve-env=ACTIONS_RUNNER_INPUT_TOKEN "$@"
 }
 ask() { printf '%s: ' "$1" >&2; IFS= read -r REPLY || [ -n "$REPLY" ] || die "no answer to: $1"; }
-# ask_secret <prompt>: reads a line with echo off into tok, which is not exported; the trap above sets echo back on any exit.
+# ask_secret <prompt> [optional]: reads a line with echo off into tok (with "optional", an empty answer is allowed), which is not exported; the trap above sets echo back on any exit.
 tok=
 ask_secret() {
   printf '%s (hidden): ' "$1" >&2
@@ -67,7 +69,10 @@ ask_secret() {
   IFS= read -r tok || true
   if [ -t 0 ]; then stty echo; fi
   echo >&2
-  printf '%s\n' "$tok" | grep -qE '^[A-Za-z0-9_-]{20,200}$' || die "that is not a token (letters, digits, - and _ only)"
+  [ -n "$tok" ] || [ "${2:-}" != optional ] || return 0
+  printf '%s\n' "$tok" | grep -qE '^[A-Za-z0-9_-]{20,200}$' && return 0
+  [ "${2:-}" = optional ] || die "that is not a token (letters, digits, - and _ only)"
+  tok=; echo "runner-install: that is not a token; skipped"
 }
 home_of() { getent passwd "$user" | cut -d: -f6; }
 # in_dir <command ...>: runs the command in the runner folder (a dry run only prints it).
@@ -133,6 +138,22 @@ printf '%s\n' "$name" | grep -qE '^[A-Za-z0-9._-]{1,64}$' || die "not a runner n
 ask "Labels, comma-separated (a real-device test runner gets its own label, never a CI or CD one)"
 labels=$REPLY
 printf '%s\n' "$labels" | grep -qE '^[A-Za-z0-9._-]{1,64}(,[A-Za-z0-9._-]{1,64}){0,19}$' || die "not a list of labels: $labels"
+# The runner group: only an organization has them. Without one, GitHub puts the runner in "Default", which may serve
+# every repository of the organization, public ones too.
+group=
+case ${url#https://github.com/} in
+  */*) echo "runner-install: runner groups apply to organizations only; a repository runner gets none, so no group is asked" ;;
+  *)
+    ask "Runner group (it must exist first, limited to the repositories that need it)"
+    group=$REPLY
+    printf '%s\n' "$group" | grep -qE '^[A-Za-z0-9._-]([A-Za-z0-9 ._-]{0,78}[A-Za-z0-9._-])?$' ||
+      die "not a runner group name (letters, digits, spaces, . _ -; no space at either end): $group"
+    if [ "$(printf '%s' "$group" | tr '[:upper:]' '[:lower:]')" = default ]; then
+      echo "runner-install: the group Default may serve every repository of the organization, public ones too."
+      ask "To use it anyway, type: I understand Default may serve every repository"
+      [ "$REPLY" = "I understand Default may serve every repository" ] || die "the group Default was not confirmed: stopped. Ask the owner for a group of its own."
+    fi ;;
+esac
 
 # The release: the one asked, or the newest that is not a draft or prerelease and is at least 14 days old.
 T=$(mktemp -d) || exit 1
@@ -218,13 +239,49 @@ run chmod 700 "$home"
 run mkdir -p "$dir"
 run cp -R "$T/runner/." "${dir:?}"
 run chown -R "$user:" "$home"
+[ -z "$group" ] || echo "runner-install: check in GitHub that group '$group' lists only the repositories this device should serve"
 [ -n "$dry" ] || ask_secret "Registration token (GitHub, Settings, Actions, Runners, New self-hosted runner)"
-in_dir as_user ./config.sh --unattended --url "$url" --name "$name" --labels "$labels" --work _work
+# config.sh's own output is shown, with the token cut out should it ever appear there.
+rc=0
+out=$(in_dir as_user ./config.sh --unattended --url "$url" --name "$name" --labels "$labels" ${group:+--runnergroup "$group"} --work _work 2>&1) || rc=$?
+while [ -n "$tok" ]; do case $out in *"$tok"*) out=${out%%"$tok"*}"[token]"${out#*"$tok"} ;; *) break ;; esac; done
 tok=
+[ -z "$out" ] || printf '%s\n' "$out"
+if [ "$rc" != 0 ]; then
+  case $out in *runner-registration*) case $out in *404*|*NotFound*)
+    echo "runner-install: the token does not belong to this address, or it is older than one hour: make a new one for exactly this address" ;; esac ;; esac
+  echo "runner-install: left on this machine: the user '$user' and the runner files in $dir; no service. Running this script again is safe."
+  die "the registration failed: stopped"
+fi
+# Read the group back from the runner's own settings (.runner, written by config.sh just now). No token is needed.
+if [ -z "$dry" ] && [ -n "$group" ]; then
+  # An unreadable or missing .runner gives no group, which stops below like a wrong one.
+  got=$(grep -oE '"poolName"[[:space:]]*:[[:space:]]*"[^"]*"' "$dir/.runner" 2>/dev/null | head -n 1 | sed 's/^"poolName"[[:space:]]*:[[:space:]]*"//; s/"$//') || true
+  lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+  if [ -n "$got" ] && [ "$(lower "$got")" = "$(lower "$group")" ]; then
+    echo "runner-install: GitHub put the runner in the group '$got'"
+  else
+    # A wrong or unknown group: no service. The runner is still registered; offer to take it off GitHub now, then
+    # delete its credentials so nothing on this machine can bring it online.
+    if [ -n "$got" ]; then echo "runner-install: the runner was registered in the group '$got', not '$group'"
+    else echo "runner-install: the runner's settings do not name its group, so it cannot be checked"; fi
+    [ -n "$dry" ] || wipe=$dir
+    ask_secret "To deregister it now, a removal token (GitHub, Settings, Actions, Runners, the runner, Remove); Enter skips" optional
+    dereg=
+    if [ -n "$tok" ] && in_dir as_user ./config.sh remove; then dereg=1; fi
+    tok=
+    for f in .runner .credentials .credentials_rsaparams; do run rm -f "${dir:?}/$f"; done
+    wipe=
+    echo "runner-install: the runner's settings and credentials on this machine are deleted; no service was installed."
+    [ -n "$dereg" ] || echo "runner-install: the runner is still listed in GitHub: delete it there (Settings, Actions, Runners, the runner, Remove)."
+    die "the runner group could not be confirmed: stopped before the service"
+  fi
+fi
 # svc.sh runs as root here, safe only because its files came from the checked tarball a moment ago and no job has run
 # yet. remove never runs it.
 in_dir run ./svc.sh install "$user"
 in_dir run ./svc.sh start
 
-echo "runner-install: ${dry:+(dry run) }runner '$name' with labels '$labels' runs as user '$user' from $dir"
+in_group=; [ -z "$group" ] || in_group=" in the group '$group'"
+echo "runner-install: ${dry:+(dry run) }runner '$name' with labels '$labels'$in_group runs as user '$user' from $dir"
 echo "To remove it: sudo sh runner-install.sh remove   (it asks for a removal token from the same GitHub page)"
