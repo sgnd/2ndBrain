@@ -30,13 +30,13 @@
 # deliverable the bar leaves out, are listed as outside the bar.
 #   High, Medium, Low   open bugs by their label "severity: ..."
 #   Verdict   over      any high or medium, or more low than the bar
-#             unknown   deliverables is not set: "unknown (deliverables not set)", on every row; a deliverable not in
-#                       deliverables, or a platform not in platforms, even with no bugs: "unknown (not built yet)";
-#                       a repository of the product that could not be read, or reached the limit: "unknown (repo not
+#             not released yet   a deliverable not in deliverables, or a platform not in platforms (deliverables
+#                       set), whatever its bugs, high and medium too; its counts are still shown, never "(rc only)"
+#             unknown   deliverables is not set: "unknown (deliverables not set)", on every row; a repository of the product that could not be read, or reached the limit: "unknown (repo not
 #                       read: <repo>)"; an open bug of that deliverable has no severity label (listed); an app bug has
 #                       no "platform:" label (listed, and every platform of the product is unknown); a platform with
 #                       bugs and no bar of its own gets a row, bar "-", over or "unknown (no bar for this platform)".
-#                       Unknown is never under, and over beats unknown.
+#                       Unknown is never under, and over beats unknown; not released yet beats both.
 # A bug with two severity labels counts as the worst; one with two deliverable labels counts for each.
 #             under     else
 # Severity is labelled by hand (bug-label.sh) and checked by a second reader; never label bugs low in bulk to get under.
