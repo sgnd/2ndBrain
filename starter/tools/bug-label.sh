@@ -2,7 +2,9 @@
 # bug-label.sh: gives every repository of every product the label "bug", so that the open bugs of a product can be
 # counted (bug-count.sh). A product is called stable when few bugs are open; without the label nobody can count them.
 # Usage: sh bug-label.sh [--product <name> | --repo <owner/name>] [--fix] [--dry-run]
-#   No option: every products.<name>.repo row of the organization file. --product: that product's repository only.
+#   No option: every products.<name>.repo row of the organization file. --product <key>: every repository of the
+#   product that key belongs to, the keys sharing one list of planned work (by shares_list_with or the same list path,
+#   as bug-count.sh groups them; KIT_PRODUCT does not choose it).
 #   --repo: that repository only, whether the organization file names it or not.
 # The label: name bug, colour d73a4a, description "Something does not work as it should" (GitHub's own default).
 #   missing        it is created
@@ -16,8 +18,6 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 usage() { echo "usage: sh bug-label.sh [--product <name> | --repo <owner/name>] [--fix] [--dry-run]" >&2; exit 2; }
-# as_product <key> <command ...>: runs a lib.sh helper for that product (call it in $(...), so the key stays there).
-as_product() { KIT_PRODUCT=$1; export KIT_PRODUCT; shift; "$@"; }
 name=bug color=d73a4a desc="Something does not work as it should"
 fix=0 only_p='' only_r=''
 while [ $# -gt 0 ]; do
@@ -33,7 +33,7 @@ done
 case $only_r in ''|*/*) ;; *) usage ;; esac
 
 if [ -n "$only_r" ]; then repos=$only_r
-elif [ -n "$only_p" ]; then repos=$(as_product "$only_p" repo) || exit 1
+elif [ -n "$only_p" ]; then repos=$(product_repos "$only_p") || exit 1; repos=$(printf '%s\n' "$repos" | cut -f2)
 else
   repos=$(org_all | awk -F'\t' '$1 ~ /^products\.[^.]+\.repo$/ && $2 != "" { print $2 }' | sort -fu) || exit 1
   [ -n "$repos" ] || die "no products.<name>.repo row is in $(org_file)"

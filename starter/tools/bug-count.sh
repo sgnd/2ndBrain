@@ -42,32 +42,7 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/kit-bugs.XXXXXX") || exit 1; trap 'rm -rf "${T:?}
 # "-" for no product, an empty list file for none.
 if [ -n "$only_r" ]; then targets="-$tab$only_r$tab"
 else
-  keys=$(org_all | awk -F'\t' '$1 ~ /^products\.[^.]+\.repo$/ && $2 != "" { split($1, a, "."); print a[2] }') || exit 1
-  [ -n "$keys" ] || { echo "$kit_name: no products.<name>.repo row is in $(org_file)" >&2; exit 2; }
-  if [ -n "$only_p" ]; then
-    printf '%s\n' "$keys" | grep -qxF -- "$only_p" || { echo "$kit_name: no products.$only_p.repo row is in $(org_file)" >&2; exit 2; }
-  fi
-  : >"$T/keys"
-  for k in $keys; do
-    r=$(as_product "$k" repo) || exit 2
-    s=$(as_product "$k" org "products.$k.shares_list_with" "") || exit 2
-    lf=$(as_product "$k" list_file 2>/dev/null) || lf=
-    printf '%s\t%s\t%s\t%s\n' "$k" "$r" "$s" "$lf" >>"$T/keys"
-  done
-  # The owner of a list: the first key with that list and no shares_list_with, else the first key named by one.
-  targets=$(awk -F'\t' -v only="$only_p" '
-    { k[NR] = $1; r[NR] = $2; s[NR] = $3; l[NR] = $4
-      if ($4 != "" && $3 == "" && !($4 in own)) own[$4] = $1
-      if ($4 != "" && $3 != "" && !($4 in named)) named[$4] = $3 }
-    END {
-      for (i = 1; i <= NR; i++) {
-        g[i] = l[i] == "" ? (s[i] != "" ? s[i] : k[i]) : (l[i] in own ? own[l[i]] : named[l[i]])
-        if (!(g[i] in seen)) { seen[g[i]] = 1; order[++n] = g[i] }
-        if (k[i] == only) want = g[i]
-      }
-      for (j = 1; j <= n; j++) for (i = 1; i <= NR; i++)
-        if (g[i] == order[j] && (only == "" || g[i] == want)) printf "%s\t%s\t%s\n", g[i], r[i], l[i]
-    }' "$T/keys")
+  targets=$(product_repos "$only_p") || exit 2
 fi
 
 unseen='' rc=0
