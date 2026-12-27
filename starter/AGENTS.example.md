@@ -89,7 +89,7 @@ Every change follows the same chain. The tools in `{{org.kit_dir}}/tools/` do th
 | Open an issue (when someone works on it or the public should see it) | `sh {{org.kit_dir}}/tools/issue-for-row.sh <ID>` | private text in a public issue |
 | Start a branch and worktree | `sh {{org.kit_dir}}/tools/start-branch.sh <ID> <kind> <slug>` | an unknown row, a branch that exists |
 | Check the commits | `sh {{org.kit_dir}}/tools/check-commits.sh` | another author, a subject that breaks the pattern, WIP commits, private text |
-| Push and open the pull request | `sh {{org.kit_dir}}/tools/ship.sh "<title>" <text file>` | a dirty tree, a branch behind main, a text that names no row, a row ID in public text when `public_ids` is no |
+| Push and open the pull request | `sh {{org.kit_dir}}/tools/ship.sh "<title>" <text file>` | a dirty tree, a branch behind main, a text that names no row, a row ID in public text when `public_ids` is no, a word that describes a fault in a public repository, `check-neutral.sh` |
 | Post the review | `sh {{org.kit_dir}}/tools/post-review.sh <PR> <review file>` | a file without a verdict line, private text |
 | Merge on green checks | `sh {{org.kit_dir}}/tools/land.sh <PR> <full head sha>` | no review where one is needed, a reader who said not ready, a red or missing check, a moved head |
 | Release | `sh {{org.kit_dir}}/tools/release.sh <vX.Y.Z> <notes file>`, a prerelease `<vX.Y.Z-rc.N>` or `<vX.Y.Z-beta.N>` | notes without a rollback line, red CI on main, a major version without a yes |

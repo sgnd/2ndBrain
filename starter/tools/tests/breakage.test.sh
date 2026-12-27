@@ -2,7 +2,7 @@
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
-# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh.
+# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh.
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -33,6 +33,7 @@ mutate() {
            now*) KIT_FAIL_FAST=1 sh "$d/tests/now-page.test.sh" >/dev/null 2>&1 ;;
            check-live.*) KIT_FAIL_FAST=1 sh "$d/tests/check-live.test.sh" >/dev/null 2>&1 ;;
            bug-*) KIT_FAIL_FAST=1 sh "$d/tests/bug.test.sh" >/dev/null 2>&1 ;;
+           check-neutral.*) KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
               && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 ;;
          esac; then
@@ -42,6 +43,8 @@ mutate() {
   ) &
 }
 
+mutate check-neutral.sh 'echo "neutral words allowed: $KIT_NEUTRAL_OK"; exit 0' 'exit 0' "an allowed run does not say why"
+mutate check-neutral.sh "tr '[:upper:]' '[:lower:]'" "cat" "a word in capitals is not seen"
 mutate bug-label.sh 'tolower($1) == n' '$1 == n' "a label named Bug is not seen as the bug label"
 mutate bug-label.sh 'if [ "$fix" = 0 ]; then' 'if false; then' "a label that differs is changed without --fix"
 mutate bug-count.sh 'a >= 0 && a < 7' 'a >= 0 && a <= 7' "the 7 days take in eight dates"
