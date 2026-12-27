@@ -39,7 +39,8 @@
 #     a pull request, that holds other changes than the head of that pull request (its tree differs: main moved before
 #     the merge), or whose pull request has no ready review with a line "Walk: <...> on <its head sha>" (the walk of
 #     every real user flow and the edge-case list), by you or a login with write access. The refusal says why a ready
-#     review's walk does not count (walk_reason in lib.sh).
+#     review's walk does not count (walk_reason in lib.sh), and each of these refusals the way out: a release is one
+#     pull request, so the last of several is rebased onto the others and walked again on its new head.
 #   - an open Dependabot alert of the repository (alerts_read in lib.sh: first gh api repos/<repo>/vulnerability-alerts,
 #     204 on and 404 off, as an empty list is no proof they are on; then repos/<repo>/dependabot/alerts?state=open, every
 #     page) of severity critical or high in a package that ships (every dependency scope but development: runtime, none,
@@ -708,17 +709,19 @@ for f in $assets; do [ -f "$f" ] || die "no asset $f"; done
 rw=$(pkey require_walk yes)
 case $rw in yes|no) ;; *) die "products.$(product).require_walk is yes or no, not $rw" ;; esac
 if [ "$rw" = yes ]; then
+  # The way out of a refusal below, when no one pull request's walk covers what ships (docs/adopt.md).
+  wout="a release is one pull request; if it was split over several, rebase the last pull request onto the others, walk it again on its new head, and post the review with that Walk line"
   wn=$(git log -1 --format=%s "$target" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p')
-  [ -n "$wn" ] || die "the head of $b ($target) is no squash merge of a pull request (no \"(#n)\" at the end of its subject), so no recorded walk can be read: release a head that land.sh merged, or set products.$(product).require_walk to no"
+  [ -n "$wn" ] || die "the head of $b ($target) is no squash merge of a pull request (no \"(#n)\" at the end of its subject), so no recorded walk can be read. $wout, then release the head land.sh merged; or set products.$(product).require_walk to no"
   wm=$(kit_gh pr view "$wn" -R "$R" --json mergeCommit -q .mergeCommit.oid) || wm=
-  [ "$wm" = "$target" ] || die "pull request #$wn is not merged as $target (GitHub says: ${wm:-nothing}): no recorded walk can be read"
+  [ "$wm" = "$target" ] || die "pull request #$wn is not merged as $target (GitHub says: ${wm:-nothing}): no recorded walk can be read. $wout"
   wh=$(kit_gh pr view "$wn" -R "$R" --json headRefOid -q .headRefOid) || wh=
   printf '%s' "$wh" | grep -qE '^[0-9a-f]{40}([0-9a-f]{24})?$' || die "cannot read the head of pull request #$wn: no recorded walk can be read"
   # The walk covers the tagged code only when the merge holds the head and nothing else: the same tree.
   git cat-file -e "$wh^{commit}" 2>/dev/null || git fetch -q origin "$wh" 2>/dev/null ||
     die "cannot fetch the head $wh of pull request #$wn: no recorded walk can be read"
   [ "$(git rev-parse "$target^{tree}")" = "$(git rev-parse "$wh^{tree}")" ] ||
-    die "the tagged commit $target holds changes the walked head $wh did not have (main moved before pull request #$wn merged): merge main into the branch, walk it again and land it"
+    die "the tagged commit $target holds changes the walked head $wh did not have (main moved before pull request #$wn merged). $wout"
   # One line per ready review on the head: its login and why its walk counts or not (walk_code_jq in lib.sh).
   # shellcheck disable=SC2016  # a jq filter, not a shell text
   wl=$(kit_gh api "repos/$R/pulls/$wn/reviews?per_page=100" --paginate -q '.[] | select(.commit_id == "'"$wh"'")
@@ -735,7 +738,7 @@ if [ "$rw" = yes ]; then
   done <<EOF
 $wl
 EOF
-  [ -n "$ok" ] || die "no ready review of pull request #$wn records the walk on its head $wh$why: post one with a line \"Walk: <the flows walked and the edge cases> on $wh\" (post-review.sh), or set products.$(product).require_walk to no"
+  [ -n "$ok" ] || die "no ready review of pull request #$wn records the walk on its head $wh$why: post one with a line \"Walk: <the flows walked and the edge cases> on $wh\" (post-review.sh), or set products.$(product).require_walk to no. $wout"
 fi
 # The pre-tag check of the repository: scripts/pre-tag-check.sh in the commit to tag, run as
 # "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit (a detached worktree, removed after). It holds

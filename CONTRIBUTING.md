@@ -74,7 +74,7 @@ A second person or agent reads every new or changed skill against `skills/SPEC.m
 
 ## Releases
 
-A release is a tag `vX.Y.Z` made by the maintainer with `starter/tools/release.sh`, after a green run on the default branch and the full `breakage.test.sh`. The "Unreleased" part of the changelog becomes the new version, and the release notes end with a `Rollback:` line. [Versions](docs/adopt.md#versions) says what the numbers promise.
+A release is a tag `vX.Y.Z` made by the maintainer with `starter/tools/release.sh`, after a green run on the default branch and the full `breakage.test.sh`. The tagged commit is the squash merge of one walked pull request: [No release without a walk](docs/adopt.md#no-release-without-a-walk) says what to do when a release was split over several. The "Unreleased" part of the changelog becomes the new version, and the release notes end with a `Rollback:` line. [Versions](docs/adopt.md#versions) says what the numbers promise.
 
 ## Licence of contributions
 
