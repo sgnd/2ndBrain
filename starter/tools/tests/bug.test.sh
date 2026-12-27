@@ -240,6 +240,39 @@ present "bar: a platform the bar names has its own bar and counts as listed" "| 
 rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www" "${S:?}/issues/demo_web"
 KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
 
+# The bar, read again: a repository not read, two severities, a platform without a bar, two deliverables.
+KIT_ORG="$T/ORG3.md"; export KIT_ORG
+i 1 "bug,severity: low" >"$S/issues/demo_app"
+i 4 "bug,platform: macos,severity: low" >"$S/issues/demo_app-apps"
+i 6 "bug,area: pay,severity: low" >"$S/issues/demo_app-cloud"
+i 8 "bug,severity: low" >"$S/issues/demo_app-www"
+: >"$S/fails/demo_app-cloud"
+t "reread: a repository that cannot be read makes the verdicts unknown" 2 "| app | cli | 0 | 0 | 1 | 5 | unknown (repo not read: demo/app-cloud) |" bc --product app
+absent "reread: a repository that cannot be read leaves no under" "| under |"
+rm "${S:?}/fails/demo_app-cloud"
+awk 'BEGIN { for (n = 100; n < 1100; n++) printf "CLOSED\t2026-01-01T00:00:00Z\t2026-01-02T00:00:00Z\t%d\tbug,severity: low\n", n }' >"$S/issues/demo_app-www"
+t "reread: a read at the limit makes the verdicts unknown" 2 "| app | site | 0 | 0 | 0 | 3 | unknown (repo not read: demo/app-www) |" bc --product app
+i 8 "bug,severity: low" >"$S/issues/demo_app-www"
+i 1 "bug,severity: high,severity: low" >"$S/issues/demo_app"
+t "reread: a bug with two severities counts as the worst" 0 "| app | cli | 1 | 0 | 0 | 5 | over |" bc --product app
+i 1 "bug,severity: low,severity: medium" >"$S/issues/demo_app"
+t "reread: the worst also when it comes last" 0 "| app | cli | 0 | 1 | 0 | 5 | over |" bc --product app
+sed 's/app 2 per platform/app ios 3/' "$T/ORG3.md" >"$T/ORG6.md"
+KIT_ORG="$T/ORG6.md"; export KIT_ORG
+i 1 "bug,severity: low" >"$S/issues/demo_app"
+{ i 5 "bug,platform: windows,severity: high"; i 4 "bug,platform: macos,severity: low"; } >"$S/issues/demo_app-apps"
+t "reread: a high bug on a platform without a bar is over, not dropped" 0 "| app | app windows | 1 | 0 | 0 | - | over |" bc --product app
+present "reread: a low bug on a platform without a bar is unknown" "| app | app macos | 0 | 0 | 1 | - | unknown (platform not listed) |"
+absent "reread: a platform without a bar and without bugs gets no row" "| app | app linux |"
+KIT_ORG="$T/ORG3.md"; export KIT_ORG
+i 4 "bug,platform: macos,severity: low" >"$S/issues/demo_app-apps"
+i 1 "bug,deliverable: cli,deliverable: site,severity: low" >"$S/issues/demo_app"
+: >"$S/issues/demo_app-www"
+t "reread: a bug with two deliverables counts for the first" 0 "| app | cli | 0 | 0 | 1 | 5 | under |" bc --product app
+present "reread: and for the second" "| app | site | 0 | 0 | 1 | 3 | under |"
+rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www"
+KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
+
 # The days are UTC: with no KIT_DATE, today is the UTC date, whatever the local zone.
 utc=$(date -u +%Y-%m-%d)
 printf 'OPEN\t%sT00:30:00Z\t\n' "$utc" >"$S/issues/demo_web"

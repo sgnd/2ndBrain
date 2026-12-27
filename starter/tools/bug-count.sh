@@ -27,7 +27,11 @@
 #   Verdict   over      any high or medium, or more low than the bar
 #             unknown   an open bug of that deliverable has no severity label (listed); an app bug has no "platform:"
 #                       label (listed, and every platform of the product is unknown); or a platform with no bugs that
-#                       neither the bar nor platforms lists: "unknown (no app yet)". Unknown is never under.
+#                       neither the bar nor platforms lists: "unknown (no app yet)"; a platform with bugs and no bar
+#                       of its own gets a row, bar "-", over or "unknown (platform not listed)"; a repository of the
+#                       product that could not be read, or reached the limit: "unknown (repo not read: <repo>)".
+#                       Unknown is never under.
+# A bug with two severity labels counts as the worst; one with two deliverable labels counts for each.
 #             under     else
 # Severity is labelled by hand (bug-label.sh) and checked by a second reader; never label bugs low in bulk to get under.
 # Then, once for each list file, the open rows of the list of planned work whose issue cell says private or whose text says
@@ -65,14 +69,15 @@ fi
 unseen='' rc=0
 note() { unseen="$unseen${unseen:+; }$1"; rc=2; }
 : >"$T/counts"
-: >"$T/all"; : >"$T/outside"
+: >"$T/all"; : >"$T/outside"; : >"$T/unread"
 printf '%s\n' "$targets" | while IFS=$tab read -r h r lf k; do
   if kit_gh issue list -R "$r" --label bug --state all --limit "$limit" --json number,state,createdAt,closedAt,labels \
       -q '.[] | "\(.state)\t\(.createdAt)\t\(.closedAt // "")\t\(.number)\t\([.labels[].name] | join(","))"' \
       >"$T/one" 2>"$T/err"; then
     n=$(grep -c . "$T/one" || true)
     awk -v p="$h$tab$r$tab${k:--}$tab" 'NF { print p $0 }' "$T/one" >>"$T/all"
-    [ "$n" -lt "$limit" ] || echo "$r: the read reached $limit issues, so older bugs are left out" >>"$T/unseen"
+    [ "$n" -lt "$limit" ] || { echo "$r: the read reached $limit issues, so older bugs are left out" >>"$T/unseen"
+      printf '%s\t%s\n' "$h" "$r" >>"$T/unread"; }
     awk -F'\t' -v today="${KIT_DATE:-$(date -u +%Y-%m-%d)}" -v h="$h" -v r="$r" '
       function day(s,   y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
         if (m <= 2) { y--; m += 12 }
@@ -84,6 +89,7 @@ printf '%s\n' "$targets" | while IFS=$tab read -r h r lf k; do
       END { printf "%s\t%s\t%d\t%d\t%d\t%d\t%d\n", h, r, o, o7, c7, o30, c30 }' "$T/one" >>"$T/counts"
   else
     echo "$r: could not be read ($(head -1 "$T/err"))" >>"$T/unseen"
+    printf '%s\t%s\n' "$h" "$r" >>"$T/unread"
     printf '%s\t%s\t?\t?\t?\t?\t?\n' "$h" "$r" >>"$T/counts"
   fi
 done
@@ -116,7 +122,8 @@ while IFS= read -r h; do
   if [ "$head" = 0 ]; then
     echo; echo "| Product | Deliverable | High | Medium | Low | Bar | Verdict |"; echo "|---|---|---|---|---|---|---|"; head=1
   fi
-  awk -F'\t' -v h="$h" -v bar="$bar" -v plats="$plats" -f "$kit_dir/bug-bar.awk" "$T/all" >"$T/bar" 2>"$T/err" ||
+  unread=$(awk -F'\t' -v h="$h" '$1 == h { printf "%s%s", (n++ ? ", " : ""), $2 }' "$T/unread")
+  awk -F'\t' -v h="$h" -v bar="$bar" -v plats="$plats" -v unread="$unread" -f "$kit_dir/bug-bar.awk" "$T/all" >"$T/bar" 2>"$T/err" ||
     note "products.$h.bug_bar cannot be read ($(head -1 "$T/err"))"
   grep '^|' "$T/bar" || true
   grep -v '^|' "$T/bar" >>"$T/outside" || true

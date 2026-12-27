@@ -1,6 +1,6 @@
 # bug-bar.awk: the bar table of bug-count.sh for one product (its rules are in the header of bug-count.sh).
 # Input: "<product>\t<repository>\t<key>\t<state>\t<createdAt>\t<closedAt>\t<number>\t<labels, comma separated>".
-# -v h=<product> -v bar=<products.<h>.bug_bar> -v plats=<products.<h>.platforms>.
+# -v h=<product> -v bar=<products.<h>.bug_bar> -v plats=<products.<h>.platforms> -v unread=<repositories of h not read whole>.
 # Prints the rows of that product; exits 1 with a message on stderr when the bar cannot be read.
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function add(list, n) { return list == "" ? "#" n : list ", #" n }
@@ -30,40 +30,56 @@ BEGIN {
 }
 $1 != h || toupper($4) != "OPEN" { next }
 {
-  nl = split($8, lab, ","); d = ""; sev = ""; delete pl; npl = 0; ar = 0
+  nl = split($8, lab, ","); nd = 0; sev = ""; rank = 0; delete pl; delete dl; npl = 0; ar = 0
   for (i = 1; i <= nl; i++) {
     l = tolower(trim(lab[i]))
-    if (l ~ /^deliverable: *(cli|app|site|cloud)$/) { sub(/^deliverable: */, "", l); d = l }
-    else if (l ~ /^severity: *(high|medium|low)$/) { sub(/^severity: */, "", l); sev = l }
+    if (l ~ /^deliverable: *(cli|app|site|cloud)$/) { sub(/^deliverable: */, "", l); if (!(l in dl)) { dl[l] = 1; nd++ } }
+    else if (l ~ /^severity: *(high|medium|low)$/) {
+      sub(/^severity: */, "", l); r = (l == "high") ? 3 : (l == "medium") ? 2 : 1
+      if (r > rank) { rank = r; sev = l } }
     else if (l ~ /^platform: */) { sub(/^platform: */, "", l); if (l in isplat) { pl[l] = 1; npl++ } }
     else if (l ~ /^area: *(pay|sign-in|plan)$/) ar = 1
   }
-  if (d == "") {
+  if (nd == 0) {
     name = $2; sub(/^.*\//, "", name); name = tolower(name)
     if ($3 ~ /[_-]site$/ || name ~ /-site$/) d = "site"
     else if (name ~ /-apps$/) d = "app"
     else if (name ~ /-cloud$/) d = "cloud"
     else d = "cli"
+    dl[d] = 1
   }
-  if (d == "app" ? !hasapp : !(d in lim)) { out = add(out, $7 " (" d ", no bar)"); next }
-  if (d == "cloud" && !ar) { out = add(out, $7 " (cloud, no area: pay, sign-in or plan)"); next }
+  for (d in dl) one(d, $7)
+}
+# one <deliverable> <number>: counts the bug of the current line for that deliverable.
+function one(d, num,   p) {
+  if (d == "app" ? !hasapp : !(d in lim)) { out = add(out, num " (" d ", no bar)"); return }
+  if (d == "cloud" && !ar) { out = add(out, num " (cloud, no area: pay, sign-in or plan)"); return }
   if (d == "app") {
-    if (npl == 0) { noplat = add(noplat, $7); next }
-    for (p in pl) bump("app " p, sev, $7)
-  } else bump(d, sev, $7)
+    if (npl == 0) { noplat = add(noplat, num); return }
+    for (p in pl) bump("app " p, sev, num)
+  } else bump(d, sev, num)
 }
 function bump(k, s, num) {
   if (s == "high") high[k]++; else if (s == "medium") med[k]++; else if (s == "low") low[k]++
   else nosev[k] = add(nosev[k], num)
   seen[k] = 1
 }
-function row(label, k, b, v) { printf "| %s | %s | %d | %d | %d | %s | %s |\n", h, label, high[k], med[k], low[k], b, v }
+# row: prints one row; a verdict that is not over becomes unknown when a repository of the product was not read whole.
+function row(label, k, b, v) {
+  if (v != "over" && unread != "") v = "unknown (repo not read: " unread ")"
+  printf "| %s | %s | %d | %d | %d | %s | %s |\n", h, label, high[k], med[k], low[k], b, v
+}
 END {
   if (bad) exit 1
   if ("cli" in lim) row("cli", "cli", lim["cli"], verdict("cli", lim["cli"]))
   if (hasapp) for (i = 1; i <= np; i++) {
     p = P[i]; k = "app " p; b = (p in plim) ? plim[p] : (("app" in lim) ? lim["app"] : "")
-    if (b == "") continue
+    if (b == "") {
+      # A platform with no bar of its own: its bugs still get a row, never dropped.
+      if (!(k in seen)) continue
+      v = (high[k] + med[k] > 0) ? "over" : "unknown (platform not listed)"
+      row("app " p, k, "-", v); continue
+    }
     v = verdict(k, b)
     if (v != "over") {
       if (noplat != "") v = "unknown (no platform: " noplat ")"
