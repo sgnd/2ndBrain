@@ -49,7 +49,21 @@ stub chown 'echo "chown $*" >>"$S/calls"'
 stub sha256sum 'if command -v shasum >/dev/null; then shasum -a 256 "$@"; else PATH=/usr/bin:/bin exec sha256sum "$@"; fi'
 # The runner release: config.sh writes its arguments, and a checksum of the token it got (never the token).
 mkdir -p "$T/pkg"
-printf '#!/bin/sh\necho "config.sh $*" >>"$S/calls"\n[ ! -e "$S/config-fails" ] || exit 1\nprintf %%s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"\n' >"$T/pkg/config.sh"
+# config.sh: config-fails fails it; config-404 fails it as GitHub's 404 does; pool-other registers into another group.
+# On a registration it writes .runner with the group it got (Default without --runnergroup), as the real one does.
+cat >"$T/pkg/config.sh" <<'EOF'
+#!/bin/sh
+echo "config.sh $*" >>"$S/calls"
+[ ! -e "$S/config-fails" ] || exit 1
+printf %s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"
+if [ -e "$S/config-404" ]; then
+  echo "Http response code: NotFound from 'POST https://api.github.com/actions/runner-registration' (sent: $ACTIONS_RUNNER_INPUT_TOKEN)"; exit 1
+fi
+g=Default; while [ $# -gt 0 ]; do [ "$1" != --runnergroup ] || g=$2; shift; done
+[ ! -e "$S/pool-other" ] || g=Other
+[ "${1:-}" = remove ] || printf '{"agentName": "x", "poolName": "%s"}\n' "$g" >.runner
+echo "Runner successfully added"
+EOF
 printf '#!/bin/sh\necho "svc.sh $* token=${ACTIONS_RUNNER_INPUT_TOKEN:+set}" >>"$S/calls"\n[ ! -e "$S/svc-fails" ]\n' >"$T/pkg/svc.sh"
 mkdir -p "$T/pkg/bin"; printf '#!/bin/sh\necho "installdependencies.sh" >>"$S/calls"\necho "dependencies installed"\n[ ! -e "$S/deps-fail" ]\n' >"$T/pkg/bin/installdependencies.sh"
 chmod 755 "$T/pkg/config.sh" "$T/pkg/svc.sh" "$T/pkg/bin/installdependencies.sh"
@@ -71,7 +85,7 @@ release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
 release 2.0.0 "$(printf '%064d' 0)"
 printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
 
-reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy" "${S:?}/pg"; : >"$S/calls"; }
+reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy" "${S:?}/pg" "${S:?}/config-404" "${S:?}/pool-other"; : >"$S/calls"; }
 # go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
 go() { input=$1; shift; reset
   OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
@@ -95,7 +109,7 @@ for u in http://github.com/acme https://github.com/ https://github.com/acme/ htt
   go "$(printf '%s\nbox\nlbl\n' "$u")" --dry-run; rc "address refused: $u" 1; present "address refused: $u names it" "not an organization or repository address"
 done
 for u in https://github.com/acme https://github.com/acme/app.web https://github.com/a-b/c_d; do
-  go "$(printf '%s\nbox\nlbl\n' "$u")" --dry-run; rc "address taken: $u" 0
+  go "$(printf '%s\nbox\nlbl\nlab\n' "$u")" --dry-run; rc "address taken: $u" 0
 done
 go "$(printf 'https://github.com/acme\nbad name\nlbl\n')" --dry-run; rc "a runner name with a space is refused" 1
 go "$(printf 'https://github.com/acme\nbox\nci,,cd\n')" --dry-run; rc "an empty label is refused" 1
@@ -186,7 +200,7 @@ setup; OUT=$(printf '%s\nyes\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/run
 rc "remove with yes" 0; absent "remove never shows the token" "$TOKEN"; not_called "the removal token is no argument" "$TOKEN"
 called "the service stops" "systemctl stop actions.runner.acme-app.box-1.service"; called "the service is disabled" "systemctl disable actions.runner.acme-app.box-1.service"
 called "the unit file goes" "$(printf 'rm -f %s' "$S/systemd/system/actions.runner.acme-app.box-1.service")"; called "systemd reloads" "systemctl daemon-reload"
-not_called "remove runs no svc.sh" "^svc.sh" called "the runner is deregistered" "config.sh remove"
+not_called "remove runs no svc.sh" "^svc.sh"; called "the runner is deregistered" "config.sh remove"
 if [ "$(cat "$S/token-sum" 2>/dev/null)" = "$want_sum" ]; then ok=$((ok + 1)); else fail "config.sh remove got the token through its input variable"; fi
 called "the user goes after a yes" "userdel -r ghrunner"
 setup; OUT=$(printf '%s\nno\n' "$TOKEN" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
@@ -260,6 +274,38 @@ go "$(ans)"; rc "the install, for the order" 0
 pos() { printf '%s\n' "$OUT" | awk -v s="$1" '{ i = index($0, s); if (i) { print NR * 100000 + i; exit } }'; }
 if [ "$(pos 'dependencies installed')" -lt "$(pos 'Registration token')" ]; then ok=$((ok + 1)); else fail "the token is asked after the dependencies"; fi
 if [ "$(first useradd)" -lt "$(first config.sh)" ]; then ok=$((ok + 1)); else fail "the user is made before the registration"; fi
+
+# The runner group, for an organization address.
+org() { printf 'https://github.com/acme\nbox-1\ndevice-test\n%s\n%s\n' "$1" "$TOKEN"; }
+go "$(org 'home lab')"; rc "an organization runner with a group" 0
+present "the group is asked" "Runner group"
+called "the group is passed" "--runnergroup home lab --work _work"
+present "the group is read back" "GitHub put the runner in the group 'home lab'"
+go "$(org 'home lab')" --dry-run; rc "a dry run asks the group" 0; present "a dry run: group" "Runner group"
+absent "a dry run never asks for the token" "Registration token"; present "a dry run shows the group" "--runnergroup home lab"
+for g in '' ' lab' 'lab ' 'a/b' 'x;id'; do
+  go "$(printf 'https://github.com/acme\nbox\nlbl\n%s\nend\n' "$g")" --dry-run; rc "group refused: '$g'" 1; present "group refused: '$g' named" "not a runner group name"
+done
+for g in Default default DEFAULT; do
+  go "$(printf 'https://github.com/acme\nbox\nlbl\n%s\nyes\n' "$g")" --dry-run; rc "$g is refused without the phrase" 1
+  present "$g: why" "may serve every repository of the organization, public ones too"; present "$g: stopped" "was not confirmed"
+done
+go "$(printf 'https://github.com/acme\nbox-1\nlbl\nDefault\nI understand Default may serve every repository\n%s\n' "$TOKEN")"
+rc "Default with the phrase" 0; called "Default is passed" "--runnergroup Default"
+go "$(ans)"; rc "a repository runner" 0; present "a repository address skips the group" "runner groups apply to organizations only"
+absent "a repository runner is asked no group" "Runner group"; not_called "a repository runner passes no group" "--runnergroup"
+reset; : >"$S/pool-other"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "another group read back stops it" 1; present "the other group is named" "registered in the group 'Other', not 'lab'"
+not_called "another group: no service" "^svc.sh"
+# A failed registration.
+reset; : >"$S/config-404"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "a 404 from GitHub stops it" 1
+present "config.sh's own output is shown" "runner-registration"
+present "the 404 is said plainly" "the token does not belong to this address, or it is older than one hour"
+present "what is left is said" "left on this machine: the user 'ghrunner' and the runner files"; present "again is safe" "Running this script again is safe"
+absent "the 404 output holds no token" "$TOKEN"; present "a token in config.sh output is cut out" "(sent: [token])"; not_called "a 404: no service" "^svc.sh"
+reset; : >"$S/config-fails"; OUT=$(printf '%s' "$(org lab)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "another failed registration stops it" 1; absent "another failure is not called a 404" "older than one hour"; present "another failure: what is left" "left on this machine"
 
 echo "runner-install: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
