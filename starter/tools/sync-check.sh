@@ -10,8 +10,6 @@
 #   done-row-open-issue     the row is done or dropped, an issue it links is still open (one line for each; a row may
 #                           link several issues, see docs/planned-work.md)
 #   open-row-closed-issue   the row is open, every issue it links is closed
-#                           (only the issues of this repository are read: an issue of another repository is never
-#                           known as closed or open, and the "in sync" line says how many rows link one)
 #   issue-without-row       an open issue that no row links and whose title names no row
 #   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" and "Part-of: <ID or #n>" only link
 #                           it), the row is still open and does not record that pull request (its address with this owner and
@@ -38,6 +36,12 @@
 #                           whose file name holds the version and the word "notice"; not asked for a tag up to
 #                           since_release), or a file named by a products.<name>.release_pin.<n> row still says another
 #                           version (asked whatever since_release says). Not set: not checked
+# The issues and merged pull requests are read in every repository of the product: this one, and the repository of
+# every other key that shares the list (products.<name>.shares_list_with, or the same products.<name>.list), each
+# with the since_pr of its own key. A pull request of another repository is printed as owner/repo#n. A repository a
+# row links that no key of the product names, or one whose issues or pull requests cannot be read, is named on a
+# "not read:" line, and the SUMMARY says NOT CHECKED (exit 2). Releases, tags, open pull requests, worktrees, the
+# release age and the alerts are read for this repository only; the "in sync" line says so when there are others.
 # Then the worktrees of the checkout you run it in whose branch is merged: one line each with its path, branch and size
 # (du -sk), then one line with their number and total size (with --summary that line only). Merged means its head is the
 # head of a merged pull request of the repository (land.sh squash-merges, so Git alone cannot tell; the newest 1000 are
@@ -56,14 +60,14 @@
 # be read (alerts_line in lib.sh), right before the SUMMARY, also with --summary. It is no mismatch and changes no exit
 # code; unknown alerts are named in what the "in sync" line cannot see.
 # Reads only: the list, the notice folder, git and du on this checkout, and gh calls that list, view or read (gh api GET).
-# Exit: 0 in sync, 1 a mismatch, 2 something could not be read (then nothing is called "in sync").
+# Exit: 0 in sync, 1 a mismatch, 2 something could not be read, a linked repository included (then nothing is called
+# "in sync").
 # The "in sync" line says what the check cannot see.
 set -u
 . "$(dirname "$0")/lib.sh"
 summary=0
 for a in "$@"; do case $a in --summary) summary=1 ;; *) echo "usage: sh sync-check.sh [--summary]" >&2; exit 2 ;; esac; done
 R=$(repo) || exit 2
-since=$(pkey since_pr 0) || exit 2
 needpr=$(pkey done_row_needs_pr yes) || exit 2
 sincerel=$(pkey since_release "") || exit 2
 # is_version <text>: exactly vX.Y.Z, digits only (v1.2.3-rc1 and v1.2.3.4 are not).
@@ -136,10 +140,36 @@ while IFS= read -r l; do
   ( rows "$l" ) >"$T/alsorows" || cant "cannot read the list $l"
   cut -f1,7 "$T/alsorows" | tr -s '\t ' '\n' >>"$T/others"
 done <"$T/alsolists"
-kit_gh issue list -R "$R" --state all --limit 1000 --json number,state,title \
-  -q '.[] | "\(.number)\t\(.state)\t\(.title)"' >"$T/issues" || cant "cannot read the issues"
-kit_gh pr list -R "$R" --state merged --limit 200 --json number,body \
-  -q '.[] | "\(.number)\t\(.body | gsub("\r"; "") | gsub("\t"; " ") | gsub("\n"; "\u001f"))"' >"$T/merged" || cant "cannot read the pull requests"
+# The repositories whose issues and merged pull requests are read: this one first, then every other key that shares the
+# list (product_repos), each with its own since_pr. A repository a row links that is none of them is not read, and is
+# named on the "not read:" line.
+product_repos "$P" >"$T/prepos" || cant "cannot read the repositories of the product"
+printf '%s\t%s\n' "$R" "$P" >"$T/repos"
+awk -F'\t' -v R="$R" 'tolower($2) != tolower(R) { print $2 "\t" $4 }' "$T/prepos" >>"$T/repos"
+: >"$T/issues"; : >"$T/merged"; : >"$T/sinces"; notread=
+# A repository listed twice (two keys) is read once.
+awk -F'\t' '!seen[tolower($1)]++' "$T/repos" >"$T/repos1"
+while IFS="$tab" read -r rr kk; do
+  ok=1
+  ss=$(KIT_PRODUCT=$kk; export KIT_PRODUCT; pkey since_pr 0) || ok=0
+  [ $ok = 0 ] || kit_gh issue list -R "$rr" --state all --limit 1000 --json number,state,title \
+    -q '.[] | "\(.number)\t\(.state)\t\(.title)"' >"$T/i1" </dev/null || ok=0
+  [ $ok = 0 ] || kit_gh pr list -R "$rr" --state merged --limit 200 --json number,body \
+    -q '.[] | "\(.number)\t\(.body | gsub("\r"; "") | gsub("\t"; " ") | gsub("\n"; "\u001f"))"' >"$T/m1" </dev/null || ok=0
+  if [ $ok = 0 ]; then
+    [ "$rr" != "$R" ] || cant "cannot read the issues or pull requests"
+    notread="$notread, $rr (cannot read its issues or pull requests)"; continue
+  fi
+  awk -v r="$rr" '{ print r "\t" $0 }' "$T/i1" >>"$T/issues"
+  awk -v r="$rr" '{ print r "\t" $0 }' "$T/m1" >>"$T/merged"
+  printf '%s %s\n' "$(printf '%s' "$rr" | tr '[:upper:]' '[:lower:]')" "$ss" >>"$T/sinces"
+done <"$T/repos1"
+# Linked repositories that belong to no key of the product.
+cut -f7 "$T/rows" | tr ' ' '\n' | sed -n 's/#.*//p' | awk -v known="$(cut -f1 "$T/repos1" | tr '\n' ' ')" '
+  BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) have[tolower(k[i])] = 1 }
+  $0 != "" && !(tolower($0) in have) && !seen[tolower($0)]++ { print }' >"$T/foreign"
+while IFS= read -r rr; do notread="$notread, $rr (no key of the product names it)"; done <"$T/foreign"
+notread=${notread#, }
 kit_gh release list -R "$R" --limit 200 --json tagName -q '.[].tagName' >"$T/releases" || cant "cannot read the releases"
 # The tags of the repository itself, not of the folder: a repository with no tag gives an empty list. A repository
 # with no commit at all answers "Git Repository is empty. (HTTP 409)": it has no tags, so that answer alone is an empty
@@ -209,7 +239,7 @@ if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ]; then
   done <"$T/pins"
 fi
 
-awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
+awk -F'\t' -v MAIN="$R" -v sinces="$(tr '\n' ' ' <"$T/sinces")" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
   # bare: each issue address that follows an "Issue: <address>" of a text with only blanks, commas or semicolons
   # between and no "Issue:" word of its own. rows.awk reads an address only after the word, so the row does not link it.
   function bare(id, g,   a) {
@@ -221,14 +251,18 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
       }
     }
   }
-  BEGIN { rr = tolower(R); gsub(/[.]/, "[.]", rr) }
+  # since[repo]: the since_pr of the key of each repository read, in lower case.
+  BEGIN { m1 = split(sinces, sv, " "); for (q = 1; q < m1; q += 2) since[sv[q]] = sv[q + 1] }
   # Issue keys are matched in lower case (GitHub names have no letter case) and printed as written.
   BEGIN { m0 = split(others, oo, " "); for (q = 1; q <= m0; q++) other[tolower(oo[q])] = 1 }
   # $7 holds every issue the row links, separated by spaces.
   FILENAME == ARGV[1] { bare($1, $6); bare($1, $4); n[$1]++; st[$1] = $2; lnk[$1] = $7; stat[$1] = $4; nlk = split($7, ls, " "); for (q = 1; q <= nlk; q++) byissue[tolower(ls[q])] = $1; next }
-  FILENAME == ARGV[2] { k = tolower(R "#" $1); ist[k] = $2; ttl[k] = $3; shown[k] = R "#" $1; next }
+  FILENAME == ARGV[2] { k = tolower($1 "#" $2); ist[k] = $3; ttl[k] = $4; shown[k] = $1 "#" $2; next }
+  # A merged pull request: its repository, number and text. "#n" in the text is an issue of that repository.
   {
-    pr = $1; body = $2; named = ""; noneok = 0; partok = 0
+    R = $1; pr = $2; body = $3; named = ""; noneok = 0; partok = 0; rr = tolower(R); gsub(/[.]/, "[.]", rr)
+    # The pull request as printed: "#n" in this repository, "owner/repo#n" in another one.
+    pn = (tolower(R) == tolower(MAIN) ? "" : R) "#" pr
     # The lines of the text are joined with the unit separator (character 31). "Row: none, <reason>" on a line of its
     # own, with a reason on that line, is the statement that the work has no row (the same reading as ship.sh).
     nl = split(body, ln, sprintf("%c", 31)); gsub(sprintf("%c", 31), " ", body)
@@ -255,9 +289,9 @@ awk -F'\t' -v R="$R" -v since="$since" -v needpr="$needpr" -v OUT="$T/out" -v ot
       id = ids[k]; if (!(id in st)) continue
       hit = 1
       if (st[id] != "done" && st[id] != "dropped" && tolower(stat[id]) !~ ("github[.]com/" rr "/pull/" pr "([^0-9]|$)"))
-        print "open-row-merged-pr\t" id "\tpull request #" pr " merged; the row is still open" >> OUT
+        print "open-row-merged-pr\t" id "\tpull request " pn " merged; the row is still open" >> OUT
     }
-    if (!hit && !noneok && !partok && pr + 0 > since + 0) print "merged-pr-without-row\t#" pr "\tnames no row and no issue of a row" >> OUT
+    if (!hit && !noneok && !partok && pr + 0 > since[tolower(R)] + 0) print "merged-pr-without-row\t" pn "\tnames no row and no issue of a row" >> OUT
   }
   END {
     for (id in n) {
@@ -293,10 +327,9 @@ else
   blind="stale-pr counts commits only, so a comment or a review does not keep a pull request fresh"
   [ -z "$cutnote" ] || blind="$blind; $cutnote"
 fi
-# The issues of other repositories are not read: a row that links one is never called closed, and a done one is not
-# checked against it.
-nother=$(awk -F'\t' -v R="$R" '{ n = split($7, l, " "); for (k = 1; k <= n; k++) { r = l[k]; sub(/#.*/, "", r); if (tolower(r) != tolower(R)) { c++; break } } } END { print c + 0 }' "$T/rows")
-[ "$nother" = 0 ] || blind="$blind; $nother row(s) link issues of other repositories, which are not read: such a row is never called closed, and a done one is not checked against them"
+# The other repositories of the product: their issues and merged pull requests are read, the rest only for this one.
+nsib=$(($(wc -l <"$T/repos1" | tr -d ' ') - 1))
+[ "$nsib" = 0 ] || blind="$blind; for the $nsib other repositories of the product only the issues and merged pull requests are read (their releases, tags, open pull requests, worktrees, release age and alerts: KIT_PRODUCT=<their key>)"
 if [ -z "$noticedir" ] && [ ! -s "$T/pins" ]; then blind="$blind; release-not-known is off (no release_notice_dir, no release_pin row)"
 else
   reads=; [ -z "$noticedir" ] || reads="$reads, the notice notes in release_notice_dir (only above since_release)"
@@ -469,5 +502,11 @@ age="Minimum release age of $R: $(age_line)"; printf '%s\n' "$age"
 case $age in *"$R: unknown ("*) blind="$blind; the minimum release age of $R is unknown" ;; esac
 alerts=$(alerts_line "$T/alerts"); echo "$alerts"
 case $alerts in *": unknown ("*) blind="$blind; the Dependabot alerts of $R are unknown" ;; esac
+# A repository that was not read: never "in sync", exit 2 (a mismatch found in what was read is still counted).
+if [ -n "$notread" ]; then
+  printf 'not read: %s\n' "$notread"
+  if [ "$total" = 0 ]; then echo "$line NOT CHECKED (not read: $notread)"; else echo "$line: NOT IN SYNC ($total), NOT CHECKED (not read: $notread)"; fi
+  exit 2
+fi
 if [ "$total" = 0 ]; then echo "$line in sync (cannot see: $blind)"; exit 0; fi
 echo "$line: NOT IN SYNC ($total)"; exit 1

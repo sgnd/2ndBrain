@@ -355,7 +355,9 @@ You run the tools by path, from inside your product repository. The kit is never
    no row has that key and `products.shop_cloud.repo` is there, the tools stop and say `use KIT_PRODUCT=shop_cloud`;
    they do not read the other key for you.
    `sync-check.sh` reads the repository of the product (`KIT_PRODUCT`, or the origin of the folder when it is not set), so it
-   gives the same answer from any folder. A pull request text with `Row: none, <reason>` counts as naming a row, as in `ship.sh`.
+   gives the same answer from any folder. It also reads the issues and merged pull requests of every other key that shares the
+   list; a repository a row links that no key names, or that cannot be read, is named on a `not read:` line, and the run
+   then says NOT CHECKED (exit 2), never "in sync". A pull request text with `Row: none, <reason>` counts as naming a row, as in `ship.sh`.
    `ship.sh`, `land.sh`, `release.sh` and `start-branch.sh` act on the checkout, so they refuse when origin is another
    GitHub repository than the product's.
    `sync-check.sh` also lists the worktrees of the checkout you run it in whose branch is merged, each with its path,

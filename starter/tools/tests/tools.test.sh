@@ -1557,6 +1557,8 @@ fx sync-twotext
 printf '| AB09 | g Issue: https://github.com/demo/app/issues/5 and Issue: https://github.com/demo/other/issues/6 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
 printf '| AB10 | h Issue: https://github.com/demo/app/issues/7 and Issue: https://github.com/Demo/App/issues/8 | P1 | S | o | - | none | Open |\n' >>"$F/notes/gaps.md"
 mis 5 OPEN "Something"; mis 7 OPEN "Something else"; mis 8 OPEN "A third one"
+printf '| `products.other.repo` | demo/other |\n| `products.other.shares_list_with` | app |\n' >>"$KIT_ORG"
+mkdir -p "$STUB_DIR/repos/demo/other/issue/6" "$STUB_DIR/repos/demo/other/pr"; echo OPEN >"$STUB_DIR/repos/demo/other/issue/6/state"; echo t >"$STUB_DIR/repos/demo/other/issue/6/title"
 t "sync-check: a row that names two issues in its text links both, in any letter case" 0 "in sync" sh "$tools/sync-check.sh"
 mis 9 OPEN "Nobody listed this"
 t "sync-check: an issue that no row names is still reported next to rows that name two" 1 "issue-without-row demo/app#9" sh "$tools/sync-check.sh"
@@ -3247,8 +3249,38 @@ t "land: a row whose issue cell holds two issues is marked when both are closed"
 t "land: that row says Done" 0 "Done (2026-12-07): https://github.com/demo/app/pull/$L" grep '^| AB02' "$F/notes/gaps.md"
 fx sync-otherrepo
 printf '| AB09 | g | P1 | S | o | - | demo/app#5 other/thing#9 | Open |\n' >>"$F/notes/gaps.md"; mis 5 OPEN "Something"
-t "sync-check: a row that links an issue of another repository is in sync" 0 "in sync" sh "$tools/sync-check.sh"
-present "sync-check: and the line says that issue is not read" "1 row(s) link issues of other repositories, which are not read"
+t "sync-check: a row that links an issue of a repository no key names is never in sync" 2 "not read: other/thing (no key of the product names it)" sh "$tools/sync-check.sh"
+present "sync-check: and the SUMMARY says NOT CHECKED" "SUMMARY demo/app: NOT CHECKED (not read: other/thing"
+absent "sync-check: no in sync for it" "in sync"
+# A product in several repositories: the issues and merged pull requests of every key that shares the list are read.
+# sib <repo>: the stand-in folder of that repository; sis/spr: an issue and a merged pull request in it.
+sib() { mkdir -p "$STUB_DIR/repos/$1/issue" "$STUB_DIR/repos/$1/pr"; }
+sis() { d="$STUB_DIR/repos/$1/issue/$2"; mkdir -p "$d"; echo "$3" >"$d/state"; printf '%s\n' "$4" >"$d/title"; }
+spr() { d="$STUB_DIR/repos/$1/pr/$2"; mkdir -p "$d"; printf '%s\n' "$3" >"$d/body"; }
+fx sync-sibling
+printf '| `products.app_cloud.repo` | demo/app-cloud |\n| `products.app_cloud.shares_list_with` | app |\n' >>"$KIT_ORG"
+sib demo/app-cloud
+printf '| AB09 | g | P1 | S | o | - | demo/app-cloud#5 | Done (2026-12-02): https://github.com/demo/app-cloud/pull/7 |\n' >>"$F/notes/gaps.md"
+sis demo/app-cloud 5 CLOSED "AB09: g"; spr demo/app-cloud 7 "Closes #5"
+t "sync-check: a row whose issue in a sibling repository is closed is in sync" 0 "SUMMARY demo/app: in sync" sh "$tools/sync-check.sh"
+present "sync-check: and it says what of the sibling is not read" "for the 1 other repositories of the product only the issues and merged pull requests are read"
+absent "sync-check: nothing is not read" "not read:"
+sis demo/app-cloud 5 OPEN "AB09: g"
+t "sync-check: a done row whose issue in a sibling repository is open" 1 "done-row-open-issue AB09: demo/app-cloud#5 is open" sh "$tools/sync-check.sh"
+sis demo/app-cloud 5 CLOSED "AB09: g"; sis demo/app-cloud 6 OPEN "Nobody listed this"
+t "sync-check: an open issue of a sibling repository that no row links" 1 "issue-without-row demo/app-cloud#6" sh "$tools/sync-check.sh"
+rm -r "${STUB_DIR:?}/repos/demo/app-cloud/issue/6"
+spr demo/app-cloud 8 "Some text"
+t "sync-check: a merged pull request of a sibling repository that names no row" 1 "merged-pr-without-row demo/app-cloud#8" sh "$tools/sync-check.sh"
+printf '| `products.app_cloud.since_pr` | 8 |\n' >>"$KIT_ORG"
+t "sync-check: the since_pr of the sibling key counts for its pull requests" 0 "in sync" sh "$tools/sync-check.sh"
+spr demo/app-cloud 9 "Closes #10"; sis demo/app-cloud 10 OPEN "AB02: Second gap"
+sed -i.bak 's#^| AB02 \(.*\)| none | Open#| AB02 \1| demo/app-cloud\#10 | Open#' "$F/notes/gaps.md"
+t "sync-check: a sibling pull request that closes the issue of an open row" 1 "open-row-merged-pr AB02: pull request demo/app-cloud#9 merged" sh "$tools/sync-check.sh"
+: >"$STUB_DIR/repos/demo/app-cloud/fails"
+t "sync-check: a sibling repository that cannot be read is never in sync" 2 "not read: demo/app-cloud (cannot read its issues or pull requests)" sh "$tools/sync-check.sh"
+present "sync-check: and the SUMMARY says NOT CHECKED there too" "SUMMARY demo/app: NOT CHECKED"
+absent "sync-check: never in sync then" " in sync"
 fx sync-alsotwo
 printf '| ZZ07 | g | P1 | S | o | - | demo/app#5, demo/app#6 | Open |\n' >"$F/notes/other.md"
 printf '| `products.app.also_lists` | %s |\n' "$F/notes/other.md" >>"$KIT_ORG"
@@ -3259,7 +3291,7 @@ printf '| AB09 | g Issue: https://github.com/demo/app/issues/5 https://github.co
 mis 5 OPEN "First"; mis 6 CLOSED "Second"
 t "sync-check: a bare issue address right after an Issue: address is reported, with the row and the address" 1 "bare-issue-address AB09: https://github.com/demo/app/issues/6 follows an Issue: address without its own Issue: word" sh "$tools/sync-check.sh"
 present "sync-check: and the next bare one too" "bare-issue-address AB09: https://github.com/other/thing/issues/7"
-sed -i.bak 's#^| AB09 .*#| AB09 | g Issue: https://github.com/demo/app/issues/5 Issue: https://github.com/demo/app/issues/6, Issue: https://github.com/other/thing/issues/7 | P1 | S | o | - | none | Open |#' "$F/notes/gaps.md"
+sed -i.bak 's#^| AB09 .*#| AB09 | g Issue: https://github.com/demo/app/issues/5 Issue: https://github.com/demo/app/issues/6, Issue: https://github.com/demo/app/issues/7 | P1 | S | o | - | none | Open |#' "$F/notes/gaps.md"; mis 7 CLOSED "Third"
 t "sync-check: with its own Issue: word before each address the row is in sync" 0 "in sync" sh "$tools/sync-check.sh"
 sed -i.bak 's#^| AB09 .*#| AB09 | g Issue: https://github.com/demo/app/issues/5, see https://github.com/demo/app/issues/6 for the history | P1 | S | o | - | none | Open |#' "$F/notes/gaps.md"
 t "sync-check: an address in the prose after a word is no bare address" 0 "in sync" sh "$tools/sync-check.sh"
