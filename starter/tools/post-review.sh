@@ -32,7 +32,8 @@ done
 need_number "$pr"
 [ -s "$f" ] || die "no review text in $f"
 # With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read) a row ID of the
-# product anywhere in the review is refused; the refusal names the line, not the ID (id_lines in lib.sh).
+# product, or of any other product of the organization file, anywhere in the review is refused; the refusal names
+# the line, not the ID (id_lines in lib.sh).
 if ! ids_public; then
   hit=$(id_lines "$f") || exit 1
   [ -z "$hit" ] || die "the review holds a row ID (line $hit), and row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue: nothing posted"

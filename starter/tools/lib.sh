@@ -397,16 +397,21 @@ ids_public() {
   esac
 }
 
+# id_words: the words that look like a row ID but are none (a hash, a curve, a short form, a priority). id_lines
+# skips them, unless the list of this product holds that very ID. The one place for that list.
+id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521"
+
 # id_lines [file]: the numbers of the lines of a text (standard input without a file) that hold a row ID of this
-# product, separated by commas; empty when none does. ship.sh and post-review.sh refuse such a text where ids_public
+# product or of any other product in the organization file, separated by commas; empty when none does. ship.sh and post-review.sh refuse such a text where ids_public
 # says no, and name the lines, never the ID. An ID is a whole word, with no letter or digit right before or after it:
-#   - a prefix of two or three letters (of products.<name>.prefix, or of an ID in the list, as rows.awk reads it),
-#     digits, and at most one lowercase letter (AB12, AB977 that no row has yet, ABC7b, A-MV1);
-#   - with a one-letter prefix, only an ID that is in the list (Q42b): words such as K8s, A11y, C2 or P1 are no IDs.
+#   - a prefix of one to three letters (of products.<key>.prefix of every key in the organization file, or of an ID in
+#     this product's list, as rows.awk reads it), digits, and at most one lowercase letter (AB12, AB977 that no row has
+#     yet, ABC7b, A-MV1, W33);
+#   - but not a word of id_words (MD5, P1, A11y), unless this product's list holds that ID.
 # On a line where a word "Row:" or "Part-of:" stands, where ship.sh reads the rows from, the check is stricter: the letter case does
 # not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
-# It never runs blind: it stops when the list cannot be read, when products.<name>.prefix holds a value that is not one
-# to three capital letters, and when neither the prefix nor the list names a prefix.
+# It never runs blind: it stops when the list cannot be read, when any products.<key>.prefix holds a value that is not
+# one to three capital letters, and when neither the prefix nor the list names a prefix.
 id_lines() {
   _pre=$(pkey prefix "") || exit 1
   _pre=$(printf '%s' "$_pre" | tr ',' ' ')
@@ -414,24 +419,31 @@ id_lines() {
     printf '%s\n' "$_x" | grep -qxE '[A-Z]{1,3}' ||
       die "products.$(product).prefix holds \"$_x\", not one to three capital letters: the row-ID check cannot run"
   done
+  _all=$(org_all | awk -F'\t' '$1 ~ /^products\.[^.]+\.prefix$/ { print $1 "\t" $2 }') || exit 1
+  _oth=$(printf '%s\n' "$_all" | awk -F'\t' '$1 != "" { n = split($2, a, ","); for (i = 1; i <= n; i++) { gsub(/ /, "", a[i]); if (a[i] != "") print $1 "\t" a[i] } }')
+  _bad=$(printf '%s\n' "$_oth" | awk -F'\t' '$2 != "" && $2 !~ /^[A-Z][A-Z]?[A-Z]?$/ { print $1 " holds \"" $2 "\""; exit }')
+  [ -z "$_bad" ] || die "$_bad, not one to three capital letters: the row-ID check cannot run"
+  _pre="$_pre $(printf '%s\n' "$_oth" | cut -f2 | tr '\n' ' ')"
   _ids=$(rows) || die "the list of planned work cannot be read: the row-ID check cannot run"
   _ids=$(printf '%s\n' "$_ids" | cut -f1 | sed '/^$/d')
   _known=$(printf '%s\n' "$_ids" | sed -n 's/^\([A-Z-]*[A-Z]\)[0-9].*$/\1/p' | tr '\n' ' ')
   _ids=$(printf '%s' "$_ids" | tr '\n' ' ')
   [ -n "$(printf '%s' "$_pre$_known" | tr -d ' ')" ] ||
     die "products.$(product).prefix is empty and the list holds no row ID: the row-ID check has nothing to look for"
-  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre $_known" -v ids="$_ids" '
+  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre $_known" -v ids="$_ids" -v words="$id_words" '
     function add(a, x) { return a (a == "" ? "" : "|") x }
-    BEGIN { n = split(pre, p, " "); long = ""
-      for (i = 1; i <= n; i++) if (length(p[i]) > 1 && !(p[i] in seen)) { seen[p[i]] = 1; long = add(long, p[i]) }
-      n = split(ids, d, " "); one = ""; oneup = ""
-      for (i = 1; i <= n; i++) if (d[i] ~ /^[A-Z][0-9]/) { one = add(one, d[i]); oneup = add(oneup, toupper(d[i])) }
-      w = ""; wu = ""
-      if (long != "") { w = add(w, "(" long ")[0-9]+[a-z]?"); wu = add(wu, "(" long ")[0-9]+") }
-      if (one != "") { w = add(w, one); wu = add(wu, oneup) }
-      re = "(^|[^A-Za-z0-9])(" w ")([^A-Za-z0-9]|$)"
-      up = "(^|[^A-Z0-9])(" wu ")([^0-9]|$)" }
-    w != "" { l = $0; if (tolower(l) ~ /(^|[^a-z])(row|part-of):/) { l = toupper(l); r = up } else r = re
+    # blank(l, x): l with every whole word x put out of reach of the ID pattern.
+    function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9])" x "([^A-Za-z0-9]|$)"
+      while (match(l, r)) { s = (substr(l, RSTART, length(x)) == x) ? RSTART : RSTART + 1; l = substr(l, 1, s - 1) "#" substr(l, s + length(x)) }
+      return l }
+    BEGIN { n = split(pre, p, " "); all = ""
+      for (i = 1; i <= n; i++) if (!(p[i] in seen)) { seen[p[i]] = 1; all = add(all, p[i]) }
+      n = split(ids, d, " "); for (i = 1; i <= n; i++) isid[d[i]] = 1
+      nw = 0; n = split(words, x, " "); for (i = 1; i <= n; i++) if (!(x[i] in isid)) wd[++nw] = x[i]
+      re = "(^|[^A-Za-z0-9])((" all ")[0-9]+[a-z]?)([^A-Za-z0-9]|$)"
+      up = "(^|[^A-Z0-9])((" all ")[0-9]+)([^0-9]|$)" }
+    all != "" { l = $0; for (i = 1; i <= nw; i++) l = blank(l, wd[i])
+      if (tolower(l) ~ /(^|[^a-z])(row|part-of):/) { l = toupper(l); r = up } else r = re
       if (l ~ r) hits = hits (hits == "" ? "" : ",") NR }
     END { print hits }'
 }
