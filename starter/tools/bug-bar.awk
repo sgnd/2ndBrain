@@ -72,13 +72,14 @@ function bump(k, s, num) {
   else nosev[k] = add(nosev[k], num)
   seen[k] = 1
 }
-# row: prints one row. A verdict that is not over becomes unknown when the deliverables are not set, the deliverable
-# or platform does not exist yet, or a repository of the product was not read whole; one that exists only as a
-# release candidate gets " (rc only)".
+# row: prints one row. A deliverable or platform that is not released yet (deliverables set, but it is not in them)
+# is "not released yet", whatever its bugs. Else a verdict that is not over becomes unknown when the deliverables are
+# not set or a repository of the product was not read whole; one that exists only as a release candidate gets
+# " (rc only)".
 function row(label, k, b, v) {
-  if (v != "over") {
+  if (delset && !(k in built)) v = "not released yet"
+  else if (v != "over") {
     if (!delset) v = "unknown (deliverables not set)"
-    else if (!(k in built)) v = "unknown (not built yet)"
     else if (unread != "") v = "unknown (repo not read: " unread ")"
   }
   if (k in rc) v = v " (rc only)"

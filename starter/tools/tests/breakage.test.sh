@@ -50,7 +50,7 @@ mutate bug-label.sh 'if [ "$fix" = 0 ]; then' 'if false; then' "a label that dif
 mutate bug-count.sh 'a >= 0 && a < 7' 'a >= 0 && a <= 7' "the 7 days take in eight dates"
 mutate bug-bar.awk 'low[d] > b' 'low[d] >= b' "a product exactly at its bar is called over"
 mutate bug-bar.awk 'if (v != "over" && noplat != "")' 'if (0)' "an app bug with no platform leaves the platforms known"
-mutate bug-bar.awk 'else if (!(k in built))' 'else if (0)' "a deliverable that is not built yet is called under"
+mutate bug-bar.awk 'if (delset && !(k in built))' 'if (0)' "a deliverable that is not released yet is called under or over"
 mutate bug-count.sh '$2 == "open" || $2 == "deferred"' '$2 != ""' "done private rows are counted"
 mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
 mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
