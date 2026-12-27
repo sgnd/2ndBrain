@@ -38,14 +38,20 @@ stub getent '[ -f "$S/user" ] && echo "ghrunner:x:999:999::$S/h:$(cat "$S/user")
 stub useradd 'echo "useradd $*" >>"$S/calls"; echo /usr/sbin/nologin >"$S/user"; mkdir -p "$S/h"'
 stub userdel 'echo "userdel $*" >>"$S/calls"'
 stub systemctl 'echo "systemctl $*" >>"$S/calls"; [ ! -e "$S/systemctl-fails" ]'
-stub rm 'case $* in *systemd*) echo "rm $*" >>"$S/calls"; exit 0 ;; esac; exec /bin/rm "$@"'
+# fuser: busy for as many reads as $S/busy says (then free); pgrep finds nothing; ps names the holder.
+stub fuser 'echo "fuser $*" >>"$S/calls"; n=$(cat "$S/busy" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || exit 1; echo $((n - 1)) >"$S/busy"; echo " 8796"'
+stub pgrep 'echo "pgrep $*" >>"$S/calls"; n=$(cat "$S/pg" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || exit 1; echo $((n - 1)) >"$S/pg"; echo 4242'
+stub ps 'echo unattended-upgr'
+stub sleep 'echo "sleep $*" >>"$S/calls"'
+stub kill 'echo "kill $*" >>"$S/calls"'
+stub rm 'case $* in *lock*) echo "rm $*" >>"$S/calls"; exit 0 ;; esac; case $* in *systemd*) echo "rm $*" >>"$S/calls"; exit 0 ;; esac; exec /bin/rm "$@"'
 stub chown 'echo "chown $*" >>"$S/calls"'
 stub sha256sum 'if command -v shasum >/dev/null; then shasum -a 256 "$@"; else PATH=/usr/bin:/bin exec sha256sum "$@"; fi'
 # The runner release: config.sh writes its arguments, and a checksum of the token it got (never the token).
 mkdir -p "$T/pkg"
 printf '#!/bin/sh\necho "config.sh $*" >>"$S/calls"\n[ ! -e "$S/config-fails" ] || exit 1\nprintf %%s "${ACTIONS_RUNNER_INPUT_TOKEN:-}" | cksum >"$S/token-sum"\n' >"$T/pkg/config.sh"
 printf '#!/bin/sh\necho "svc.sh $* token=${ACTIONS_RUNNER_INPUT_TOKEN:+set}" >>"$S/calls"\n[ ! -e "$S/svc-fails" ]\n' >"$T/pkg/svc.sh"
-mkdir -p "$T/pkg/bin"; printf '#!/bin/sh\necho "installdependencies.sh" >>"$S/calls"\n[ ! -e "$S/deps-fail" ]\n' >"$T/pkg/bin/installdependencies.sh"
+mkdir -p "$T/pkg/bin"; printf '#!/bin/sh\necho "installdependencies.sh" >>"$S/calls"\necho "dependencies installed"\n[ ! -e "$S/deps-fail" ]\n' >"$T/pkg/bin/installdependencies.sh"
 chmod 755 "$T/pkg/config.sh" "$T/pkg/svc.sh" "$T/pkg/bin/installdependencies.sh"
 (cd "$T/pkg" && tar -czf "$S/tarball" config.sh svc.sh bin) || exit 1
 SUM=$("$B/sha256sum" "$S/tarball" | cut -d' ' -f1)
@@ -65,7 +71,7 @@ release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
 release 2.0.0 "$(printf '%064d' 0)"
 printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
 
-reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails"; : >"$S/calls"; }
+reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy" "${S:?}/pg"; : >"$S/calls"; }
 # go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
 go() { input=$1; shift; reset
   OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
@@ -146,6 +152,7 @@ not_called "svc.sh never gets the token" "^svc.sh .*token=set"
 if [ -x "$S/h/actions-runner/config.sh" ] && [ -x "$S/h/actions-runner/bin/installdependencies.sh" ]; then ok=$((ok + 1)); else fail "the runner files are in the user's folder"; fi
 reset; : >"$S/deps-fail"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "a failed dependency install stops it" 1; present "dependency failure named" "installdependencies.sh failed"
+absent "a failed dependency install never asks for the token" "Registration token"
 not_called "a failed dependency install makes no user" "^(useradd|config.sh)"
 reset; echo /usr/sbin/nologin >"$S/user"
 for m in may local err; do
@@ -223,6 +230,36 @@ if [ ! -e "$S/h/actions-runner/.runner" ] && [ ! -e "$S/h/actions-runner/.creden
 called "the user question is still asked" "userdel -r ghrunner"
 reset; OUT=$(printf '' | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" remove 2>&1); RC=$?
 rc "remove with no runner stops" 1
+
+# The package manager: wait while it is busy, stop at the limit, never touch the lock or the process.
+for v in 1x 08 010 1000 -1; do go "" --apt-wait "$v"; rc "--apt-wait refuses $v" 1; present "--apt-wait $v is named" "takes whole minutes"; done
+go "$(ans)" --apt-wait 0 --dry-run; rc "--apt-wait 0 is taken" 0
+# A machine without fuser: the same stand-ins and every command of the system on PATH, but no fuser.
+N=$T/nofuser; mkdir "$N" || exit 1
+for f in /usr/bin/* /bin/* "$B"/*; do n=${f##*/}; [ "$n" = fuser ] || ln -sf "$f" "$N/$n"; done
+reset; echo 2 >"$S/pg"; OUT=$(printf '%s' "$(ans)" | PATH="$N" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "no fuser: a busy package manager found by name, then free" 0
+present "no fuser: the wait is shown" "the system is installing updates (process 4242 (unattended-upgr)); waiting, 10 s of 15 min"
+called "no fuser: the process names are read" "pgrep -x apt|apt-get|dpkg|unattended-upgr"
+not_called "no fuser: fuser is not called" "^fuser"
+if [ "$(grep -c '^sleep 10$' "$S/calls")" = 2 ]; then ok=$((ok + 1)); else fail "no fuser: two waits of 10 s"; fi
+reset; echo 3 >"$S/busy"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "a busy package manager that frees up: the install goes on" 0
+present "the wait is shown" "the system is installing updates (process 8796 (unattended-upgr)); waiting, 20 s of 15 min"
+if [ "$(grep -c '^sleep 10$' "$S/calls")" = 3 ]; then ok=$((ok + 1)); else fail "three waits of 10 s"; fi
+called "the locks are read" "fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock"
+reset; echo 999 >"$S/busy"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" --apt-wait 1 2>&1); RC=$?
+rc "a package manager busy past the limit stops it" 1
+present "the limit is said plainly" "the system is still installing updates (process 8796 (unattended-upgr)) after 1 min; wait until it ends and run this again; do not remove the lock file"
+if [ "$(grep -c '^sleep 10$' "$S/calls")" = 6 ]; then ok=$((ok + 1)); else fail "six waits of 10 s in one minute"; fi
+not_called "no lock is removed and no process stopped" "^(rm|kill) "
+not_called "a busy package manager runs no dependency install and makes no user" "^(installdependencies|useradd)"
+absent "a busy package manager never asks for the token" "Registration token"
+# The token comes after the dependencies and the user.
+go "$(ans)"; rc "the install, for the order" 0
+pos() { printf '%s\n' "$OUT" | awk -v s="$1" '{ i = index($0, s); if (i) { print NR * 100000 + i; exit } }'; }
+if [ "$(pos 'dependencies installed')" -lt "$(pos 'Registration token')" ]; then ok=$((ok + 1)); else fail "the token is asked after the dependencies"; fi
+if [ "$(first useradd)" -lt "$(first config.sh)" ]; then ok=$((ok + 1)); else fail "the user is made before the registration"; fi
 
 echo "runner-install: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

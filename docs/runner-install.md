@@ -11,14 +11,16 @@ machine. The last section is for the owner of the GitHub organization, who does 
 2. Asks for sudo once: root is needed for the system packages, the user and the systemd service (the table under
    "Who runs what" says which step runs as whom).
 3. Asks four things: the organization or repository address (`https://github.com/<org>` or
-   `https://github.com/<org>/<repo>`), the runner name, the labels, and the registration token. The token is typed
-   with the screen hidden.
+   `https://github.com/<org>/<repo>`), the runner name and the labels at the start, and the registration token
+   last, right before step 8. The token is typed with the screen hidden.
 4. Picks the runner release: the one you name with `--version X.Y.Z`, or else the newest release that is at least
    14 days old (a fresh release has had less time for a fault to be found).
 5. Downloads it and compares its SHA-256 with the value GitHub prints in that release's notes. A mismatch, or no value,
    stops the script before anything is installed. This catches a broken or changed download; it cannot catch a
    release that was bad when GitHub published it.
-6. Unpacks the runner in a temporary folder and runs its own `bin/installdependencies.sh`, which installs the system
+6. Waits while the system's package manager is busy (often automatic updates right after a machine starts), with a
+   line every 10 seconds, for up to 15 minutes (`--apt-wait <minutes>` changes that). It never removes a lock and
+   never stops the process that holds it. Then it unpacks the runner in a temporary folder and runs its own `bin/installdependencies.sh`, which installs the system
    packages the runner needs (ICU and others; a minimal system often lacks them). A failure stops the script before a
    user is made.
 7. Makes the system user `ghrunner`, with no sudo rights and no login shell, closes its home folder to other users
@@ -26,7 +28,7 @@ machine. The last section is for the owner of the GitHub organization, who does 
    one of the groups `sudo`, `wheel`, `admin`, `docker`, `lxd`, `adm`, `disk`, `shadow` or `kvm`, or with any
    sudo rights, is refused. The script accepts it only when `sudo -l` says in plain words that the user is not allowed
    to run sudo; any other answer refuses it.
-8. Registers the runner with GitHub and installs it as a systemd service that runs as `ghrunner`, then starts it.
+8. Asks for the registration token, registers the runner with GitHub and installs it as a systemd service that runs as `ghrunner`, then starts it.
 9. Prints the command that removes it again.
 
 ## Who runs what
@@ -76,6 +78,16 @@ sh runner-install.sh              # the install
 The registration token comes from GitHub: Settings, Actions, Runners, New self-hosted runner, in the organization or
 repository. Ask the owner for it when you cannot see that page. Name and labels follow your team's rules; a runner for
 tests on a real device gets its own label (such as `device-test`), never a CI or CD label.
+
+The token question comes after the system packages are installed and the user is made, so it can take a few minutes
+to appear, longer when the system is installing updates. Get the token when the question shows: it works for one
+hour, and a wait before it no longer uses it up.
+
+## Troubleshooting
+
+| You see | What it means | What to do |
+|---|---|---|
+| `Could not get lock /var/lib/dpkg/lock-frontend. It is held by process N (unattended-upgr)` | The system is installing its own updates (`unattended-upgrades`), and only one program may install packages at a time. The script waits for it, up to `--apt-wait` minutes | Wait. If the script stopped with "the system is still installing updates", let the updates end (`ps -p N` shows whether the process still runs) and run the script again, or give a longer wait: `--apt-wait 30`. Do not remove the lock file and do not stop the process: a package install cut off halfway can break the system |
 
 ## Remove it
 

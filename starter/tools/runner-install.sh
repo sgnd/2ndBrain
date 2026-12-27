@@ -1,12 +1,16 @@
 #!/bin/sh
 # runner-install.sh: puts one self-hosted GitHub Actions runner on this Linux machine (x64 or arm64), run by its own
 # system user with no sudo rights and no login shell, as a systemd service. The guide: docs/runner-install.md.
-# Usage: sh runner-install.sh [install|remove] [--version X.Y.Z] [--dry-run]
+# Usage: sh runner-install.sh [install|remove] [--version X.Y.Z] [--apt-wait <minutes>] [--dry-run]
 #   install (default): asks the organization or repository address, the runner name, the labels and the registration
 #     token (hidden). Downloads the runner release (--version, or the newest release published at least 14 days ago),
 #     checks its SHA-256 against the value in that release's notes, makes the user, registers, starts the service.
 #   remove: stops and removes the service, deregisters the runner (asks a removal token, hidden), and removes the user
 #     and its folder only after a yes.
+#   --apt-wait: how long to wait while the system's package manager is busy (updates installing), default 15 minutes.
+#     It never removes a lock and never stops a process.
+#   The registration token is asked last, right before the registration, so a slow or failed step before it never
+#   uses up the token (it works for one hour).
 #   --dry-run: asks the questions, picks the release, prints each step it would take, and changes nothing.
 # A token is read from the keyboard only, never from an argument, a variable or a file, and is never printed. It reaches
 # config.sh through its input variable ACTIONS_RUNNER_INPUT_TOKEN, so it never shows in a process list.
@@ -21,16 +25,18 @@ min_age_days=14
 unitdir=/etc/systemd/system
 
 die() { echo "runner-install: $*" >&2; exit 1; }
-usage() { echo "usage: sh runner-install.sh [install|remove] [--version X.Y.Z] [--dry-run]" >&2; exit 2; }
-cmd=install; version=; dry=
+usage() { echo "usage: sh runner-install.sh [install|remove] [--version X.Y.Z] [--apt-wait <minutes>] [--dry-run]" >&2; exit 2; }
+cmd=install; version=; dry=; apt_wait=15
 while [ $# -gt 0 ]; do
   case $1 in
     install|remove) cmd=$1; shift ;;
     --version) [ $# -ge 2 ] || usage; version=$2; shift 2 ;;
+    --apt-wait) [ $# -ge 2 ] || usage; apt_wait=$2; shift 2 ;;
     --dry-run) dry=1; shift ;;
     *) usage ;;
   esac
 done
+printf '%s\n' "$apt_wait" | grep -qE '^(0|[1-9][0-9]{0,2})$' || die "--apt-wait takes whole minutes, such as 15"
 [ -z "$version" ] || printf '%s\n' "$version" | grep -qE '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}$' || die "--version takes X.Y.Z, such as 2.330.0"
 
 # This machine: Linux on x64 or arm64 only.
@@ -40,7 +46,7 @@ case $(uname -m) in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) di
 # Root is needed to make the user and the service. Ask once, through sudo, and say why. A dry run needs no root.
 if [ -z "$dry" ] && [ "$(id -u)" != 0 ]; then
   echo "runner-install: root is needed to make the user '$user' and the systemd service. sudo asks for your password once."
-  exec sudo sh "$0" "$cmd" ${version:+--version "$version"}
+  exec sudo sh "$0" "$cmd" ${version:+--version "$version"} --apt-wait "$apt_wait"
 fi
 
 T=
@@ -160,7 +166,27 @@ else
   got=$(sha256sum "$T/$file" | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "SHA-256 mismatch for $file (got $got, release notes say $sum): stopped, nothing installed"
   echo "runner-install: SHA-256 matches the release notes"
-  ask_secret "Registration token (GitHub, Settings, Actions, Runners, New self-hosted runner)"
+fi
+
+# pm_busy: prints the process that holds the package manager (apt and dpkg locks, or a running dnf or yum), or
+# nothing. It only reads: no lock is taken, removed or broken.
+pm_busy() {
+  if command -v fuser >/dev/null 2>&1; then
+    p=$(fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock 2>/dev/null | tr -s ' \t' '\n' | grep -E '^[0-9]+$' | head -n 1) || true
+  else
+    p=$(pgrep -x 'apt|apt-get|dpkg|unattended-upgr' 2>/dev/null | head -n 1) || true
+  fi
+  [ -n "$p" ] || p=$(pgrep -x 'dnf|yum' 2>/dev/null | head -n 1) || true
+  [ -z "$p" ] || printf '%s (%s)\n' "$p" "$(ps -o comm= -p "$p" 2>/dev/null || echo unknown)"
+}
+# Wait while the package manager is busy, with a line every 10 seconds, up to --apt-wait minutes.
+if [ -z "$dry" ]; then
+  waited=0; limit=$((apt_wait * 60))
+  while busy=$(pm_busy) && [ -n "$busy" ]; do
+    [ "$waited" -lt "$limit" ] || die "the system is still installing updates (process $busy) after $apt_wait min; wait until it ends and run this again; do not remove the lock file"
+    echo "runner-install: the system is installing updates (process $busy); waiting, $waited s of $apt_wait min"
+    sleep 10; waited=$((waited + 10))
+  done
 fi
 
 # Unpack in the temporary folder and install what the runner needs from the system (ICU and others) as root,
@@ -192,6 +218,7 @@ run chmod 700 "$home"
 run mkdir -p "$dir"
 run cp -R "$T/runner/." "${dir:?}"
 run chown -R "$user:" "$home"
+[ -n "$dry" ] || ask_secret "Registration token (GitHub, Settings, Actions, Runners, New self-hosted runner)"
 in_dir as_user ./config.sh --unattended --url "$url" --name "$name" --labels "$labels" --work _work
 tok=
 # svc.sh runs as root here, safe only because its files came from the checked tarball a moment ago and no job has run
