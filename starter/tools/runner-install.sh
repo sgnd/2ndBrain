@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
     *) usage ;;
   esac
 done
-printf '%s\n' "$apt_wait" | grep -qE '^[0-9]{1,3}$' || die "--apt-wait takes whole minutes, such as 15"
+printf '%s\n' "$apt_wait" | grep -qE '^(0|[1-9][0-9]{0,2})$' || die "--apt-wait takes whole minutes, such as 15"
 [ -z "$version" ] || printf '%s\n' "$version" | grep -qE '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}$' || die "--version takes X.Y.Z, such as 2.330.0"
 
 # This machine: Linux on x64 or arm64 only.

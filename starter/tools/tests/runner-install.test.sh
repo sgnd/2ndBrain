@@ -40,7 +40,7 @@ stub userdel 'echo "userdel $*" >>"$S/calls"'
 stub systemctl 'echo "systemctl $*" >>"$S/calls"; [ ! -e "$S/systemctl-fails" ]'
 # fuser: busy for as many reads as $S/busy says (then free); pgrep finds nothing; ps names the holder.
 stub fuser 'echo "fuser $*" >>"$S/calls"; n=$(cat "$S/busy" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || exit 1; echo $((n - 1)) >"$S/busy"; echo " 8796"'
-stub pgrep 'exit 1'
+stub pgrep 'echo "pgrep $*" >>"$S/calls"; n=$(cat "$S/pg" 2>/dev/null || echo 0); [ "$n" -gt 0 ] || exit 1; echo $((n - 1)) >"$S/pg"; echo 4242'
 stub ps 'echo unattended-upgr'
 stub sleep 'echo "sleep $*" >>"$S/calls"'
 stub kill 'echo "kill $*" >>"$S/calls"'
@@ -71,7 +71,7 @@ release 2.2.5 "$SUM"; release 2.1.0 "$SUM"
 release 2.0.0 "$(printf '%064d' 0)"
 printf '{"tag_name": "v1.9.0", "body": "<!-- BEGIN SHA linux-arm64 -->%s<!-- END SHA linux-arm64 -->"}\n' "$SUM" >"$S/rel-1.9.0.json"
 
-reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy"; : >"$S/calls"; }
+reset() { rm -rf "${S:?}/h" "${S:?}/systemd"; rm -f "${S:?}/calls" "${S:?}/user" "${S:?}/token-sum" "${S:?}/svc-fails" "${S:?}/systemctl-fails" "${S:?}/deps-fail" "${S:?}/config-fails" "${S:?}/busy" "${S:?}/pg"; : >"$S/calls"; }
 # go <stdin text> <args ...>: runs the script with the stand-ins first on PATH; sets OUT and RC.
 go() { input=$1; shift; reset
   OUT=$(printf '%s' "$input" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" "$@" 2>&1); RC=$?; }
@@ -232,7 +232,17 @@ reset; OUT=$(printf '' | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" re
 rc "remove with no runner stops" 1
 
 # The package manager: wait while it is busy, stop at the limit, never touch the lock or the process.
-go "" --apt-wait 1x; rc "--apt-wait takes whole minutes" 1
+for v in 1x 08 010 1000 -1; do go "" --apt-wait "$v"; rc "--apt-wait refuses $v" 1; present "--apt-wait $v is named" "takes whole minutes"; done
+go "$(ans)" --apt-wait 0 --dry-run; rc "--apt-wait 0 is taken" 0
+# A machine without fuser: the same stand-ins and every command of the system on PATH, but no fuser.
+N=$T/nofuser; mkdir "$N" || exit 1
+for f in /usr/bin/* /bin/* "$B"/*; do n=${f##*/}; [ "$n" = fuser ] || ln -sf "$f" "$N/$n"; done
+reset; echo 2 >"$S/pg"; OUT=$(printf '%s' "$(ans)" | PATH="$N" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
+rc "no fuser: a busy package manager found by name, then free" 0
+present "no fuser: the wait is shown" "the system is installing updates (process 4242 (unattended-upgr)); waiting, 10 s of 15 min"
+called "no fuser: the process names are read" "pgrep -x apt|apt-get|dpkg|unattended-upgr"
+not_called "no fuser: fuser is not called" "^fuser"
+if [ "$(grep -c '^sleep 10$' "$S/calls")" = 2 ]; then ok=$((ok + 1)); else fail "no fuser: two waits of 10 s"; fi
 reset; echo 3 >"$S/busy"; OUT=$(printf '%s' "$(ans)" | PATH="$B:$PATH" S="$S" sh "$tools/runner-install.sh" 2>&1); RC=$?
 rc "a busy package manager that frees up: the install goes on" 0
 present "the wait is shown" "the system is installing updates (process 8796 (unattended-upgr)); waiting, 20 s of 15 min"
