@@ -13,6 +13,23 @@
 #   Closed 7d, 30d      the issues labelled bug closed in the last 7 and 30 days
 # A bug is an issue with the label bug (bug-label.sh makes it). Days are UTC dates, as GitHub gives them; KIT_DATE
 # sets today.
+# Then, for each product whose organization file sets products.<key>.bug_bar (on the key that names the product), a
+# second table of its open bugs against that bar. Other products get counts only, no verdict.
+#   bug_bar     "cli 5, app 5 per platform, site 3, cloud 5": the most open low bugs each deliverable may have. Leave
+#               out a deliverable the product does not ship. "app ios 3" sets the bar of one platform and lists it.
+#   platforms   products.<key>.platforms, such as "macos, ios": the platforms the product has an app on.
+# Deliverable of a bug: its label "deliverable: cli|app|site|cloud" wins; else the repository: a key ending in _site or
+# -site, or a repository name ending in -site, is site; a name ending in -apps is app, in -cloud cloud; else cli.
+# Rows: cli, one row for each app platform (macos, windows, linux, android, ios), site, cloud, as the bar names them.
+# Cloud counts only bugs labelled "area: pay", "area: sign-in" or "area: plan"; other cloud bugs, and bugs of a
+# deliverable the bar leaves out, are listed as outside the bar.
+#   High, Medium, Low   open bugs by their label "severity: ..."
+#   Verdict   over      any high or medium, or more low than the bar
+#             unknown   an open bug of that deliverable has no severity label (listed); an app bug has no "platform:"
+#                       label (listed, and every platform of the product is unknown); or a platform with no bugs that
+#                       neither the bar nor platforms lists: "unknown (no app yet)". Unknown is never under.
+#             under     else
+# Severity is labelled by hand (bug-label.sh) and checked by a second reader; never label bugs low in bulk to get under.
 # Then, once for each list file, the open rows of the list of planned work whose issue cell says private or whose text says
 # "issue: private" (a security finding has no public issue). The list has no kind cell (docs/planned-work.md), so
 # which of these rows are bugs cannot be seen: the line says so.
@@ -48,10 +65,13 @@ fi
 unseen='' rc=0
 note() { unseen="$unseen${unseen:+; }$1"; rc=2; }
 : >"$T/counts"
-printf '%s\n' "$targets" | while IFS=$tab read -r h r lf; do
-  if kit_gh issue list -R "$r" --label bug --state all --limit "$limit" --json state,createdAt,closedAt \
-      -q '.[] | "\(.state)\t\(.createdAt)\t\(.closedAt // "")"' >"$T/one" 2>"$T/err"; then
+: >"$T/all"; : >"$T/outside"
+printf '%s\n' "$targets" | while IFS=$tab read -r h r lf k; do
+  if kit_gh issue list -R "$r" --label bug --state all --limit "$limit" --json number,state,createdAt,closedAt,labels \
+      -q '.[] | "\(.state)\t\(.createdAt)\t\(.closedAt // "")\t\(.number)\t\([.labels[].name] | join(","))"' \
+      >"$T/one" 2>"$T/err"; then
     n=$(grep -c . "$T/one" || true)
+    awk -v p="$h$tab$r$tab${k:--}$tab" 'NF { print p $0 }' "$T/one" >>"$T/all"
     [ "$n" -lt "$limit" ] || echo "$r: the read reached $limit issues, so older bugs are left out" >>"$T/unseen"
     awk -F'\t' -v today="${KIT_DATE:-$(date -u +%Y-%m-%d)}" -v h="$h" -v r="$r" '
       function day(s,   y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
@@ -85,6 +105,23 @@ awk -F'\t' '
       }
     }
   }' "$T/counts"
+
+# The bar: one table for the products that set products.<key>.bug_bar.
+printf '%s\n' "$targets" | awk -F'\t' '$1 != "-" && !s[$1]++ { print $1 }' >"$T/products"
+head=0
+while IFS= read -r h; do
+  bar=$(org "products.$h.bug_bar" "") || exit 2
+  [ -n "$bar" ] || continue
+  plats=$(org "products.$h.platforms" "") || exit 2
+  if [ "$head" = 0 ]; then
+    echo; echo "| Product | Deliverable | High | Medium | Low | Bar | Verdict |"; echo "|---|---|---|---|---|---|---|"; head=1
+  fi
+  awk -F'\t' -v h="$h" -v bar="$bar" -v plats="$plats" -f "$kit_dir/bug-bar.awk" "$T/all" >"$T/bar" 2>"$T/err" ||
+    note "products.$h.bug_bar cannot be read ($(head -1 "$T/err"))"
+  grep '^|' "$T/bar" || true
+  grep -v '^|' "$T/bar" >>"$T/outside" || true
+done <"$T/products"
+[ ! -s "$T/outside" ] || cat "$T/outside"
 
 # The private rows, once for each list file (its products are named by their owner).
 private=0

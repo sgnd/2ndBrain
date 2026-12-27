@@ -328,7 +328,7 @@ list_file() {
   printf '%s\n' "$_l"
 }
 
-# product_repos [<key>]: one line a repository, "<product>\t<repository>\t<list file>", for every products.<name>.repo
+# product_repos [<key>]: one line a repository, "<product>\t<repository>\t<list file>\t<key>", for every products.<name>.repo
 # row of the organization file, or with <key> for the one product that key belongs to (KIT_PRODUCT does not choose it).
 # A product is the set of keys that share one list of planned work: a key with products.<name>.shares_list_with, or whose
 # products.<name>.list is the same file. It is named by the key that owns the list: the first key in the file with that
@@ -361,7 +361,7 @@ product_repos() {
         if (k[i] == only) want = g[i]
       }
       for (j = 1; j <= n; j++) for (i = 1; i <= NR; i++)
-        if (g[i] == order[j] && (only == "" || g[i] == want)) printf "%s\t%s\t%s\n", g[i], r[i], l[i]
+        if (g[i] == order[j] && (only == "" || g[i] == want)) printf "%s\t%s\t%s\t%s\n", g[i], r[i], l[i], k[i]
     }'
 }
 
