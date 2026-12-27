@@ -33,7 +33,7 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 | `Deferred` | deferred | Waiting. The text says why and on what. |
 | `Dropped`, `Closed`, `Superseded` | dropped | Only on a person's word. |
 
-The list has no cell for the kind of work, so a tool cannot tell a bug row from another. Bugs are counted on GitHub, by the label `bug` (`bug-label.sh`, `bug-count.sh`); a row whose issue is private is counted, and said to be unseen. A product with `products.<name>.bug_bar` gets a verdict per deliverable that exists (`products.<name>.deliverables` and `platforms`; one that does not is `not released yet`, whatever its bugs, with its counts shown) from the labels `severity:`, `platform:`, `area:` and `deliverable:`, which are set by hand (`starter/README.md`, `bug-count.sh`).
+The list has no cell for the kind of work, so a tool cannot tell a bug row from another. Bugs are counted on GitHub, by the label `bug` (`bug-label.sh`, `bug-count.sh`); a row whose issue is private is counted, and said to be unseen. A product with `products.<name>.bug_bar` gets a verdict per deliverable that exists (`products.<name>.deliverables` and `platforms`; one that does not is `not released yet`, whatever its bugs, with its counts shown) from the labels `severity:`, `platform:`, `area:` and `deliverable:`, which are set by hand (`starter/README.md`, `bug-count.sh`). Any open high or medium bug makes its deliverable over, whatever its area; for the cloud, `area:` only decides which low bugs count toward the bar.
 
 ## How the chain uses the list
 

@@ -51,6 +51,7 @@ mutate bug-count.sh 'a >= 0 && a < 7' 'a >= 0 && a <= 7' "the 7 days take in eig
 mutate bug-bar.awk 'low[d] > b' 'low[d] >= b' "a product exactly at its bar is called over"
 mutate bug-bar.awk 'if (v != "over" && noplat != "")' 'if (0)' "an app bug with no platform leaves the platforms known"
 mutate bug-bar.awk 'if (delset && !(k in built))' 'if (0)' "a deliverable that is not released yet is called under or over"
+mutate bug-bar.awk '!ar && sev == "low"' '!ar' "a cloud medium bug with no area is left outside the bar"
 mutate bug-count.sh '$2 == "open" || $2 == "deferred"' '$2 != ""' "done private rows are counted"
 mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
 mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"

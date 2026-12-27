@@ -61,7 +61,8 @@ $1 != h || toupper($4) != "OPEN" { next }
 # one <deliverable> <number>: counts the bug of the current line for that deliverable.
 function one(d, num,   p) {
   if (d == "app" ? !hasapp : !(d in lim)) { out = add(out, num " (" d ", no bar)"); return }
-  if (d == "cloud" && !ar) { out = add(out, num " (cloud, no area: pay, sign-in or plan)"); return }
+  # Cloud: a high, medium or unlabelled bug counts whatever its area; a low one only with area pay, sign-in or plan.
+  if (d == "cloud" && !ar && sev == "low") { out = add(out, num " (cloud low, no area: pay, sign-in or plan)"); return }
   if (d == "app") {
     if (npl == 0) { noplat = add(noplat, num); return }
     for (p in pl) bump("app " p, sev, num)
