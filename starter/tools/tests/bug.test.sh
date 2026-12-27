@@ -216,8 +216,8 @@ present "bar: a platform with bugs that platforms leaves out is not released yet
 present "bar: a platform with no bugs that platforms leaves out is not released yet, never under" "| app | app ios | 0 | 0 | 0 | 2 | not released yet |"
 present "bar: app N per platform shows all five platforms" "| app | app linux | 0 | 0 | 0 | 2 | not released yet |"
 present "bar: and android" "| app | app android | 0 | 0 | 0 | 2 | not released yet |"
-present "bar: cloud counts only bugs with an area label" "| app | cloud | 0 | 0 | 1 | 5 | under |"
-present "bar: other cloud bugs are listed outside the bar" "app: outside the bar: #7 (cloud, no area: pay, sign-in or plan)"
+present "bar: a cloud high bug with no area counts" "| app | cloud | 1 | 0 | 1 | 5 | over |"
+absent "bar: a cloud high bug with no area is not outside the bar" "#7 (cloud"
 absent "bar: a product without a bar gets no verdict" "| web | cli |"
 present "bar: the counts table is still there" "| web | demo/web | 1 |"
 i 10 "bug,severity: low" >>"$S/issues/demo_app-apps"
@@ -240,6 +240,16 @@ KIT_ORG="$T/ORG5.md"; export KIT_ORG
 i 5 "bug,platform: windows,severity: low" >"$S/issues/demo_app-apps"
 t "bar: platforms lists a platform, so no bugs there is under" 0 "| app | app ios | 0 | 0 | 0 | 2 | under |" bc --product app
 present "bar: a platform the bar names but platforms leaves out is not released yet" "| app | app windows | 0 | 0 | 1 | 1 | not released yet |"
+{ i 20 "bug,severity: medium"; i 21 "bug,severity: low"; } >"$S/issues/demo_app-cloud"
+t "bar: a cloud medium bug with no area counts, so the cloud is over" 0 "| app | cloud | 0 | 1 | 0 | 5 | over |" bc --product app
+present "bar: a cloud low bug with no area is outside the bar" "#21 (cloud low, no area: pay, sign-in or plan)"
+absent "bar: a cloud medium bug with no area is not outside the bar" "#20 (cloud"
+{ i 22 "bug,area: billing,severity: medium"; i 23 "bug,area: billing,severity: low"; i 24 "bug,area: plan,severity: low"; } >"$S/issues/demo_app-cloud"
+t "bar: a cloud medium bug of another area counts" 0 "| app | cloud | 0 | 1 | 1 | 5 | over |" bc --product app
+present "bar: a cloud low bug of another area is outside the bar" "#23 (cloud low, no area: pay, sign-in or plan)"
+i 25 "bug" >"$S/issues/demo_app-cloud"
+t "bar: a released cloud bug with no severity and no area makes the row unknown" 0 "| app | cloud | 0 | 0 | 0 | 5 | unknown (no severity: #25) |" bc --product app
+absent "bar: a cloud bug with no severity is not outside the bar" "#25 (cloud"
 rm "${S:?}/issues/demo_app" "${S:?}/issues/demo_app-apps" "${S:?}/issues/demo_app-cloud" "${S:?}/issues/demo_app-www" "${S:?}/issues/demo_web"
 KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
 

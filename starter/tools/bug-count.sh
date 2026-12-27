@@ -26,8 +26,9 @@
 # -site, or a repository name ending in -site, is site; a name ending in -apps is app, in -cloud cloud; else cli.
 # Rows: cli, one row for each app platform, site, cloud, as the bar names them ("app 5 per platform" names all five:
 # macos, windows, linux, android, ios).
-# Cloud counts only bugs labelled "area: pay", "area: sign-in" or "area: plan"; other cloud bugs, and bugs of a
-# deliverable the bar leaves out, are listed as outside the bar.
+# Cloud: every high or medium bug counts, whatever its area, and so does a bug with no severity label (it could be
+# medium, so it makes the row unknown); a low bug counts only when labelled "area: pay", "area: sign-in" or
+# "area: plan". Other low cloud bugs, and bugs of a deliverable the bar leaves out, are listed as outside the bar.
 #   High, Medium, Low   open bugs by their label "severity: ..."
 #   Verdict   over      any high or medium, or more low than the bar
 #             not released yet   a deliverable not in deliverables, or a platform not in platforms (deliverables
