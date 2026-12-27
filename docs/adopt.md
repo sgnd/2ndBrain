@@ -648,8 +648,12 @@ deploys needs a walk, recorded in its review:
 `release.sh` asks the same of the tagged commit: it must be the squash merge of a pull request (`(#n)` at the end of its
 subject) whose head has a `Verdict: ready` review with the `Walk:` line on that head, by you or a login with write
 access, and it must hold that head and nothing else (the same tree). A head pushed straight to the default branch is
-not tagged, nor a merge that took in other changes of the default branch the walked head did not have: merge the
-default branch into the pull request, walk it again and land it.
+not tagged, nor a merge that took in other changes of the default branch the walked head did not have.
+
+A release is one pull request. If it was split over several, rebase the last pull request onto the others, walk it
+again on its new head, and post the review with that `Walk:` line; its squash merge is the commit to tag. The walks of
+several pull requests never add up to one: none of them saw the tree that ships. Each refusal of the walk check in
+`release.sh` says this way out.
 
 Small fixes and docs pass without it. `products.<name>.require_walk` is `yes` by default; `no` turns the check off for
 a product. Another value, a pattern `grep -E` cannot read, or a branch or files list that cannot be read stop the

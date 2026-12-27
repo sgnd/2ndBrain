@@ -55,6 +55,14 @@ machine. The last section is for the owner of the GitHub organization, who does 
 
 ## Run it
 
+The script asks four questions, in this order:
+
+1. Organization or repository address (`https://github.com/<org>` or `https://github.com/<org>/<repo>`).
+2. Runner name (letters, digits, `.`, `_` and `-`).
+3. Labels, comma-separated.
+4. Registration token. Type or paste it at this last question: nothing shows on the screen while you type. Then press
+   Enter. `--dry-run` asks the first three only.
+
 Download the file at a fixed commit, read it, then run it. `<commit>` is the full commit the person who sent you here
 names:
 
