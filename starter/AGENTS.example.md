@@ -94,6 +94,7 @@ Every change follows the same chain. The tools in `{{org.kit_dir}}/tools/` do th
 | Merge on green checks | `sh {{org.kit_dir}}/tools/land.sh <PR> <full head sha>` | no review where one is needed, a reader who said not ready, a red or missing check, a moved head |
 | Release | `sh {{org.kit_dir}}/tools/release.sh <vX.Y.Z> <notes file>`, a prerelease `<vX.Y.Z-rc.N>` or `<vX.Y.Z-beta.N>` | notes without a rollback line, red CI on main, a major version without a yes |
 | Check that all of it agrees | `sh {{org.kit_dir}}/tools/sync-check.sh` | nothing: it reports every mismatch |
+| Count the open bugs (is it stable?) | `sh {{org.kit_dir}}/tools/bug-count.sh` (once: `bug-label.sh`) | nothing: it only reads |
 
 Run `sh {{org.kit_dir}}/tools/sync-check.sh` after every merge and before every release. Fix each line it prints.
 
