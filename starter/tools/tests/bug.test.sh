@@ -1,6 +1,6 @@
 #!/bin/sh
 # bug.test.sh: bug-label.sh and bug-count.sh against a small stand-in for gh written below, with an organization file
-# of three repositories (one product in two repositories, one in one). Nothing leaves the machine.
+# of three repositories (one product in two repositories, one in one), and one where two keys share a list path. Nothing leaves the machine.
 # Usage: sh starter/tools/tests/bug.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
 #   The folder defaults to the one beside tests/; breakage.test.sh points it at a broken copy.
 # Needs: awk, sed. Ends with "bug: N cases as expected, M not". Exit 0 when every case went as expected.
@@ -132,6 +132,42 @@ t "count: a read at the limit says older bugs are left out" 2 "demo/web: the rea
 rm "${S:?}/issues/demo_web"
 mv "${T:?}/notes/web.md" "${T:?}/notes/gone.md"
 t "count: a list that cannot be read exits 2" 2 "the list of web could not be read" bc --product web
+mv "${T:?}/notes/gone.md" "${T:?}/notes/web.md"
+
+# A product is every key with the same list file, also without shares_list_with; lines grouped, products in file order.
+cat >"$T/ORG2.md" <<EOF
+| Key | Value |
+|---|---|
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | $T/notes/app.md |
+| \`products.web.repo\` | demo/web |
+| \`products.web.list\` | $T/notes/web.md |
+| \`products.app_cloud.repo\` | demo/app-cloud |
+| \`products.app_cloud.list\` | $T/notes/app.md |
+EOF
+KIT_ORG="$T/ORG2.md"; export KIT_ORG
+t "group: a key with the same list path counts under the key that owns it" 0 "| app | demo/app-cloud | 1 |" bc
+absent "group: the sharing key is no product of its own" "| app_cloud |"
+present "group: the total holds every key of the list" "| app | total | 3 | 3 | 1 | 4 | 3 |"
+if [ "$(printf '%s\n' "$OUT" | grep -c 'open rows with issue: private')" = 2 ]; then ok=$((ok + 1)); else fail "group: private rows print once per list file"; fi
+order=$(printf '%s\n' "$OUT" | awk -F' [|] ' '/^[|] (app|web) [|]/ { printf "%s ", $2 }')
+if [ "$order" = "demo/app demo/app-cloud total demo/web " ]; then ok=$((ok + 1)); else fail "group: repositories together, then the total, products in file order (got: $order)"; fi
+t "group: --product on a sharing key prints its whole product" 0 "| app | total |" bc --product app_cloud
+absent "group: --product leaves the other products" "demo/web"
+t "group: --product on a key not in the file is an error" 2 "no products.nope.repo row" bc --product nope
+KIT_PRODUCT=web; export KIT_PRODUCT
+t "group: KIT_PRODUCT does not choose a product" 0 "| app | demo/app |" bc
+unset KIT_PRODUCT
+KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
+
+# The days are UTC: with no KIT_DATE, today is the UTC date, whatever the local zone.
+utc=$(date -u +%Y-%m-%d)
+printf 'OPEN\t%sT00:30:00Z\t\n' "$utc" >"$S/issues/demo_web"
+OUT=$(env -u KIT_DATE TZ=Pacific/Kiritimati sh "$tools/bug-count.sh" --product web 2>&1)
+present "utc: an issue opened today UTC counts as today in a zone ahead of UTC" "| web | demo/web | 1 | 1 | 0 | 1 | 0 |"
+OUT=$(env -u KIT_DATE TZ=Pacific/Pago_Pago sh "$tools/bug-count.sh" --product web 2>&1)
+present "utc: and in a zone behind UTC" "| web | demo/web | 1 | 1 | 0 | 1 | 0 |"
+rm "${S:?}/issues/demo_web"
 
 echo "bug: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
