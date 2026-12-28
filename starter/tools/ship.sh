@@ -1,7 +1,9 @@
 #!/bin/sh
 # ship.sh: pushes the current branch and opens its pull request. It does not merge: land.sh does.
-# Usage: sh ship.sh "<title>" <text file> [--draft] [--dry-run]
-#   Run it inside the branch's worktree.
+# Usage: sh ship.sh "<title>" <text file> [--base <branch>] [--draft] [--dry-run]
+#   Run it inside the branch's worktree. --base opens the pull request on a lower branch of a stack instead of the
+#   default branch: the branch must hold origin/<that branch>, and the commit checks read from it. land-stack.sh lands
+#   such a stack, lowest first.
 # It refuses:
 #   - an origin that is another GitHub repository than the product's;
 #   - uncommitted changes, the default branch itself, a branch that does not hold origin/<default branch>;
@@ -39,25 +41,32 @@
 # not list it at once. It never force pushes. Needs: git, gh. Exit: 0 pushed and opened, 1 refused or failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
-title=; body=; draft=
+title=; body=; draft=; base=; next=
+usage='usage: sh ship.sh "<title>" <text file> [--base <branch>] [--draft] [--dry-run]'
 for a in "$@"; do
+  [ "$next" != base ] || { base=$a; next=; continue; }
   case $a in
+    --base) next=base ;;
     --draft) draft=-d ;;
     --dry-run) dry=1 ;;
-    -*) echo "usage: sh ship.sh \"<title>\" <text file> [--draft] [--dry-run]" >&2; exit 2 ;;
+    -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$title" ]; then title=$a; else body=$a; fi ;;
   esac
 done
-[ -n "$body" ] || { echo "usage: sh ship.sh \"<title>\" <text file> [--draft] [--dry-run]" >&2; exit 2; }
+{ [ -n "$body" ] && [ -z "$next" ]; } || { echo "$usage" >&2; exit 2; }
 [ -s "$body" ] || die "the text file $body is empty"
 R=$(repo); b=$(branch)
 need_origin
 [ -z "$(git status --porcelain)" ] || die "uncommitted changes: commit or move them first"
 cur=$(git rev-parse --abbrev-ref HEAD)
 [ "$cur" != "$b" ] && [ "$cur" != HEAD ] || die "on $cur: work on a branch (start-branch.sh)"
+# tb: the branch the pull request goes into, the default branch or the lower branch of a stack (--base).
+tb=${base:-$b}
+[ "$tb" != "$cur" ] || die "--base $tb is the branch itself"
 git fetch -q origin
-git merge-base --is-ancestor "origin/$b" HEAD || die "$cur does not hold origin/$b: merge it in first"
-sh "$kit_dir/check-commits.sh" "origin/$b..HEAD" >/dev/null || die "a commit fails the checks above"
+git rev-parse -q --verify "origin/$tb^{commit}" >/dev/null || die "no branch $tb on origin: ship the lower branch of the stack first"
+git merge-base --is-ancestor "origin/$tb" HEAD || die "$cur does not hold origin/$tb: merge it in first"
+sh "$kit_dir/check-commits.sh" "origin/$tb..HEAD" >/dev/null || die "a commit fails the checks above"
 pattern=$(org org.subject_pattern '^[a-z][a-z0-9/-]*: [^ ]')
 printf '%s\n' "$title" | grep -qE "$pattern" || die "the title does not match $pattern: $title"
 known=$(rows | cut -f1)
@@ -92,7 +101,7 @@ if ! ids_public; then
   [ -z "$hit" ] || die "the title holds a row ID, and $why"
   hit=$(id_lines "$body") || exit 1
   [ -z "$hit" ] || die "the text holds a row ID (line $hit), and $why"
-  for c in $(git rev-list "origin/$b..HEAD"); do
+  for c in $(git rev-list "origin/$tb..HEAD"); do
     hit=$(git log -1 --format=%B "$c" | id_lines) || exit 1
     [ -z "$hit" ] || die "the message of commit $(git rev-parse --short "$c") holds a row ID (line $hit): row IDs stay out of public text here, so reword it"
   done
@@ -161,11 +170,11 @@ fi
 why=$(skills_check "$body") || die "$why"
 if [ "$(visibility)" = public ]; then
   private_check "$body"; private_names "$title" "$cur"
-  sh "$kit_dir/check-neutral.sh" --name "$title" --name "$cur" --file "$body" --commits "origin/$b..HEAD" >&2 ||
+  sh "$kit_dir/check-neutral.sh" --name "$title" --name "$cur" --file "$body" --commits "origin/$tb..HEAD" >&2 ||
     die "a word that describes a fault would be public: see the lines above"
 fi
 sha=$(git rev-parse HEAD)
-if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request in $R for:$named"; exit 0; fi
+if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request on $tb in $R for:$named"; exit 0; fi
 # Each write that fails is read back first and made again only when it did not take place (write_sure in lib.sh).
 on_origin() { [ "$(git ls-remote origin "refs/heads/$cur" | awk -v r="refs/heads/$cur" '$2 == r { print $1 }')" = "$sha" ]; }
 write_sure on_origin git push -q -u origin "$cur" ||
@@ -174,8 +183,8 @@ new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number 
 pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')
 if [ -z "$pr" ]; then
   # shellcheck disable=SC2086  # $draft is empty or one flag
-  write_sure new_pr kit_gh pr create -R "$R" -H "$cur" -B "$b" -t "$title" -F "$body" $draft >/dev/null ||
-    die "could not open the pull request for $cur (three tries, each read back): open it by hand (gh pr create -R $R -H $cur -B $b -t \"$title\" -F $body), then run ship.sh again for the ship record"
+  write_sure new_pr kit_gh pr create -R "$R" -H "$cur" -B "$tb" -t "$title" -F "$body" $draft >/dev/null ||
+    die "could not open the pull request for $cur (three tries, each read back): open it by hand (gh pr create -R $R -H $cur -B $tb -t \"$title\" -F $body), then run ship.sh again for the ship record"
   read_again new_pr || die "opened a pull request for $cur, but GitHub does not list it: check it on GitHub, then run ship.sh again for the ship record"
 else
   say "pull request #$pr is open already: a new ship record for $sha (its title and text stay as they are)"

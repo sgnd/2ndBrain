@@ -1,0 +1,129 @@
+#!/bin/sh
+# batch.test.sh: batches and stacks. One pull request that closes two issues marks both rows; a stack of two pull
+# requests lands in order, with the new default branch merged into the upper one in between, and stops while the new
+# head has no ready verdict; plan-batch.sh groups rows by the files they name and keeps a security row alone. Each case
+# runs against a local fixture (a bare git repository as the remote, gh-stub.sh in place of gh).
+# Usage: sh starter/tools/tests/batch.test.sh [<tools folder>]
+# Needs: git, awk, sed, jq. Ends with "batch: N cases as expected, M not". Exit 0 when every case went as expected.
+set -u
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-batch.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_READ_WAIT=0 KIT_WRITE_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
+export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
+unset PRIVATE_WORDS_TEXT KIT_VISIBILITY
+
+ok=0; bad=0; OUT=
+# t <name> <want exit> <want text or -> <command ...>
+t() {
+  name=$1; want=$2; text=$3; shift 3
+  OUT=$("$@" 2>&1); rc=$?
+  has=0; case $OUT in *"$text"*) has=1 ;; esac
+  if [ "$rc" = "$want" ] && { [ "$text" = - ] || [ "$has" = 1 ]; }; then ok=$((ok + 1))
+  else bad=$((bad + 1)); echo "FAIL: $name (exit $rc, wanted $want, text \"$text\")"; printf '%s\n' "$OUT" | sed 's/^/    /'; fi
+}
+present() { case $OUT in *"$2"*) ok=$((ok + 1)) ;; *) bad=$((bad + 1)); echo "FAIL: $1 (the output lacks \"$2\")" ;; esac; }
+absent() { case $OUT in *"$2"*) bad=$((bad + 1)); echo "FAIL: $1 (the output holds \"$2\")" ;; *) ok=$((ok + 1)) ;; esac; }
+
+# fx <name>: a fresh remote, clone, organization file, two issues and a list whose rows XY01 and XY02 link them.
+fx() {
+  F=$T/$1; mkdir -p "$F/gh/runs" "$F/gh/checks" "$F/notes"
+  export STUB_DIR="$F/gh" STUB_BARE="$F/remote.git" KIT_ORG="$F/ORGANIZATION.md"
+  cat >"$KIT_ORG" <<EOF
+| Key | Value |
+|---|---|
+| \`org.author\` | Jane Example <jane@example.com> |
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | $F/notes/gaps.md |
+| \`products.app.prefix\` | XY |
+| \`products.app.visibility\` | private |
+| \`products.app.require_review\` | no |
+EOF
+  "$KIT_GH" issue create -R demo/app -t one >/dev/null; "$KIT_GH" issue create -R demo/app -t two >/dev/null
+  cat >"$F/notes/gaps.md" <<'EOF'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| XY01 | First gap. Issue: https://github.com/demo/app/issues/1 | P1 | S | not assigned | none | none | Open (2026-12-01) |
+| XY02 | Second gap. Issue: https://github.com/demo/app/issues/2 | P2 | S | not assigned | none | none | Open (2026-12-01) |
+EOF
+  git init -q --bare -b main "$STUB_BARE"
+  git clone -q "$STUB_BARE" "$F/app" 2>/dev/null
+  (cd "$F/app" && echo "# app" >README.md && git add README.md && git commit -q -m "docs: start" && git push -q origin main)
+  cd "$F/app" || exit 1
+}
+# mkpr <branch> <from> <title> <body text> [ship.sh options]: a branch from <from> with one file, shipped; sets PR and H.
+mkpr() {
+  br=$1; from=$2; ti=$3; slug=${1#*/}; printf '%s\n' "$4" >"$F/body-$slug"; shift 4
+  git checkout -q -b "$br" "$from"
+  echo "$br" >"file-$slug.txt"; git add "file-$slug.txt"; git commit -q -m "$ti"
+  shipout=$(sh "$tools/ship.sh" "$ti" "$F/body-$slug" "$@" 2>&1)
+  PR=$(printf '%s\n' "$shipout" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p'); H=$(git rev-parse HEAD)
+  [ -n "$PR" ] || printf '%s\n' "$shipout"
+  git checkout -q main
+}
+mark() { echo "SUCCESS test" >"$STUB_DIR/checks/$1"; }
+ready() { printf 'Verdict: ready\n\nRead by a session that did not write it.\n' >"$F/review"; "$KIT_GH" pr review "$1" -R demo/app --comment --body-file "$F/review"; }
+
+# ---------------------------------------------------------------- one pull request closes two issues
+fx two
+mkpr feat/both origin/main "feat: both" "$(printf 'Row: XY01, XY02\n\nCloses #1, closes #2\n')"
+mark "$H"
+t "batch: one pull request that closes two issues lands" 0 "LANDED $PR" sh "$tools/land.sh" "$PR" "$H" --no-main-run
+present "batch: the first issue is closed" "issue demo/app#1: closed by land"
+present "batch: the second issue on the same line is closed" "issue demo/app#2: closed by land"
+present "batch: the first row is done" "row XY01: done"
+present "batch: the second row is done" "row XY02: done"
+
+# ---------------------------------------------------------------- a stack of two
+fx stack
+mkpr feat/low origin/main "feat: low" "$(printf 'Row: XY01\n\nCloses #1\n')"; P1=$PR; H1=$H
+mkpr feat/high feat/low "feat: high" "$(printf 'Row: XY02\n\nCloses #2\n')" --base feat/low; P2=$PR; H2=$H
+t "stack: ship.sh --base opens the upper pull request on the lower branch" 0 "feat/low" cat "$STUB_DIR/pr/$P2/base"
+mark "$H1"; mark "$H2"; ready "$P1"; ready "$P2"
+t "stack: land.sh alone refuses the upper pull request" 1 "land-stack.sh" sh "$tools/land.sh" "$P2" "$H2" --no-main-run
+t "stack: the run stops when the moved head has no verdict" 1 "STACK STOPPED at $P2: no verdict of the reader on the head" sh "$tools/land-stack.sh" "$P1" "$P2" --no-main-run
+present "stack: the lower one landed first" "LANDED $P1"
+present "stack: its row is done" "row XY01: done"
+absent "stack: the upper row is not marked yet" "row XY02"
+t "stack: the upper pull request now goes into main" 0 "main" cat "$STUB_DIR/pr/$P2/base"
+N2=$(git --git-dir="$STUB_BARE" rev-parse refs/heads/feat/high)
+t "stack: the upper branch moved by a merge, its old head kept" 0 - git --git-dir="$STUB_BARE" merge-base --is-ancestor "$H2" "$N2"
+t "stack: the merge holds the new main" 0 - git --git-dir="$STUB_BARE" merge-base --is-ancestor refs/heads/main "$N2"
+t "stack: the move is a merge commit" 0 "3" sh -c "git --git-dir='$STUB_BARE' rev-list --parents -n 1 '$N2' | wc -w | tr -d ' '"
+t "stack: the old verdict does not count for the new head" 1 "no verdict of the reader" sh "$tools/land-stack.sh" "$P2" --no-main-run
+mark "$N2"; ready "$P2"
+t "stack: with the reader's verdict on the new head the rest lands" 0 "STACK LANDED $P2" sh "$tools/land-stack.sh" "$P2" --no-main-run
+present "stack: the upper row is done as it lands" "row XY02: done"
+present "stack: its issue is closed" "issue demo/app#2: closed by land"
+
+# ---------------------------------------------------------------- plan-batch.sh
+fx plan
+cat >"$F/notes/gaps.md" <<'EOF'
+# Planned work
+
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| XY01 | `starter/tools/land.sh` exits early | P1 | S | not assigned | none | none | Open (2026-12-01) |
+| XY02 | land.sh prints a line twice | P2 | S | not assigned | none | none | Open (2026-12-01) |
+| XY03 | Security: a token reaches the log of land.sh | P1 | S | not assigned | none | none | Open (2026-12-01) |
+| XY04 | A page on the docs site | P3 | S | not assigned | none | none | Open (2026-12-01) |
+| XY05 | land.sh old work | P3 | S | not assigned | none | none | Done (2026-12-02) |
+| XY06 | vpn: up race | P2 | S | not assigned | none | none | Open (2026-12-01) |
+| XY07 | vpn: down hangs | P2 | S | not assigned | none | none | Open (2026-12-01) |
+| XY08 | Refactor the merge step of land.sh | P3 | M | not assigned | none | none | Open (2026-12-01) |
+EOF
+t "plan-batch: rows that name the same file are one batch" 0 "batch: XY01 XY02 (shared: land.sh)" sh "$tools/plan-batch.sh" app
+present "plan-batch: rows of the same part word are one batch" "batch: XY06 XY07 (shared: part:vpn)"
+present "plan-batch: a security row stays alone" "alone: XY03 (security: never batched)"
+present "plan-batch: a refactor stays alone" "alone: XY08 (refactor: never batched)"
+present "plan-batch: a row that shares nothing is single" "single: XY04"
+absent "plan-batch: a done row is not planned" "XY05"
+t "plan-batch: no product is a usage error" 2 "usage:" sh "$tools/plan-batch.sh"
+t "plan-batch: it changed nothing" 0 "Open (2026-12-01) |" grep "XY02" "$F/notes/gaps.md"
+
+echo "batch: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]
