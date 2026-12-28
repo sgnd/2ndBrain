@@ -58,7 +58,7 @@ If you change the starter kit in `starter/`, run these too (shell tools, `git` a
 ```sh
 sh starter/tools/check-private.sh --fail-on-binary
 sh starter/tools/check-kit.sh
-for t in walk tools links layout update guards now-page check-live; do sh starter/tools/tests/$t.test.sh; done
+for t in walk tools links layout update guards now-page check-live batch; do sh starter/tools/tests/$t.test.sh; done
 ```
 
 Each test ends with a line such as `walk: 27 steps as expected, 0 not`; any other result is a failure. CI runs the same, with `shellcheck -x -s sh` over `starter/tools/*.sh` and `starter/tools/tests/*.sh`. `check-private.sh` needs your organization file or `--example-words` (it fails closed without a word list).
@@ -71,6 +71,7 @@ A second person or agent reads every new or changed skill against `skills/SPEC.m
 
 - Start the commit subject with the area: `skills: ...`, `docs: ...`, `scripts: ...`. One exception: a merge of the default branch into your branch keeps git's own subject (`check-commits.sh` knows it by its parents).
 - Once a branch is pushed, move it to a newer default branch by merging that branch in, never by a rebase or force push.
+- Related work goes in one pull request: rows or issues that touch the same files or the same part, for the same release, close together (`Closes #12, closes #14`). Above about 400 changed lines it becomes a stack: one pull request per branch, each on the one below (`ship.sh --base`), read in order by one reader and landed with `land-stack.sh`. [Batches and stacks](docs/adopt.md#batches-and-stacks) has the rule.
 - Say in the pull request what changed, why, and how you checked it. Add a line to the "Unreleased" part of [CHANGELOG.md](CHANGELOG.md).
 
 ## Releases

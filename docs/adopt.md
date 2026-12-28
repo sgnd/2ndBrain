@@ -562,6 +562,28 @@ While the first number is 0, the kit is young: a change of the kind in the major
 read the changelog of every minor version before you take it. A major release, and `1.0.0` itself, is made only when
 the maintainer has said yes to that version, and the kit's own `release.sh` refuses it without that (`KIT_MAJOR_YES`).
 
+## Batches and stacks
+
+The rule, as one place can hold it:
+
+- Related open rows are planned as one batch: rows that touch the same files, the same part, for the same release line. One batch is one worker brief and one pull request, whose text closes every issue of the batch and names every row (`Row: XY12, XY14` and `Closes #12, closes #14`; GitHub needs the word before each issue; where row IDs stay out of public text, `Row: none, the public issue names the work` and the issues alone).
+- A batch of more than about 400 changed lines, too much to read at once, becomes a stack: one branch per step, each made from the one below, each pull request on the branch below it. One reader reads the deltas in order and posts a verdict on each head.
+- Never in a batch: a refactor (its own pull request), a security fix together with public feature work, and two products in one pull request.
+
+`plan-batch.sh <product>` proposes batches from the list: open rows that name the same file (`tools/land.sh` and `land.sh` meet) or start with the same part word (`vpn: ...`). A row that names security or a refactor is printed alone. It only reads; you choose.
+
+Ship and land a stack of two, from the worktree of each branch:
+
+```sh
+sh $KIT/tools/ship.sh "feat: lower step" body-1.md                       # into main
+sh $KIT/tools/ship.sh "feat: upper step" body-2.md --base feat/lower-step  # into the lower branch
+sh $KIT/tools/post-review.sh <PR 1> review-1.md                          # the reader, lowest first
+sh $KIT/tools/post-review.sh <PR 2> review-2.md
+sh $KIT/tools/land-stack.sh <PR 1> <PR 2>
+```
+
+`land-stack.sh` lands `<PR 1>` with `land.sh`. Then it moves the base of `<PR 2>` to main and merges the new main into its branch: a merge, never a rebase or force push. It runs `ship.sh` again there, so the new head gets its own ship record and its own CI run. The merge makes a new head, and a verdict counts only for its exact head. So the run stops with `no verdict of the reader on the head <sha>`. The reader reads that delta and posts a verdict on the new head, and you run `land-stack.sh <PR 2>` again. Each pull request closes its issues and marks its rows as it lands. `land.sh` alone refuses a pull request whose base is not the default branch.
+
 ## When something refuses
 
 A refusal is the tool doing its job: it prints the rule and what to change. Do not edit a tool to get past

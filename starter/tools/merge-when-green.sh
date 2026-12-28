@@ -111,7 +111,7 @@ read_checks() {
   done
 }
 base=$(field baseRefName)
-[ "$base" = "$b" ] || die "the base is $base, not $b: no merge"
+[ "$base" = "$b" ] || die "the base is $base, not $b: no merge (a pull request of a stack lands with land-stack.sh)"
 draft=$(field isDraft)
 [ "$draft" = false ] || die "still a draft: no merge"
 # The required checks of the base (required_checks in lib.sh): $reqs, one name a line.

@@ -538,18 +538,23 @@ rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_col
 # A row is named on a line "Row: AB12" (several IDs may follow); an issue on a line
 # "Closes #12", "Fixes <repository>#12", or "Refs" and the address of an issue.
 # "Refs" names an issue without closing it: with "closing" only the issues the text closes are printed, without it all.
+# A batch closes several issues: one line each, or one line in GitHub's form "Closes #12, closes #14" (the word
+# before each issue; "Closes #12, #14" closes #12 only, on GitHub and here).
 body_rows() {
   grep -iE '^Row:' "$1" | sed -E 's/^[Rr][Oo][Ww]: *//' | awk '{ gsub(/[,;. ]+/, "\n"); print }' |
     grep -E '^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$' || true
 }
 body_issues() {
   _words='closes|fixes|resolves'; [ -n "${3:-}" ] || _words="$_words|refs"
-  grep -iE "^($_words) +" "$1" | awk -v R="$2" '{
-    t = $2
-    if (t ~ /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/issues\/[0-9]/) { split(t, a, "/"); t = a[4] "/" a[5] "#" a[7] }
-    else if (t ~ /^#[0-9]/) t = R t
-    sub(/[^0-9]+$/, "", t)
-    if (t ~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/) print t }'
+  grep -iE "^($_words) +" "$1" | awk -v R="$2" -v W="$_words" '{
+    l = $0
+    while (match(tolower(l), "(^|[ ,;])(" W ") +[^ ,;]+")) {
+      t = substr(l, RSTART, RLENGTH); l = substr(l, RSTART + RLENGTH); sub(/^[ ,;]*[A-Za-z]+ +/, "", t)
+      if (t ~ /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/issues\/[0-9]/) { split(t, a, "/"); t = a[4] "/" a[5] "#" a[7] }
+      else if (t ~ /^#[0-9]/) t = R t
+      sub(/[^0-9]+$/, "", t)
+      if (t ~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/) print t
+    } }'
 }
 
 # skills_line_re: a line "Skills read: <names>", for grep -E and for the jq of gh alike, read without letter case and

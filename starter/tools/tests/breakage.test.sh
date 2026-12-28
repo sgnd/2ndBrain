@@ -2,7 +2,7 @@
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
-# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh.
+# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run it last).
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -34,8 +34,9 @@ mutate() {
            check-live.*) KIT_FAIL_FAST=1 sh "$d/tests/check-live.test.sh" >/dev/null 2>&1 ;;
            bug-*) KIT_FAIL_FAST=1 sh "$d/tests/bug.test.sh" >/dev/null 2>&1 ;;
            check-neutral.*) KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 ;;
+           land-stack.*|plan-batch.*) sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
-              && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 ;;
+              && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
          esac; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
@@ -43,6 +44,13 @@ mutate() {
   ) &
 }
 
+mutate land-stack.sh '[ -n "$v" ] || stop' 'true || stop' "a moved head with no verdict is not called so"
+mutate land-stack.sh 'git -C "$w" merge -q --no-edit "origin/$b"' 'true' "the upper branch is not moved onto the new main"
+mutate land-stack.sh 'kit_gh pr edit "$pr" -R "$R" --base "$b"' 'true' "the base of the upper pull request stays the lower branch"
+mutate plan-batch.sh '(security|refactor[a-z]*)' '(xsecurityx|xrefactorx)' "a security or refactor row is batched"
+mutate plan-batch.sh 'sub(/^.*\//, "", t)' 'sub(/^$/, "", t)' "a path and its file name do not meet"
+mutate lib.sh 'while (match(tolower(l), "(^|[ ,;])(" W ")' 'if (match(tolower(l), "(^|[ ,;])(" W ")' "only the first issue of a line is closed"
+mutate ship.sh '-B "$tb" -t "$title"' '-B "$b" -t "$title"' "ship.sh --base opens the pull request on the default branch"
 mutate check-neutral.sh 'echo "neutral words allowed: $KIT_NEUTRAL_OK"; exit 0' 'exit 0' "an allowed run does not say why"
 mutate check-neutral.sh "tr '[:upper:]' '[:lower:]'" "cat" "a word in capitals is not seen"
 mutate bug-label.sh 'tolower($1) == n' '$1 == n' "a label named Bug is not seen as the bug label"
@@ -113,9 +121,9 @@ mutate check-kit.sh 'git -C "$top" check-ignore -q' 'true' "a missing .gitignore
 mutate fill-template.sh 'die "the template names keys' 'echo "the template names keys' "a key with no value is filled with nothing"
 mutate fill-template.sh '[ ! -e "$out" ]' 'true' "an existing file is overwritten"
 mutate ship.sh 'git push -q -u origin' 'git push -q -f -u origin' "the push is forced"
-mutate ship.sh 'sh "$kit_dir/check-commits.sh" "origin/$b..HEAD" >/dev/null || die' 'true || die' "bad commits are not refused"
+mutate ship.sh 'sh "$kit_dir/check-commits.sh" "origin/$tb..HEAD" >/dev/null || die' 'true || die' "bad commits are not refused"
 mutate ship.sh '[ -n "$named" ] || die' 'true || die' "a text that names no row is accepted"
-mutate ship.sh 'git merge-base --is-ancestor "origin/$b" HEAD ||' 'true ||' "a branch behind main is accepted"
+mutate ship.sh 'git merge-base --is-ancestor "origin/$tb" HEAD ||' 'true ||' "a branch behind main is accepted"
 mutate post-review.sh 'kit_gh pr review "$pr" -R "$R" --comment' 'kit_gh pr review "$pr" -R "$R" --approve' "the review is an approval"
 mutate post-review.sh '  [ "$got" = "$sha" ]' '  true' "a review on another head is accepted"
 mutate post-review.sh 'head -1 "$f" | grep -qiE' 'head -1 "$f" | grep -qiEv' "any first line is a verdict"
