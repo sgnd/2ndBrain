@@ -85,7 +85,7 @@ mkpr feat/high feat/low "feat: high" "$(printf 'Row: XY02\n\nCloses #2\n')" --ba
 t "stack: ship.sh --base opens the upper pull request on the lower branch" 0 "feat/low" cat "$STUB_DIR/pr/$P2/base"
 mark "$H1"; mark "$H2"; ready "$P1"; ready "$P2"
 t "stack: land.sh alone refuses the upper pull request" 1 "land the lower one first: sh land-stack.sh <lower> $P2" sh "$tools/land.sh" "$P2" "$H2" --no-main-run
-present "stack: the refusal says how to move the base" "gh pr edit $P2 -R demo/app --base main"
+present "stack: the refusal says how to move the base" "move the base (gh pr edit $P2 -R demo/app --base main), merge origin/main into the branch, run ship.sh again, get a verdict on the new head, then land.sh"
 t "stack: the run stops when the moved head has no verdict" 1 "STACK STOPPED at $P2: no verdict of the reader on the head" sh "$tools/land-stack.sh" "$P1" "$P2" --no-main-run
 present "stack: the lower one landed first" "LANDED $P1"
 present "stack: its row is done" "row XY01: done"
