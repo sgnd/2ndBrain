@@ -95,6 +95,9 @@
 #     release.sh reads the asset list (and names a checksum file when there is one), writes the notes and the title (the
 #     tag) into the draft and publishes it; without notes it waits for someone to publish it. Then it checks that the
 #     release is published, that its title is the tag, that it has assets and that its notes hold a line "Rollback:".
+#     A release the workflow published with notes that lack that line gets the notes file put on (gh release edit
+#     --notes-file), read back, and one line says so; without a notes file the stop names the --finish command that
+#     does. The notes file is the one source of the notes: a workflow should leave a draft and write no notes itself.
 #     The waits for the run and the release share one limit: KIT_TRIES reads, KIT_WAIT seconds apart (default 120 and
 #     30). A run still going, no run, or no release in time: it says "tag pushed, release not published yet" with the
 #     command to finish later (--finish), and exits 3. --finish waits for the run the same way. Every --finish command
@@ -428,7 +431,18 @@ check_release() {
   _t=$(gh_read release view "$v" -R "$R" --json name -q .name) || die "cannot read the title of the release of $v"
   [ "$_t" = "$v" ] || die "the release of $v is titled \"$_t\", not the tag alone"
   gh_read -e release view "$v" -R "$R" --json body -q .body >"$T/body" || die "cannot read the notes of the release of $v"
-  grep -qE '^Rollback: *[^ ]' "$T/body" || die "the notes of the release of $v have no line 'Rollback: <how to undo this release>'"
+  # A release the workflow published with notes of its own that lack the Rollback line: with a notes file (checked
+  # for the line already) the reviewed notes are put on it, read back; without one the stop names the command.
+  if ! grep -qE '^Rollback: *[^ ]' "$T/body"; then
+    [ "${2:-}" = publish ] || die "the notes of the release of $v have no line 'Rollback: <how to undo this release>'. Put the reviewed notes on it with: $(finish_cmd '<notes file>')"
+    has_rollback() { kit_gh release view "$v" -R "$R" --json body -q .body 2>/dev/null | grep -qE '^Rollback: *[^ ]'; }
+    _nrp=$(joined "$wol$_twol"); notes_not_run "$_nrp"
+    write_sure has_rollback kit_gh release edit "$v" -R "$R" --notes-file "$nf" >/dev/null ||
+      die "the notes of the release of $v could not be replaced (three tries, each read back). By hand: gh release edit $v -R $R --notes-file $shown${_nrp:+ (add the line \"Not run: $_nrp\" before its Rollback line first)}, then sh $kit_dir/release.sh $v --finish"
+    gh_read -e release view "$v" -R "$R" --json body -q .body >"$T/body" || die "cannot read the notes of the release of $v"
+    grep -qE '^Rollback: *[^ ]' "$T/body" || die "the notes of the release of $v still have no line 'Rollback:' after they were replaced"
+    say "the release of $v was published with notes that have no line 'Rollback:': the reviewed notes ($shown) were put on it and read back"
+  fi
   if [ "$1" = yes ]; then
     _a=$(gh_read release view "$v" -R "$R" --json assets -q '.assets | length') || die "cannot read the assets of the release of $v"
     [ "$_a" -gt 0 ] 2>/dev/null || die "the release of $v has no assets: the workflow attaches them"
