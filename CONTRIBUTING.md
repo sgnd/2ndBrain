@@ -69,7 +69,8 @@ A second person or agent reads every new or changed skill against `skills/SPEC.m
 
 ## Commits and pull requests
 
-- Start the commit subject with the area: `skills: ...`, `docs: ...`, `scripts: ...`.
+- Start the commit subject with the area: `skills: ...`, `docs: ...`, `scripts: ...`. One exception: a merge of the default branch into your branch keeps git's own subject (`check-commits.sh` knows it by its parents).
+- Once a branch is pushed, move it to a newer default branch by merging that branch in, never by a rebase or force push.
 - Say in the pull request what changed, why, and how you checked it. Add a line to the "Unreleased" part of [CHANGELOG.md](CHANGELOG.md).
 
 ## Releases

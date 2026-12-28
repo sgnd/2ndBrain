@@ -577,7 +577,7 @@ branch:
 | `ship.sh` says | The way past |
 |---|---|
 | `uncommitted changes` | `git status`, then commit what belongs to the change and move the rest away; `sh $KIT/tools/ship.sh "<title>" body.md` |
-| `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main -m "<area>: merge main"` (a subject `check-commits.sh` passes; git's own "Merge remote-tracking branch ..." does not), run your checks again, then `ship.sh` |
+| `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main` (never a rebase or force push: a pushed branch moves its base by a merge; `check-commits.sh` passes git's own subject for a merge of the default branch, known by its parents, not its text; a merge of any other branch needs a subject in the form of `org.subject_pattern`; `land.sh` squash-merges, so the merge commit never reaches main), run your checks again, then `ship.sh` |
 | `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
 | `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
 | A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
