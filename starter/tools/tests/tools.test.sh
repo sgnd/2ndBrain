@@ -890,6 +890,14 @@ rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 v0.3.0 false 'Notes.\n\nRol
 t "release: a release of the workflow with no assets is refused" 1 "the release of v0.3.0 has no assets" sh "$tools/release.sh" v0.3.0 --finish
 rm -r "${STUB_DIR:?}/release/v0.3.0"; pending v0.3.0 v0.3.0 false 'Notes only.' 0 app-linux
 t "release: a release of the workflow without a Rollback line is refused" 1 "the notes of the release of v0.3.0 have no line 'Rollback:" sh "$tools/release.sh" v0.3.0 --finish
+present "release: that stop names the command that puts the notes on" "Put the reviewed notes on it with: sh $tools/release.sh v0.3.0 <notes file> --finish"
+printf 'Notes.\n\nNo way back.\n' >"$F/notes-bad"
+t "release: --finish with notes that lack the Rollback line is refused" 1 "the notes have no line 'Rollback:" sh "$tools/release.sh" v0.3.0 "$F/notes-bad" --finish
+t "release: and the published notes are not touched" 0 "0" calls "release edit v0.3.0 -R demo/app --notes-file"
+t "release: --finish with the notes puts them on a published release that lacks the Rollback line" 0 "the release of v0.3.0 was published with notes that have no line 'Rollback:': the reviewed notes ($F/notes-ok) were put on it and read back" sh "$tools/release.sh" v0.3.0 "$F/notes-ok" --finish
+present "release: and finishes" "RELEASED v0.3.0"
+t "release: its notes are now the reviewed notes" 0 "Rollback: install the version before." cat "$STUB_DIR/release/v0.3.0/notes"
+t "release: it stays published" 0 "false" cat "$STUB_DIR/release/v0.3.0/draft"
 # The release workflow run of the tag decides when the release is looked at: a run still going leaves its draft alone,
 # a run that failed stops the tool, and a draft the run published itself is read back, not published again.
 newhead six; wfdraft release v0.6.0 true ''; tagrun "$STUB_DIR/tagruns/v0.6.0" in_progress "" 601

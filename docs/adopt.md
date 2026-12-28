@@ -270,8 +270,15 @@ You run the tools by path, from inside your product repository. The kit is never
    reads the release back and names the run in the RELEASED line. Then it looks at the release. A workflow that
    published it: the tool reads it back. A workflow that left a draft with the packages: the tool reads the asset list
    (and names a checksum file when there is one), writes your notes and the title (the tag) into the draft and
-   publishes it. Either way it then reads back: published (no draft), titled with the tag, with assets and a
-   `Rollback:` line in its notes. A draft without assets is not published. The waits for the run and for the release
+   publishes it. A workflow that published the release with notes of its own that have no `Rollback:` line: with a
+   notes file the tool puts your notes on it (`gh release edit <tag> --notes-file`) and says so; without one it stops
+   with the `--finish` command that does. Either way it then reads back: published (no draft), titled with the tag,
+   with assets and a `Rollback:` line in its notes.
+   Keep one source for the notes: the notes file you reviewed, which passed the privacy gate. The tag message is only
+   the version, and the `Not run:` lines are known only after the runs of the tag, so a workflow cannot read the
+   notes from the tag. So a release workflow should leave a draft with the assets and write no notes of its own (no
+   `generate_release_notes`, no `body` from a changelog); the tool then writes your notes into the draft and
+   publishes it. A draft without assets is not published. The waits for the run and for the release
    share one limit (`KIT_TRIES` reads, `KIT_WAIT` seconds apart).
    When the run or the release does not come in time the tool says "tag pushed, release not published yet" and exits 3.
    A draft that comes later is published with `sh $KIT/tools/release.sh v0.1.0 notes.md --finish`, which waits for the
