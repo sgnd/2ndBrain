@@ -20,7 +20,10 @@ done
 [ -n "$gap" ] || { echo "usage: sh add-row.sh \"<what is missing>\" [--priority P1] [--size S] [--prefix AB] [--dry-run]" >&2; exit 2; }
 list=$(list_file)
 [ -f "$list" ] || die "no list at $list"
-id=$(if [ -n "$prefix" ]; then sh "$kit_dir/next-id.sh" --list "$list" --prefix "$prefix"; else sh "$kit_dir/next-id.sh" --list "$list"; fi) || exit 1
+# A dry run only peeks: it reserves no ID.
+peek=; [ "$dry" != 1 ] || peek=--peek
+# shellcheck disable=SC2086  # $peek is empty or one word
+id=$(if [ -n "$prefix" ]; then sh "$kit_dir/next-id.sh" --list "$list" --prefix "$prefix" $peek; else sh "$kit_dir/next-id.sh" --list "$list" $peek; fi) || exit 1
 safe=$(printf '%s' "$gap" | sed 's/|/\\|/g')
 cols=$(columns); icol=${cols% *}; scol=${cols#* }
 # The first six cells are fixed; the issue and status cells go where products.<name>.columns says. Any other cell is empty.
@@ -37,4 +40,6 @@ last=$(awk '/^\|/ { n = NR } END { print n + 0 }' "$list")
 tmp=$(mktemp "${TMPDIR:-/tmp}/kit-add.XXXXXX")
 KIT_ROW=$row awk -v at="$last" '{ print } NR == at { print ENVIRON["KIT_ROW"] }' "$list" >"$tmp"
 cat "$tmp" >"$list"; rm -f "$tmp"
+# The row holds the ID now: its reservation goes.
+rmdir "$(id_holds "$list")/$id" 2>/dev/null || true
 echo "$id"

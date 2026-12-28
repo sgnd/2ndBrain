@@ -104,66 +104,83 @@ t "org.awk: a later row replaces an earlier one" 0 "ZZ" awk -v want=products.app
 printf '| `x.pipe` | a \\| b |\n' >>"$KIT_ORG"
 t "org.awk: an escaped pipe stays in the value" 0 "a | b" awk -v want=x.pipe -f "$tools/org.awk" "$KIT_ORG"
 grep -v 'products.app.prefix' "$KIT_ORG" >"$F/noprefix.md"
-t "next-id: a missing organization key names the key and the file" 1 "the key products.app.prefix is missing" env KIT_ORG="$F/noprefix.md" sh "$tools/next-id.sh" --list "$F/notes/gaps.md"
+t "next-id: a missing organization key names the key and the file" 1 "the key products.app.prefix is missing" env KIT_ORG="$F/noprefix.md" sh "$tools/next-id.sh" --peek --list "$F/notes/gaps.md"
 t "next-id: no organization file says where to put it" 1 "no organization file at" sh -c "KIT_ORG=$T/none.md sh $tools/next-id.sh --list $F/notes/gaps.md"
 fx notes-dir
 printf '| `org.notes_dir` | %s |\n' "$F/notes" >>"$KIT_ORG"
 printf '| `products.app.list` | gaps.md |\n' >>"$KIT_ORG"
-t "list_file: a relative list starts at org.notes_dir" 0 "AB03" sh "$tools/next-id.sh"
+t "list_file: a relative list starts at org.notes_dir" 0 "AB03" sh "$tools/next-id.sh" --peek
 
 # The product is found from the address of origin when KIT_PRODUCT is not set.
 fx origin
 git remote set-url origin https://github.com/demo/app.git
-t "product: found from an https origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "product: found from an https origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 git remote set-url origin git@github.com:demo/app.git
-t "product: found from an ssh origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "product: found from an ssh origin address" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 git remote set-url origin https://github.com/other/thing.git
 git remote set-url origin https://github.com/Demo/App.git
-t "product: an origin in another letter case is the same repository" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "product: an origin in another letter case is the same repository" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 git remote set-url origin https://github.com/other/thing.git
-t "product: an origin that no products row names is refused" 1 "no products.<name>.repo row says other/thing" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "product: an origin that no products row names is refused" 1 "no products.<name>.repo row says other/thing" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 
 # A hyphen typed for an underscore: the line names the key that holds the rows. Made-up names.
 fx hyphen
 printf '| `products.shop_cloud.repo` | demo/app |\n| `products.shop_cloud.list` | %s |\n| `products.shop_cloud.prefix` | SC |\n' "$F/notes/gaps.md" >>"$KIT_ORG"
 hint="products.shop_cloud.repo is: use KIT_PRODUCT=shop_cloud"
-t "product: a hyphen name with an underscore row names that key" 1 "no products.shop-cloud row is in $KIT_ORG, but $hint" env KIT_PRODUCT=shop-cloud sh "$tools/next-id.sh"
+t "product: a hyphen name with an underscore row names that key" 1 "no products.shop-cloud row is in $KIT_ORG, but $hint" env KIT_PRODUCT=shop-cloud sh "$tools/next-id.sh" --peek
 absent "product: and the underscore key is not read instead" "SC01"
 t "product: a tool stops on it before a key that has a default" 2 "$hint" env KIT_PRODUCT=shop-cloud sh "$tools/sync-check.sh"
-t "product: every hyphen of the name becomes an underscore" 1 "the key products.a-b-c.list is missing" env KIT_PRODUCT=a-b-c sh "$tools/next-id.sh"
+t "product: every hyphen of the name becomes an underscore" 1 "the key products.a-b-c.list is missing" env KIT_PRODUCT=a-b-c sh "$tools/next-id.sh" --peek
 printf '| `products.a_b_c.repo` | demo/app |\n' >>"$KIT_ORG"
-t "product: a name with two hyphens names its key" 1 "use KIT_PRODUCT=a_b_c" env KIT_PRODUCT=a-b-c sh "$tools/next-id.sh"
-t "product: a hyphen name with neither row gives the missing-key line" 1 "the key products.other-shop.list is missing" env KIT_PRODUCT=other-shop sh "$tools/next-id.sh"
+t "product: a name with two hyphens names its key" 1 "use KIT_PRODUCT=a_b_c" env KIT_PRODUCT=a-b-c sh "$tools/next-id.sh" --peek
+t "product: a hyphen name with neither row gives the missing-key line" 1 "the key products.other-shop.list is missing" env KIT_PRODUCT=other-shop sh "$tools/next-id.sh" --peek
 absent "product: and no hint" "use KIT_PRODUCT="
 printf '| `products.half_set.prefix` | HS |\n' >>"$KIT_ORG"
-t "product: an underscore form with no repo row is not suggested" 1 "the key products.half-set.list is missing" env KIT_PRODUCT=half-set sh "$tools/next-id.sh"
-t "product: the underscore name itself is read as before" 0 "SC01" env KIT_PRODUCT=shop_cloud sh "$tools/next-id.sh"
+t "product: an underscore form with no repo row is not suggested" 1 "the key products.half-set.list is missing" env KIT_PRODUCT=half-set sh "$tools/next-id.sh" --peek
+t "product: the underscore name itself is read as before" 0 "SC01" env KIT_PRODUCT=shop_cloud sh "$tools/next-id.sh" --peek
 printf '| `products.shop-cloud.list` | %s |\n| `products.shop-cloud.prefix` | HY |\n' "$F/notes/gaps.md" >>"$KIT_ORG"
-t "product: a hyphen name with a row of its own is read, also beside the underscore key" 0 "HY01" env KIT_PRODUCT=shop-cloud sh "$tools/next-id.sh"
+t "product: a hyphen name with a row of its own is read, also beside the underscore key" 0 "HY01" env KIT_PRODUCT=shop-cloud sh "$tools/next-id.sh" --peek
 
 # ---------------------------------------------------------------- next-id, add-row, mark-row
 fx ids
-t "next-id: the next number after the highest" 0 "AB03" sh "$tools/next-id.sh"
+t "next-id: the next number after the highest" 0 "AB03" sh "$tools/next-id.sh" --peek
 printf '| AB09 | Late gap | P2 | S | x | none | none | Open (2026-12-01) |\n' >>"$F/notes/gaps.md"
-t "next-id: a gap in the numbers is not filled; 09 counts as nine" 0 "AB10" sh "$tools/next-id.sh"
+t "next-id: a gap in the numbers is not filled; 09 counts as nine" 0 "AB10" sh "$tools/next-id.sh" --peek
 printf '| AB09 | Same ID again | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
-t "next-id: warns about one ID on two rows" 0 "one ID is on two rows: AB09" sh "$tools/next-id.sh"
-t "next-id: a list that is not there" 1 "no list at" sh "$tools/next-id.sh" --list "$F/none.md"
-t "next-id: an option it does not know" 2 "usage:" sh "$tools/next-id.sh" --bogus
+t "next-id: warns about one ID on two rows" 0 "one ID is on two rows: AB09" sh "$tools/next-id.sh" --peek
+t "next-id: a list that is not there" 1 "no list at" sh "$tools/next-id.sh" --peek --list "$F/none.md"
+t "next-id: an option it does not know" 2 "usage:" sh "$tools/next-id.sh" --peek --bogus
 # A row ID may end in one lowercase letter (a row split by hand). next-id.sh never makes such an ID, and the letter
 # is never a number: the digits before it count, so no number is given twice and none is skipped.
 printf '| Q42 | g | P1 | S | o | - | none | Open |\n| Q42a | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n| Q43 | g | P1 | S | o | - | none | Open |\n' >"$F/suffix-ids.md"
 sed 's#`products.app.prefix` | AB |#`products.app.prefix` | Q |#' "$KIT_ORG" >"$F/org-c.md"
-t "next-id: Q42, Q42a, Q42b and Q43 present: the next is Q44" 0 "Q44" env KIT_ORG="$F/org-c.md" sh "$tools/next-id.sh" --list "$F/suffix-ids.md"
+t "next-id: Q42, Q42a, Q42b and Q43 present: the next is Q44" 0 "Q44" env KIT_ORG="$F/org-c.md" sh "$tools/next-id.sh" --peek --list "$F/suffix-ids.md"
 absent "next-id: Q42 and Q42a are two IDs, not one on two rows" "one ID is on two rows"
 printf '| Q41 | g | P1 | S | o | - | none | Open |\n| Q42a | g | P1 | S | o | - | none | Open |\n| Q42b | g | P1 | S | o | - | none | Open |\n' >"$F/suffix-ids2.md"
-t "next-id: the number 42 is held by Q42a and Q42b, so it is not given again" 0 "Q43" env KIT_ORG="$F/org-c.md" sh "$tools/next-id.sh" --list "$F/suffix-ids2.md"
+t "next-id: the number 42 is held by Q42a and Q42b, so it is not given again" 0 "Q43" env KIT_ORG="$F/org-c.md" sh "$tools/next-id.sh" --peek --list "$F/suffix-ids2.md"
+# A take reserves its ID: a second take before the row is written gets the next one, also when two run at once.
+fx hold
+t "next-id: a take reserves the ID" 0 "AB03" sh "$tools/next-id.sh"
+t "next-id: a second take before the row is written gets the next" 0 "AB04" sh "$tools/next-id.sh"
+t "next-id: a peek sees the reservations and reserves nothing" 0 "AB05" sh "$tools/next-id.sh" --peek
+t "next-id: so the next take still gets that one" 0 "AB05" sh "$tools/next-id.sh"
+printf '| AB03 | Written | P2 | S | x | none | none | Open |\n| AB04 | Written | P2 | S | x | none | none | Open |\n| AB05 | Written | P2 | S | x | none | none | Open |\n' >>"$F/notes/gaps.md"
+t "next-id: rows written for the reserved IDs" 0 "AB06" sh "$tools/next-id.sh"
+t "next-id: their reservations are gone once the list holds them" 1 - test -d "$F/notes/.gaps.md.ids/AB03"
+mkdir "$F/notes/.gaps.md.ids/AB40"; touch -t 202001010000 "$F/notes/.gaps.md.ids/AB40"
+t "next-id: a reservation older than the hold time is reclaimed" 0 "AB07" sh "$tools/next-id.sh"
+t "next-id: and its folder is gone" 1 - test -d "$F/notes/.gaps.md.ids/AB40"
+t "next-id: a hold time that is not a number is refused" 1 "KIT_ID_HOLD is x" env KIT_ID_HOLD=x sh "$tools/next-id.sh"
+for i in 1 2 3 4 5 6 7 8; do sh "$tools/next-id.sh" >"$F/par.$i" 2>&1 & done; wait
+t "next-id: eight takes at once get eight different IDs" 0 "8" sh -c "cat '$F'/par.* | sort -u | grep -c '^AB'"
 
 fx rows
 t "add-row: writes the next ID and prints it" 0 "AB03" sh "$tools/add-row.sh" "A pipe | in the gap" --priority P1 --size M
 t "add-row: the row is in the list, the pipe escaped, the status dated" 0 "| AB03 | A pipe \\| in the gap | P1 | M | not assigned | none | none | Open (2026-12-07) |" grep '^| AB03' "$F/notes/gaps.md"
+t "add-row: the written row holds no reservation any more" 1 - test -d "$F/notes/.gaps.md.ids/AB03"
 t "add-row: a dry run writes nothing" 0 "would add" sh "$tools/add-row.sh" "Not written" --dry-run
 t "add-row: the dry run left the list alone" 1 - grep -q 'Not written' "$F/notes/gaps.md"
+t "add-row: the dry run reserved nothing" 0 "AB04" sh "$tools/next-id.sh" --peek
 t "add-row: no text is a usage error" 2 "usage:" sh "$tools/add-row.sh"
 t "add-row: two texts are a usage error" 2 "give the text once" sh "$tools/add-row.sh" one two
 printf '# empty\n' >"$F/empty.md"
@@ -273,7 +290,7 @@ printf 'ORGANIZATION.md\n' >>.git/info/exclude
 t "org file: your own ignored file at the top of your product repository is used" 0 "0 hits" me env PRIVATE_WORDS_TEXT=nightjar sh "$tools/check-private.sh" --no-files --file "$F/p-night"
 git add -f ORGANIZATION.md
 t "org file: a tracked one cannot switch the privacy gate off" 1 "Git tracks" me env PRIVATE_WORDS_TEXT=nightjar sh "$tools/check-private.sh" --no-files --file "$F/p-night"
-t "org file: a tracked one is refused by a tool that writes" 1 "Git tracks" me sh "$tools/next-id.sh"
+t "org file: a tracked one is refused by a tool that writes" 1 "Git tracks" me sh "$tools/next-id.sh" --peek
 t "org file: and where the product is looked up, said once" 1 "Git tracks" me env KIT_PRODUCT= sh "$tools/ship.sh" "docs: x" "$F/p-night"
 absent "org file: no second message about a missing row" "no products."
 cat >"$F/strict.sh" <<'EOS'
@@ -283,15 +300,15 @@ if [ "$(visibility)" = public ]; then echo "the gate runs"; fi
 EOS
 t "org file: a refused one leaves the visibility public, so no tool skips the privacy gate" 0 "the gate runs" me sh "$F/strict.sh" "$tools"
 mkdir -p deep; cd deep || exit 1
-t "org file: from a subfolder too" 1 "Git tracks" me sh "$tools/next-id.sh"
+t "org file: from a subfolder too" 1 "Git tracks" me sh "$tools/next-id.sh" --peek
 cd .. || exit 1; rmdir deep
-t "org file: GIT_INDEX_FILE does not hide that it is tracked" 1 "Git tracks" me env GIT_INDEX_FILE="$T/no index" sh "$tools/next-id.sh"
-t "org file: a git that cannot answer is a refusal" 1 "cannot ask Git" me env GIT_LITERAL_PATHSPECS=1 sh "$tools/next-id.sh"
-t "org file: KIT_ORG names it: used" 0 "AB" me env KIT_ORG="$F/app/ORGANIZATION.md" sh "$tools/next-id.sh"
+t "org file: GIT_INDEX_FILE does not hide that it is tracked" 1 "Git tracks" me env GIT_INDEX_FILE="$T/no index" sh "$tools/next-id.sh" --peek
+t "org file: a git that cannot answer is a refusal" 1 "cannot ask Git" me env GIT_LITERAL_PATHSPECS=1 sh "$tools/next-id.sh" --peek
+t "org file: KIT_ORG names it: used" 0 "AB" me env KIT_ORG="$F/app/ORGANIZATION.md" sh "$tools/next-id.sh" --peek
 blob=$(git rev-parse :ORGANIZATION.md); git rm -q --cached ORGANIZATION.md
-t "org file: untracked again, used again" 0 "AB" me sh "$tools/next-id.sh"
+t "org file: untracked again, used again" 0 "AB" me sh "$tools/next-id.sh" --peek
 git update-index --add --cacheinfo "100644,$blob,organization.md"
-t "org file: tracked in another letter case is refused" 1 "Git tracks" me sh "$tools/next-id.sh"
+t "org file: tracked in another letter case is refused" 1 "Git tracks" me sh "$tools/next-id.sh" --peek
 git update-index --force-remove organization.md
 # ordinary tracked files can give a subfolder the shape of a git folder of its own, with an empty index
 mkdir -p tool/objects tool/refs tool/docs; : >tool/objects/k; : >tool/refs/k; : >tool/docs/k
@@ -306,12 +323,12 @@ cd "$F/app" || exit 1
 git rm -q -r -f --cached tool; rm -rf "${F:?}/app/tool"
 rm -f ORGANIZATION.md
 mkdir -p .config/2ndbrain; cp "$KIT_ORG" "${F:?}/app/.config/2ndbrain/ORGANIZATION.md"
-t "org file: a relative XDG_CONFIG_HOME does not lead into the repository" 1 "no organization file at $H/.config/2ndbrain/ORGANIZATION.md" me env XDG_CONFIG_HOME=.config sh "$tools/next-id.sh"
+t "org file: a relative XDG_CONFIG_HOME does not lead into the repository" 1 "no organization file at $H/.config/2ndbrain/ORGANIZATION.md" me env XDG_CONFIG_HOME=.config sh "$tools/next-id.sh" --peek
 rm -rf "${F:?}/app/.config"
 mkdir -p "$H/.config/2ndbrain"; cp "$KIT_ORG" "${H:?}/.config/2ndbrain/ORGANIZATION.md"
 git init -q -b main "$H/.config/2ndbrain"; git -C "$H/.config/2ndbrain" add -A
 cd "$H/.config/2ndbrain" || exit 1
-t "org file: your own configuration folder may be a repository that tracks it" 0 "AB" me sh "$tools/next-id.sh"
+t "org file: your own configuration folder may be a repository that tracks it" 0 "AB" me sh "$tools/next-id.sh" --peek
 cd "$F/app" || exit 1
 rm -f "${F:?}/p-night"
 printf 'hello\n' >hello.txt; git add hello.txt; git commit -q -m "docs: about Secret Project Q"
@@ -2546,9 +2563,9 @@ cat >"$F/notes/gaps.md" <<'ROWS'
 | AB01 | First gap. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | Open (2026-12-01) |
 | AB07 | Done gap | P2 | S | x | none | Done (2026-12-02): finished |
 ROWS
-t "columns: without the setting no row of a 7-cell list is found, so the next ID is the first" 0 "AB01" sh "$tools/next-id.sh"
+t "columns: without the setting no row of a 7-cell list is found, so the next ID is the first" 0 "AB01" sh "$tools/next-id.sh" --peek
 printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
-t "columns: with the setting the next ID follows the highest" 0 "AB08" sh "$tools/next-id.sh"
+t "columns: with the setting the next ID follows the highest" 0 "AB08" sh "$tools/next-id.sh" --peek
 t "columns: rows reads the status cell and an empty issue" 0 "AB07	done		Done (2026-12-02): finished" sh -c '. "$(dirname "$0")/lib.sh"; rows' "$tools/probe"
 t "columns: mark-row writes the status cell" 0 "row AB01: Done" sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app/pull/7"
 t "columns: the row keeps 7 cells and the old status" 0 "| AB01 | First gap. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | Done (2026-12-07): https://github.com/demo/app/pull/7 Earlier: Open (2026-12-01) |" grep '^| AB01' "$F/notes/gaps.md"
@@ -2556,9 +2573,9 @@ t "columns: add-row writes the next ID" 0 "AB08" sh "$tools/add-row.sh" "New one
 t "columns: the new row has 7 cells and no issue cell" 0 "| AB08 | New one | P2 | S | not assigned | none | Open (2026-12-07) |" grep '^| AB08' "$F/notes/gaps.md"
 t "columns: an issue cell cannot be set when the list has none" 1 "no issue cell" sh -c '. "$(dirname "$0")/lib.sh"; set_cell AB01 issue x' "$tools/probe"
 printf '| `products.app.columns` | seven |\n' >>"$KIT_ORG"
-t "columns: a bad value names the key" 1 "products.app.columns is" sh "$tools/next-id.sh"
+t "columns: a bad value names the key" 1 "products.app.columns is" sh "$tools/next-id.sh" --peek
 fx cols8
-t "columns: the default is the 8-cell layout" 0 "AB03" sh "$tools/next-id.sh"
+t "columns: the default is the 8-cell layout" 0 "AB03" sh "$tools/next-id.sh" --peek
 printf '| AB03 | Wide | P2 | S | x | none | none | Done | extra |\n' >>"$F/notes/gaps.md"
 t "columns: a cell after the status cell is not the status" 0 "AB03	done	none	Done" sh -c '. "$(dirname "$0")/lib.sh"; rows | grep "^AB03"' "$tools/probe"
 printf '| `products.app.columns` | 7,9 |\n' >>"$KIT_ORG"
@@ -2696,36 +2713,36 @@ cat >"$F/notes/gaps.md" <<'ROWS'
 ROWS
 sed 's#`products.app.prefix` | AB |#`products.app.prefix` | A,C,P,PQ |#' "$KIT_ORG" >"$F/org-many.md"
 KIT_ORG="$F/org-many.md"; export KIT_ORG
-t "prefixes: several prefixes and none given is refused and names them" 1 "several prefixes (A,C,P,PQ)" sh "$tools/next-id.sh"
-t "prefixes: the prefix A" 0 "A02" sh "$tools/next-id.sh" --prefix A
-t "prefixes: the prefix C" 0 "C04" sh "$tools/next-id.sh" --prefix C
-t "prefixes: P is not taken from PQ" 0 "P10" sh "$tools/next-id.sh" --prefix P
-t "prefixes: PQ counts its own numbers" 0 "PQ13" sh "$tools/next-id.sh" --prefix PQ
-t "prefixes: a prefix that is not in the list of the product is refused" 1 "not one of products.app.prefix (A,C,P,PQ)" sh "$tools/next-id.sh" --prefix ZZ
+t "prefixes: several prefixes and none given is refused and names them" 1 "several prefixes (A,C,P,PQ)" sh "$tools/next-id.sh" --peek
+t "prefixes: the prefix A" 0 "A02" sh "$tools/next-id.sh" --peek --prefix A
+t "prefixes: the prefix C" 0 "C04" sh "$tools/next-id.sh" --peek --prefix C
+t "prefixes: P is not taken from PQ" 0 "P10" sh "$tools/next-id.sh" --peek --prefix P
+t "prefixes: PQ counts its own numbers" 0 "PQ13" sh "$tools/next-id.sh" --peek --prefix PQ
+t "prefixes: a prefix that is not in the list of the product is refused" 1 "not one of products.app.prefix (A,C,P,PQ)" sh "$tools/next-id.sh" --peek --prefix ZZ
 grep -v 'products.app.prefix' "$F/ORGANIZATION.md" >"$F/org-nopre.md"
-t "prefixes: a part of a prefix is not a prefix" 1 "not one of products.app.prefix" sh "$tools/next-id.sh" --prefix Q
-t "prefixes: a prefix with other characters is refused" 1 "not one to three capital letters" env KIT_ORG="$F/org-nopre.md" sh "$tools/next-id.sh" --list "$F/notes/gaps.md" --prefix 'A.*'
+t "prefixes: a part of a prefix is not a prefix" 1 "not one of products.app.prefix" sh "$tools/next-id.sh" --peek --prefix Q
+t "prefixes: a prefix with other characters is refused" 1 "not one to three capital letters" env KIT_ORG="$F/org-nopre.md" sh "$tools/next-id.sh" --peek --list "$F/notes/gaps.md" --prefix 'A.*'
 t "prefixes: add-row with several prefixes needs --prefix" 1 "several prefixes" sh "$tools/add-row.sh" "No prefix"
 t "prefixes: add-row writes the row with the prefix given" 0 "C04" sh "$tools/add-row.sh" "A new C row" --prefix C
 t "prefixes: the row is in the list" 0 "| C04 | A new C row |" grep '^| C04' "$F/notes/gaps.md"
 export KIT_ORG="$F/ORGANIZATION.md"
-t "prefixes: one configured prefix still needs no flag" 0 "AB01" sh "$tools/next-id.sh"
+t "prefixes: one configured prefix still needs no flag" 0 "AB01" sh "$tools/next-id.sh" --peek
 # ---------------------------------------------------------------- one product in several repositories
 fx sibling
 printf '| `products.app-cloud.repo` | demo/app-cloud |\n| `products.app-cloud.shares_list_with` | app |\n' >>"$KIT_ORG"
 git remote set-url origin https://github.com/demo/app-cloud.git
-t "sibling: the product is found from the address of the sibling repository" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "sibling: the product is found from the address of the sibling repository" 0 "AB03" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 t "sibling: the repository is its own" 0 "demo/app-cloud" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; repo' "$tools/probe"
 t "sibling: the list and prefix are the shared ones" 0 "row AB01: Done" env -u KIT_PRODUCT sh "$tools/mark-row.sh" AB01 "done" "https://github.com/demo/app-cloud/pull/3"
 t "sibling: the row was written in the shared list" 0 "Done (2026-12-07): https://github.com/demo/app-cloud/pull/3" grep '^| AB01' "$F/notes/gaps.md"
 t "sibling: another field is not shared" 0 "none" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; pkey review_lines none' "$tools/probe"
 printf '| `products.app-cloud.prefix` | CL |\n' >>"$KIT_ORG"
-t "sibling: its own prefix wins over the shared one" 0 "CL01" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "sibling: its own prefix wins over the shared one" 0 "CL01" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 printf '| `products.app.columns` | 0,7 |\n' >>"$KIT_ORG"
 printf '| AB05 | Seven cells | P2 | S | x | none | Open |\n' >>"$F/notes/gaps.md"
 t "sibling: the columns are the shared ones too" 0 "AB05	open" env -u KIT_PRODUCT sh -c '. "$(dirname "$0")/lib.sh"; rows | grep ^AB05' "$tools/probe"
 printf '| `products.app-cloud.shares_list_with` | nothere |\n' >>"$KIT_ORG"
-t "sibling: a key that is not a product is refused" 1 "names nothere, but no products.nothere.repo" env -u KIT_PRODUCT sh "$tools/next-id.sh"
+t "sibling: a key that is not a product is refused" 1 "names nothere, but no products.nothere.repo" env -u KIT_PRODUCT sh "$tools/next-id.sh" --peek
 
 # ---------------------------------------------------------------- the issue address inside the gap text
 fx issuetext
