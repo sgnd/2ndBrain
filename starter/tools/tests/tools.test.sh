@@ -357,6 +357,20 @@ t "check-commits: a subject over 72 characters" 1 "longer than 72" sh "$tools/ch
 git commit -q --amend -m "scripts: add c"
 t "check-commits: an empty range" 1 "no commits in" sh "$tools/check-commits.sh" HEAD..HEAD
 t "check-commits: two ranges are a usage error" 2 "usage:" sh "$tools/check-commits.sh" one two
+# a pushed branch moves its base by merging the default branch in: git's own subject passes, known by the shape
+git reset -q --hard origin/main; git commit -q --allow-empty -m "scripts: on the branch"
+mainmove() { git -C "$F" clone -q "$STUB_BARE" "m$1" 2>/dev/null; (cd "$F/m$1" && git commit -q --allow-empty -m "docs: main $1" && git push -q origin main); rm -rf "${F:?}/m$1"; git fetch -q origin; }
+mainmove 1; git merge -q --no-ff --no-edit origin/main
+mainmove 2; git branch -q -f main origin/main; git merge -q --no-ff --no-edit main
+t "check-commits: two merges of main with git's own subjects pass" 0 "commits pass" sh "$tools/check-commits.sh"
+git log --format=%s origin/main..HEAD >"$F/subjects"
+t "check-commits: the test merged with both default subjects" 0 "Merge remote-tracking branch 'origin/main'" cat "$F/subjects"
+present "check-commits: and the local main one" "Merge branch 'main'"
+git checkout -q -b feat/other origin/main; git commit -q --allow-empty -m "scripts: other work"
+git checkout -q feat/x; git merge -q --no-ff --no-edit feat/other
+t "check-commits: a merge of another branch keeps the subject rule" 1 "Merge branch 'feat/other'" sh "$tools/check-commits.sh"
+git reset -q --hard HEAD~1; git commit -q --allow-empty -m "Merge branch 'main' into feat/x"
+t "check-commits: a plain commit with a merge subject is refused" 1 "the subject does not match" sh "$tools/check-commits.sh"
 fx commits-private private
 git checkout -q -b feat/y origin/main
 echo a >a.txt; git add a.txt; git commit -q -m "scripts: about Secret Project Q"
