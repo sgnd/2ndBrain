@@ -173,6 +173,20 @@ t "next-id: and its folder is gone" 1 - test -d "$F/notes/.gaps.md.ids/AB40"
 t "next-id: a hold time that is not a number is refused" 1 "KIT_ID_HOLD is x" env KIT_ID_HOLD=x sh "$tools/next-id.sh"
 for i in 1 2 3 4 5 6 7 8; do sh "$tools/next-id.sh" >"$F/par.$i" 2>&1 & done; wait
 t "next-id: eight takes at once get eight different IDs" 0 "8" sh -c "cat '$F'/par.* | sort -u | grep -c '^AB'"
+# The same where mkdir says yes to a folder another process made a moment before (uutils coreutils before 0.11, the
+# mkdir of Ubuntu 26.04): the claim decides, not mkdir. Five rounds of eight, 40 different IDs.
+MS=$T/mkdirbin; mkdir -p "$MS"; printf '#!/bin/sh\nexec sh "%s/mkdir-stub.sh" "$@"\n' "$here" >"$MS/mkdir"; chmod 755 "$MS/mkdir"
+rm -f "${F:?}"/par.*
+for r in 1 2 3 4 5; do
+  for i in 1 2 3 4 5 6 7 8; do env STUB_REAL_PATH="$PATH" PATH="$MS:$PATH" sh "$tools/next-id.sh" >"$F/par.$r.$i" 2>&1 & done; wait
+done
+t "next-id: forty takes, eight at once, get forty different IDs where mkdir says yes to a folder another made" 0 "40" sh -c "cat '$F'/par.* | sort -u | grep -c '^AB'"
+t "next-id: and no claim is left behind" 0 "0" sh -c "find '$F/notes/.gaps.md.ids' -name '.*.claim' | wc -l | tr -d ' '"
+: >"$F/notes/.gaps.md.ids/.AB57.claim"; touch -t 202001010000 "$F/notes/.gaps.md.ids/.AB57.claim"
+: >"$F/notes/.gaps.md.ids/.AB56.claim"
+t "next-id: a claim held by another take is passed over, and the next is free once an old claim is cleared" 0 "AB57" sh "$tools/next-id.sh"
+t "next-id: a claim older than the hold time, left by a take that died, is cleared" 1 - test -e "$F/notes/.gaps.md.ids/.AB57.claim"
+t "next-id: a fresh claim stays" 0 - test -e "$F/notes/.gaps.md.ids/.AB56.claim"
 
 fx rows
 t "add-row: writes the next ID and prints it" 0 "AB03" sh "$tools/add-row.sh" "A pipe | in the gap" --priority P1 --size M

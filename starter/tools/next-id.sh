@@ -10,6 +10,10 @@
 #   sessions at once only one gets an ID; the other takes the next number. The next take is
 #   max(list, reserved) + 1. A reservation goes when the list holds its ID (add-row.sh removes its own at once),
 #   and expires after KIT_ID_HOLD minutes (default 60) when its row was never written.
+# mkdir alone does not decide who got a number: some mkdir (uutils coreutils before 0.11, on Ubuntu 26.04) exits 0
+#   when another process made the folder a moment before. So a take first makes a claim file .<ID>.claim with the
+#   shell's noclobber, which the shell opens with O_EXCL, checks the folder under that claim, and removes the claim
+#   at once. The clearing step takes the same claim before it removes a folder.
 # Writes only the reservation folder. Warns on stderr when one ID is on two rows.
 # Needs: a POSIX shell, awk, sed, sort, find, mkdir. Exit: 0 printed an ID, 1 failed, 2 usage error.
 set -eu
@@ -53,12 +57,24 @@ w=${#max}; [ "$w" -ge 2 ] || w=2
 held=$(id_holds "$list")
 hold=${KIT_ID_HOLD:-60}
 case $hold in ''|*[!0-9]*) die "KIT_ID_HOLD is $hold, not a number of minutes" ;; esac
-# Clear what the list now holds, and what is older than the hold time.
+# claim <ID>: only one take at a time decides about that ID (made with O_EXCL); unclaim <ID> ends it.
+claim() { (set -C; : >"$held/.$1.claim") 2>/dev/null; }
+unclaim() { rm -f "$held/.$1.claim"; }
+# gone <ID>: the list holds the ID, or its reservation is older than the hold time.
+gone() { printf '%s\n' "$ids" | grep -qx "$1" || [ -n "$(find "$held/$1" -prune -mmin +"$hold" 2>/dev/null)" ]; }
+# Clear what the list now holds, and what is older than the hold time, each under its claim, checked again there:
+# another take may have reserved that ID afresh in between. A claim left by a take that died goes after the hold time.
 if [ -d "$held" ]; then
   for d in "$held"/*/; do
     [ -d "$d" ] || continue
     r=${d%/}; r=${r##*/}
-    if printf '%s\n' "$ids" | grep -qx "$r" || [ -n "$(find "$d" -prune -mmin +"$hold")" ]; then rmdir "$d" 2>/dev/null || true; fi
+    gone "$r" || continue
+    claim "$r" || continue
+    if [ -d "$held/$r" ] && gone "$r"; then rmdir "$held/$r" 2>/dev/null || true; fi
+    unclaim "$r"
+  done
+  for c in "$held"/.*.claim; do
+    if [ -f "$c" ] && [ -n "$(find "$c" -prune -mmin +"$hold" 2>/dev/null)" ]; then rm -f "$c"; fi
   done
 fi
 # The highest reserved number counts like a number in the list.
@@ -75,8 +91,11 @@ mkdir -p "$held" || die "cannot make $held"
 tries=0
 while :; do
   id=$(printf "%s%0${w}d" "$prefix" "$n")
-  if mkdir "$held/$id" 2>/dev/null; then printf '%s\n' "$id"; exit 0; fi
-  # Another session took this one between the read and mkdir: take the next.
+  if claim "$id"; then
+    if [ ! -d "$held/$id" ] && mkdir "$held/$id" 2>/dev/null; then unclaim "$id"; printf '%s\n' "$id"; exit 0; fi
+    unclaim "$id"
+  fi
+  # Another session took this one, or is taking it, between the read and the claim: take the next.
   tries=$((tries + 1)); [ "$tries" -lt 1000 ] || die "cannot reserve an ID in $held"
   # shellcheck disable=SC2003
   n=$(expr "$n" + 1)
