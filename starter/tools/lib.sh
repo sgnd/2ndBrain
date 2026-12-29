@@ -736,18 +736,20 @@ private_check() { sh "$kit_dir/check-private.sh" --no-files --file "$@" >/dev/nu
   sh "$kit_dir/check-private.sh" --no-files --file "$@" >&2 || true
   die "private text in what would be public: see the lines above"; }; }
 
-# public_text_check <title> <branch> <file> [<what>]: the checks of public text, in one place, for every tool that puts
+# public_text_check <title> <branch> <file> [<what>] [--no-neutral]: the checks of public text, in one place, for every tool that puts
 # text on a public page: ship.sh (the title, the branch and the text), post-review.sh (the review, and the live title,
 # branch and text of the pull request, which may have been edited after the push), merge-when-green.sh (the live title
 # and text right before the squash commit is made of them; land.sh merges through it) and release.sh (the notes).
-# <what> names the text in a refusal ("the review", "the notes"); an empty title or branch is skipped.
+# <what> names the text in a refusal ("the review", "the notes"); an empty title or branch is skipped. --no-neutral
+# leaves out check-neutral.sh: release notes say that a security fix shipped, without the way in, so they keep only
+# the row-ID and private-text checks.
 #   - where ids_public says no (a public repository with public_ids no, or a visibility that cannot be read): a row ID
 #     in the title, the branch or the file is refused, by the line, never the ID (id_lines);
 #   - where visibility says public (an unreadable one counts as public): the privacy gate on all three (private_check,
 #     private_names; the private.word, private.client and private.competitor rows) and check-neutral.sh.
 # Prints nothing when the text passes or the repository is not public; else stops the tool with the reason.
 public_text_check() {
-  _pt=$1; _pb=$2; _pf=$3; _pw=${4:-the text}
+  _pt=$1; _pb=$2; _pf=$3; _pw=${4:-the text}; _pn=${5:-}
   [ "$(visibility)" = public ] || return 0
   if ! ids_public; then
     _why="row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue"
@@ -760,6 +762,7 @@ public_text_check() {
   [ -z "$_pt" ] || set -- "$@" --name "$_pt"
   [ -z "$_pb" ] || set -- "$@" --name "$_pb"
   [ $# = 0 ] || private_names "${_pt:-$_pb}" "${_pb:-$_pt}"
+  [ "$_pn" != --no-neutral ] || return 0
   sh "$kit_dir/check-neutral.sh" "$@" --file "$_pf" >&2 || die "a word that describes a fault would be public in $_pw or its title or branch: see the lines above"
 }
 

@@ -131,8 +131,11 @@ printf 'The reader checks a header (XY12).\n\nRollback: install the release befo
 t "public text: release refuses a row ID in the notes" 1 "the notes holds a row ID" sh "$tools/release.sh" v0.1.0 "$F/notes-id" --dry-run
 printf 'The reader now reads the Quorvane format.\n\nRollback: install the release before.\n' >"$F/notes-c"
 t "public text: release refuses a competitor name in the notes" 1 "private text" sh "$tools/release.sh" v0.1.0 "$F/notes-c" --dry-run
-printf 'The reader no longer leaks a buffer.\n\nRollback: install the release before.\n' >"$F/notes-w"
-t "public text: release refuses a fault word in the notes" 1 "describes a fault" sh "$tools/release.sh" v0.1.0 "$F/notes-w" --dry-run
+printf 'A security fix shipped.\n\nRollback: install the release before.\n' >"$F/notes-w"
+t "public text: release notes that say a security fix shipped pass the notes checks (it stops later, at CI)" 1 "no CI run on main" sh "$tools/release.sh" v0.1.0 "$F/notes-w" --dry-run
+case $OUT in *"describes a fault"*|*"holds a row ID"*|*"private text"*) fail "public text: the notes that say a security fix shipped get no refusal of public text" ;; *) ok=$((ok + 1)) ;; esac
+printf 'A security fix shipped (XY12).\n\nRollback: install the release before.\n' >"$F/notes-wi"
+t "public text: a row ID beside a security fix in the notes is still refused" 1 "the notes holds a row ID" sh "$tools/release.sh" v0.1.0 "$F/notes-wi" --dry-run
 
 echo "neutral: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
