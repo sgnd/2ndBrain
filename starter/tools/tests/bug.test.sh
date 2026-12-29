@@ -153,6 +153,26 @@ mv "${T:?}/notes/web.md" "${T:?}/notes/gone.md"
 t "count: a list that cannot be read exits 2" 2 "the list of web could not be read" bc --product web
 mv "${T:?}/notes/gone.md" "${T:?}/notes/web.md"
 
+# A list with no issue cell (columns 0,7) writes "issue: private" in its status cell.
+cat >"$T/ORG3.md" <<EOF
+| Key | Value |
+|---|---|
+| \`products.xy.repo\` | demo/xy |
+| \`products.xy.list\` | $T/notes/xy.md |
+| \`products.xy.columns\` | 0,7 |
+EOF
+cat >"$T/notes/xy.md" <<'EOF'
+| ID | Gap | Priority | Size | Release | Dependency | Status |
+|---|---|---|---|---|---|---|
+| XY01 | A finding | P0 | S | v0.1.x | none | open, issue: private (security; opens when the fix ships) |
+| XY02 | Another finding | P1 | M | v0.1.x | XY01 | Started (2026-12-02). issue: private |
+| XY03 | A fixed finding | P1 | S | v0.1.0 | none | Done (2026-12-02). issue: private |
+| XY04 | A feature | P2 | S | v0.2.0 | none | open |
+EOF
+KIT_ORG="$T/ORG3.md"; export KIT_ORG
+t "count: a list with no issue cell counts issue: private in its status cell" 0 "xy: 2 open rows with issue: private" bc --product xy
+KIT_ORG="$T/ORGANIZATION.md"; export KIT_ORG
+
 # A product is every key with the same list file, also without shares_list_with; lines grouped, products in file order.
 cat >"$T/ORG2.md" <<EOF
 | Key | Value |
