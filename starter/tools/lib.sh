@@ -313,9 +313,10 @@ pkey() {
 
 repo() { pkey repo; }
 branch() { pkey branch main; }
-# list_file: products.<name>.list. A path that is not absolute starts at org.notes_dir (when it is set).
-list_file() {
-  _l=$(pkey list)
+# notes_path <value>: a path read from the organization file. "~/" is the home folder; a path that is not absolute
+# starts at org.notes_dir (when it is set).
+notes_path() {
+  _l=$1
   # shellcheck disable=SC2088  # "~/" is matched as text on purpose: a value read from the file is not expanded
   case $_l in "~/"*) _l="$HOME/${_l#"~/"}" ;; esac
   case $_l in
@@ -327,6 +328,8 @@ list_file() {
   esac
   printf '%s\n' "$_l"
 }
+# list_file: products.<name>.list, as a notes path.
+list_file() { _lv=$(pkey list) || exit 1; notes_path "$_lv"; }
 
 # product_repos [<key>]: one line a repository, "<product>\t<repository>\t<list file>\t<key>", for every products.<name>.repo
 # row of the organization file, or with <key> for the one product that key belongs to (KIT_PRODUCT does not choose it).

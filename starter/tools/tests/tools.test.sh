@@ -695,6 +695,42 @@ t "start-branch: the real df is read" 0 "branch feat/AB01-realdf" sh "$tools/sta
 absent "start-branch: and read as a number" "cannot be read"
 
 # ---------------------------------------------------------------- release
+# The soak: passed runs of every kind on soak_days distinct dates of the window that ends today, on the commit to tag.
+fx soak
+printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
+printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
+t "release: no soak keys change nothing" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+absent "release: no soak line without soak keys" "soak:"
+printf '| `products.app.soak_days` | 3 |\n| `products.app.soak_kinds` | blue red |\n| `products.app.soak_evidence` | soak.md |\n| `org.notes_dir` | %s |\n' "$F/notes" >>"$KIT_ORG"
+S=$(git rev-parse origin/main); s7=$(printf '%s' "$S" | cut -c1-7); X=0123456789abcdef0123456789abcdef01234567
+# soak <rows...>: the log, with its header; a row is "date kind commit verdict".
+# shellcheck disable=SC2086  # words split on purpose
+soak() { { printf '| Date | Kind | Commit | Run | Verdict |\n|---|---|---|---|---|\n'; for r in "$@"; do set -- $r; printf '| %s | %s | `%s` | https://ci.example/run/1 | %s |\n' "$1" "$2" "$3" "$4"; done; } >"$F/notes/soak.md"; }
+full="2026-12-05 blue $S pass|2026-12-06 blue $s7 pass|2026-12-07 blue $S pass|2026-12-05 red $S pass|2026-12-06 red $S PASS|2026-12-07 red $s7 pass"
+IFS='|'
+# shellcheck disable=SC2086  # words split on purpose
+set -- $full
+unset IFS; soak "$@"
+t "release: enough soak days of every kind pass" 0 "soak: 3 days of blue red passed on $S (2026-12-05 to 2026-12-07)" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
+t "release: one soak day short refuses" 1 "blue: 2 of 3 days (2026-12-05,2026-12-06). A run counts once" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+absent "release: the kind with enough days is not named" "red:"
+soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-06 blue $S pass" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
+t "release: two runs on one date are one day" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-07 blue $X pass" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
+t "release: a run on another commit does not count" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-07 blue $S pass"
+t "release: a kind with no run refuses, named with 0" 1 "on $S in $F/notes/soak.md from 2026-12-05 to 2026-12-07: red: 0 of 3 days." sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-07 blue $S fail" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
+t "release: a failed run does not count" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-08 blue $S pass" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
+t "release: a run dated after today does not count" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+soak "2026-12-04 blue $S pass" "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
+t "release: a run before the window does not count" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+rm "${F:?}/notes/soak.md"
+t "release: a soak with no evidence log refuses" 1 "no soak evidence log at $F/notes/soak.md" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+printf '| `products.app.soak_days` | 0 |\n' >>"$KIT_ORG"
+t "release: soak_days 0 is refused" 1 "soak_days is a whole number of days from 1 to 999, not 0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 fx rel
 printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"  # these tags come from commits pushed straight to main
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"

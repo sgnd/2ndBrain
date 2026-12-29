@@ -41,6 +41,10 @@
 #     every real user flow and the edge-case list), by you or a login with write access. The refusal says why a ready
 #     review's walk does not count (walk_reason in lib.sh), and each of these refusals the way out: a release is one
 #     pull request, so the last of several is rebased onto the others and walked again on its new head.
+#   - with products.<name>.soak_days, soak_kinds and soak_evidence set, a soak evidence log (a Markdown table: date,
+#     kind, commit, run, verdict) that does not hold, for every kind, rows with verdict pass on the commit to tag on
+#     soak_days distinct dates of the window that ends today; the refusal names each kind that is short, with its count
+#     and dates (soak_gate; docs/adopt.md, "A soak before a tag"). One or two of the keys alone stop the tool.
 #   - an open Dependabot alert of the repository (alerts_read in lib.sh: first gh api repos/<repo>/vulnerability-alerts,
 #     204 on and 404 off, as an empty list is no proof they are on; then repos/<repo>/dependabot/alerts?state=open, every
 #     page) of severity critical or high in a package that ships (every dependency scope but development: runtime, none,
@@ -712,6 +716,41 @@ held=$(git tag -l --contains "$target" | grep -xF -f "$T/tags" | sort -t. -k1.2,
 if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
   die "a tag $v is in this checkout, but not on origin (made by hand?): look at it (git show $v), delete it (git tag -d $v), then run again"
 fi
+# The soak: with products.<name>.soak_days, soak_kinds and soak_evidence set, the evidence log must hold, for every
+# kind, passed runs on that many distinct dates of the window that ends today, each on the commit to tag (soak_gate).
+soak_gate() {
+  sd=$(pkey soak_days ""); sk=$(pkey soak_kinds ""); se=$(pkey soak_evidence "")
+  [ -n "$sd$sk$se" ] || return 0
+  for k in soak_days soak_kinds soak_evidence; do
+    [ -n "$(pkey "$k" "")" ] || die "products.$(product).$k is missing: a soak needs soak_days, soak_kinds and soak_evidence. No tag"
+  done
+  printf '%s' "$sd" | grep -qE '^[1-9][0-9]{0,2}$' || die "products.$(product).soak_days is a whole number of days from 1 to 999, not $sd. No tag"
+  sf=$(notes_path "$se")
+  [ -f "$sf" ] || die "no soak evidence log at $sf (products.$(product).soak_evidence): no tag"
+  # One line per kind: "<kind> <distinct dates> <the dates, comma separated>"; the last line: "window <first> <today>".
+  sr=$(awk -F'|' -v want="$sk" -v days="$sd" -v now="$(today)" -v target="$target" '
+    function jdn(d,  y, m, a) { y = substr(d, 1, 4) + 0; m = substr(d, 6, 2) + 0; a = int((14 - m) / 12); y = y + 4800 - a; m = m + 12 * a - 3
+      return substr(d, 9, 2) + int((153 * m + 2) / 5) + 365 * y + int(y / 4) - int(y / 100) + int(y / 400) - 32045 }
+    function ymd(j,  a, b, c, d, e, m) { a = j + 32044; b = int((4 * a + 3) / 146097); c = a - int(146097 * b / 4); d = int((4 * c + 3) / 1461)
+      e = c - int(1461 * d / 4); m = int((5 * e + 2) / 153)
+      return sprintf("%04d-%02d-%02d", 100 * b + d - 4800 + int(m / 10), m + 3 - 12 * int(m / 10), e - int((153 * m + 2) / 5) + 1) }
+    function trim(s) { gsub(/^[ \t`]+|[ \t`]+$/, "", s); return s }
+    BEGIN { last = jdn(now); first = last - days + 1; nk = split(tolower(want), kinds, /[ ,]+/) }
+    /^[ \t]*\|/ {
+      d = trim($2); k = tolower(trim($3)); c = tolower(trim($4)); vd = tolower(trim($6))
+      if (d !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ || vd != "pass") next
+      if (c !~ /^[0-9a-f]+$/ || length(c) < 7 || index(target, c) != 1) next
+      j = jdn(d); if (j < first || j > last || ymd(j) != d) next
+      if (!seen[k, d]++) { n[k]++; dates[k] = dates[k] (dates[k] == "" ? "" : ",") d }
+    }
+    END { for (i = 1; i <= nk; i++) if (kinds[i] != "") print kinds[i], n[kinds[i]] + 0, (dates[kinds[i]] == "" ? "-" : dates[kinds[i]])
+      print "window", ymd(first), now }' "$sf") || die "cannot read the soak evidence log $sf: no tag"
+  win=$(printf '%s\n' "$sr" | awk '$1 == "window" { print $2 " to " $3 }')
+  short=$(printf '%s\n' "$sr" | awk -v days="$sd" '$1 != "window" && $2 < days { printf "%s%s: %d of %d days%s", (n++ ? "; " : ""), $1, $2, days, ($3 == "-" ? "" : " (" $3 ")") }')
+  [ -z "$short" ] || die "soak: too few passed runs on $target in $sf from $win: $short. A run counts once per date, only on its own date, only with verdict pass. No tag"
+  say "soak: $sd days of $sk passed on $target ($win)"
+}
+soak_gate
 head_ci
 alerts_gate
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
