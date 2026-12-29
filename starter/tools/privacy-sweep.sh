@@ -1,0 +1,94 @@
+#!/bin/sh
+# privacy-sweep.sh: lists the private text that already stands on one public repository. The gates (ship.sh,
+# post-review.sh, check-private.sh, check-commits.sh) stop new text; this reads what is there.
+# Usage: sh privacy-sweep.sh <owner/repo> [--no-files]
+# It reads, with gh api and every page, 100 a page:
+#   pr-title, pr-body        every pull request, all states; pr-branch: its head branch name, which the pull request
+#                            shows after the branch is deleted
+#   issue-title, issue-body  every issue, all states (pull requests left out)
+#   branch                   every branch name; archive-ref: every ref under refs/archive/, when GitHub shows them
+#   release-title, release-body
+#   file                     every line of every tracked text file at the default branch, from a shallow clone
+#                            (--no-files skips it). Left out, and counted on standard error: binary files, lock files,
+#                            minified files and SVG pictures (path data such as "M12" looks like a row ID).
+# A hit is:
+#   - a row ID of any product of the organization file (id_hits in lib.sh, the same rule ship.sh holds titles to);
+#   - a private word: a pattern of the rows private.word.* of the organization file and of PRIVATE_WORDS_TEXT (one
+#     pattern per line), as check-private.sh reads them; matched with case, as there. Client names, quotes of the owner
+#     and other private names are private words: add them there, not here.
+# Output: one line per hit, tab separated: <repo> <kind> <number, name or path:line> <rule> <matched text>.
+# The matched text is printed, so run it on your own machine only, never in a public CI log.
+# A read that fails is made again, three reads in all, KIT_READ_WAIT seconds apart (read_again in lib.sh).
+# Reads only: it renames, edits and pushes nothing. Needs: gh, git, jq (through gh -q), awk, grep.
+# Exit: 0 clean, 1 hits found, 2 usage error, 3 a read failed (the output is then incomplete).
+set -eu
+. "$(dirname "$0")/lib.sh"
+usage() { echo "usage: sh privacy-sweep.sh <owner/repo> [--no-files]" >&2; exit 2; }
+repo=; files=1
+for a in "$@"; do
+  case $a in --no-files) files=0 ;; -*) usage ;; *) [ -z "$repo" ] || usage; repo=$a ;; esac
+done
+printf '%s\n' "$repo" | grep -qxE '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' || usage
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sweep.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+failed=0
+# The private words, as check-private.sh reads them.
+org_all | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+[ -z "${PRIVATE_WORDS_TEXT:-}" ] || printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
+[ -s "$T/words" ] || die "no private.word row and no PRIVATE_WORDS_TEXT: the sweep would look for no word"
+
+# fetch_once <api path> <jq filter>: one read of every page into $T/got; read_again makes it three reads in all.
+# shellcheck disable=SC2329  # called through read_again
+fetch_once() { kit_gh api "$1" --paginate -q "$2 | @tsv" >"$T/got" 2>"$T/err" </dev/null; }
+# fetch <kind> <api path> <jq filter>: lines "<kind><tab><ref><tab><text>" into $T/lines; a failed read is said.
+# The filter gives [ref, text] pairs, text one line each (@tsv escapes tabs).
+fetch() {
+  if read_again fetch_once "$2" "$3"; then
+    awk -v k="$1" '{ print k "\t" $0 }' "$T/got" >>"$T/lines"
+  else echo "$kit_name: $repo: cannot read $1 ($(head -1 "$T/err"))" >&2; failed=1; fi
+}
+lines='(.body // "") | split("\n")[]'
+: >"$T/lines"
+fetch pr "repos/$repo/pulls?state=all&per_page=100" \
+  ".[] | . as \$p | ([\"#\(.number)\", \"t:\" + (.title // \"\")], [\"#\(.number)\", \"h:\" + (.head.ref // \"\")], ($lines | [\"#\(\$p.number)\", \"b:\" + .]))"
+fetch issue "repos/$repo/issues?state=all&per_page=100" \
+  ".[] | select(.pull_request | not) | . as \$p | ([\"#\(.number)\", \"t:\" + (.title // \"\")], ($lines | [\"#\(\$p.number)\", \"b:\" + .]))"
+fetch release "repos/$repo/releases?per_page=100" \
+  ".[] | . as \$p | ([.tag_name, \"t:\" + (.name // \"\")], ($lines | [\$p.tag_name, \"b:\" + .]))"
+fetch branch "repos/$repo/branches?per_page=100" '.[] | [.name, "t:" + .name]'
+# refs/archive/ is often absent: GitHub answers 404 then, which is no failure.
+kit_gh api "repos/$repo/git/matching-refs/archive" --paginate -q '.[] | [.ref, "t:" + .ref] | @tsv' 2>/dev/null </dev/null |
+  awk '{ print "archive-ref\t" $0 }' >>"$T/lines" || true
+# Kinds: pr + "t:" is pr-title, "h:" pr-branch, "b:" pr-body; a branch or ref is one kind.
+awk -F'\t' 'BEGIN { OFS = "\t" } { k = $1; x = substr($3, 1, 2); t = substr($3, 3)
+  if (k == "pr" || k == "issue" || k == "release") k = k (x == "t:" ? "-title" : x == "h:" ? "-branch" : "-body")
+  print k, $2, t }' "$T/lines" >"$T/all"
+
+if [ "$files" = 1 ]; then
+  if git clone -q --depth 1 --no-tags "https://github.com/$repo.git" "$T/src" 2>"$T/err" </dev/null; then
+    skip='(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|[^/]*\.lock|Package\.resolved)$|\.min\.(js|css)$|\.svg$'
+    git -C "$T/src" ls-files | grep -cE "$skip" | awk -v r="$repo" -v k="$kit_name" '$1 > 0 { print k ": " r ": " $1 " lock, minified or SVG files left out" }' >&2 || true
+    # -I leaves binary files out; every text line, as "<path>:<line>:<text>".
+    git -C "$T/src" grep -I -n -e '' -- . ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' \
+      ':(exclude,glob)**/yarn.lock' ':(exclude,glob)**/go.sum' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/Package.resolved' \
+      ':(exclude,glob)**/*.min.js' ':(exclude,glob)**/*.min.css' ':(exclude,glob)**/*.svg' 2>/dev/null |
+      awk '{ i = index($0, ":"); p = substr($0, 1, i - 1); r = substr($0, i + 1); j = index(r, ":")
+        printf "file\t%s:%s\t%s\n", p, substr(r, 1, j - 1), substr(r, j + 1) }' >>"$T/all" || true
+  else echo "$kit_name: $repo: cannot clone it ($(head -1 "$T/err"))" >&2; failed=1; fi
+fi
+
+# Scan: the text column, one hit per line out, mapped back to kind and ref by line number.
+cut -f3- "$T/all" >"$T/text"
+LC_ALL=C; export LC_ALL  # byte-wise: a file in another encoding must not stop awk or grep
+id_hits "$T/text" >"$T/ids" || exit 3
+awk -F'\t' -v r="$repo" 'NR == FNR { k[FNR] = $1; f[FNR] = $2; next } { print r "\t" k[$1] "\t" f[$1] "\trow ID\t" $2 }' "$T/all" "$T/ids" >"$T/hits"
+n=0
+while IFS= read -r w; do
+  n=$((n + 1))
+  { grep -noE -e "$w" "$T/text" 2>/dev/null || true; } >"$T/w"
+  awk -v n="$n" -v r="$repo" 'NR == FNR { split($0, a, "\t"); k[FNR] = a[1]; f[FNR] = a[2]; next }
+    { i = index($0, ":"); l = substr($0, 1, i - 1); print r "\t" k[l] "\t" f[l] "\tprivate word #" n "\t" substr($0, i + 1) }' "$T/all" "$T/w" >>"$T/hits"
+done <"$T/words"
+sort -u "$T/hits"
+[ "$failed" = 0 ] || exit 3
+[ -s "$T/hits" ] && exit 1
+exit 0
