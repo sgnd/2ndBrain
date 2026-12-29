@@ -22,10 +22,30 @@ jobs:
       - name: README catalog is current
         run: sh scripts/update-catalog.sh --check
 
-  starter:
+  # The tool tests alone take most of ten minutes, so they run in a job of their own. The required check is
+  # "starter": it waits for this job and fails unless it passed, so the tool tests stay required.
+  tool-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tool tests, the refusals of every tool
+        run: sh starter/tools/tests/tools.test.sh
+
+  starter:
+    needs: tool-tests
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Tool tests passed in their own job
+        env:
+          RESULT: ${{ needs.tool-tests.result }}
+        run: |
+          echo "tool-tests: $RESULT"
+          [ "$RESULT" = success ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -45,8 +65,6 @@ jobs:
         run: cd starter/tools && shellcheck -x -s sh ./*.sh tests/*.sh
       - name: Walk test, the whole chain on a local fixture
         run: sh starter/tools/tests/walk.test.sh
-      - name: Tool tests, the refusals of every tool
-        run: sh starter/tools/tests/tools.test.sh
       - name: Link tests, the converter and the wiki-style link check
         run: sh starter/tools/tests/links.test.sh
       - name: Layout tests, shipped skeleton included
@@ -65,6 +83,8 @@ jobs:
         run: sh starter/tools/tests/neutral.test.sh
       - name: Privacy-sweep tests, the private text already on a public repository, against a gh stand-in
         run: sh starter/tools/tests/sweep.test.sh
+      - name: Push-guard tests, the pre-push hook, the content check and archive-push against stand-ins
+        run: sh starter/tools/tests/push-guard.test.sh
       - name: Batch tests, one pull request for several rows and a stack landed in order
         run: sh starter/tools/tests/batch.test.sh
       - name: Runner-install tests, the runner installer against stand-ins

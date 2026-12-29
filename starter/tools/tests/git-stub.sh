@@ -4,7 +4,8 @@
 # for as one line in STUB_DIR/git-pushes. Knobs (any file): git-push-fails (a push fails and pushes nothing),
 # git-push-timeout (a push takes place, then fails once as on a time-out; the file goes), git-push-says (every push
 # first prints the text of the file on standard error, as a remote prints the rule of a ruleset), git-tag-elsewhere
-# ("git tag -a <name> -m <text> <commit>" tags the parent of that commit, as a slip of the commit would).
+# ("git tag -a <name> -m <text> <commit>" tags the parent of that commit, as a slip of the commit would),
+# git-ls-remote-empty (ls-remote answers nothing, as a remote that did not take the push would).
 set -eu
 D=${STUB_DIR:?}; G=${GIT_REAL:?}
 case ${1:-} in
@@ -15,6 +16,7 @@ case ${1:-} in
     if [ -e "$D/git-push-timeout" ]; then
       "$G" "$@"; rm "${D:?}/git-push-timeout"; echo "fatal: the remote end hung up unexpectedly" >&2; exit 128
     fi ;;
+  ls-remote) [ ! -e "$D/git-ls-remote-empty" ] || exit 0 ;;
   tag)
     if [ -e "$D/git-tag-elsewhere" ] && [ "${2:-}" = -a ] && [ $# = 6 ]; then exec "$G" tag -a "$3" -m "$5" "$6~1"; fi ;;
 esac
