@@ -67,6 +67,8 @@
 #      land.sh prints each rerun of the wait ("... Run again, <k> of <n>: gh run rerun ...") when the wait ends.
 #      With products.<name>.neutral_squash = yes the squash commit holds the title and the number only, with an empty
 #      body (for a public repository whose pull request text should not enter the history).
+#      In a public repository merge-when-green.sh checks the live title, branch name and text as public text (public_text_check
+#      in lib.sh) in the wait and again right before the merge: an edit made after ship.sh is refused, not merged.
 #   4. The merge commit is on origin/<default branch>. Then the worktree that holds the branch of the pull request is
 #      removed (git worktree remove, never --force) and the local branch deleted (git branch -d, never -D), each line
 #      starting "cleanup:", only when nothing can be lost: the branch is at the head that landed, the worktree is not the

@@ -25,8 +25,8 @@
 #                      are removed)
 #   organization file  a file named ORGANIZATION.md is tracked or staged in a public repository
 #   not read as text   (with --fail-on-binary, or a UTF-16 file iconv cannot convert) a file the gate cannot read
-# The private word list never ships: it is read from the rows private.word.* of your ORGANIZATION.md (lib.sh says
-# where that file is) and from the environment variable PRIVATE_WORDS_TEXT (one pattern per line, for a CI
+# The private word list never ships: it is read from the rows private.word.*, private.client.* and
+# private.competitor.* of your ORGANIZATION.md (lib.sh says where that file is) and from the environment variable PRIVATE_WORDS_TEXT (one pattern per line, for a CI
 # secret). Without both the gate fails: a missing file must not turn the check off. Rows private.allow.* name text
 # that is fine (for example your public repository's address); it is removed before the words are checked.
 # Patterns are extended regular expressions (grep -E). A pattern that is not valid is a hit.
@@ -66,7 +66,7 @@ real=$(org_file)
 : >"$T/words"; : >"$T/allow"
 source_kind=
 if [ -f "$real" ]; then
-  awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+  awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
   awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
   source_kind="organization file"
 fi
@@ -76,7 +76,7 @@ if [ -n "${PRIVATE_WORDS_TEXT:-}" ]; then
 fi
 if [ ! -s "$T/words" ]; then
   if [ "$example_words" = 1 ]; then
-    awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+    awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
     awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
     source_kind="EXAMPLE WORDS ONLY"
     echo "check-private: EXAMPLE WORDS ONLY: your own private words were not checked, only the sample words" >&2

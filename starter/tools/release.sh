@@ -14,7 +14,8 @@
 #   - notes that are empty or have no line starting "Rollback:" (how to undo this release). Notes that are a
 #     CHANGELOG.md (in any letter case) are the part of this version: from its heading ("## v1.2.0", "## [1.2.0] - <date>",
 #     "### 1.2.0") to the next heading of that level or a higher one; that part needs the line, and it is what is written;
-#   - in a public repository, notes that hold private text (the privacy gate);
+#   - in a public repository, notes that fail the checks of public text (public_text_check in lib.sh: private text, and
+#     with products.<name>.public_ids = no a row ID; not the neutral words, since notes say a security fix shipped);
 #   - a commit to tag that is not the right one. It is the head of origin/<default branch> after a fetch, and it must be
 #     a full 40-character sha, be the head of <default branch> on origin right now (git ls-remote: a fetch that did not
 #     update origin/<default branch> leaves an older one), and no vX.Y.Z tag on origin may hold it already, whatever its
@@ -190,9 +191,10 @@ if [ -n "$notes" ]; then
 fi
 R=$(repo); b=$(branch)
 need_origin
-[ -z "$notes" ] || [ "$(visibility)" != public ] || private_check "$nf"
+vis=$(visibility)
+[ -z "$notes" ] || public_text_check "" "" "$nf" "the notes" --no-neutral
 # The reasons of --without-check and --without-alerts go into the notes (notes_not_run): the same gate.
-if [ -n "$wo$walerts" ] && [ "$(visibility)" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
+if [ -n "$wo$walerts" ] && [ "$vis" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
 git fetch -q --tags origin
 # alltags: the release and prerelease tags on origin; tags: the release tags (vX.Y.Z), oldest version first.
 alltags=$(git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p')

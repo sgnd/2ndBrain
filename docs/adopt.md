@@ -27,6 +27,8 @@ You run the tools by path, from inside your product repository. The kit is never
 2. **Fill in your organization file.** Copy `$KIT/ORGANIZATION.example.md` to
    `~/.config/2ndbrain/ORGANIZATION.md` (or to the top of a repository you work in). Replace every sample value:
    the author, the repository of each product, `org.notes_dir`, `org.kit_dir`, `org.skills_dir`, and at least one `private.word` row.
+   Put the names of clients and competitors in `private.client` and `private.competitor` rows: they are private words
+   too, in lists of their own.
    This is the only file with data about you. It is git-ignored in this repository; add the name `ORGANIZATION.md`
    to the `.gitignore` of every other repository too. Without it, and without `PRIVATE_WORDS_TEXT`, the privacy
    gate refuses to run: a missing file must not turn the word check off.
@@ -603,6 +605,15 @@ branch:
 | `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
 | `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
 | A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
+| `the branch name holds a row ID` | The branch name is public. Make a new branch without the ID (`start-branch.sh` leaves it out where `public_ids` is `no`) and ship that as a new pull request (below) |
+
+The same checks of public text (row IDs where `public_ids` is `no`, private text with the `private.word`,
+`private.client` and `private.competitor` rows, and words that describe a fault) also run in `post-review.sh` on the
+review and on the live title, branch name and text of the pull request, in `merge-when-green.sh` (and so `land.sh`) on
+the live title and text right before the squash commit is made of them, and in `release.sh` on the notes. A title or
+text edited after `ship.sh` (`gh pr edit`, the web) is refused there: reword it with `gh pr edit`, then run the tool
+again. On a line `Skills read:` the names of skills that exist (a folder with a `SKILL.md` in the kit's `skills/` or in
+`org.skills_dir`) are not read for the fault words; every other word there is.
 
 A new branch for a commit that fails the checks, with `<old>` the branch of the refused pull request:
 

@@ -88,5 +88,65 @@ t "ship: a word in the branch name is refused" 1 "rce" sh "$tools/ship.sh" "read
 t "ship: KIT_NEUTRAL_OK lets the run pass and records why" 0 "neutral words allowed: remote config editor" env KIT_NEUTRAL_OK="remote config editor" sh "$tools/ship.sh" "reader: check a header" "$F/text" --dry-run
 t "ship: in a private repository the words pass" 0 "would push" env KIT_VISIBILITY=private sh "$tools/ship.sh" "reader: fix XSS" "$F/texts" --dry-run
 
+# ---- the checks of public text (public_text_check in lib.sh) at every tool that puts text on a public page
+# Row IDs stay private here, XY is the prefix of another product, and a client and a competitor are named.
+cat >>"$KIT_ORG" <<'EOF'
+| `products.app.public_ids` | no |
+| `products.other.repo` | demo/other |
+| `products.other.prefix` | XY |
+| `private.client.1` | `Zentrix Foods` |
+| `private.competitor.1` | `Quorvane` |
+EOF
+printf 'Closes #9\n\nThe reader checks a header.\n\nSkills read: audit-security, secure-code\n' >"$F/pt"
+git checkout -q -b fix/XY12-reader origin/main; echo p >p.txt; git add p.txt; git commit -q -m "reader: check a header"
+t "public text: ship refuses a row ID in the branch name" 1 "the branch name holds a row ID" sh "$tools/ship.sh" "reader: check a header" "$F/pt" --dry-run
+git checkout -q -b feat/plain-reader
+t "public text: ship passes a skill named for an area on the Skills read line" 0 "would push" sh "$tools/ship.sh" "reader: check a header" "$F/pt" --dry-run
+t "public text: ship refuses a row ID of another product in the title" 1 "the title holds a row ID" sh "$tools/ship.sh" "reader: XY12 header" "$F/pt" --dry-run
+t "public text: ship refuses a client name in the title" 1 "private text" sh "$tools/ship.sh" "reader: header for Zentrix Foods" "$F/pt" --dry-run
+printf 'Closes #9\n\nFaster than Quorvane.\n' >"$F/ptc"
+t "public text: ship refuses a competitor name in the text" 1 "private text" sh "$tools/ship.sh" "reader: check a header" "$F/ptc" --dry-run
+printf 'Closes #9\n\nSkills read: security\n' >"$F/pts"
+t "public text: a fault word alone on the Skills read line is still refused" 1 "describes a fault" sh "$tools/ship.sh" "reader: check a header" "$F/pts" --dry-run
+printf 'Closes #9\n\nSkills read: review-code, path-traversal-in-upload\n' >"$F/ptp"
+t "public text: a hyphenated phrase that names no skill folder on the Skills read line is refused" 1 "path-traversal" sh "$tools/ship.sh" "reader: check a header" "$F/ptp" --dry-run
+t "neutral: a skill folder name on the Skills read line passes check-neutral" 0 - sh "$N" --file "$F/pt"
+t "public text: ship opens the pull request" 0 SHIPPED sh "$tools/ship.sh" "reader: check a header" "$F/pt"
+# shellcheck disable=SC2012  # the stub names its pull requests with plain numbers
+pr=$(ls "$STUB_DIR/pr" | sort -n | tail -1); P=$STUB_DIR/pr/$pr; head=$(git rev-parse HEAD)
+echo "SUCCESS test" >"$STUB_DIR/checks/$head"
+printf 'Verdict: not ready\n\nRead by a second session. The header check needs one more case.\n' >"$F/review"
+t "public text: post-review posts a clean review" 0 REVIEWED sh "$tools/post-review.sh" "$pr" "$F/review"
+printf 'Verdict: not ready\n\nSlower than Quorvane.\n' >"$F/reviewc"
+t "public text: post-review refuses a competitor name in the review" 1 "private text" sh "$tools/post-review.sh" "$pr" "$F/reviewc"
+case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the review says nothing was posted" ;; esac
+t "public text: merge-when-green passes the live text as shipped" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
+# The title edited after ship.sh (gh pr edit or the web): every later tool reads the live one.
+printf 'reader: XY12 follow-up\n' >"$P/title"
+t "public text: post-review refuses a row ID in a live title edited after ship" 1 "the title holds a row ID" sh "$tools/post-review.sh" "$pr" "$F/review"
+case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the live title says nothing was posted" ;; esac
+t "public text: merge-when-green refuses a row ID in the live title, the squash subject" 1 "No merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
+t "public text: land refuses a row ID in the live title" 1 "checks of public text" sh "$tools/land.sh" "$pr" "$head" --dry-run
+printf 'reader: check a header\n' >"$P/title"
+sed '/products.app.visibility/d' "$KIT_ORG" >"$F/org-novis"; : >"$STUB_DIR/repo-view-fails"
+t "public text: an unreadable visibility counts as public" 0 "would squash-merge" env KIT_ORG="$F/org-novis" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
+c=$(printf '%s\n' "$OUT" | grep -c "could not read the visibility")
+if [ "$c" = 1 ]; then ok=$((ok + 1)); else fail "public text: the visibility warning is printed once, not $c times"; fi
+rm -f "${STUB_DIR:?}/repo-view-fails"
+cp "${P:?}/body" "${F:?}/body.keep"; printf 'Closes #9\n\nBuilt for Zentrix Foods.\n' >"$P/body"
+t "public text: merge-when-green refuses a client name in the live text, the squash body" 1 "No merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
+case $OUT in *"private text"*) ok=$((ok + 1)) ;; *) fail "public text: the refusal of the squash body names private text" ;; esac
+cp "${F:?}/body.keep" "${P:?}/body"
+# release.sh: the notes.
+printf 'The reader checks a header (XY12).\n\nRollback: install the release before.\n' >"$F/notes-id"
+t "public text: release refuses a row ID in the notes" 1 "the notes holds a row ID" sh "$tools/release.sh" v0.1.0 "$F/notes-id" --dry-run
+printf 'The reader now reads the Quorvane format.\n\nRollback: install the release before.\n' >"$F/notes-c"
+t "public text: release refuses a competitor name in the notes" 1 "private text" sh "$tools/release.sh" v0.1.0 "$F/notes-c" --dry-run
+printf 'A security fix shipped.\n\nRollback: install the release before.\n' >"$F/notes-w"
+t "public text: release notes that say a security fix shipped pass the notes checks (it stops later, at CI)" 1 "no CI run on main" sh "$tools/release.sh" v0.1.0 "$F/notes-w" --dry-run
+case $OUT in *"describes a fault"*|*"holds a row ID"*|*"private text"*) fail "public text: the notes that say a security fix shipped get no refusal of public text" ;; *) ok=$((ok + 1)) ;; esac
+printf 'A security fix shipped (XY12).\n\nRollback: install the release before.\n' >"$F/notes-wi"
+t "public text: a row ID beside a security fix in the notes is still refused" 1 "the notes holds a row ID" sh "$tools/release.sh" v0.1.0 "$F/notes-wi" --dry-run
+
 echo "neutral: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

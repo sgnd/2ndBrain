@@ -2,7 +2,7 @@
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
-# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run it last).
+# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -36,7 +36,8 @@ mutate() {
            check-neutral.*) KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 ;;
            land-stack.*|plan-batch.*) sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
-              && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
+              && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 \
+              && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
          esac; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
@@ -53,6 +54,7 @@ mutate lib.sh 'while (match(tolower(l), "(^|[ ,;])(" W ")' 'if (match(tolower(l)
 mutate ship.sh '-B "$tb" -t "$title"' '-B "$b" -t "$title"' "ship.sh --base opens the pull request on the default branch"
 mutate check-neutral.sh 'echo "neutral words allowed: $KIT_NEUTRAL_OK"; exit 0' 'exit 0' "an allowed run does not say why"
 mutate check-neutral.sh "tr '[:upper:]' '[:lower:]'" "cat" "a word in capitals is not seen"
+mutate check-neutral.sh '((w in known) ? "" : w)' '""' "a hyphenated phrase that names no skill passes on a Skills read line"
 mutate bug-label.sh 'tolower($1) == n' '$1 == n' "a label named Bug is not seen as the bug label"
 mutate bug-label.sh 'if [ "$fix" = 0 ]; then' 'if false; then' "a label that differs is changed without --fix"
 mutate bug-count.sh 'a >= 0 && a < 7' 'a >= 0 && a <= 7' "the 7 days take in eight dates"
@@ -260,7 +262,7 @@ mutate ship.sh '] || die "the text closes an issue of another repository' '] || 
 mutate ship.sh 'body_issues "$body" "$R" closing)' 'body_issues "$body" "$R")' "an issue named with Refs is closed at land"
 mutate sync-check.sh 'if (tolower(R r) in byissue) hit = 1' 'if (tolower(R r) in byissue) named = named " " byissue[tolower(R r)]' "a Refs raises open-row-merged-pr"
 mutate sync-check.sh 'while (match(t, /[Rr]efs +#' 'while (0 && match(t, /[Rr]efs +#' "a Refs is no link: the pull request names no row"
-mutate ship.sh 'private_names "$title" "$cur"' ':' "titles and branch names are not checked at ship"
+mutate lib.sh '[ $# = 0 ] || private_names' '[ $# = 0 ] || true' "titles and branch names are not checked as public text"
 mutate start-branch.sh 'private_names "$kind/$name"' ':' "a branch name is not checked"
 mutate land.sh '$1 == me &&' '1 &&' "a record by another login is trusted"
 mutate land.sh ']; then echo "issue $i: in another repository, not closed"' ' -a 0 = 1 ]; then echo "issue $i: in another repository, not closed"' "an issue of another repository is closed"
@@ -351,10 +353,16 @@ mutate check-commits.sh 'the privacy gate does not pass on $range:' '' "the priv
 mutate check-kit.sh '[ "$g" -lt 2 ] || hit' 'true || hit' "a private word that is no valid pattern is no hit"
 mutate ship.sh 'if ! ids_public; then' 'if false; then' "a private row ID reaches the public text and the ship record"
 mutate ship.sh '[ -z "$hit" ] || die "the text holds a row ID' 'true || die "the text holds a row ID' "a private row ID in the text passes"
-mutate ship.sh '"$title" | id_lines)' '"" | id_lines)' "a private row ID in the title passes"
-mutate post-review.sh 'if ! ids_public; then' 'if false; then' "a private row ID reaches a public review"
-mutate post-review.sh 'if ! ids_public; then' 'if true; then' "a review is refused for a row ID where row IDs are public"
-mutate post-review.sh '[ -z "$hit" ] || die "the review holds' 'true || die "the review holds' "a private row ID in a review passes"
+mutate lib.sh '[ -z "$_h" ] || die "the title holds' 'true || die "the title holds' "a private row ID in the title passes"
+mutate lib.sh '[ -z "$_h" ] || die "the branch name holds' 'true || die "the branch name holds' "a private row ID in the branch name passes"
+mutate ship.sh 'public_text_check "$title" "$cur" "$body"' ':' "ship does not check the title, branch and text as public text"
+mutate post-review.sh 'public_text_check "$live_title"' ': "$live_title"' "a title edited after ship passes post-review"
+mutate merge-when-green.sh '( public_text_check "$live_title"' '( : "$live_title"' "a title edited after ship reaches the squash commit"
+mutate release.sh '[ -z "$notes" ] || public_text_check' 'true || public_text_check' "release notes are not checked as public text"
+mutate check-private.sh "\"\$real\" | awk -F'\\t' '\$1 ~ /^private\\.(word|client|competitor)" "\"\$real\" | awk -F'\\t' '\$1 ~ /^private\\.(word)" "client and competitor names pass"
+mutate post-review.sh 'public_text_check "" "" "$f" "the review"' ':' "a private row ID reaches a public review"
+mutate lib.sh 'if ! ids_public; then' 'if true; then' "a text is refused for a row ID where row IDs are public"
+mutate lib.sh '[ -z "$_h" ] || die "$_pw holds' 'true || die "$_pw holds' "a private row ID in a review passes"
 mutate lib.sh 'if (tolower(l) ~ /(^|[^a-z])(row|part-of):/) { l = toupper(l); r = up }' 'if (0) { l = toupper(l); r = up }' "a private row ID in another letter case on a Row: line passes"
 mutate lib.sh 'tolower(l) ~ /(^|[^a-z])(row|part-of):/' 'tolower(l) ~ /(row|part-of):/' "arrow: turns on the stricter check of a Row: line"
 mutate lib.sh 'tolower(l) ~ /(^|[^a-z])(row|part-of):/' 'tolower(l) ~ /^(row|part-of):/' "a word Row: after a sign does not turn on the stricter check"
@@ -802,7 +810,7 @@ mutate release.sh '[ -z "$walerts" ] || alerts_without' ':' "--finish publishes 
 mutate release.sh '[ -z "$walerts" ] || printf '"'"' --without-alerts %s'"'"'' 'true || printf '"'"' --without-alerts %s'"'"'' "the command that finishes later leaves out --without-alerts"
 mutate release.sh '[ -z "$walerts" ] || { echo "$usage" >&2; exit 2; }' 'true || { echo "$usage" >&2; exit 2; }' "--without-alerts given twice is taken"
 mutate release.sh 'case $a in '"''"'|*"$tab"*' 'case $a in *"$tab"*' "--without-alerts with no reason is taken"
-mutate release.sh 'if [ -n "$wo$walerts" ] && [ "$(visibility)" = public ]' 'if [ -n "$wo" ] && [ "$(visibility)" = public ]' "a --without-alerts reason is not checked for private text"
+mutate release.sh 'if [ -n "$wo$walerts" ] && [ "$vis" = public ]' 'if [ -n "$wo" ] && [ "$(visibility)" = public ]' "a --without-alerts reason is not checked for private text"
 mutate release.sh '[ -z "$finish" ] || [ -z "$wo$walerts" ] ||' '[ -z "$finish" ] || [ -z "$wo" ] ||' "--without-alerts is taken with --finish and release_entry tool"
 mutate land.sh 'alerts_line "$T/alerts"' ': "$T/alerts"' "land.sh prints no line of the alerts"
 mutate sync-check.sh 'alerts=$(alerts_line "$T/alerts"); echo "$alerts"' 'alerts=$(alerts_line "$T/alerts")' "sync-check.sh prints no line of the alerts"

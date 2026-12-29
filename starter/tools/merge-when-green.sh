@@ -39,6 +39,8 @@
 # --wait does all of it but the merge: it waits for green, runs again what never got a runner, posts nothing and ends
 # "green: ..." (land.sh waits so before it reads the reviews).
 # It refuses: a short sha; a base that is not the default branch; a draft; a head that moved away from <sha>; no checks.
+# In a public repository the live title, branch name and text are checked as public text right before the merge
+# (public_text_check in lib.sh), also on --dry-run and --wait: the squash commit is made of them.
 # products.<name>.neutral_squash = yes (default no) makes the squash commit neutral, for a public repository whose
 # pull request text should not enter the history: the subject is the title and the number ("<title> (#<n>)"), the
 # body is empty. Not set: GitHub's own text.
@@ -246,6 +248,18 @@ else
   [ -n "$reqs" ] || say "only $pass passing checks are needed (min_checks $min): name the required checks on GitHub (rules or branch protection of $b), or set products.$(product).required_checks to the names of the checks that must pass"
   passed="$pass checks passed${without:+, and without: $without}"
 fi
+# The squash commit is made of the live title (and the text, unless neutral_squash): it is checked as public text right
+# before the merge (public_text_check in lib.sh), so an edit made after ship.sh never reaches main unchecked.
+live_title=
+if [ "$(visibility)" = public ]; then
+  live_title=$(field title)
+  # The same words as the walk check (walk_needed in lib.sh), so a branch that cannot be read reads alike in land.sh.
+  live_branch=$(gh_read pr view "$pr" -R "$R" --json headRefName -q .headRefName) || live_branch=
+  [ -n "$live_branch" ] || die "cannot read the branch of the pull request $pr for the checks of public text: try again. No merge"
+  gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: try again. No merge"
+  ( public_text_check "$live_title" "$live_branch" "$T/body" "the text of pull request $pr" ) ||
+    die "the title, branch or text of pull request $pr fails the checks of public text above (edited after ship.sh?): reword it with gh pr edit, then land again. No merge"
+fi
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($passed)"; exit 0; fi
 if [ "$wait_only" = 1 ]; then echo "green: $R#$pr at $sha ($passed)"; exit 0; fi
 # The record of the checks passed without comes before the merge call, so no merge happens without it.
@@ -256,7 +270,8 @@ fi
 # A merge call that fails is read back (the state) before it is made again, three calls in all (write_sure in lib.sh).
 merged() { [ "$(kit_gh pr view "$pr" -R "$R" --json state -q .state 2>/dev/null)" = MERGED ]; }
 if [ "$neutral" = yes ]; then
-  ttl=$(field title)
+  # The title checked above (a public repository), so the subject is the text that passed; else read it here.
+  ttl=${live_title:-$(field title)}
   write_sure merged kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" --subject "$ttl (#$pr)" --body "" >/dev/null 2>&1 || true
 else
   write_sure merged kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true
