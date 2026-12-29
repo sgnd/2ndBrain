@@ -250,6 +250,7 @@ else
 fi
 # The squash commit is made of the live title (and the text, unless neutral_squash): it is checked as public text right
 # before the merge (public_text_check in lib.sh), so an edit made after ship.sh never reaches main unchecked.
+live_title=
 if [ "$(visibility)" = public ]; then
   live_title=$(field title); live_branch=$(field headRefName)
   gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: try again. No merge"
@@ -266,7 +267,8 @@ fi
 # A merge call that fails is read back (the state) before it is made again, three calls in all (write_sure in lib.sh).
 merged() { [ "$(kit_gh pr view "$pr" -R "$R" --json state -q .state 2>/dev/null)" = MERGED ]; }
 if [ "$neutral" = yes ]; then
-  ttl=$(field title)
+  # The title checked above (a public repository), so the subject is the text that passed; else read it here.
+  ttl=${live_title:-$(field title)}
   write_sure merged kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" --subject "$ttl (#$pr)" --body "" >/dev/null 2>&1 || true
 else
   write_sure merged kit_gh pr merge "$pr" -R "$R" --squash --match-head-commit "$sha" >/dev/null 2>&1 || true

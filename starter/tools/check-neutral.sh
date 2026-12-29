@@ -9,7 +9,8 @@
 #   security  vulnerab*  exploit*  CVE-<number>  inject*  XSS  CSRF  SSRF  RCE  bypass*  privilege escalation
 #   path traversal  overflow*  leak*  unauthori*  auth bypass  sandbox escape  secret exposed
 # Each hit is printed as "<where>:<line>: <word>"; a commit is named by its short hash.
-# On a line "Skills read: <names>" the skill names (words joined by "-") are skipped, so a skill named for an area passes.
+# On a line "Skills read: <names>" the names of skills that exist (a folder with a SKILL.md in the kit's skills/ or in
+# org.skills_dir) are skipped, so a skill named for an area passes; every other word there is read.
 # A false positive (a CSS "overflow", a "leak" in a test of memory use): set KIT_NEUTRAL_OK=<reason> for that one run.
 # The gate then passes, and prints "neutral words allowed: <reason>" with the hits, so the run log says why.
 # Reads only. Needs: git, grep, sed, tr. Exit: 0 clean (or allowed), 1 a word found, 2 usage error.
@@ -18,11 +19,25 @@ words='security|vulnerab[[:alnum:]]*|exploit[[:alnum:]]*|cve-[0-9]+(-[0-9]+)*|in
 usage() { echo "usage: sh check-neutral.sh [--name <text> ...] [--file <path> ...] [--commits <range>]" >&2; exit 2; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-neutral.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 : >"$T/hits"
-# scan <where> <file>: one line per hit, in lower case. On a line "Skills read: <names>" the skill names (words joined
-# by "-", such as audit-security) are not read: a name is no description of a fault. A word standing alone there is.
+# skills: the names of the skills that exist: the folders with a SKILL.md in the kit's own skills/ and in
+# org.skills_dir of the organization file (when it can be read). Only these names are skipped on a Skills read line.
+here=$(cd "$(dirname "$0")" && pwd)
+sdirs="$here/../../skills $( (. "$here/lib.sh"; org org.skills_dir "") 2>/dev/null || true)"
+skills=
+for sd in $sdirs; do
+  [ -d "$sd" ] || continue
+  for sk in "$sd"/*/SKILL.md; do [ -f "$sk" ] || continue; sk=${sk%/SKILL.md}; skills="$skills ${sk##*/}"; done
+done
+skills=$(printf '%s' "$skills" | tr 'A-Z' 'a-z')
+# scan <where> <file>: one line per hit, in lower case. On a line "Skills read: <names>" a word that names a skill that
+# exists (skills above, such as audit-security) is not read: a name is no description of a fault. Any other word is,
+# also one joined by "-" that no skill folder holds.
 scan() {
-  tr '[:upper:]' '[:lower:]' <"$2" | awk '/^[[:blank:]*_]*skills read[*_]*:/ { i = index($0, ":"); r = substr($0, i + 1)
-      gsub(/[a-z0-9]+(-[a-z0-9]+)+/, "", r); $0 = substr($0, 1, i) r } { print }' | grep -noE "(^|[^[:alnum:]])($words)([^[:alnum:]]|\$)" |
+  tr '[:upper:]' '[:lower:]' <"$2" | awk -v sk="$skills" 'BEGIN { n = split(sk, a, " "); for (k = 1; k <= n; k++) known[a[k]] = 1 }
+    /^[[:blank:]*_]*skills read[*_]*:/ { i = index($0, ":"); r = substr($0, i + 1); o = ""
+      while (match(r, /[a-z0-9]+(-[a-z0-9]+)+/)) { w = substr(r, RSTART, RLENGTH)
+        o = o substr(r, 1, RSTART - 1) ((w in known) ? "" : w); r = substr(r, RSTART + RLENGTH) }
+      $0 = substr($0, 1, i) o r } { print }' | grep -noE "(^|[^[:alnum:]])($words)([^[:alnum:]]|\$)" |
     sed -E "s/^([0-9]+):[^[:alnum:]]?/$1:\\1: /; s/[^[:alnum:]]\$//" >>"$T/hits" || true
 }
 n=0

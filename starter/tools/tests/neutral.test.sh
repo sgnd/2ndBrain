@@ -108,6 +108,9 @@ printf 'Closes #9\n\nFaster than Quorvane.\n' >"$F/ptc"
 t "public text: ship refuses a competitor name in the text" 1 "private text" sh "$tools/ship.sh" "reader: check a header" "$F/ptc" --dry-run
 printf 'Closes #9\n\nSkills read: security\n' >"$F/pts"
 t "public text: a fault word alone on the Skills read line is still refused" 1 "describes a fault" sh "$tools/ship.sh" "reader: check a header" "$F/pts" --dry-run
+printf 'Closes #9\n\nSkills read: review-code, path-traversal-in-upload\n' >"$F/ptp"
+t "public text: a hyphenated phrase that names no skill folder on the Skills read line is refused" 1 "path-traversal" sh "$tools/ship.sh" "reader: check a header" "$F/ptp" --dry-run
+t "neutral: a skill folder name on the Skills read line passes check-neutral" 0 - sh "$N" --file "$F/pt"
 t "public text: ship opens the pull request" 0 SHIPPED sh "$tools/ship.sh" "reader: check a header" "$F/pt"
 pr=$(ls "$STUB_DIR/pr" | sort -n | tail -1); P=$STUB_DIR/pr/$pr; head=$(git rev-parse HEAD)
 echo "SUCCESS test" >"$STUB_DIR/checks/$head"
@@ -115,13 +118,20 @@ printf 'Verdict: not ready\n\nRead by a second session. The header check needs o
 t "public text: post-review posts a clean review" 0 REVIEWED sh "$tools/post-review.sh" "$pr" "$F/review"
 printf 'Verdict: not ready\n\nSlower than Quorvane.\n' >"$F/reviewc"
 t "public text: post-review refuses a competitor name in the review" 1 "private text" sh "$tools/post-review.sh" "$pr" "$F/reviewc"
+case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the review says nothing was posted" ;; esac
 t "public text: merge-when-green passes the live text as shipped" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
 # The title edited after ship.sh (gh pr edit or the web): every later tool reads the live one.
 printf 'reader: XY12 follow-up\n' >"$P/title"
 t "public text: post-review refuses a row ID in a live title edited after ship" 1 "the title holds a row ID" sh "$tools/post-review.sh" "$pr" "$F/review"
+case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the live title says nothing was posted" ;; esac
 t "public text: merge-when-green refuses a row ID in the live title, the squash subject" 1 "No merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
 t "public text: land refuses a row ID in the live title" 1 "checks of public text" sh "$tools/land.sh" "$pr" "$head" --dry-run
 printf 'reader: check a header\n' >"$P/title"
+sed '/products.app.visibility/d' "$KIT_ORG" >"$F/org-novis"; : >"$STUB_DIR/repo-view-fails"
+t "public text: an unreadable visibility counts as public" 0 "would squash-merge" env KIT_ORG="$F/org-novis" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
+c=$(printf '%s\n' "$OUT" | grep -c "could not read the visibility")
+[ "$c" = 1 ] && ok=$((ok + 1)) || fail "public text: the visibility warning is printed once, not $c times"
+rm -f "${STUB_DIR:?}/repo-view-fails"
 cp "${P:?}/body" "${F:?}/body.keep"; printf 'Closes #9\n\nBuilt for Zentrix Foods.\n' >"$P/body"
 t "public text: merge-when-green refuses a client name in the live text, the squash body" 1 "No merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
 case $OUT in *"private text"*) ok=$((ok + 1)) ;; *) fail "public text: the refusal of the squash body names private text" ;; esac

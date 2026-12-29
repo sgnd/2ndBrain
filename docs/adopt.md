@@ -612,8 +612,8 @@ The same checks of public text (row IDs where `public_ids` is `no`, private text
 review and on the live title, branch name and text of the pull request, in `merge-when-green.sh` (and so `land.sh`) on
 the live title and text right before the squash commit is made of them, and in `release.sh` on the notes. A title or
 text edited after `ship.sh` (`gh pr edit`, the web) is refused there: reword it with `gh pr edit`, then run the tool
-again. On a line `Skills read:` the skill names (words joined by `-`, such as a skill named for an area) are not read
-for the fault words.
+again. On a line `Skills read:` the names of skills that exist (a folder with a `SKILL.md` in the kit's `skills/` or in
+`org.skills_dir`) are not read for the fault words; every other word there is.
 
 A new branch for a commit that fails the checks, with `<old>` the branch of the refused pull request:
 

@@ -191,9 +191,10 @@ if [ -n "$notes" ]; then
 fi
 R=$(repo); b=$(branch)
 need_origin
+vis=$(visibility)
 [ -z "$notes" ] || public_text_check "" "" "$nf" "the notes" --no-neutral
 # The reasons of --without-check and --without-alerts go into the notes (notes_not_run): the same gate.
-if [ -n "$wo$walerts" ] && [ "$(visibility)" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
+if [ -n "$wo$walerts" ] && [ "$vis" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
 git fetch -q --tags origin
 # alltags: the release and prerelease tags on origin; tags: the release tags (vX.Y.Z), oldest version first.
 alltags=$(git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p')

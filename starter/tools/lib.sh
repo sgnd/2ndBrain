@@ -758,7 +758,9 @@ private_check() { sh "$kit_dir/check-private.sh" --no-files --file "$@" >/dev/nu
 # Prints nothing when the text passes or the repository is not public; else stops the tool with the reason.
 public_text_check() {
   _pt=$1; _pb=$2; _pf=$3; _pw=${4:-the text}; _pn=${5:-}
-  [ "$(visibility)" = public ] || return 0
+  # visibility_raw, not visibility: the tool that calls this reads visibility once before, so "could not read the
+  # visibility" is said once per run.
+  case $(visibility_raw) in public|unknown) ;; *) return 0 ;; esac
   if ! ids_public; then
     _why="row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue"
     if [ -n "$_pt" ]; then _h=$(printf '%s\n' "$_pt" | id_lines) || exit 1; [ -z "$_h" ] || die "the title holds a row ID, and $_why"; fi

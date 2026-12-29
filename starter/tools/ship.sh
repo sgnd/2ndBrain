@@ -168,8 +168,9 @@ fi
 why=$(skills_check "$body") || die "$why"
 # The checks of public text on the title, the branch name and the text (public_text_check in lib.sh), then the words of
 # the commit messages.
+vis=$(visibility)
 public_text_check "$title" "$cur" "$body"
-if [ "$(visibility)" = public ]; then
+if [ "$vis" = public ]; then
   sh "$kit_dir/check-neutral.sh" --commits "origin/$tb..HEAD" >&2 ||
     die "a word that describes a fault would be public: see the lines above"
 fi
