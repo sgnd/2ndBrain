@@ -727,7 +727,7 @@ soak "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-08 blue $S pas
 t "release: a run dated after today does not count" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 soak "2026-12-04 blue $S pass" "2026-12-05 blue $S pass" "2026-12-06 blue $S pass" "2026-12-05 red $S pass" "2026-12-06 red $S pass" "2026-12-07 red $S pass"
 t "release: a run before the window does not count" 1 "blue: 2 of 3 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
-rm "$F/notes/soak.md"
+rm "${F:?}/notes/soak.md"
 t "release: a soak with no evidence log refuses" 1 "no soak evidence log at $F/notes/soak.md" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 printf '| `products.app.soak_days` | 0 |\n' >>"$KIT_ORG"
 t "release: soak_days 0 is refused" 1 "soak_days is a whole number of days from 1 to 999, not 0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
