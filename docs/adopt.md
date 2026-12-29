@@ -564,6 +564,39 @@ While the first number is 0, the kit is young: a change of the kind in the major
 read the changelog of every minor version before you take it. A major release, and `1.0.0` itself, is made only when
 the maintainer has said yes to that version, and the kit's own `release.sh` refuses it without that (`KIT_MAJOR_YES`).
 
+## Pushes to a public repository
+
+A plain `git push` checks nothing. In a public repository every push goes through the kit, and work that is not
+ready, or may not be public yet, goes to a private archive.
+
+| What | How |
+|---|---|
+| Install the guard | `sh $KIT/tools/install-hooks.sh` in each clone of a public repository. `start-branch.sh` runs it too. One install covers every worktree of the clone. A `pre-push` hook that was there is kept as `pre-push.kit-chained` and still runs. |
+| Push a branch | `ship.sh`. It runs `check-public-push.sh` on every commit of the branch first, then pushes with the marker `KIT_PUSH=1`. |
+| Push a tag | `release.sh`, also with the marker. |
+| Keep work that is not ready | `sh $KIT/tools/archive-push.sh [<branch>]`. From a public repository it goes to `archive.repo` (which must be private, as GitHub says) as `refs/archive/<owner>-<repo>/<branch>`; from a private one to that repository as `refs/archive/<date>/<branch>`. It never pushes a branch, and it reads the ref back after the push. |
+| Find what got past | `sh $KIT/tools/privacy-sweep.sh <owner/repo> --unshipped`, daily. |
+
+The hook refuses, on a remote that GitHub calls public (or whose visibility it cannot read):
+
+- any `archive/` branch or tag and any ref under `refs/archive/`, with or without the marker;
+- any push without `KIT_PUSH=1`. A deletion passes: it publishes nothing.
+
+`check-public-push.sh` refuses, in the commit messages, the added lines and the file paths of the branch: a folder of
+your workspace (a file under `raw-archive/`, `org.notes_dir`, the folder of each `products.<name>.list` with `notes/` or `work/` in
+front, and the `private.path.*` rows); a row ID where `public_ids` is no; private text (`check-private.sh`); and a file
+whose content or path is a file of one of the `private.repo.*` repositories, read with `gh` once per run. A private
+tree that cannot be read whole refuses: the check fails closed. A match by path alone passes with
+`KIT_FOREIGN_OK="<reason>"`; a match by content never does.
+
+How a push is known as the kit's: the marker only tells the hook. Afterwards, the ship record that `ship.sh` posts on
+the pull request (`kit-ship: head=<commit> ...`) is the mark. `privacy-sweep.sh --unshipped` lists every branch but the
+default one whose head has no such record on a pull request of that branch.
+
+What the guard cannot do: `git push --no-verify` skips every hook, and anyone can set `KIT_PUSH=1` by hand. A record is
+a comment anyone who can comment may write. The hook stops a slip, not someone who means harm, so the daily sweep is
+the backstop. The content check compares only with the default branch of each private repository.
+
 ## Batches and stacks
 
 The rule, as one place can hold it:

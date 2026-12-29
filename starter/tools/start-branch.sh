@@ -7,6 +7,7 @@
 # The main checkout stays on the default branch. It refuses when origin is another GitHub repository than the product's.
 # It warns, and goes on, when the disk that holds the checkout has less than org.min_free_gb free (df -k; default 15,
 # 0 never warns): merged worktrees fill a disk, and sync-check.sh lists them. KIT_FREE_KB stands in for df in tests.
+# In a public repository it installs the pre-push hook (install-hooks.sh), and warns, going on, when that fails.
 # Exit: 0 made, 1 failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -25,7 +26,8 @@ rows | awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }' || die "row $
 if ids_public; then name="$id-$slug"; else name=$slug; fi
 b=$(branch)
 need_origin
-[ "$(visibility)" != public ] || private_names "$kind/$name"
+vis=$(visibility)
+[ "$vis" != public ] || private_names "$kind/$name"
 top=$(git rev-parse --show-toplevel)
 # free_warn <folder>: the warning about free space on the disk of that folder. A warning only: it never stops the tool.
 free_warn() {
@@ -43,3 +45,7 @@ free_warn "$(dirname "$top")"
 git fetch -q origin
 run git worktree add -q -b "$kind/$name" "$(dirname "$top")/wt-$name" "origin/$b"
 [ "$dry" = 1 ] || say "branch $kind/$name in $(dirname "$top")/wt-$name, from origin/$b"
+# The pre-push hook of a public repository (install-hooks.sh); one install covers every worktree of the checkout.
+if [ "$dry" != 1 ] && [ "$vis" = public ]; then
+  sh "$kit_dir/install-hooks.sh" >/dev/null || echo "$kit_name: warning: the pre-push hook is not installed: run sh $kit_dir/install-hooks.sh" >&2
+fi

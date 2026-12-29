@@ -614,7 +614,7 @@ mutate release.sh '[ "$target" = "$live" ] || die' 'true || die' "a copy of main
 mutate release.sh '[ -z "$held" ] || die' 'true || die' "a tag goes backwards"
 mutate release.sh 'if [ "$got" != "$target" ]; then' 'if false; then' "a tag that names another commit is pushed"
 mutate release.sh 'if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then' 'if false; then' "a tag made by hand here is not noticed"
-mutate release.sh 'write_sure pushed git push' 'git push' "a tag push that timed out after it took place stops the release"
+mutate release.sh 'write_sure pushed env KIT_PUSH=1 git push' 'env KIT_PUSH=1 git push' "a tag push that timed out after it took place stops the release"
 mutate release.sh 'write_sure entry kit_gh release create' 'kit_gh release create' "a release entry that timed out after it was written is reported as failed"
 mutate lib.sh 'read_again "$_wd" && return 0' 'false && return 0' "a write that took place before its time-out is made again"
 mutate lib.sh '[ "$_wn" -lt 3 ] || return 1' '[ "$_wn" -lt 1 ] || return 1' "a write that fails is not made again"

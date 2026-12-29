@@ -389,6 +389,21 @@ visibility() {
   else printf '%s\n' "$_v"; fi
 }
 
+# repo_visibility <owner/repo>: public, private or internal, for any repository, as GitHub says it. The organization
+# file can only make it stricter: a products.<name>.visibility of public for the product with that repo row counts as
+# public whatever GitHub says. When GitHub cannot be read it says so and counts as public. KIT_VISIBILITY plays no part:
+# the push guards (pre-push.sh, archive-push.sh, install-hooks.sh) take no word from the environment for it.
+repo_visibility() {
+  _rl=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  _rk=$(org_all | awk -F'\t' -v want="$_rl" '$1 ~ /^products\.[^.]+\.repo$/ && tolower($2) == want { split($1, a, "."); print a[2]; exit }')
+  if [ -n "$_rk" ] && [ "$(org "products.$_rk.visibility" "" | tr '[:upper:]' '[:lower:]')" = public ]; then echo public; return 0; fi
+  _rv=$(kit_gh repo view "$1" --json visibility -q .visibility 2>/dev/null | tr '[:upper:]' '[:lower:]') || _rv=
+  case $_rv in
+    public|private|internal) printf '%s\n' "$_rv" ;;
+    *) echo "$kit_name: could not read the visibility of $1 from GitHub: treated as public" >&2; echo public ;;
+  esac
+}
+
 # ids_public: yes when the row IDs of this product may appear on its public pages (products.<name>.public_ids).
 # An unreadable visibility counts as public with private IDs: the strict side on both counts.
 ids_public() {

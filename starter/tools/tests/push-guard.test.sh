@@ -1,0 +1,154 @@
+#!/bin/sh
+# push-guard.test.sh: pre-push.sh, install-hooks.sh, check-public-push.sh and archive-push.sh against local bare
+# repositories and gh-stub.sh. The bare repositories sit in a folder named github.com, so an address there reads as a
+# GitHub one (owner/name) while every push stays on this disk. Nothing is published, and the real gh is never called.
+# Usage: sh starter/tools/tests/push-guard.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
+# Needs: git, awk, sed, jq. Ends with "push-guard: N cases as expected, M not". Exit 0 when every case went as expected.
+# shellcheck disable=SC2016  # the sh -c scripts read their own arguments
+set -u
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-push-guard.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
+unset PRIVATE_WORDS_TEXT KIT_VISIBILITY KIT_PUSH KIT_FOREIGN_OK
+ok=0; bad=0; OUT=
+fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
+# t <name> <want exit> <want text or -> <command ...>
+t() {
+  name=$1; want=$2; text=$3; shift 3
+  OUT=$("$@" 2>&1); rc=$?
+  has=0; case $OUT in *"$text"*) has=1 ;; esac
+  if [ "$rc" = "$want" ] && { [ "$text" = - ] || [ "$has" = 1 ]; }; then ok=$((ok + 1))
+  else fail "$name (exit $rc, wanted $want, text \"$text\")"; printf '%s\n' "$OUT" | sed 's/^/    /'; fi
+}
+# same <name> <got> <want>
+same() { if [ "$2" = "$3" ]; then ok=$((ok + 1)); else fail "$1 (got \"$2\", wanted \"$3\")"; fi; }
+
+F=$T/f; H=$F/github.com/demo; S=$F/stub; mkdir -p "$H" "$S/trees/demo" "$S/visibility-of/demo" "$F/notes/personal/alpha/planned-work" || exit 1
+export KIT_ORG="$F/ORGANIZATION.md" KIT_PRODUCT=app KIT_GH="$here/gh-stub.sh" STUB_DIR="$S" STUB_REPO=demo/app STUB_BARE="$H/app.git" KIT_READ_WAIT=0 KIT_DATE=2026-12-07
+cat >"$KIT_ORG" <<EOF
+| Key | Value |
+|---|---|
+| \`org.author\` | Jane Example <jane@example.com> |
+| \`org.notes_dir\` | $F/notes |
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | personal/alpha/planned-work/index.md |
+| \`products.app.prefix\` | XY |
+| \`products.app.public_ids\` | no |
+| \`private.word.1\` | Fabrikam |
+| \`private.repo.1\` | demo/secret |
+| \`archive.repo\` | demo/archive |
+EOF
+printf '| ID | Status |\n|---|---|\n| XY1 | open |\n' >"$F/notes/personal/alpha/planned-work/index.md"
+echo PUBLIC >"$S/visibility-of/demo/app"; echo PRIVATE >"$S/visibility-of/demo/archive"; echo PRIVATE >"$S/visibility-of/demo/secret"
+for r in app archive secret; do git init -q --bare "$H/$r.git" || exit 1; done
+W=$F/w; git init -q -b main "$W" || exit 1; cd "$W" || exit 1
+git remote add origin "$H/app.git"
+echo one >a.txt; git add a.txt; git commit -qm "docs: first"; git push -q origin main
+main=$(git rev-parse HEAD)
+P="$tools/pre-push.sh"
+zero=0000000000000000000000000000000000000000
+
+# ---- pre-push.sh: what Git hands the hook, one line a ref.
+t "hook: an archive branch on a public remote is refused, also with the marker" 1 "archive-push.sh" \
+  env KIT_PUSH=1 sh -c 'printf "refs/heads/archive/x %s refs/heads/archive/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
+case $OUT in *"demo/archive under refs/archive/<owner>-<repo>/<branch>"*) ok=$((ok + 1)) ;; *) fail "hook: the refusal names the archive repository and the ref form" ;; esac
+t "hook: a ref under refs/archive/ on a public remote is refused" 1 "archive name" \
+  env KIT_PUSH=1 sh -c 'printf "HEAD %s refs/archive/2026-12-07/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
+t "hook: a push without the marker is refused on a public remote" 1 "did not come through the kit" \
+  sh -c 'printf "refs/heads/feat/x %s refs/heads/feat/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
+t "hook: a push with the marker passes" 0 - \
+  env KIT_PUSH=1 sh -c 'printf "refs/heads/feat/x %s refs/heads/feat/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
+t "hook: a deletion passes without the marker" 0 - \
+  sh -c 'printf "(delete) %s refs/heads/archive/x %s\n" "$2" "$1" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
+t "hook: a private remote needs no marker" 0 - \
+  sh -c 'printf "refs/heads/archive/x %s refs/heads/archive/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/secret.git"
+: >"$S/repo-view-fails"
+t "hook: a visibility GitHub does not answer counts as public" 1 "did not come through the kit" \
+  sh -c 'printf "refs/heads/feat/x %s refs/heads/feat/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/secret.git"
+rm "${S:?}/repo-view-fails"
+
+# ---- install-hooks.sh: keeps an earlier hook, and a real git push goes through the installed one.
+printf '#!/bin/sh\necho earlier hook ran >&2\n[ ! -e "%s/earlier-says-no" ]\n' "$F" >.git/hooks/pre-push; chmod +x .git/hooks/pre-push
+t "install: installs in a public checkout and keeps the earlier hook" 0 "kept the earlier pre-push hook" sh "$tools/install-hooks.sh"
+same "install: the earlier hook is kept as pre-push.kit-chained" "$(grep -c 'earlier hook ran' .git/hooks/pre-push.kit-chained)" 1
+t "install: run again, it rewrites its own hook and keeps the chained one" 0 "installed the pre-push hook" sh "$tools/install-hooks.sh"
+git checkout -q -b feat/x; echo two >b.txt; git add b.txt; git commit -qm "docs: second"
+t "install: a plain git push is refused by the installed hook" 1 "did not come through the kit" git push -q origin feat/x
+t "install: a push with the marker runs the earlier hook too" 0 "earlier hook ran" env KIT_PUSH=1 git push -q origin feat/x
+: >"$F/earlier-says-no"
+t "install: the earlier hook's refusal is a refusal" 1 "refused by the earlier pre-push hook" env KIT_PUSH=1 git push -q origin HEAD:refs/heads/feat/y
+rm "${F:?}/earlier-says-no"
+t "install: an archive branch is refused by the installed hook, also with the marker" 1 "archive name" env KIT_PUSH=1 git push -q origin feat/x:refs/heads/archive/feat-x
+same "install: nothing named archive reached the public remote" "$(git --git-dir="$H/app.git" for-each-ref --format='%(refname)' refs/heads/archive refs/archive | wc -l | tr -d ' ')" 0
+git checkout -q main
+P2=$F/p; git clone -q "$H/secret.git" "$P2" 2>/dev/null
+t "install: a private checkout gets no hook" 0 "no hook needed" sh -c 'cd "$1" && sh "$2/install-hooks.sh"' _ "$P2" "$tools"
+if [ -e "$P2/.git/hooks/pre-push" ]; then fail "install: no hook file in a private checkout"; else ok=$((ok + 1)); fi
+
+# ---- check-public-push.sh: the commits of a branch, against the organization file and the private trees.
+commit() { git checkout -q -B "$1" main; shift; while [ $# -gt 1 ]; do mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; git add "$1"; shift 2; done; git commit -qm "${1:-docs: add}"; }
+C="$tools/check-public-push.sh"
+echo '{"truncated": false, "tree": [{"path": "src/inner.go", "type": "blob", "sha": "1111111111111111111111111111111111111111"}, {"path": "lib/kept.txt", "type": "blob", "sha": "'"$(printf 'private body\n' | git hash-object --stdin)"'"}, {"path": "README.md", "type": "blob", "sha": "2222222222222222222222222222222222222222"}]}' >"$S/trees/demo/secret"
+commit t/clean docs/guide.md "plain words; the folder raw-archive/ stays ignored" README.md "readme" "docs: add a guide"
+t "content: clean commits pass, the bare raw-archive/ folder name included" 0 - sh "$C" main..HEAD
+commit t/path src/inner.go "package inner" "docs: add inner"
+t "content: a file found by path in a private repository is refused" 1 "a file of that path is in the private repository demo/secret" sh "$C" main..HEAD
+t "content: KIT_FOREIGN_OK passes a path match and says so" 0 "KIT_FOREIGN_OK=only the name" env KIT_FOREIGN_OK="only the name" sh "$C" main..HEAD
+commit t/hash copy/y.txt "private body" "docs: add a copy"
+t "content: a file found by content in a private repository is refused" 1 "its content is a file of the private repository demo/secret" sh "$C" main..HEAD
+t "content: KIT_FOREIGN_OK does not pass a content match" 1 "its content is a file" env KIT_FOREIGN_OK="looks alike" sh "$C" main..HEAD
+commit t/brain docs/where.md "kept in notes/personal/alpha/2026-12-01-plan.md" "docs: say where"
+t "content: a workspace path in an added line is refused" 1 "workspace path in an added line of docs/where.md" sh "$C" main..HEAD
+commit t/raw "raw-archive"/log.txt "x" "docs: add a log"
+t "content: a raw-archive path is refused" 1 "workspace path in the file path raw-archive" sh "$C" main..HEAD
+commit t/id docs/b.md "plain" "docs: tidy XY1 words"
+t "content: a row ID in a commit message is refused" 1 "row ID in a commit message" sh "$C" main..HEAD
+commit t/idline docs/c.md "see XY1 for more" "docs: add c"
+t "content: a row ID in an added line is refused" 1 "row ID in an added line of docs/c.md" sh "$C" main..HEAD
+commit t/word docs/d.md "made for Fabrikam" "docs: add d"
+t "content: a private word in a changed file is refused" 1 "private text" sh "$C" main..HEAD
+git checkout -q t/clean
+mkdir -p "$S/trees-fail/demo"; : >"$S/trees-fail/demo/secret"
+t "content: a private tree that cannot be read refuses (fails closed)" 1 "fails closed" sh "$C" main..HEAD
+rm "${S:?}/trees-fail/demo/secret"
+echo '{"truncated": true, "tree": []}' >"$S/trees/demo/secret.cut"; cp "$S/trees/demo/secret" "${S:?}/trees/demo/secret.full"; cp "$S/trees/demo/secret.cut" "${S:?}/trees/demo/secret"
+t "content: a private tree GitHub cuts short refuses" 1 "cut the file list" sh "$C" main..HEAD
+cp "$S/trees/demo/secret.full" "${S:?}/trees/demo/secret"
+git checkout -q main
+
+# ---- ship.sh runs the content check before its push.
+git checkout -q t/hash
+printf 'docs: add a copy\n\nRow: none, a test of the guard\n' >"$F/text"
+t "ship: a foreign file stops ship.sh before its push" 1 "its content is a file of the private repository" sh "$tools/ship.sh" "docs: add a copy" "$F/text" --dry-run
+git checkout -q -B archive/old main; echo z >z.txt; git add z.txt; git commit -qm "docs: old work"
+t "ship: an archive branch is refused in a public repository" 1 "archive name" sh "$tools/ship.sh" "docs: old work" "$F/text" --dry-run
+git checkout -q main
+
+# ---- archive-push.sh.
+A="$tools/archive-push.sh"
+git checkout -q -B feat/rest main; echo w >w.txt; git add w.txt; git commit -qm "docs: work in progress"; wip=$(git rev-parse HEAD)
+t "archive: a dry run of a public checkout names the archive ref" 0 "$wip:refs/archive/demo-app/feat/rest to demo/archive (private)" sh "$A" --dry-run
+t "archive: a public checkout pushes to the private archive repository" 0 "archived feat/rest" sh "$A"
+same "archive: the ref is refs/archive/<owner>-<repo>/<branch> in the archive repository" "$(git --git-dir="$H/archive.git" rev-parse -q --verify refs/archive/demo-app/feat/rest)" "$wip"
+same "archive: the archive repository has no branch" "$(git --git-dir="$H/archive.git" for-each-ref --format=x refs/heads | wc -l | tr -d ' ')" 0
+same "archive: the public repository got nothing" "$(git --git-dir="$H/app.git" for-each-ref --format='%(refname)' refs/archive 'refs/heads/feat/rest' | wc -l | tr -d ' ')" 0
+echo PUBLIC >"$S/visibility-of/demo/archive"
+t "archive: a public archive repository is refused" 1 "is public, not private: nothing pushed" sh "$A" feat/x
+rm "${S:?}/visibility-of/demo/archive"; : >"$S/repo-view-fails"
+t "archive: an archive repository whose visibility cannot be read is refused" 1 "not private: nothing pushed" sh "$A" feat/x
+rm "${S:?}/repo-view-fails"; echo PRIVATE >"$S/visibility-of/demo/archive"
+git -C "$P2" checkout -q -b feat/p 2>/dev/null; echo p >"$P2/p.txt"; git -C "$P2" add p.txt; git -C "$P2" commit -qm "docs: private work"
+t "archive: a private checkout pushes to its own refs/archive/<date>/<branch>" 0 "refs/archive/2026-12-07/feat/p in demo/secret (private)" sh -c 'cd "$1" && sh "$2"' _ "$P2" "$A"
+same "archive: the dated ref holds the branch head" "$(git --git-dir="$H/secret.git" rev-parse -q --verify refs/archive/2026-12-07/feat/p)" "$(git -C "$P2" rev-parse HEAD)"
+# The read-back: a push the remote did not keep is said loudly.
+GS=$F/gitbin; mkdir -p "$GS"; printf '#!/bin/sh\nexec sh "%s/git-stub.sh" "$@"\n' "$here" >"$GS/git"; chmod 755 "$GS/git"
+: >"$S/git-ls-remote-empty"
+t "archive: a ref that does not read back as the pushed commit fails loudly" 1 "PUSH NOT CONFIRMED" env PATH="$GS:$PATH" GIT_REAL="$(command -v git)" sh "$A" feat/x
+rm "${S:?}/git-ls-remote-empty"
+t "archive: a name that is no branch is refused" 1 "no local branch" sh "$A" nothing-here
+t "archive: two branches is a usage error" 2 usage sh "$A" a b
+
+echo "push-guard: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]

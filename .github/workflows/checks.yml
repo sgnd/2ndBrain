@@ -65,6 +65,8 @@ jobs:
         run: sh starter/tools/tests/neutral.test.sh
       - name: Privacy-sweep tests, the private text already on a public repository, against a gh stand-in
         run: sh starter/tools/tests/sweep.test.sh
+      - name: Push-guard tests, the pre-push hook, the content check and archive-push against stand-ins
+        run: sh starter/tools/tests/push-guard.test.sh
       - name: Batch tests, one pull request for several rows and a stack landed in order
         run: sh starter/tools/tests/batch.test.sh
       - name: Runner-install tests, the runner installer against stand-ins
