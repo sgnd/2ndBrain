@@ -319,6 +319,13 @@ printf 'Initech is slower.\n' >>"$X/content/compare.en.md"
 t "allow_path: a name not on the row is a hit in the allowed file" 1 "content/compare.en.md:2: private word #3" xy sh "$tools/check-private.sh"
 absent "allow_path: the allowed names on line 1 are still allowed" "compare.en.md:1:"
 git -C "$X" checkout -q -- content/compare.en.md
+printf 'reads Globex files\n' >"$X/content/compare.globex.md"
+t "allow_path: an allowed file may carry an allowed name in its own file name" 0 "0 hits" xy sh "$tools/check-private.sh"
+printf 'x\n' >"$X/src/globex.go"
+t "allow_path: the same name in another file name is a hit" 1 "file name #" xy sh "$tools/check-private.sh"
+case $(printf '%s\n' "$OUT" | grep -c '^file name #') in 1) ok=$((ok + 1)) ;; *) bad=$((bad + 1)); echo "FAIL: allow_path: only the other file name is a hit" ;; esac
+rm -f "${X:?}/src/globex.go"
+rm -f "${X:?}/content/compare.globex.md"
 git -C "$X" remote set-url origin https://github.com/xy-org/other.git
 t "allow_path: the row names another repository: a hit" 1 "content/compare.en.md:1: private word #2" xy sh "$tools/check-private.sh"
 git -C "$X" remote set-url origin https://github.com/XY-Org/xy-site

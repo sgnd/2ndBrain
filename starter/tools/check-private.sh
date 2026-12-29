@@ -32,9 +32,10 @@
 # Rows private.allow_path.* allow listed names in listed files only: "<owner/repo>:<path glob> <name> [<name> ...]",
 # for example "acme/site:content/compare.*.md \bglobex\b". In a tracked file of that repository (origin) whose path
 # matches the glob (a shell pattern; * matches / too), the text a name pattern matches, case ignored, is removed
-# before the words are checked. A name pattern holds no space: write one as [[:space:]]. Everywhere else the name is still a
-# hit: --file texts, commit messages, --name texts and file names have no path, so they never match a row. A row
-# that is not in this form, or a name pattern that is not valid or matches empty text, stops the gate.
+# before the words are checked, in the file and in its own file name. A name pattern holds no space: write one as
+# [[:space:]]. Everywhere else the name is still a hit: --file texts, commit messages, --name texts and the names of
+# other files have no path, so they never match a row. A row that is not in this form, or a name pattern that is not
+# valid or matches empty text, stops the gate.
 # Patterns are extended regular expressions (grep -E). A pattern that is not valid is a hit.
 # What a text gate cannot see, said plainly:
 #   - look-alike letters (a Cyrillic "a" for a Latin one) and other spellings of a word;
@@ -221,12 +222,28 @@ report "home path" '/(Users|home)/[A-Za-z0-9._-]+/' e ""
 report email '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+' e ""
 while IFS= read -r k; do rm -f "$T/m/$k" "$T/e/$k" "$T/j/$k"; done <"$T/exkeys"
 
+# strip <file> <joined file or /dev/null> <names>: removes from the file the text each name pattern matches (case
+# ignored), and writes the file's lines joined (as mirror does) to the second file.
+strip() {
+  : >"$T/am"
+  for n in $3; do { grep -noiE -e "$n" "$1" 2>/dev/null || true; } >>"$T/am"; done
+  [ -s "$T/am" ] || return 0
+  LC_ALL=C awk -v AM="$T/am" -v OJ="$2" '
+    BEGIN { while ((getline l < AM) > 0) { i = index(l, ":"); n = substr(l, 1, i - 1); c[n]++; s[n, c[n]] = substr(l, i + 1) } }
+    { line = $0
+      for (q = 1; q <= c[NR]; q++) { w = s[NR, q]; while ((i = index(line, w)) > 0) line = substr(line, 1, i - 1) " " substr(line, i + length(w)) }
+      print line; j0 = j0 line; j1 = j1 (NR > 1 ? " " : "") line }
+    END { print j0 > OJ; print j1 > OJ }' "$1" >"$T/am.out"
+  mv "$T/am.out" "$1"
+}
 # Rows private.allow_path.*: "<owner/repo>:<path glob> <name> [<name> ...]". In a tracked file of that repository
-# whose path matches the glob, the text a name matches (case ignored) is removed before the words are checked. Only a
-# tracked file has a path: a --file text, a commit message, a file name or a --name text never matches a row.
-if [ -s "$T/apath" ] && [ -s "$T/map" ]; then
+# whose path matches the glob, the text a name matches (case ignored) is removed before the words are checked, in the
+# file and in its own file name. Only a tracked file has a path: a --file text, a commit message, another file's name
+# or a --name text never matches a row.
+if [ -s "$T/apath" ] && [ -d "$T/names" ]; then
   set -f
   here=$( (cd "$top" && origin_repo) | tr '[:upper:]' '[:lower:]')
+  cp -R "$T/names" "$T/nn"
   r=0
   while IFS= read -r row; do
     r=$((r + 1))
@@ -239,23 +256,22 @@ if [ -s "$T/apath" ] && [ -s "$T/map" ]; then
       [ "$_rc" = 1 ] || die "private.allow_path row $r: the name pattern $n is not valid or matches empty text"
     done
     [ "$(printf '%s' "$a_repo" | tr '[:upper:]' '[:lower:]')" = "$here" ] || continue
-    grep '^f/' "$T/map" | cut -f1 | while IFS= read -r k; do
-      p=$(cat "$T/names/${k#f/}")
+    f=1
+    while [ -f "$T/names/$f" ]; do
+      p=$(cat "$T/names/$f")
       # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
-      case $p in $a_glob) ;; *) continue ;; esac
-      : >"$T/am"
-      for n in $a_names; do { grep -noiE -e "$n" "$T/m/$k" 2>/dev/null || true; } >>"$T/am"; done
-      [ -s "$T/am" ] || continue
-      LC_ALL=C awk -v AM="$T/am" -v OJ="$T/j/$k" '
-        BEGIN { while ((getline l < AM) > 0) { i = index(l, ":"); n = substr(l, 1, i - 1); c[n]++; s[n, c[n]] = substr(l, i + 1) } }
-        { line = $0
-          for (q = 1; q <= c[NR]; q++) { w = s[NR, q]; while ((i = index(line, w)) > 0) line = substr(line, 1, i - 1) " " substr(line, i + length(w)) }
-          print line; j0 = j0 line; j1 = j1 (NR > 1 ? " " : "") line }
-        END { print j0 > OJ; print j1 > OJ }' "$T/m/$k" >"$T/am.out"
-      mv "$T/am.out" "$T/m/$k"
+      case $p in $a_glob)
+        [ ! -f "$T/m/f/$f" ] || strip "$T/m/f/$f" "$T/j/f/$f" "$a_names"
+        strip "$T/nn/$f" /dev/null "$a_names" ;;
+      esac
+      f=$((f + 1))
     done
   done <"$T/apath"
   set +f
+  # the file names again, each allowed file's own name stripped
+  : >"$T/names.txt"; f=1
+  while [ -f "$T/nn/$f" ]; do tr '\n\r' '  ' <"$T/nn/$f" >>"$T/names.txt"; printf ' ' >>"$T/names.txt"; f=$((f + 1)); done
+  mirror "$T/names.txt" "@name"
 fi
 i=0
 while IFS= read -r w; do
