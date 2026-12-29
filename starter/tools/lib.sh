@@ -405,7 +405,7 @@ ids_public() {
 id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521"
 
 # id_lines [file]: the numbers of the lines of a text (standard input without a file) that hold a row ID of this
-# product or of any other product in the organization file, separated by commas; empty when none does. ship.sh and post-review.sh refuse such a text where ids_public
+# product or of any other product in the organization file, separated by commas; empty when none does. ship.sh and public_text_check refuse such a text where ids_public
 # says no, and name the lines, never the ID. An ID is a whole word, with no letter or digit right before or after it:
 #   - a prefix of one to three letters (of products.<key>.prefix of every key in the organization file, or of an ID in
 #     this product's list, as rows.awk reads it), digits, and at most one lowercase letter (AB12, AB977 that no row has
@@ -735,6 +735,33 @@ private_names() {
 private_check() { sh "$kit_dir/check-private.sh" --no-files --file "$@" >/dev/null 2>&1 || {
   sh "$kit_dir/check-private.sh" --no-files --file "$@" >&2 || true
   die "private text in what would be public: see the lines above"; }; }
+
+# public_text_check <title> <branch> <file> [<what>]: the checks of public text, in one place, for every tool that puts
+# text on a public page: ship.sh (the title, the branch and the text), post-review.sh (the review, and the live title,
+# branch and text of the pull request, which may have been edited after the push), merge-when-green.sh (the live title
+# and text right before the squash commit is made of them; land.sh merges through it) and release.sh (the notes).
+# <what> names the text in a refusal ("the review", "the notes"); an empty title or branch is skipped.
+#   - where ids_public says no (a public repository with public_ids no, or a visibility that cannot be read): a row ID
+#     in the title, the branch or the file is refused, by the line, never the ID (id_lines);
+#   - where visibility says public (an unreadable one counts as public): the privacy gate on all three (private_check,
+#     private_names; the private.word, private.client and private.competitor rows) and check-neutral.sh.
+# Prints nothing when the text passes or the repository is not public; else stops the tool with the reason.
+public_text_check() {
+  _pt=$1; _pb=$2; _pf=$3; _pw=${4:-the text}
+  [ "$(visibility)" = public ] || return 0
+  if ! ids_public; then
+    _why="row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue"
+    if [ -n "$_pt" ]; then _h=$(printf '%s\n' "$_pt" | id_lines) || exit 1; [ -z "$_h" ] || die "the title holds a row ID, and $_why"; fi
+    if [ -n "$_pb" ]; then _h=$(printf '%s\n' "$_pb" | id_lines) || exit 1; [ -z "$_h" ] || die "the branch name holds a row ID, and $_why"; fi
+    _h=$(id_lines "$_pf") || exit 1; [ -z "$_h" ] || die "$_pw holds a row ID (line $_h), and $_why"
+  fi
+  private_check "$_pf"
+  set --
+  [ -z "$_pt" ] || set -- "$@" --name "$_pt"
+  [ -z "$_pb" ] || set -- "$@" --name "$_pb"
+  [ $# = 0 ] || private_names "${_pt:-$_pb}" "${_pb:-$_pt}"
+  sh "$kit_dir/check-neutral.sh" "$@" --file "$_pf" >&2 || die "a word that describes a fault would be public in $_pw or its title or branch: see the lines above"
+}
 
 # set_cell <ID> <issue|status> <text> [list]: writes one cell of one row; refuses when the row is not there once
 # or the file changed meanwhile. In a dry run it prints the new row instead.

@@ -17,7 +17,7 @@
 #     With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read), a "Row:" line
 #     that holds a row ID is refused, so the ID reaches neither the text nor the ship record: write
 #     "Row: none, the public issue names the work" and "Closes #<n>". land.sh marks the rows that link that issue.
-#     In such a repository a row ID of any product of the organization file anywhere in the title, the text or a
+#     In such a repository a row ID of any product of the organization file anywhere in the title, the branch name, the text or a
 #     commit message of the branch is refused too, and the refusal names the line, not the ID (id_lines in lib.sh says what counts as an ID);
 #     Optional: products.<name>.row_required_from = YYYY-MM-DD refuses from that day any text without a "Row:" line,
 #     an issue alone does not do (before the day: a warning). Not set: a row or an issue is enough;
@@ -97,8 +97,6 @@ rowhint="'Row: <ID>'"
 if ! ids_public; then
   rowhint="'Row: none, the public issue names the work'"
   why="row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): write $rowhint and 'Closes #<n>', and name the work in words"
-  hit=$(printf '%s\n' "$title" | id_lines) || exit 1
-  [ -z "$hit" ] || die "the title holds a row ID, and $why"
   hit=$(id_lines "$body") || exit 1
   [ -z "$hit" ] || die "the text holds a row ID (line $hit), and $why"
   for c in $(git rev-list "origin/$tb..HEAD"); do
@@ -168,9 +166,11 @@ fi
 [ -n "$named" ] || die "the text names no row and no issue: add a line $rowhint or 'Closes #<n>'"
 # The rule land.sh holds the text to, so a pull request that cannot land is not opened.
 why=$(skills_check "$body") || die "$why"
+# The checks of public text on the title, the branch name and the text (public_text_check in lib.sh), then the words of
+# the commit messages.
+public_text_check "$title" "$cur" "$body"
 if [ "$(visibility)" = public ]; then
-  private_check "$body"; private_names "$title" "$cur"
-  sh "$kit_dir/check-neutral.sh" --name "$title" --name "$cur" --file "$body" --commits "origin/$tb..HEAD" >&2 ||
+  sh "$kit_dir/check-neutral.sh" --commits "origin/$tb..HEAD" >&2 ||
     die "a word that describes a fault would be public: see the lines above"
 fi
 sha=$(git rev-parse HEAD)

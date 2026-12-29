@@ -6,8 +6,9 @@
 # or person that did not write the change), each finding with its severity and state, what was checked and
 # what was not. land.sh reads that first line: "ready" opens its review gate, "ready after fixes" and "not
 # ready" hold the change until the same reader posts "ready" or the head changes. In a public repository it holds the verdict and a summary only, never the detail of an open
-# security finding, and it must pass the privacy gate. With products.<name>.public_ids = no it holds no row ID of the
-# product either, on any line: such a review is refused with the line, not the ID.
+# security finding, and it must pass the checks of public text (public_text_check in lib.sh: the privacy gate and the
+# neutral words; with products.<name>.public_ids = no also no row ID, on any line, refused by the line, not the ID).
+# The live title, branch name and text of the pull request get the same checks, so an edit made after ship.sh is seen.
 # A "Verdict: ready" review is held to the lines land.sh asks of it (review_check in lib.sh) before it is posted: with
 # products.<name>.require_skills_line = yes a line "Skills read: <names>" of its own (not a list item, not quoted), and
 # with products.<name>.ci = none the local gate "Local gate: passed on <head sha>: <commands>". A review land.sh would
@@ -34,16 +35,20 @@ need_number "$pr"
 # With products.<name>.public_ids = no in a public repository (or when its visibility cannot be read) a row ID of the
 # product, or of any other product of the organization file, anywhere in the review is refused; the refusal names
 # the line, not the ID (id_lines in lib.sh).
-if ! ids_public; then
-  hit=$(id_lines "$f") || exit 1
-  [ -z "$hit" ] || die "the review holds a row ID (line $hit), and row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue: nothing posted"
-fi
+public_text_check "" "" "$f" "the review"
 head -1 "$f" | grep -qiE '^Verdict: *(ready|ready after fixes|not ready)$' ||
   die "the first line of $f is not 'Verdict: ready', 'Verdict: ready after fixes' or 'Verdict: not ready'"
 R=$(repo)
-[ "$(visibility)" != public ] || private_check "$f"
 sha=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "could not read the head of pull request $pr: nothing posted"
+# The live title, branch and text of the pull request: an edit after ship.sh (gh pr edit, the web) is checked here.
+if [ "$(visibility)" = public ]; then
+  T=$(mktemp -d "${TMPDIR:-/tmp}/kit-review.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+  live_title=$(kit_gh pr view "$pr" -R "$R" --json title -q .title) || die "could not read the title of pull request $pr: nothing posted"
+  live_branch=$(kit_gh pr view "$pr" -R "$R" --json headRefName -q .headRefName) || die "could not read the branch of pull request $pr: nothing posted"
+  kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: nothing posted"
+  public_text_check "$live_title" "$live_branch" "$T/body" "the text of pull request $pr"
+fi
 why=$(review_check "$f" "$sha") || die "$why: nothing posted"
 if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
   walk=$(walk_needed "$pr" "$sha") || die "$walk: nothing posted"

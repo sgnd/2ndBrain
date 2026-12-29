@@ -118,11 +118,11 @@ if [ "$notes_mode" = 0 ]; then
   org_all >"$T/vals" 2>/dev/null || true
   [ -f "$(org_file)" ] || awk -f "$kit_dir/org.awk" "$f" >"$T/vals"
   # Values worth hunting: names, author, contact, repositories, private words. Not paths, numbers or patterns.
-  awk -F'\t' '$1 ~ /^(org\.(name|short_name|author|security_contact)|products\.[^.]+\.repo|private\.word\..*)$/ && length($2) >= 4 { print $1 "\t" $2 }' "$T/vals" >"$T/hunt"
+  awk -F'\t' '$1 ~ /^(org\.(name|short_name|author|security_contact)|products\.[^.]+\.repo|private\.(word|client|competitor)\..*)$/ && length($2) >= 4 { print $1 "\t" $2 }' "$T/vals" >"$T/hunt"
 
   # A private word that grep cannot read as a pattern would match nothing, so it is a hit.
   while IFS="$(printf '\t')" read -r k v; do
-    case $k in private.word.*) g=0; grep -qE -e "$v" /dev/null 2>/dev/null || g=$?
+    case $k in private.word.*|private.client.*|private.competitor.*) g=0; grep -qE -e "$v" /dev/null 2>/dev/null || g=$?
       [ "$g" -lt 2 ] || hit "ORGANIZATION.md" "$k is not a valid regular expression" ;; esac
   done <"$T/hunt"
 
@@ -145,7 +145,7 @@ if [ "$notes_mode" = 0 ]; then
     done
     while IFS="$(printf '\t')" read -r k v; do
       case $k in
-        private.word.*) for n in $(grep -nE -e "$v" "$T/text" | cut -d: -f1 | sort -un); do hit "$name:$n" "the value of $k is hardcoded"; done ;;
+        private.word.*|private.client.*|private.competitor.*) for n in $(grep -nE -e "$v" "$T/text" | cut -d: -f1 | sort -un); do hit "$name:$n" "the value of $k is hardcoded"; done ;;
         *) for n in $(grep -nF -e "$v" "$T/text" | cut -d: -f1 | sort -un); do hit "$name:$n" "the value of $k is hardcoded"; done ;;
       esac
     done <"$T/hunt"

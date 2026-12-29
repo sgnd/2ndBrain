@@ -9,6 +9,7 @@
 #   security  vulnerab*  exploit*  CVE-<number>  inject*  XSS  CSRF  SSRF  RCE  bypass*  privilege escalation
 #   path traversal  overflow*  leak*  unauthori*  auth bypass  sandbox escape  secret exposed
 # Each hit is printed as "<where>:<line>: <word>"; a commit is named by its short hash.
+# On a line "Skills read: <names>" the skill names (words joined by "-") are skipped, so a skill named for an area passes.
 # A false positive (a CSS "overflow", a "leak" in a test of memory use): set KIT_NEUTRAL_OK=<reason> for that one run.
 # The gate then passes, and prints "neutral words allowed: <reason>" with the hits, so the run log says why.
 # Reads only. Needs: git, grep, sed, tr. Exit: 0 clean (or allowed), 1 a word found, 2 usage error.
@@ -17,9 +18,11 @@ words='security|vulnerab[[:alnum:]]*|exploit[[:alnum:]]*|cve-[0-9]+(-[0-9]+)*|in
 usage() { echo "usage: sh check-neutral.sh [--name <text> ...] [--file <path> ...] [--commits <range>]" >&2; exit 2; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-neutral.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 : >"$T/hits"
-# scan <where> <file>: one line per hit, in lower case.
+# scan <where> <file>: one line per hit, in lower case. On a line "Skills read: <names>" the skill names (words joined
+# by "-", such as audit-security) are not read: a name is no description of a fault. A word standing alone there is.
 scan() {
-  tr '[:upper:]' '[:lower:]' <"$2" | grep -noE "(^|[^[:alnum:]])($words)([^[:alnum:]]|\$)" |
+  tr '[:upper:]' '[:lower:]' <"$2" | awk '/^[[:blank:]*_]*skills read[*_]*:/ { i = index($0, ":"); r = substr($0, i + 1)
+      gsub(/[a-z0-9]+(-[a-z0-9]+)+/, "", r); $0 = substr($0, 1, i) r } { print }' | grep -noE "(^|[^[:alnum:]])($words)([^[:alnum:]]|\$)" |
     sed -E "s/^([0-9]+):[^[:alnum:]]?/$1:\\1: /; s/[^[:alnum:]]\$//" >>"$T/hits" || true
 }
 n=0

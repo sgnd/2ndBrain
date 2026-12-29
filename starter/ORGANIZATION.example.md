@@ -84,6 +84,16 @@ expression (grep -E), matched with case. Add one row per word, numbered.
 | `private.word.1` | `Acme Internal` | check-private.sh |
 | `private.word.2` | `project-nightingale` | check-private.sh |
 
+Client names and competitor names are private words too, kept in lists of their own so each stays easy to read.
+check-private.sh reads them as it reads `private.word` rows (an extended regular expression, matched with case), so
+every check of public text refuses them: in a pull request title, branch name and text, a review, a squash commit and
+release notes. Leave a value empty when you have none; an empty value is skipped.
+
+| Key | Value | What reads it |
+|---|---|---|
+| `private.client.1` |  | check-private.sh: the name of a client |
+| `private.competitor.1` |  | check-private.sh: the name of a competitor |
+
 Text that is fine although it looks private, such as the address of your own public repository, goes in
 `private.allow` rows. It is removed before the words are checked.
 
