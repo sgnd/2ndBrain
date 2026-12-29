@@ -28,7 +28,7 @@ for sd in $sdirs; do
   [ -d "$sd" ] || continue
   for sk in "$sd"/*/SKILL.md; do [ -f "$sk" ] || continue; sk=${sk%/SKILL.md}; skills="$skills ${sk##*/}"; done
 done
-skills=$(printf '%s' "$skills" | tr 'A-Z' 'a-z')
+skills=$(printf '%s' "$skills" | tr "[:upper:]" "[:lower:]")
 # scan <where> <file>: one line per hit, in lower case. On a line "Skills read: <names>" a word that names a skill that
 # exists (skills above, such as audit-security) is not read: a name is no description of a fault. Any other word is,
 # also one joined by "-" that no skill folder holds.

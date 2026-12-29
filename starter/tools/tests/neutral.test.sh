@@ -112,6 +112,7 @@ printf 'Closes #9\n\nSkills read: review-code, path-traversal-in-upload\n' >"$F/
 t "public text: a hyphenated phrase that names no skill folder on the Skills read line is refused" 1 "path-traversal" sh "$tools/ship.sh" "reader: check a header" "$F/ptp" --dry-run
 t "neutral: a skill folder name on the Skills read line passes check-neutral" 0 - sh "$N" --file "$F/pt"
 t "public text: ship opens the pull request" 0 SHIPPED sh "$tools/ship.sh" "reader: check a header" "$F/pt"
+# shellcheck disable=SC2012  # the stub names its pull requests with plain numbers
 pr=$(ls "$STUB_DIR/pr" | sort -n | tail -1); P=$STUB_DIR/pr/$pr; head=$(git rev-parse HEAD)
 echo "SUCCESS test" >"$STUB_DIR/checks/$head"
 printf 'Verdict: not ready\n\nRead by a second session. The header check needs one more case.\n' >"$F/review"
@@ -130,7 +131,7 @@ printf 'reader: check a header\n' >"$P/title"
 sed '/products.app.visibility/d' "$KIT_ORG" >"$F/org-novis"; : >"$STUB_DIR/repo-view-fails"
 t "public text: an unreadable visibility counts as public" 0 "would squash-merge" env KIT_ORG="$F/org-novis" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
 c=$(printf '%s\n' "$OUT" | grep -c "could not read the visibility")
-[ "$c" = 1 ] && ok=$((ok + 1)) || fail "public text: the visibility warning is printed once, not $c times"
+if [ "$c" = 1 ]; then ok=$((ok + 1)); else fail "public text: the visibility warning is printed once, not $c times"; fi
 rm -f "${STUB_DIR:?}/repo-view-fails"
 cp "${P:?}/body" "${F:?}/body.keep"; printf 'Closes #9\n\nBuilt for Zentrix Foods.\n' >"$P/body"
 t "public text: merge-when-green refuses a client name in the live text, the squash body" 1 "No merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
