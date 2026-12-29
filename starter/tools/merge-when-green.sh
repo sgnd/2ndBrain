@@ -252,7 +252,10 @@ fi
 # before the merge (public_text_check in lib.sh), so an edit made after ship.sh never reaches main unchecked.
 live_title=
 if [ "$(visibility)" = public ]; then
-  live_title=$(field title); live_branch=$(field headRefName)
+  live_title=$(field title)
+  # The same words as the walk check (walk_needed in lib.sh), so a branch that cannot be read reads alike in land.sh.
+  live_branch=$(gh_read pr view "$pr" -R "$R" --json headRefName -q .headRefName) || live_branch=
+  [ -n "$live_branch" ] || die "cannot read the branch of the pull request $pr for the checks of public text: try again. No merge"
   gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: try again. No merge"
   ( public_text_check "$live_title" "$live_branch" "$T/body" "the text of pull request $pr" ) ||
     die "the title, branch or text of pull request $pr fails the checks of public text above (edited after ship.sh?): reword it with gh pr edit, then land again. No merge"
