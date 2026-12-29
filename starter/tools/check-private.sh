@@ -31,11 +31,12 @@
 # that is fine (for example your public repository's address); it is removed before the words are checked.
 # Rows private.allow_path.* allow listed names in listed files only: "<owner/repo>:<path glob> <name> [<name> ...]",
 # for example "acme/site:content/compare.*.md \bglobex\b". In a tracked file of that repository (origin) whose path
-# matches the glob (a shell pattern; * matches / too), the text a name pattern matches, case ignored, is removed
-# before the words are checked, in the file and in its own file name. A name pattern holds no space: write one as
-# [[:space:]]. Everywhere else the name is still a hit: --file texts, commit messages, --name texts and the names of
-# other files have no path, so they never match a row. A row that is not in this form, or a name pattern that is not
-# valid or matches empty text, stops the gate.
+# matches the glob (a shell pattern; * matches / too), and in that file's own name, a private word's hit is dropped
+# when each text it matches there is a whole match of a name pattern, case ignored; a longer word that holds the name
+# is still a hit. A name pattern names one thing and holds no space: write one as [[:space:]]. Everywhere else the
+# name is still a hit: --file texts, commit messages, --name texts and the names of other files have no path, so they
+# never match a row. A row that is not in this form, or a name pattern that is not valid, matches empty text or
+# matches a long plain string (as .* does), stops the gate.
 # Patterns are extended regular expressions (grep -E). A pattern that is not valid is a hit.
 # What a text gate cannot see, said plainly:
 #   - look-alike letters (a Cyrillic "a" for a Latin one) and other spellings of a word;
@@ -75,7 +76,7 @@ source_kind=
 if [ -f "$real" ]; then
   awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
   awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
-  awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.allow_path\./ && $2 != "" { print $2 }' >"$T/apath"
+  awk -f "$kit_dir/org.awk" "$real" | allow_path_rows >"$T/apath"
   source_kind="organization file"
 fi
 if [ -n "${PRIVATE_WORDS_TEXT:-}" ]; then
@@ -166,7 +167,7 @@ if [ "$files" = 1 ]; then
   i=1
   while [ -f "$T/names/$i" ]; do
     p=$(cat "$T/names/$i")
-    printf '%s\n' "$p" | tr '\n\r' '  ' >>"$T/names.txt"
+    printf '%s' "$p" | tr '\n\r' '  ' >>"$T/names.txt"; echo >>"$T/names.txt"
     disp=$(printf '%s' "$p" | LC_ALL=C tr -c '[:print:]' '?')
     case $p in ORGANIZATION.example.md|*/ORGANIZATION.example.md) echo "f/$i" >>"$T/exkeys" ;; esac
     if [ -L "$top/$p" ]; then
@@ -207,6 +208,21 @@ report() {
     sed -E 's#:[0-9]+$##' "$T/hits" | sort -u >"$T/k1"
     grep -vxFf "$6" "$T/k1" >"$T/k2" || true
     sed 's#$#:0#' "$T/k2" >"$T/hits"
+  elif [ -s "${T:?}/akeys" ] && [ "${1#private word }" != "$1" ]; then
+    # a hit in a file a row allows is dropped only when each text the word matches there is a whole name of the row
+    while IFS=: read -r _k _ln; do
+      _nm=$(awk -F'\t' -v k="$_k" -v l="$_ln" '$1 == k && ($2 == 0 || $2 == l) { printf "%s ", $3 }' "$T/akeys")
+      _keep=1
+      if [ -n "$_nm" ]; then
+        { sed -n "${_ln}p" "$T/$3/$_k" | grep -oiE -e "$2" || true; } >"$T/mt"
+        if [ -s "$T/mt" ]; then
+          _keep=0
+          while IFS= read -r _t; do allow_whole "$_t" "$_nm" || _keep=1; done <"$T/mt"
+        fi
+      fi
+      [ "$_keep" = 0 ] || printf '%s:%s\n' "$_k" "$_ln"
+    done <"$T/hits" >"$T/hits2"
+    mv "$T/hits2" "$T/hits"
   fi
   [ -s "$T/hits" ] || return 0
   awk -F: -v MAP="$T/map" -v RULE="$1${5:+ $5}" 'BEGIN { while ((getline l < MAP) > 0) { split(l, a, "\t"); d[a[1]] = a[2] } }
@@ -222,56 +238,27 @@ report "home path" '/(Users|home)/[A-Za-z0-9._-]+/' e ""
 report email '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+' e ""
 while IFS= read -r k; do rm -f "$T/m/$k" "$T/e/$k" "$T/j/$k"; done <"$T/exkeys"
 
-# strip <file> <joined file or /dev/null> <names>: removes from the file the text each name pattern matches (case
-# ignored), and writes the file's lines joined (as mirror does) to the second file.
-strip() {
-  : >"$T/am"
-  for n in $3; do { grep -noiE -e "$n" "$1" 2>/dev/null || true; } >>"$T/am"; done
-  [ -s "$T/am" ] || return 0
-  LC_ALL=C awk -v AM="$T/am" -v OJ="$2" '
-    BEGIN { while ((getline l < AM) > 0) { i = index(l, ":"); n = substr(l, 1, i - 1); c[n]++; s[n, c[n]] = substr(l, i + 1) } }
-    { line = $0
-      for (q = 1; q <= c[NR]; q++) { w = s[NR, q]; while ((i = index(line, w)) > 0) line = substr(line, 1, i - 1) " " substr(line, i + length(w)) }
-      print line; j0 = j0 line; j1 = j1 (NR > 1 ? " " : "") line }
-    END { print j0 > OJ; print j1 > OJ }' "$1" >"$T/am.out"
-  mv "$T/am.out" "$1"
-}
-# Rows private.allow_path.*: "<owner/repo>:<path glob> <name> [<name> ...]". In a tracked file of that repository
-# whose path matches the glob, the text a name matches (case ignored) is removed before the words are checked, in the
-# file and in its own file name. Only a tracked file has a path: a --file text, a commit message, another file's name
-# or a --name text never matches a row.
+# Rows private.allow_path.* (allow_path_rows in lib.sh): the tracked files of this repository whose path matches a
+# row's glob, as "<mirror key><tab><line, 0 for every line><tab><name patterns>": the file's text, and its own line
+# of the file-name list. report drops a word's hit there only when a name pattern matches the whole matched text.
+: >"$T/akeys"
 if [ -s "$T/apath" ] && [ -d "$T/names" ]; then
-  set -f
   here=$( (cd "$top" && origin_repo) | tr '[:upper:]' '[:lower:]')
-  cp -R "$T/names" "$T/nn"
-  r=0
-  while IFS= read -r row; do
-    r=$((r + 1))
-    a_repo=${row%%:*}; rest=${row#*:}; a_glob=${rest%% *}; a_names=${rest#* }
-    printf '%s\n' "$a_repo" | grep -qxE '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' && [ "$rest" != "$row" ] && [ -n "$a_glob" ] &&
-      [ "$a_names" != "$rest" ] && [ -n "$a_names" ] ||
-      die "private.allow_path row $r is not \"<owner/repo>:<path glob> <name> [<name> ...]\""
-    for n in $a_names; do
-      _rc=0; printf '\n' | grep -qiE -e "$n" 2>/dev/null || _rc=$?
-      [ "$_rc" = 1 ] || die "private.allow_path row $r: the name pattern $n is not valid or matches empty text"
-    done
-    [ "$(printf '%s' "$a_repo" | tr '[:upper:]' '[:lower:]')" = "$here" ] || continue
+  set -f
+  while IFS='	' read -r a_repo a_glob a_names; do
+    [ "$a_repo" = "$here" ] || continue
     f=1
     while [ -f "$T/names/$f" ]; do
       p=$(cat "$T/names/$f")
       # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
       case $p in $a_glob)
-        [ ! -f "$T/m/f/$f" ] || strip "$T/m/f/$f" "$T/j/f/$f" "$a_names"
-        strip "$T/nn/$f" /dev/null "$a_names" ;;
+        [ ! -f "$T/m/f/$f" ] || printf 'f/%s\t0\t%s\n' "$f" "$a_names" >>"$T/akeys"
+        printf '@name\t%s\t%s\n' "$f" "$a_names" >>"$T/akeys" ;;
       esac
       f=$((f + 1))
     done
   done <"$T/apath"
   set +f
-  # the file names again, each allowed file's own name stripped
-  : >"$T/names.txt"; f=1
-  while [ -f "$T/nn/$f" ]; do tr '\n\r' '  ' <"$T/nn/$f" >>"$T/names.txt"; printf ' ' >>"$T/names.txt"; f=$((f + 1)); done
-  mirror "$T/names.txt" "@name"
 fi
 i=0
 while IFS= read -r w; do

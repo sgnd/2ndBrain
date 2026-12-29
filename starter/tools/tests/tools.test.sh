@@ -330,10 +330,20 @@ git -C "$X" remote set-url origin https://github.com/xy-org/other.git
 t "allow_path: the row names another repository: a hit" 1 "content/compare.en.md:1: private word #2" xy sh "$tools/check-private.sh"
 git -C "$X" remote set-url origin https://github.com/XY-Org/xy-site
 t "allow_path: the repository is matched without regard to case" 0 "0 hits" xy sh "$tools/check-private.sh"
-printf '| `private.allow_path.2` | `xy-org/xy-site:content/compare.*.md .*` |\n' >>"$T/org-xy.md"
-t "allow_path: a name pattern that matches empty text stops the gate" 1 "matches empty text" xy sh "$tools/check-private.sh"
+cp "${T:?}/org-xy.md" "${T:?}/org-xy-good.md"
+printf '| `private.word.2` | `globex[[:space:]]+merger` |\n' >>"$T/org-xy.md"
+printf 'the Globex merger is secret\n' >>"$X/content/compare.en.md"
+t "allow_path: a longer private word that holds an allowed name is a hit in the allowed file" 1 "content/compare.en.md:2: private word #5" xy sh "$tools/check-private.sh"
+absent "allow_path: the competitor word on that line is still allowed" "compare.en.md:2: private word #2"
+git -C "$X" checkout -q -- content/compare.en.md
+for broad in '.*' '.+' '[a-z]+' 'a' 'x?'; do
+  cp "${T:?}/org-xy-good.md" "${T:?}/org-xy.md"
+  printf '| `private.allow_path.2` | `xy-org/xy-site:content/compare.*.md %s` |\n' "$broad" >>"$T/org-xy.md"
+  t "allow_path: the name pattern $broad, which names more than one thing, stops the gate" 1 "matches more than one name" xy sh "$tools/check-private.sh" --no-files --file "$T/xy-body"
+done
 printf '| Key | Value |\n|---|---|\n| `private.competitor.1` | `\\bglobex\\b` |\n| `private.allow_path.1` | `content/compare.en.md` |\n' >"$T/org-xy.md"
-t "allow_path: a row without repository and names stops the gate" 1 "is not \"<owner/repo>" xy sh "$tools/check-private.sh"
+t "allow_path: a row without repository and names stops the gate" 1 "private.allow_path.1 is not \"<owner/repo>" xy sh "$tools/check-private.sh"
+t "allow_path: a bad row stops the gate also when no file is read" 1 "private.allow_path.1 is not" xy sh "$tools/check-private.sh" --no-files --name x
 
 # ---- body_issues: every issue a text names, and with "closing" only those it closes
 cat >"$F/issues.sh" <<'EOS'

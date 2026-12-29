@@ -251,6 +251,32 @@ org() {
   die "the key $1 is missing in $_f: add a row for it (ORGANIZATION.example.md shows each key)"
 }
 
+# allow_path_rows: reads the organization file's "key<tab>value" lines (org.awk) on standard input and prints each
+# row private.allow_path.* as "<owner/repo, lower case><tab><path glob><tab><name patterns>". A row in another form
+# than "<owner/repo>:<path glob> <name> [<name> ...]", or a name pattern allow_name_ok refuses, stops the tool.
+allow_path_rows() {
+  awk -F'\t' '$1 ~ /^private\.allow_path\./ && $2 != "" { print $1 "\t" $2 }' | while IFS='	' read -r _ak _av; do
+    _ar=${_av%%:*}; _rest=${_av#*:}; _ag=${_rest%% *}; _an=${_rest#* }
+    printf '%s\n' "$_ar" | grep -qxE '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' && [ "$_rest" != "$_av" ] && [ -n "$_ag" ] &&
+      [ "$_an" != "$_rest" ] && [ -n "$_an" ] || die "$_ak is not \"<owner/repo>:<path glob> <name> [<name> ...]\""
+    set -f
+    for _n in $_an; do allow_name_ok "$_n" || die "$_ak: the name pattern $_n is not valid or matches more than one name"; done
+    set +f
+    printf '%s\t%s\t%s\n' "$(printf '%s' "$_ar" | tr '[:upper:]' '[:lower:]')" "$_ag" "$_an"
+  done
+}
+# allow_name_ok <pattern>: a name pattern names one thing: it is a valid grep -E pattern and matches neither empty
+# text nor a long plain string of letters, digits and spaces (as .* and [a-z]+ do).
+allow_name_ok() {
+  _rc=0; printf '\n' | grep -qiE -e "$1" 2>/dev/null || _rc=$?
+  [ "$_rc" = 1 ] || return 1
+  ! printf 'abcdefghij klmnop 0123456789\n' | grep -qiE -e "$1"
+}
+# allow_whole <text> <name patterns>: one of the name patterns matches the whole text, case ignored.
+allow_whole() {
+  (set -f; for _n in $2; do printf '%s\n' "$1" | grep -qixE -e "$_n" && exit 0; done; exit 1)
+}
+
 # origin_repo: owner/name of the GitHub repository that origin points to here, or the address itself when it is not
 # a github.com address (a local path, another host).
 origin_repo() { git remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##'; }

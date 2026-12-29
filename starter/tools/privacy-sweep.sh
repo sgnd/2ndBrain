@@ -36,7 +36,7 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sweep.XXXXXX") || exit 1; trap 'rm -rf "${T:?
 failed=0
 # The private words, as check-private.sh reads them.
 org_all | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
-org_all | awk -F'\t' '$1 ~ /^private\.allow_path\./ && $2 != "" { print $2 }' >"$T/apath"
+org_all | allow_path_rows >"$T/apath"
 [ -z "${PRIVATE_WORDS_TEXT:-}" ] || printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
 [ -s "$T/words" ] || die "no private.word row and no PRIVATE_WORDS_TEXT: the sweep would look for no word"
 
@@ -92,15 +92,13 @@ while IFS= read -r w; do
   awk -v n="$n" -v r="$repo" 'NR == FNR { split($0, a, "\t"); k[FNR] = a[1]; f[FNR] = a[2]; next }
     { i = index($0, ":"); l = substr($0, 1, i - 1); print r "\t" k[l] "\t" f[l] "\tprivate word #" n "\t" substr($0, i + 1) }' "$T/all" "$T/w" >>"$T/hits"
 done <"$T/words"
-# allowed <path> <matched text>: a row private.allow_path.* allows this text in this file.
+# allowed <path> <matched text>: a row private.allow_path.* (allow_path_rows in lib.sh) allows this text in this file.
 allowed() {
-  while IFS= read -r row; do
-    a_repo=${row%%:*}; rest=${row#*:}; a_glob=${rest%% *}; a_names=${rest#* }
-    [ "$a_names" != "$rest" ] && [ -n "$a_glob" ] || die "private.allow_path row \"$row\" is not \"<owner/repo>:<path glob> <name> [<name> ...]\""
-    [ "$(printf '%s' "$a_repo" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" ] || continue
+  while IFS='	' read -r a_repo a_glob a_names; do
+    [ "$a_repo" = "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" ] || continue
     # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
     case $1 in $a_glob) ;; *) continue ;; esac
-    for n in $a_names; do printf '%s\n' "$2" | grep -qixE -e "$n" 2>/dev/null && return 0; done
+    allow_whole "$2" "$a_names" && return 0
   done <"$T/apath"
   return 1
 }

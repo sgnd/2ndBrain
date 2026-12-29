@@ -3,6 +3,7 @@
 # from JSON files, with jq, as gh does. Nothing is read from GitHub, and the real gh is never called.
 # Usage: sh starter/tools/tests/sweep.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
 # Needs: jq, awk, sed. Ends with "sweep: N cases as expected, M not". Exit 0 when every case went as expected.
+# shellcheck disable=SC2016  # backticks in the sample rows are text, not command substitution
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
@@ -109,6 +110,10 @@ case $OUT in *"branch	content/compare.globex.md	private word #4"*) ok=$((ok + 1)
 case $OUT in *"content/home.md:1	private word #4"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in another file is a hit" ;; esac
 case $OUT in *"content/compare.en.md:2	private word #5	Initech"*) ok=$((ok + 1)) ;; *) fail "sweep: a name not on the row is a hit in the listed file" ;; esac
 case $OUT in *"compare.en.md:1	"*|*"compare.id.md:1	"*) fail "sweep: a listed name in the listed file and its translation is no hit"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
+printf '| `private.allow_path.2` | `demo/site:content/home.md [a-z]+` |\n' >>"$KIT_ORG"
+t "sweep: a name pattern that names more than one thing stops the sweep" 1 "matches more than one name" sh "$S" demo/site --no-files
+printf '| `private.allow_path.3` | `content/home.md` |\n' >"$F/bad-row.md"
+t "sweep: a bad row stops the sweep, with the same words as check-private" 1 "private.allow_path.3 is not" env KIT_ORG="$F/bad-row.md" PRIVATE_WORDS_TEXT=x sh "$S" demo/site --no-files
 
 echo "sweep: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

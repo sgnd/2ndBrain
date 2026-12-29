@@ -105,11 +105,12 @@ Text that is fine although it looks private, such as the address of your own pub
 
 A name that one public file must hold, such as a competitor on a compare page, goes in a `private.allow_path` row,
 one row per file or translation pair: `<owner/repo>:<path glob> <name> [<name> ...]`. In a tracked file of that
-repository whose path matches the glob (a shell pattern; `*` matches `/` too), the text a name pattern matches, case
-ignored, is removed before the words are checked, in the file and in its own file name; privacy-sweep.sh skips such
-a file line too. A name pattern holds no space: write one as `[[:space:]]`. Everywhere else the name is still
-refused: a pull request title, branch name or text, a commit message, a code comment, another file or file name,
-release notes. A new name on that page is a reviewed change to
+repository whose path matches the glob (a shell pattern; `*` matches `/` too), and in that file's own name,
+check-private.sh and privacy-sweep.sh drop a private word's hit when each text it matches there is a whole match of a
+name pattern, case ignored. A longer private word that holds the name is still a hit. A name pattern names one thing
+and holds no space: write one as `[[:space:]]`. A pattern that matches empty text or a long plain string (`.*`,
+`[a-z]+`) is refused. Everywhere else the name is still refused: a pull request title, branch name or text, a commit
+message, a code comment, another file or file name, release notes. A new name on that page is a reviewed change to
 its row. Leave the value empty when you have none.
 
 | Key | Value | What reads it |
