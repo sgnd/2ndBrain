@@ -34,7 +34,8 @@
 # Run it again on a branch whose pull request is open (after a commit pushed for a review fix): it checks the new head,
 # pushes, opens no second pull request, and posts a record for the new head, which land.sh needs. When it refuses that
 # head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
-# Its push sets KIT_PUSH=1, the marker the pre-push hook of install-hooks.sh asks for on a public repository; the ship
+# Its push goes through push_marked (lib.sh), which names this one head and branch for the pre-push hook of
+# install-hooks.sh; the ship
 # record below is how a pushed branch is later known as the kit's (privacy-sweep.sh --unshipped reads it).
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
 # "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> partissues=<owner/repo#n,...> issues=<owner/repo#n ...>". land.sh trusts the rows and
@@ -185,7 +186,7 @@ sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request on $tb in $R for:$named"; exit 0; fi
 # Each write that fails is read back first and made again only when it did not take place (write_sure in lib.sh).
 on_origin() { [ "$(git ls-remote origin "refs/heads/$cur" | awk -v r="refs/heads/$cur" '$2 == r { print $1 }')" = "$sha" ]; }
-write_sure on_origin env KIT_PUSH=1 git push -q -u origin "$cur" ||
+write_sure on_origin push_marked "$sha" "refs/heads/$cur" -q -u origin "$cur" ||
   die "could not push $cur (three tries, each read back): push it by hand (git push -u origin $cur), then run ship.sh again"
 new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') || pr=; [ -n "$pr" ]; }
 pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')

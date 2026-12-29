@@ -837,9 +837,9 @@ fi
 tagobj=$(git rev-parse "refs/tags/$v")
 pushed() { [ "$(git ls-remote origin "refs/tags/$v" | awk -v r="refs/tags/$v" '$2 == r { print $1 }')" = "$tagobj" ]; }
 # What the push prints is not read: the tag on origin, read back, decides and is said (tag_said).
-# KIT_PUSH=1 is the marker the pre-push hook of install-hooks.sh asks for on a public repository.
+# push_marked (lib.sh) names this one tag for the pre-push hook of install-hooks.sh.
 said_stops
-write_sure pushed env KIT_PUSH=1 git push -q origin "refs/tags/$v" ||
+write_sure pushed push_marked "$tagobj" "refs/tags/$v" -q origin "refs/tags/$v" ||
   die "the tag $v could not be pushed (three tries, each read back). Delete it here (git tag -d $v) and run release.sh again"
 tag_said
 if [ "$mode" = workflow ]; then

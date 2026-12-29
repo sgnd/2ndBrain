@@ -27,8 +27,8 @@ fi
 git check-ref-format --branch "$b" >/dev/null 2>&1 || die "not a branch name: $b"
 sha=$(git rev-parse -q --verify "refs/heads/${b}^{commit}") || die "no local branch $b"
 o=$(git remote get-url origin 2>/dev/null) || die "no origin remote here"
-case $o in *github.com[:/]*) ;; *) die "origin is no GitHub repository: archive-push.sh works only with GitHub" ;; esac
-R=$(origin_repo)
+w=$(remote_where "$o")
+case $w in github\ *) R=${w#github } ;; *) die "origin is no GitHub repository that can be resolved ($w): archive-push.sh works only with GitHub" ;; esac
 vis=$(repo_visibility "$R")
 case $vis in
   private|internal)
@@ -44,7 +44,7 @@ esac
 case $ref in refs/archive/*) ;; *) die "the target $ref is not under refs/archive/: nothing pushed" ;; esac
 spec="${sha}:${ref}"
 if [ "$dry" = 1 ]; then echo "dry-run: would push $spec to $where"; exit 0; fi
-KIT_PUSH=1 git push -q "$dest" "$spec" || die "the push of $b to $ref in $where failed: see the lines above (a ref that holds other work is never forced)"
+push_marked "$sha" "$ref" -q "$dest" "$spec" || die "the push of $b to $ref in $where failed: see the lines above (a ref that holds other work is never forced)"
 got=$(git ls-remote "$dest" "$ref" | awk -v r="$ref" '$2 == r { print $1 }') || got=
 [ "$got" = "$sha" ] || die "PUSH NOT CONFIRMED: $ref in $where holds \"${got:-nothing}\", not $sha. The work is not archived: check the remote and push again"
 say "archived $b ($sha) as $ref in $where"

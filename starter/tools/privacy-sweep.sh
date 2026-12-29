@@ -21,7 +21,8 @@
 # The matched text is printed, so run it on your own machine only, never in a public CI log.
 # --unshipped: the backstop of the pre-push hook (install-hooks.sh), which `git push --no-verify` skips. It lists every
 #   branch of the repository, but the default branch, that the kit did not push: its head commit has no ship record
-#   ("kit-ship: head=<that commit>", the comment ship.sh posts after its push) on a pull request of that branch. One line
+#   ("kit-ship: head=<that commit>", the comment ship.sh posts after its push) on a pull request of that branch from
+#   the repository itself (a fork's pull request with the same branch name does not count). One line
 #   each: <repo> unshipped-branch <branch> <head commit>. A record is a comment anyone who can comment may write: it
 #   tells a kit push from a slip, it proves nothing against someone who means harm. Read with four calls, every page.
 # A read that fails is made again, three reads in all, KIT_READ_WAIT seconds apart (read_again in lib.sh).
@@ -45,7 +46,7 @@ if [ "$unshipped" = 1 ]; then
   read_to() { read_again read_once "$@" || { echo "$kit_name: $repo: cannot read $2 ($(head -1 "$T/err"))" >&2; exit 3; }; }
   read_to "$T/default" "repos/$repo" '.default_branch'
   read_to "$T/branches" "repos/$repo/branches?per_page=100" '.[] | [.name, .commit.sha] | @tsv'
-  read_to "$T/pulls" "repos/$repo/pulls?state=all&per_page=100" '.[] | [.number, .head.ref] | @tsv'
+  read_to "$T/pulls" "repos/$repo/pulls?state=all&per_page=100" '.[] | [.number, .head.ref, (.head.repo.full_name // "")] | @tsv'
   # shellcheck disable=SC2016  # a jq filter: $n is jq's, not the shell's
   read_to "$T/records" "repos/$repo/issues/comments?per_page=100" \
     '.[] | (.issue_url | split("/") | last) as $n | (.body // "" | split("\n")[] | select(startswith("kit-ship: head=")) | [$n, (split(" ")[1] | ltrimstr("head="))] | @tsv)'
@@ -53,7 +54,7 @@ if [ "$unshipped" = 1 ]; then
   # A branch is shipped when a pull request of that branch holds a record of its head commit.
   awk -F'\t' -v r="$repo" -v d="$(head -1 "$T/default")" '
     FILENAME ~ /records$/ { rec[$1 "\t" $2] = 1; next }
-    FILENAME ~ /pulls$/ { prs[$2] = prs[$2] " " $1; next }
+    FILENAME ~ /pulls$/ { if (tolower($3) == tolower(r)) prs[$2] = prs[$2] " " $1; next }
     $1 != d { n = split(prs[$1], p, " "); s = 0; for (i = 1; i <= n; i++) if ((p[i] "\t" $2) in rec) s = 1
       if (!s) print r "\tunshipped-branch\t" $1 "\t" $2 }' "$T/records" "$T/pulls" "$T/branches" >"$T/hits"
   cat "$T/hits"

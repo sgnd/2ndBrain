@@ -88,7 +88,8 @@ cat >"$U/branches.json" <<'EOF'
  {"name": "feat/moved", "commit": {"sha": "ccc2"}}, {"name": "archive/old", "commit": {"sha": "ddd"}}]
 EOF
 cat >"$U/pulls.json" <<'EOF'
-[{"number": 3, "head": {"ref": "feat/shipped"}}, {"number": 4, "head": {"ref": "feat/moved"}}]
+[{"number": 3, "head": {"ref": "feat/shipped", "repo": {"full_name": "demo/ship"}}}, {"number": 4, "head": {"ref": "feat/moved", "repo": {"full_name": "Demo/Ship"}}},
+ {"number": 9, "head": {"ref": "archive/old", "repo": {"full_name": "someone/fork"}}}]
 EOF
 cat >"$U/issues-comments.json" <<'EOF'
 [{"issue_url": "https://api.github.com/repos/demo/ship/issues/3", "body": "kit-ship: head=bbb body=x rows= part= none=yes partissues= issues="},
@@ -96,6 +97,7 @@ cat >"$U/issues-comments.json" <<'EOF'
  {"issue_url": "https://api.github.com/repos/demo/ship/issues/9", "body": "kit-ship: head=ddd body=x"}]
 EOF
 t "unshipped: branches the kit did not push exit 1" 1 "demo/ship	unshipped-branch	archive/old	ddd" sh "$S" demo/ship --unshipped
+# archive/old has a record of its head, but on a pull request from a fork: still listed (the first case).
 case $OUT in *"feat/moved	ccc2"*) ok=$((ok + 1)) ;; *) fail "unshipped: a head pushed after its ship record is listed" ;; esac
 case $OUT in *"feat/shipped"*|*"	main	"*) fail "unshipped: a shipped branch and the default branch are not listed"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
 : >"$U/issues-comments.json.fail"

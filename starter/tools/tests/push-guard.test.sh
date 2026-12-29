@@ -50,42 +50,64 @@ main=$(git rev-parse HEAD)
 P="$tools/pre-push.sh"
 zero=0000000000000000000000000000000000000000
 
+# mark <sha> <remote ref> ...: a marker file as push_marked (lib.sh) writes it, naming these refs; M is its path.
+M=$F/marker
+mark() { : >"$M"; while [ $# -gt 1 ]; do printf '%s %s\n' "$1" "$2" >>"$M"; shift 2; done; }
+# hook <want exit> <want text> <name> <address> <ref line ...>: runs pre-push.sh as Git does, one line a ref.
+hook() { hw=$1; ht=$2; hn=$3; ha=$4; shift 4; printf '%s\n' "$@" >"$F/lines"; t "hook: $hn" "$hw" "$ht" sh -c 'sh "$1" origin "$2" <"$3"' _ "$P" "$ha" "$F/lines"; }
+
 # ---- pre-push.sh: what Git hands the hook, one line a ref.
-t "hook: an archive branch on a public remote is refused, also with the marker" 1 "archive-push.sh" \
-  env KIT_PUSH=1 sh -c 'printf "refs/heads/archive/x %s refs/heads/archive/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
+mark "$main" refs/heads/archive/x
+hook 1 "archive-push.sh" "an archive branch on a public remote is refused, also when the marker names it" "$H/app.git" "refs/heads/archive/x $main refs/heads/archive/x $zero"
 case $OUT in *"demo/archive under refs/archive/<owner>-<repo>/<branch>"*) ok=$((ok + 1)) ;; *) fail "hook: the refusal names the archive repository and the ref form" ;; esac
-t "hook: a ref under refs/archive/ on a public remote is refused" 1 "archive name" \
-  env KIT_PUSH=1 sh -c 'printf "HEAD %s refs/archive/2026-12-07/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
-t "hook: a push without the marker is refused on a public remote" 1 "did not come through the kit" \
-  sh -c 'printf "refs/heads/feat/x %s refs/heads/feat/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
-t "hook: a push with the marker passes" 0 - \
-  env KIT_PUSH=1 sh -c 'printf "refs/heads/feat/x %s refs/heads/feat/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
-t "hook: a deletion passes without the marker" 0 - \
-  sh -c 'printf "(delete) %s refs/heads/archive/x %s\n" "$2" "$1" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/app.git"
-t "hook: a private remote needs no marker" 0 - \
-  sh -c 'printf "refs/heads/archive/x %s refs/heads/archive/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/secret.git"
+export KIT_PUSH="$M"
+hook 1 "archive name" "a ref under refs/archive/ on a public remote is refused" "$H/app.git" "HEAD $main refs/archive/2026-12-07/x $zero"
+unset KIT_PUSH
+hook 1 "not named by a kit tool" "a push without the marker is refused on a public remote" "$H/app.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+export KIT_PUSH=1
+hook 1 "not named by a kit tool" "an exported KIT_PUSH=1 is no marker" "$H/app.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+mark "$main" refs/heads/feat/x; export KIT_PUSH="$M"
+hook 0 - "the ref the marker names passes" "$H/app.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+hook 1 "refs/tags/v9 was not named" "an extra ref beside the named one is refused (followTags, refspecs, mirror)" "$H/app.git" \
+  "refs/heads/feat/x $main refs/heads/feat/x $zero" "refs/tags/v9 $main refs/tags/v9 $zero"
+hook 1 "not named by a kit tool" "the named ref with another commit is refused" "$H/app.git" "refs/heads/feat/x 1234567890123456789012345678901234567890 refs/heads/feat/x $zero"
+unset KIT_PUSH
+hook 0 - "a deletion passes without the marker" "$H/app.git" "(delete) $zero refs/heads/archive/x $main"
+hook 0 - "a private remote needs no marker" "$H/secret.git" "refs/heads/archive/x $main refs/heads/archive/x $zero"
 : >"$S/repo-view-fails"
-t "hook: a visibility GitHub does not answer counts as public" 1 "did not come through the kit" \
-  sh -c 'printf "refs/heads/feat/x %s refs/heads/feat/x %s\n" "$1" "$2" | sh "$3" origin "$4"' _ "$main" "$zero" "$P" "$H/secret.git"
+hook 1 "not named by a kit tool" "a visibility GitHub does not answer counts as public" "$H/secret.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
 rm "${S:?}/repo-view-fails"
+# SSH host aliases: KIT_SSH stands in for ssh -G.
+printf '#!/bin/sh\ncase $2 in gh-work) echo "hostname github.com" ;; lab) echo "hostname code.example.org" ;; *) echo "hostname $2" ;; esac\n' >"$F/ssh"; chmod +x "$F/ssh"
+export KIT_SSH="$F/ssh"
+hook 1 "not named by a kit tool" "an SSH alias that resolves to github.com is checked" "git@gh-work:demo/app.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+hook 1 "archive name" "an archive name on an SSH alias of github.com is refused" "git@gh-work:demo/app.git" "refs/heads/archive/x $main refs/heads/archive/x $zero"
+hook 1 "cannot tell where" "an alias that resolves to no known host counts as public" "git@gh-nowhere:demo/x.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+hook 0 - "an alias of a known host that is not GitHub is not checked" "git@lab:team/x.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+hook 0 - "an https address of another host is not checked" "https://code.example.org/team/x.git" "refs/heads/feat/x $main refs/heads/feat/x $zero"
+unset KIT_SSH
 
 # ---- install-hooks.sh: keeps an earlier hook, and a real git push goes through the installed one.
 printf '#!/bin/sh\necho earlier hook ran >&2\n[ ! -e "%s/earlier-says-no" ]\n' "$F" >.git/hooks/pre-push; chmod +x .git/hooks/pre-push
 t "install: installs in a public checkout and keeps the earlier hook" 0 "kept the earlier pre-push hook" sh "$tools/install-hooks.sh"
 same "install: the earlier hook is kept as pre-push.kit-chained" "$(grep -c 'earlier hook ran' .git/hooks/pre-push.kit-chained)" 1
 t "install: run again, it rewrites its own hook and keeps the chained one" 0 "installed the pre-push hook" sh "$tools/install-hooks.sh"
-git checkout -q -b feat/x; echo two >b.txt; git add b.txt; git commit -qm "docs: second"
-t "install: a plain git push is refused by the installed hook" 1 "did not come through the kit" git push -q origin feat/x
-t "install: a push with the marker runs the earlier hook too" 0 "earlier hook ran" env KIT_PUSH=1 git push -q origin feat/x
-: >"$F/earlier-says-no"
-t "install: the earlier hook's refusal is a refusal" 1 "refused by the earlier pre-push hook" env KIT_PUSH=1 git push -q origin HEAD:refs/heads/feat/y
-rm "${F:?}/earlier-says-no"
-t "install: an archive branch is refused by the installed hook, also with the marker" 1 "archive name" env KIT_PUSH=1 git push -q origin feat/x:refs/heads/archive/feat-x
+git checkout -q -b feat/x; echo two >b.txt; git add b.txt; git commit -qm "docs: second"; fx=$(git rev-parse HEAD)
+t "install: a plain git push is refused by the installed hook" 1 "not named by a kit tool" git push -q origin feat/x
+t "install: an exported KIT_PUSH=1 and a plain push is refused" 1 "not named by a kit tool" env KIT_PUSH=1 git push -q origin feat/x
+mark "$fx" refs/heads/feat/x
+t "install: a marked push runs the earlier hook too" 0 "earlier hook ran" env KIT_PUSH="$M" git push -q origin feat/x
+: >"$F/earlier-says-no"; mark "$fx" refs/heads/feat/y
+t "install: the earlier hook's refusal is a refusal" 1 "refused by the earlier pre-push hook" env KIT_PUSH="$M" git push -q origin HEAD:refs/heads/feat/y
+rm "${F:?}/earlier-says-no"; mark "$fx" refs/heads/archive/feat-x
+t "install: an archive branch is refused by the installed hook, also when marked" 1 "archive name" env KIT_PUSH="$M" git push -q origin feat/x:refs/heads/archive/feat-x
 same "install: nothing named archive reached the public remote" "$(git --git-dir="$H/app.git" for-each-ref --format='%(refname)' refs/heads/archive refs/archive | wc -l | tr -d ' ')" 0
 git checkout -q main
 P2=$F/p; git clone -q "$H/secret.git" "$P2" 2>/dev/null
 t "install: a private checkout gets no hook" 0 "no hook needed" sh -c 'cd "$1" && sh "$2/install-hooks.sh"' _ "$P2" "$tools"
 if [ -e "$P2/.git/hooks/pre-push" ]; then fail "install: no hook file in a private checkout"; else ok=$((ok + 1)); fi
+P3=$F/p3; git clone -q "$H/secret.git" "$P3" 2>/dev/null; git -C "$P3" remote add mirror "$H/app.git"
+t "install: a private origin with a public second remote gets the hook" 0 "the remote mirror is public" sh -c 'cd "$1" && sh "$2/install-hooks.sh"' _ "$P3" "$tools"
 
 # ---- check-public-push.sh: the commits of a branch, against the organization file and the private trees.
 commit() { git checkout -q -B "$1" main; shift; while [ $# -gt 1 ]; do mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; git add "$1"; shift 2; done; git commit -qm "${1:-docs: add}"; }

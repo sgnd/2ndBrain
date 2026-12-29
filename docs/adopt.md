@@ -571,16 +571,16 @@ ready, or may not be public yet, goes to a private archive.
 
 | What | How |
 |---|---|
-| Install the guard | `sh $KIT/tools/install-hooks.sh` in each clone of a public repository. `start-branch.sh` runs it too. One install covers every worktree of the clone. A `pre-push` hook that was there is kept as `pre-push.kit-chained` and still runs. |
-| Push a branch | `ship.sh`. It runs `check-public-push.sh` on every commit of the branch first, then pushes with the marker `KIT_PUSH=1`. |
-| Push a tag | `release.sh`, also with the marker. |
+| Install the guard | `sh $KIT/tools/install-hooks.sh` in each clone of a public repository. `start-branch.sh` runs it too. One install covers every worktree of the clone. It installs when any remote is public, not only origin. A `pre-push` hook that was there is kept as `pre-push.kit-chained` and still runs. |
+| Push a branch | `ship.sh`. It runs `check-public-push.sh` on every commit of the branch first, then pushes through `push_marked`: a marker file, named in `KIT_PUSH` for that one push, that holds the head and the branch. |
+| Push a tag | `release.sh`, also with a marker for that one tag. |
 | Keep work that is not ready | `sh $KIT/tools/archive-push.sh [<branch>]`. From a public repository it goes to `archive.repo` (which must be private, as GitHub says) as `refs/archive/<owner>-<repo>/<branch>`; from a private one to that repository as `refs/archive/<date>/<branch>`. It never pushes a branch, and it reads the ref back after the push. |
 | Find what got past | `sh $KIT/tools/privacy-sweep.sh <owner/repo> --unshipped`, daily. |
 
-The hook refuses, on a remote that GitHub calls public (or whose visibility it cannot read):
+The hook first resolves where the remote points (`url.*.insteadOf`, and an SSH host alias through `ssh -G`). It refuses, on a remote that GitHub calls public, whose visibility it cannot read, or whose host it cannot resolve to a known one:
 
 - any `archive/` branch or tag and any ref under `refs/archive/`, with or without the marker;
-- any push without `KIT_PUSH=1`. A deletion passes: it publishes nothing.
+- any ref that the marker of this push does not name, with that exact commit. Extra refs that `push.followTags`, a push refspec or mirror add are refused too. A bare `KIT_PUSH=1`, exported or not, is no marker. A deletion passes: it publishes nothing.
 
 `check-public-push.sh` refuses, in the commit messages, the added lines and the file paths of the branch: a folder of
 your workspace (a file under `raw-archive/`, `org.notes_dir`, the folder of each `products.<name>.list` with `notes/` or `work/` in
@@ -591,9 +591,9 @@ tree that cannot be read whole refuses: the check fails closed. A match by path 
 
 How a push is known as the kit's: the marker only tells the hook. Afterwards, the ship record that `ship.sh` posts on
 the pull request (`kit-ship: head=<commit> ...`) is the mark. `privacy-sweep.sh --unshipped` lists every branch but the
-default one whose head has no such record on a pull request of that branch.
+default one whose head has no such record on a pull request of that branch from the repository itself (not a fork).
 
-What the guard cannot do: `git push --no-verify` skips every hook, and anyone can set `KIT_PUSH=1` by hand. A record is
+What the guard cannot do: `git push --no-verify` skips every hook, and anyone can write a marker file by hand. A record is
 a comment anyone who can comment may write. The hook stops a slip, not someone who means harm, so the daily sweep is
 the backstop. The content check compares only with the default branch of each private repository.
 

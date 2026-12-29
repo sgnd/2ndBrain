@@ -404,6 +404,61 @@ repo_visibility() {
   esac
 }
 
+# remote_where <address>: where a remote address really points, as one line:
+#   "github <owner/repo>"   github.com, after url.*.insteadOf (git ls-remote --get-url) and an SSH host alias
+#                           (the hostname of `ssh -G <host>`; KIT_SSH stands in for ssh in tests);
+#   "local"                 a path or file:// address on this machine (one with a folder github.com in it is "github");
+#   "other <host>"          a host that resolves to a known host that is not github.com;
+#   "unknown <path>"        a host that cannot be resolved: the push guards treat it as public.
+remote_where() {
+  _ru=$(git ls-remote --get-url "$1" 2>/dev/null) || _ru=$1
+  [ -n "$_ru" ] || _ru=$1
+  case $_ru in
+    # A folder named github.com stands for GitHub (a mirror kept on disk, and the tests): the strict side.
+    */github.com/*) printf 'github %s\n' "$(printf '%s' "${_ru#*/github.com/}" | sed -E 's#\.git$##; s#/$##')"; return 0 ;;
+    file://*|/*|./*|../*) echo local; return 0 ;;
+    *://*) _rh=${_ru#*://}; _rp=${_rh#*/}; _rh=${_rh%%/*}; _rh=${_rh##*@}; _rh=${_rh%%:*}; _rs=no
+           case $_ru in ssh://*|git+ssh://*) _rs=yes ;; esac ;;
+    *:*) _rh=${_ru%%:*}; _rp=${_ru#*:}; _rh=${_rh##*@}; _rs=yes ;;
+    *) echo local; return 0 ;;
+  esac
+  _rp=$(printf '%s' "$_rp" | sed -E 's#^/+##; s#\.git$##; s#/$##')
+  _rn=$_rh
+  if [ "$_rs" = yes ] && [ "$_rh" != github.com ]; then
+    _rn=$("${KIT_SSH:-ssh}" -G "$_rh" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }') || _rn=
+  fi
+  _rn=$(printf '%s' "$_rn" | tr '[:upper:]' '[:lower:]')
+  case $_rn in
+    github.com|ssh.github.com) echo "github $_rp" ;;
+    '') echo "unknown $_rp" ;;
+    *) if [ "$_rs" = yes ] && [ "$_rn" = "$(printf '%s' "$_rh" | tr '[:upper:]' '[:lower:]')" ] && ! printf '%s' "$_rn" | grep -q '\.'; then
+         echo "unknown $_rp"   # an alias ssh did not map to a real host name
+       else echo "other $_rn"; fi ;;
+  esac
+}
+
+# remote_public <address>: true when the push guards must treat that remote as public: a GitHub repository that
+# repo_visibility calls public, or a host that cannot be resolved. A local path and a known other host are not.
+remote_public() {
+  _rw=$(remote_where "$1")
+  case $_rw in
+    local|other\ *) return 1 ;;
+    github\ *) _rv=$(repo_visibility "${_rw#github }") || return 0
+      [ "$_rv" != private ] && [ "$_rv" != internal ] ;;
+    *) echo "$kit_name: cannot tell where $1 points: treated as public" >&2; return 0 ;;
+  esac
+}
+
+# push_marked <sha> <remote ref> <git push arguments ...>: one push by a kit tool. It writes "<sha> <remote ref>" to a
+# file in a folder of its own and names it in KIT_PUSH for that one push; pre-push.sh lets through only the ref lines
+# that match the file. The folder goes after the push. A bare KIT_PUSH=1 in the shell is no marker.
+push_marked() {
+  _pm=$(mktemp -d "${TMPDIR:-/tmp}/kit-push.XXXXXX") || return 1
+  printf '%s %s\n' "$1" "$2" >"$_pm/marker"; shift 2
+  _pr=0; KIT_PUSH="$_pm/marker" git push "$@" || _pr=$?
+  rm -rf "${_pm:?}"; return "$_pr"
+}
+
 # ids_public: yes when the row IDs of this product may appear on its public pages (products.<name>.public_ids).
 # An unreadable visibility counts as public with private IDs: the strict side on both counts.
 ids_public() {
