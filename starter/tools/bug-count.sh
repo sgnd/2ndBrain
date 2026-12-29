@@ -41,8 +41,9 @@
 # A bug with two severity labels counts as the worst; one with two deliverable labels counts for each.
 #             under     else
 # Severity is labelled by hand (bug-label.sh) and checked by a second reader; never label bugs low in bulk to get under.
-# Then, once for each list file, the open rows of the list of planned work whose issue cell says private or whose text says
-# "issue: private" (a security finding has no public issue). The list has no kind cell (docs/planned-work.md), so
+# Then, once for each list file, the open rows of the list of planned work whose issue cell says private or whose gap or
+# status cell says "issue: private" (a security finding has no public issue; a list with no issue cell, columns 0,<n>,
+# writes it in the status cell). The list has no kind cell (docs/planned-work.md), so
 # which of these rows are bugs cannot be seen: the line says so.
 # Last, one line "Cannot see:" with what the numbers leave out: the repositories that could not be read, a read that
 # reached the limit of 1000 issues, the lists that could not be read, the private rows, and pull requests (not counted).
@@ -144,8 +145,8 @@ printf '%s\n' "$targets" | awk -F'\t' '$1 != "-" && !s[$1]++ { print $1 "\t" $3 
 while IFS=$tab read -r h lf; do
   if ! out=$(as_product "$h" rows ${lf:+"$lf"} 2>"$T/err"); then note "the list of $h could not be read ($(head -1 "$T/err"))"; continue; fi
   c=$(printf '%s\n' "$out" | awk -F'\t' '$2 == "open" || $2 == "deferred" {
-        i = tolower($3); g = tolower($6)
-        if (i ~ /^ *private *$/ || g ~ /issue: *private/) c++ }
+        i = tolower($3); s = tolower($4); g = tolower($6)
+        if (i ~ /^ *private *$/ || s ~ /issue: *private/ || g ~ /issue: *private/) c++ }
       END { print c + 0 }')
   echo "$h: $c open rows with issue: private; the list has no kind cell, so how many of them are bugs cannot be seen"
   [ "$c" = 0 ] || private=1
