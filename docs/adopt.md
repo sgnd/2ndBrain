@@ -690,6 +690,48 @@ Small fixes and docs pass without it. `products.<name>.require_walk` is `yes` by
 a product. Another value, a pattern `grep -E` cannot read, or a branch or files list that cannot be read stop the
 tools, so a typing mistake never removes the check.
 
+## A soak before a tag
+
+A soak is a set of runs of the product over several days before a release, such as a daily run of each test kind
+against the release candidate. A calendar says how many days went by, not how many runs took place. So `release.sh`
+counts the runs in a log before it tags, when the product asks for a soak with three keys of the organization file:
+
+| Key | Value |
+|---|---|
+| `products.<name>.soak_days` | the number of days, 1 to 999 |
+| `products.<name>.soak_kinds` | the kinds of run, separated by spaces or commas, such as `blue red` |
+| `products.<name>.soak_evidence` | the evidence log, a path relative to `org.notes_dir` (as `list`) |
+
+The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
+the notes of a public product stay private. It is a Markdown table with these columns, in this order:
+
+```markdown
+| Date | Kind | Commit | Run | Verdict |
+|---|---|---|---|---|
+| 2026-12-05 | blue | 0123abc | https://ci.example/run/41 | pass |
+| 2026-12-06 | red | 0123abcdef0123abcdef0123abcdef0123abcdef | 42 | fail |
+```
+
+- Date: the day the run took place, `YYYY-MM-DD`. Write the row that day: no backfill.
+- Kind: one of `soak_kinds`, in any letter case.
+- Commit: the commit the run tested, full or short (7 characters or more), in backticks or not.
+- Run: the run's id or address. It is not read; it is there so a person can check the row.
+- Verdict: `pass` or anything else; only `pass` counts.
+
+A row counts when its verdict is `pass`, its commit is the one to tag, and its date lies in the window: the
+`soak_days` days that end today (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
+date does not count, and two runs of one kind on one date are one day. Rows that are not of this form (the header, the
+line under it) are skipped. When any kind has fewer days, `release.sh` names each such kind and the dates it counted,
+and makes no tag:
+
+```text
+soak: too few passed runs on <sha> in <log> from 2026-12-05 to 2026-12-07: blue: 1 of 3 days (2026-12-07); red: 0 of 3 days. ...
+```
+
+The soak counts runs on one commit, so a fix during the soak starts it again. With none of the three keys set nothing
+is checked; one or two of them alone, a `soak_days` that is no whole number from 1 to 999, or a log that is not there
+stop the tool, so a typing mistake never removes the check.
+
 ## A deploy never goes backwards
 
 A deploy that runs when a tag arrives can put an older release live: a tag made by hand on a stale commit, or a
