@@ -13,9 +13,12 @@
 #                            minified files and SVG pictures (path data such as "M12" looks like a row ID).
 # A hit is:
 #   - a row ID of any product of the organization file (id_hits in lib.sh, the same rule ship.sh holds titles to);
-#   - a private word: a pattern of the rows private.word.* of the organization file and of PRIVATE_WORDS_TEXT (one
-#     pattern per line), as check-private.sh reads them; matched with case, as there. Client names, quotes of the owner
-#     and other private names are private words: add them there, not here.
+#   - a private word: a pattern of the rows private.word.*, private.client.* and private.competitor.* of the
+#     organization file and of PRIVATE_WORDS_TEXT (one pattern per line), as check-private.sh reads them; case
+#     ignored, as there. Quotes of the owner and other private names are private words: add them there, not here.
+#   A file line is no hit where a row private.allow_path.* allows it, as in check-private.sh: the row names this
+#   repository, the path matches its glob, and one of its name patterns matches the whole matched text. Titles,
+#   bodies, branches and release notes have no path, so a row never allows them.
 # Output: one line per hit, tab separated: <repo> <kind> <number, name or path:line> <rule> <matched text>.
 # The matched text is printed, so run it on your own machine only, never in a public CI log.
 # A read that fails is made again, three reads in all, KIT_READ_WAIT seconds apart (read_again in lib.sh).
@@ -32,7 +35,8 @@ printf '%s\n' "$repo" | grep -qxE '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' || usage
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sweep.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 failed=0
 # The private words, as check-private.sh reads them.
-org_all | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+org_all | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
+org_all | awk -F'\t' '$1 ~ /^private\.allow_path\./ && $2 != "" { print $2 }' >"$T/apath"
 [ -z "${PRIVATE_WORDS_TEXT:-}" ] || printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
 [ -s "$T/words" ] || die "no private.word row and no PRIVATE_WORDS_TEXT: the sweep would look for no word"
 
@@ -84,10 +88,33 @@ awk -F'\t' -v r="$repo" 'NR == FNR { k[FNR] = $1; f[FNR] = $2; next } { print r 
 n=0
 while IFS= read -r w; do
   n=$((n + 1))
-  { grep -noE -e "$w" "$T/text" 2>/dev/null || true; } >"$T/w"
+  { grep -noiE -e "$w" "$T/text" 2>/dev/null || true; } >"$T/w"
   awk -v n="$n" -v r="$repo" 'NR == FNR { split($0, a, "\t"); k[FNR] = a[1]; f[FNR] = a[2]; next }
     { i = index($0, ":"); l = substr($0, 1, i - 1); print r "\t" k[l] "\t" f[l] "\tprivate word #" n "\t" substr($0, i + 1) }' "$T/all" "$T/w" >>"$T/hits"
 done <"$T/words"
+# allowed <path> <matched text>: a row private.allow_path.* allows this text in this file.
+allowed() {
+  while IFS= read -r row; do
+    a_repo=${row%%:*}; rest=${row#*:}; a_glob=${rest%% *}; a_names=${rest#* }
+    [ "$a_names" != "$rest" ] && [ -n "$a_glob" ] || die "private.allow_path row \"$row\" is not \"<owner/repo>:<path glob> <name> [<name> ...]\""
+    [ "$(printf '%s' "$a_repo" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" ] || continue
+    # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
+    case $1 in $a_glob) ;; *) continue ;; esac
+    for n in $a_names; do printf '%s\n' "$2" | grep -qixE -e "$n" 2>/dev/null && return 0; done
+  done <"$T/apath"
+  return 1
+}
+if [ -s "$T/apath" ]; then
+  set -f
+  : >"$T/kept"
+  while IFS= read -r h; do
+    case $h in *"	file	"*"	private word #"*) ;; *) printf '%s\n' "$h" >>"$T/kept"; continue ;; esac
+    ref=$(printf '%s\n' "$h" | cut -f3); txt=$(printf '%s\n' "$h" | cut -f5-)
+    allowed "${ref%:*}" "$txt" || printf '%s\n' "$h" >>"$T/kept"
+  done <"$T/hits"
+  set +f
+  mv "$T/kept" "$T/hits"
+fi
 sort -u "$T/hits"
 [ "$failed" = 0 ] || exit 3
 [ -s "$T/hits" ] && exit 1
