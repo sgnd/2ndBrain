@@ -1,0 +1,86 @@
+#!/bin/sh
+# sweep.test.sh: privacy-sweep.sh against a small stand-in for gh that answers `gh api <path> --paginate -q <filter>`
+# from JSON files, with jq, as gh does. Nothing is read from GitHub, and the real gh is never called.
+# Usage: sh starter/tools/tests/sweep.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
+# Needs: jq, awk, sed. Ends with "sweep: N cases as expected, M not". Exit 0 when every case went as expected.
+set -u
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sweep-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+unset PRIVATE_WORDS_TEXT KIT_VISIBILITY
+ok=0; bad=0; OUT=
+fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
+# t <name> <want exit> <want text or -> <command ...>
+t() {
+  name=$1; want=$2; text=$3; shift 3
+  OUT=$("$@" 2>&1); rc=$?
+  has=0; case $OUT in *"$text"*) has=1 ;; esac
+  if [ "$rc" = "$want" ] && { [ "$text" = - ] || [ "$has" = 1 ]; }; then ok=$((ok + 1))
+  else fail "$name (exit $rc, wanted $want, text \"$text\")"; printf '%s\n' "$OUT" | sed 's/^/    /'; fi
+}
+S="$tools/privacy-sweep.sh"
+F=$T/f; mkdir -p "$F/api/demo/app" "$F/api/demo/clean" "$F/notes"
+export KIT_ORG="$F/ORGANIZATION.md" KIT_PRODUCT=app KIT_GH="$F/gh" KIT_READ_WAIT=0
+cat >"$KIT_ORG" <<EOF
+| Key | Value |
+|---|---|
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | $F/notes/gaps.md |
+| \`products.app.prefix\` | XY |
+| \`products.other.prefix\` | QZ |
+| \`private.word.1\` | Fabrikam |
+| \`private.word.2\` | \\bthe boss said\\b |
+EOF
+printf '| ID | Status |\n|---|---|\n| XY1 | open |\n' >"$F/notes/gaps.md"
+# The stand-in: the answer of a path is the file api/<owner>/<repo>/<kind>.json, run through the -q filter.
+cat >"$F/gh" <<'EOF'
+#!/bin/sh
+[ "$1" = api ] || exit 9
+p=${2%%\?*}; q=
+while [ $# -gt 0 ]; do [ "$1" = -q ] && q=$2; shift; done
+case $p in
+  repos/*/*/pulls|repos/*/*/issues|repos/*/*/releases|repos/*/*/branches|repos/*/*/git/matching-refs/archive) ;;
+  *) exit 9 ;;
+esac
+r=${p#repos/}; o=${r%%/*}; r=${r#*/}; n=${r%%/*}; k=${r#*/}; k=$(printf '%s' "$k" | tr / -)
+f=$(dirname "$0")/api/$o/$n/$k.json
+[ -f "$f.fail" ] && { echo "gh: HTTP 502" >&2; exit 1; }
+[ -f "$f" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+jq -r "$q" "$f"
+EOF
+chmod +x "$F/gh"
+A=$F/api/demo/app
+cat >"$A/pulls.json" <<'EOF'
+[{"number": 7, "title": "XY12: tidy the reader", "head": {"ref": "feat/XY12-reader"}, "body": "Row: none\nFor Fabrikam, see QZ3.\nP1 and MD5 are no IDs."},
+ {"number": 8, "title": "docs: plain words", "body": null}]
+EOF
+cat >"$A/issues.json" <<'EOF'
+[{"number": 7, "title": "XY12: tidy the reader", "pull_request": {}, "body": "XY12"},
+ {"number": 9, "title": "reader keeps order", "body": "As the boss said yesterday."}]
+EOF
+echo '[{"tag_name": "v1.0.0", "name": "v1.0.0", "body": "Ships XY40b."}]' >"$A/releases.json"
+echo '[{"name": "main"}, {"name": "fix/xy77-order"}, {"name": "fix/XY77-order"}]' >"$A/branches.json"
+echo '[{"ref": "refs/archive/2026-12-01/feat/QZ5-x"}]' >"$A/git-matching-refs-archive.json"
+C=$F/api/demo/clean
+echo '[{"number": 1, "title": "docs: plain words", "body": "P256 and A11y only."}]' >"$C/pulls.json"
+echo '[]' >"$C/issues.json"; echo '[]' >"$C/releases.json"; echo '[{"name": "main"}]' >"$C/branches.json"
+
+t "sweep: hits exit 1" 1 - sh "$S" demo/app --no-files
+for want in "demo/app	pr-title	#7	row ID	XY12" "demo/app	pr-body	#7	row ID	QZ3" "demo/app	pr-branch	#7	row ID	XY12" "demo/app	pr-body	#7	private word #1	Fabrikam" \
+  "demo/app	issue-body	#9	private word #2	the boss said" "demo/app	release-body	v1.0.0	row ID	XY40b" \
+  "demo/app	branch	fix/XY77-order	row ID	XY77" "demo/app	archive-ref	refs/archive/2026-12-01/feat/QZ5-x	row ID	QZ5"; do
+  case $OUT in *"$want"*) ok=$((ok + 1)) ;; *) fail "sweep: the line \"$want\" is listed"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac
+done
+case $OUT in *"issue-title	#7"*) fail "sweep: a pull request is not counted again as an issue" ;; *) ok=$((ok + 1)) ;; esac
+case $OUT in *"P1"*|*"MD5"*|*"xy77"*) fail "sweep: words of id_words and a lower-case branch are no hits"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
+t "sweep: a clean repository exits 0 with no line" 0 - sh "$S" demo/clean --no-files
+if [ -z "$OUT" ]; then ok=$((ok + 1)); else fail "sweep: a clean repository prints nothing"; fi
+t "sweep: PRIVATE_WORDS_TEXT adds words" 1 "private word #3	A11y" env PRIVATE_WORDS_TEXT="A11y" sh "$S" demo/clean --no-files
+: >"$C/issues.json.fail"
+t "sweep: a failed read exits 3 and says so" 3 "cannot read issue" sh "$S" demo/clean --no-files
+t "sweep: no repository is a usage error" 2 usage sh "$S"
+t "sweep: an unknown option is a usage error" 2 usage sh "$S" demo/app --what
+t "sweep: an address is a usage error" 2 usage sh "$S" "https://github.com/demo/app"
+
+echo "sweep: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]

@@ -433,7 +433,7 @@ id_lines() {
   _ids=$(printf '%s' "$_ids" | tr '\n' ' ')
   [ -n "$(printf '%s' "$_pre$_known" | tr -d ' ')" ] ||
     die "products.$(product).prefix is empty and the list holds no row ID: the row-ID check has nothing to look for"
-  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre $_known" -v ids="$_ids" -v words="$id_words" '
+  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre $_known" -v ids="$_ids" -v words="$id_words" -v show="${_id_show:-0}" '
     function add(a, x) { return a (a == "" ? "" : "|") x }
     # blank(l, x): l with every whole word x put out of reach of the ID pattern.
     function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9])" x "([^A-Za-z0-9]|$)"
@@ -447,9 +447,17 @@ id_lines() {
       up = "(^|[^A-Z0-9])((" all ")[0-9]+)([^0-9]|$)" }
     all != "" { l = $0; for (i = 1; i <= nw; i++) l = blank(l, wd[i])
       if (tolower(l) ~ /(^|[^a-z])(row|part-of):/) { l = toupper(l); r = up } else r = re
-      if (l ~ r) hits = hits (hits == "" ? "" : ",") NR }
-    END { print hits }'
+      if (l ~ r) hits = hits (hits == "" ? "" : ",") NR
+      # show: every ID of the line, "<line><tab><ID>" (id_hits).
+      if (show) { s = l; t = (r == up) ? "(" all ")[0-9]+" : "(" all ")[0-9]+[a-z]?"
+        while (match(s, r)) { m = substr(s, RSTART, RLENGTH); a = RSTART + RLENGTH - 1
+          match(m, t); print NR "\t" substr(m, RSTART, RLENGTH); s = substr(s, a) } } }
+    END { if (!show) print hits }'
 }
+
+# id_hits [file]: like id_lines, but one line per ID found, "<line number><tab><ID>". For a tool that reports to a
+# private place only (privacy-sweep.sh); a public gate names the line, never the ID (id_lines).
+id_hits() { _id_show=1; _ih=0; id_lines "$@" || _ih=$?; _id_show=0; return "$_ih"; }
 
 # sha256: the SHA-256 of standard input.
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
