@@ -498,7 +498,12 @@ What to do with a change you did not open:
   what it changes and its release notes, then make the same change yourself in a pull request of your own.
 
 What it does not stop: a merge made outside the kit, with `gh pr merge` or the button on GitHub, and auto-merge turned
-on by hand. Turn auto-merge off in the repository settings and use branch protection for that.
+on by hand. GitHub has no rule that blocks a merge by who opened the pull request. Turn auto-merge off in the
+repository settings, and in an organization repository limit who can push to the default branch.
+
+The check reads who opened the pull request, not who wrote its commits. A pull request you open from another person's
+fork passes, and that person can push to it later; `land.sh` merges only the exact head that a ready review sits on, so
+such a push needs a new review first.
 
 ## Take updates
 
