@@ -1007,6 +1007,8 @@ jobs:
   newest tag before the pushed commit to that commit; with no such tag, from the push's `before`; and when that is all
   zeros, missing or no longer in the checkout, the whole history of the commit. So the checkout needs `fetch-depth: 0`
   and the tags. Locally: `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- A merge commit is diffed against its first parent, so text added while resolving a merge is scanned too. An error
+  from git, such as a range that does not resolve, fails the job.
 - The run on the release head is the kind 7 secret-scan evidence: a squash merge makes a new commit, which the pull
   request's run never saw.
 - A finding fails the job. The log shows the rule, the file, the line and the commit of each finding, never the

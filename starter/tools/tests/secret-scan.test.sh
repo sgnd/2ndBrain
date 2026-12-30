@@ -34,6 +34,11 @@ mkdir "$T/pkg" "$T/stub" || exit 1
 cat >"$T/pkg/gitleaks" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$STUB_DIR/gitleaks.calls"
+# STUB_LOG: log an error line, in colour unless --no-color is given, as gitleaks does.
+if [ -n "${STUB_LOG:-}" ]; then
+  case " $* " in *" --no-color "*) echo '10:15PM ERR stand-in git failure' >&2 ;;
+    *) printf '\033[90m10:15PM\033[0m \033[31mERR\033[0m stand-in git failure\n' >&2 ;; esac
+fi
 while [ $# -gt 0 ]; do case $1 in --report-path) cat "$STUB_REPORT" >"$2"; shift 2 ;; *) shift ;; esac; done
 exit "$STUB_RC"
 EOF
@@ -66,12 +71,16 @@ check "download: curl runs with --fail" grep -q -- '--fail' "$STUB_DIR/curl.call
 # ---------------------------------------------------------------- the scan
 export KIT_GITLEAKS="$T/pkg/gitleaks"
 t "scan: a clean range passes" 0 "no finding" env STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh" main HEAD
-check "scan: gitleaks gets the range and --redact" grep -q -- '--log-opts=main..HEAD --redact' "$STUB_DIR/gitleaks.calls"
+check "scan: gitleaks gets the range and --redact" grep -q -- 'main..HEAD --redact' "$STUB_DIR/gitleaks.calls"
+check "scan: merge commits are diffed" grep -q -- '--log-opts=--diff-merges=first-parent main..HEAD ' "$STUB_DIR/gitleaks.calls"
+check "scan: gitleaks runs without colour" grep -q -- ' --no-color ' "$STUB_DIR/gitleaks.calls"
 t "scan: a finding fails" 1 "generic-api-key" env STUB_REPORT="$T/found.json" STUB_RC=1 sh "$tools/secret-scan.sh" main HEAD
 present "scan: the file and line of the finding are printed" "app/config.txt:7"
 absent "scan: the secret is never printed" "$FAKE"
 t "scan: a gitleaks error with no report fails" 3 "no report" env STUB_REPORT=/nonexistent STUB_RC=2 sh "$tools/secret-scan.sh" main HEAD
 t "scan: an error exit with an empty report fails" 3 "failed" env STUB_REPORT="$T/clean.json" STUB_RC=2 sh "$tools/secret-scan.sh" main HEAD
+t "scan: a logged error with exit 0 and an empty report fails" 3 "ERR stand-in git failure" env STUB_LOG=1 STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh" main HEAD
+absent "scan: a logged error is never a pass" "no finding"
 printf '{"pull_request":{"base":{"sha":"%s"},"head":{"sha":"%s"}}}\n' aaaaaaa bbbbbbb >"$T/event.json"
 t "scan: the range comes from the pull request event" 0 "aaaaaaa..bbbbbbb" env GITHUB_EVENT_PATH="$T/event.json" STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh"
 t "scan: else from the base ref" 0 "origin/main..HEAD" env -u GITHUB_EVENT_PATH GITHUB_BASE_REF=main STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh"
@@ -98,7 +107,7 @@ push() {
     STUB_REPORT="$T/clean.json" STUB_RC=0 "$@" sh "$tools/secret-scan.sh")
 }
 # scanned <name> <range>: gitleaks got exactly this range.
-scanned() { check "$1" grep -q -- "--log-opts=$2 --redact" "$STUB_DIR/gitleaks.calls"; }
+scanned() { check "$1" grep -q -- "--log-opts=--diff-merges=first-parent $2 --redact" "$STUB_DIR/gitleaks.calls"; }
 t "push: a previous tag is the base" 0 "no finding" push tagged refs/heads/main "$third" "$second"
 scanned "push: the range starts at the previous tag" "v1.0.0..$third"
 t "push: with no tag the base is before" 0 "no finding" push plain refs/heads/main "$third" "$second"

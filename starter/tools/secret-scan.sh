@@ -9,7 +9,8 @@
 #   a push in a shallow checkout is refused.
 #   It downloads gitleaks 8.30.1 for linux x64 (or macOS arm64, for a local run) from the project's GitHub release with
 #   curl, refuses it unless its sha256 equals the pinned one, unpacks it into a temporary folder and runs
-#   "gitleaks git" on that range with --redact. It sends nothing out and needs no key.
+#   "gitleaks git" on that range with --redact and --no-color. A merge commit is diffed against its first parent, so
+#   text added while resolving a merge is read too. An error in gitleaks' log fails the run even when gitleaks exits 0. It sends nothing out and needs no key.
 #   For each finding it prints only the rule, the file and the line, never the secret or the matched text.
 #   KIT_CURL names another curl, KIT_GITLEAKS an already checked gitleaks binary to use instead of the download (the
 #   tests). A product copies this file: docs/adopt.md, "Secret scan in CI". It stands alone (no lib.sh).
@@ -88,11 +89,15 @@ fi
 
 echo "secret-scan: gitleaks $version on $range"
 rc=0
-"$bin" git --log-opts="$range" --redact --no-banner --exit-code 1 \
+# git log shows no diff for a merge commit unless told to; gitleaks splits these options on spaces.
+"$bin" git --log-opts="--diff-merges=first-parent $range" --redact --no-banner --no-color --exit-code 1 \
   --report-format json --report-path "$T/report.json" >"$T/log" 2>&1 || rc=$?
 n=$(jq -er 'length' "$T/report.json" 2>/dev/null) || n=
-if [ -z "$n" ]; then
-  echo "secret-scan: gitleaks gave no report (exit $rc); its log, without the lines that could hold a secret:" >&2
+# gitleaks exits 0 with an empty report when git itself fails, such as on a range that does not resolve.
+errors=
+if grep -q -E '^[0-9:APMapm ]*(ERR|FTL)' "$T/log"; then errors=1; fi
+if [ -z "$n" ] || { [ "$n" = 0 ] && [ -n "$errors" ]; }; then
+  echo "secret-scan: gitleaks gave no report or logged an error (exit $rc); its log, without the lines that could hold a secret:" >&2
   grep -E '^[0-9:APMapm ]*(ERR|WRN|FTL|INF)' "$T/log" | grep -v -i 'secret\|match' >&2 || true
   exit 3
 fi
