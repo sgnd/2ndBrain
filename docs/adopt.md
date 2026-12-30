@@ -921,8 +921,9 @@ sh tools/check-lang.sh https://example.com [--old <path>]...
   `/en` too is skipped.
 - It prints one table per check: the header set, what was expected, what was seen, and `ok`, `fault` or `note`. It
   exits 1 on any fault.
-- A note is no fault: a cookie `lang` on a page that answers `public, max-age=0`, and a page whose HTML does not hold
-  `languageCookie` ("not seen": the script may set the cookie another way).
+- Any Set-Cookie on an `/en` or `/id` answer is a fault: the page script sets the cookie `lang`. A note is no fault:
+  a page whose HTML does not hold `languageCookie` ("not seen": the script may set the cookie another way).
+- It reads `/en`, `/id`, the root and the old addresses; deeper pages under `/en/` and `/id/` are not read.
 - It always ends with `not seen: requests from outside this machine's country`: a CDN may replace the
   `cf-ipcountry` it sends, so a visitor from another country can still get another answer.
 - A host that a row `lang_check.skip.<n>` of your organization file names is skipped whole, such as a docs site in

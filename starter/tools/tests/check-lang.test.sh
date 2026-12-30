@@ -97,8 +97,8 @@ fresh; echo "set-cookie: session=1; Path=/" >>"$(dir /en)/headers"
 t "set-cookie: another cookie on /en fails" 1 - cl "$S"
 row "set-cookie: the row" "page /en" "none set-cookie" "session=1; Path=/" fault
 fresh; printf '%s\n' "cache-control: public, max-age=0" "set-cookie: lang=id; Path=/" >"$(dir /id)/headers"
-t "note: a cookie lang on a page that answers public, max-age=0 is a note, no fault" 0 - cl "$S"
-row "note: the row" "page /id" "none set-cookie" "lang=id; Path=/" note
+t "set-cookie: a cookie lang on a language page fails, also when it answers public, max-age=0" 1 - cl "$S"
+row "set-cookie: the row" "page /id" "none set-cookie" "lang=id; Path=/" fault
 fresh; printf '%s\n' "cache-control: public, max-age=0" "set-cookie: session=1; Path=/" >"$(dir /id)/headers"
 t "set-cookie: another cookie fails, also on a page that answers public, max-age=0" 1 - cl "$S"
 row "set-cookie: that row" "page /id" "none set-cookie" "session=1; Path=/" fault

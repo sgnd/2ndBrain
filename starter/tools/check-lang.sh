@@ -14,8 +14,7 @@
 #   to try, more than once (default /pricing and /docs); one that answers 404 under /en too is skipped.
 #   A host that a row lang_check.skip.<n> of the organization file names is skipped whole (exit 0): a docs site, say.
 # Output: one table per check: the header set, what was expected, what was seen, and ok, fault or note. A note is no
-#   fault: a cookie lang on /en or /id that answers "public, max-age=0" (no shared cache keeps it), and a page whose
-#   HTML does not hold languageCookie ("not seen": the script may set it another way). Last, once: "not seen:
+#   fault: a page whose HTML does not hold languageCookie ("not seen": the script may set it another way). Last, once: "not seen:
 #   requests from outside this machine's country": a CDN may replace the cf-ipcountry this machine sends.
 # It makes only GET reads, one a second, with a generic User-Agent; it follows no redirect, sends no token and ignores
 # ~/.curlrc. KIT_CURL names another curl and KIT_LANG_WAIT the seconds between reads (both for the tests).
@@ -110,9 +109,8 @@ for lang in en id; do
       v=$(link_href hreflang "$h")
       row "$s hreflang $h" "$want" "$v" "$(verdict "$v" "$want")"
     done
-    ck=$(hdr set-cookie); cc=$(hdr cache-control)
+    ck=$(hdr set-cookie)
     if [ -z "$ck" ]; then row "$s set-cookie" none "" ok
-    elif is '^lang=' "$ck" && [ "$(lower_cc "$cc")" = public,max-age=0 ]; then row "$s set-cookie" none "$ck" note
     else row "$s set-cookie" none "$ck" fault; fi
     if grep -q languageCookie "$T/body"; then row "$s script" languageCookie seen ok
     else row "$s script" languageCookie "not seen" note; fi
