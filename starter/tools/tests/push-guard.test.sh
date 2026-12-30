@@ -278,6 +278,15 @@ commit t/dopen site/open.svg "$(printf '<path d="m 0 0 5\n<!-- see XY12 -->')" "
 t "markup: an unclosed d value is blanked to the end of its line only" 1 "row ID in an added line of site/open.svg" sh "$C" main..HEAD
 commit t/dother site/data.xml '<item d="XY12"/>' "docs: add data"
 t "markup: a d attribute of an element that is not a path is scanned" 1 "row ID in an added line of site/data.xml" sh "$C" main..HEAD
+# KIT_ID_OK="<token>:<reason>" leaves a listed token out of the added lines for one run, printed; others still count.
+commit t/idok site/art.json '{"d":"0 0 L-XY12 5 XY12"}' "docs: add art"
+t "id ok: without the override the token is refused" 1 "row ID in an added line of site/art.json" sh "$C" main..HEAD
+t "id ok: a listed token passes and is printed with its reason" 0 "KIT_ID_OK reason: path-data" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+t "id ok: a token with no reason stops the gate" 1 "has no reason" env KIT_ID_OK=XY12 sh "$C" main..HEAD
+commit t/idok2 site/art2.json '{"d":"XY12 XY13"}' "docs: add art"
+t "id ok: a token not listed is still refused" 1 "row ID in an added line of site/art2.json" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+commit t/idok3 site/art3.json '{"d":"XY123"}' "docs: add art"
+t "id ok: a listed token inside a longer token is not dropped" 1 "row ID in an added line of site/art3.json" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
 commit t/hexjson site/tokens.json '{ "accent": "#DBA582", "edge": "#EB6834" }' "docs: add tokens"
 t "hex: a colour in a .json token file passes" 0 - sh "$C" main..HEAD
 commit t/hexmsg docs/hm.md "plain" "docs: fix #EB12"

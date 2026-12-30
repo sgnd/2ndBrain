@@ -599,7 +599,10 @@ tree that cannot be read whole refuses: the check fails closed. A match by path 
 public repository does not have yet (on the merge base or the default branch), and passes with
 `KIT_FOREIGN_OK="<reason>"`; a match by content never does. The added lines of each file are checked with that
 file's path (`check-private.sh --file-as`), so a `private.allow_path` row allows its names there as in the tracked
-file; in a commit message, a title or a branch name the name is still refused.
+file; in a commit message, a title or a branch name the name is still refused. A row ID that is a known false positive in the added
+lines (path data inside a JSON string, a paper size in copied upstream text) passes for one run with
+`KIT_ID_OK="<token>:<reason>"` (several pairs separated by spaces), printed with its reason; commit messages never
+get it.
 
 It reads only what the branch adds, commit by commit: every commit that neither the default branch, the left side of
 the range nor the remote copy of the branch (`--branch <name>`, which `ship.sh` passes) holds is published, also one

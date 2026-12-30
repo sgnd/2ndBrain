@@ -24,7 +24,9 @@
 #     .less, .json, .html, .htm, .svg, .xml, .jsx, .tsx, .vue, .js or .ts file a hex colour (#DBA582) is no ID unless
 #     the list of planned work holds it or it is a short form (#EB12) of a row ID of any product in the organization
 #     file.
-#     Commit messages get neither rule. The other checks still read all of it;
+#     KIT_ID_OK="<token>:<reason> ..." leaves each listed token out of the added lines for one run, printed with its
+#     reason (a known false positive: path data inside a JSON string, a paper size in copied upstream text).
+#     Commit messages get none of these rules. The other checks still read all of it;
 #   - private text: check-private.sh on the commit messages and on the added lines (private.word, private.client and
 #     private.competitor rows, tokens, home paths, addresses); the added lines of a file are passed with its repository
 #     path (--file-as), so a private.allow_path row allows its names there as in the tracked file;
@@ -202,6 +204,18 @@ if ! ids_public; then
   done <"$T/apaths"
   awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/idsrc" >"$T/idadded"
   cut -f2- "$T/idadded" >"$T/idtext"
+  # KIT_ID_OK="<token>:<reason> [<token>:<reason> ...]": each listed token, as a whole word, is left out of the added
+  # lines for this run (a known false positive such as path data in a JSON string or a paper size in copied text).
+  # Commit messages are not touched. Each token is printed with its reason.
+  if [ -n "${KIT_ID_OK:-}" ]; then
+    for pair in $KIT_ID_OK; do
+      tok=${pair%%:*}; why=${pair#*:}
+      case $tok in ''|*[!A-Za-z0-9_-]*) die "KIT_ID_OK: \"$pair\" is not <token>:<reason> (a token is letters, digits, - or _)" ;; esac
+      [ "$why" != "$pair" ] && [ -n "$why" ] || die "KIT_ID_OK: \"$pair\" has no reason: write <token>:<reason>"
+      awk -v t="$tok" '{ o = ""; while (match($0, t)) { b = substr($0, RSTART - 1, 1); a = substr($0, RSTART + RLENGTH, 1); if (b !~ /[A-Za-z0-9_]/ && a !~ /[A-Za-z0-9_]/) o = o substr($0, 1, RSTART - 1) " "; else o = o substr($0, 1, RSTART + RLENGTH - 1); $0 = substr($0, RSTART + RLENGTH) } print o $0 }' "$T/idtext" >"$T/idtext.ok" && mv "$T/idtext.ok" "$T/idtext"
+      echo "$kit_name: row-ID token $tok passed in added lines: KIT_ID_OK reason: $why" >&2
+    done
+  fi
   l=$(id_lines "$T/idtext") || exit 1
   for n in $(printf '%s' "$l" | tr ',' ' '); do hit "row ID in an added line of $(awk -F'\t' -v n="$n" 'NR == n { print $1 }' "$T/idadded")"; done
 fi
