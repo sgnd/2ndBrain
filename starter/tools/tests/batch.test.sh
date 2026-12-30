@@ -102,6 +102,28 @@ t "stack: with the reader's verdict on the new head the rest lands" 0 "STACK LAN
 present "stack: the upper row is done as it lands" "row XY02: done"
 present "stack: its issue is closed" "issue demo/app#2: closed by land"
 
+# ---------------------------------------------------------------- ship.sh again, and the forms of a subject
+fx again
+mkpr feat/again origin/main "feat: again" "$(printf 'Row: XY01\n\nThe first text.\n')"; git checkout -q feat/again
+printf 'Row: XY01\n\nThe second text.\n' >"$F/body2"
+t "ship: run again with another title and text" 0 "its title and text are the ones given" sh "$tools/ship.sh" "feat: again, reworded" "$F/body2"
+t "ship: the open pull request has the new title" 0 "feat: again, reworded" cat "$STUB_DIR/pr/$PR/title"
+t "ship: the open pull request has the new text" 0 "The second text." cat "$STUB_DIR/pr/$PR/body"
+mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/pr-edit"
+t "ship: nothing to change makes no edit" 0 SHIPPED sh "$tools/ship.sh" "feat: again, reworded" "$F/body2"
+t "ship: an update that fails every time names the way to finish" 1 "could not be updated" sh "$tools/ship.sh" "feat: third" "$F/body2"
+rm "${STUB_DIR:?}/write-fails/pr-edit"
+t "subject: a release passes" 0 "would push" sh "$tools/ship.sh" "Release v1.2.0" "$F/body2" --dry-run
+t "subject: a scope passes" 0 "would push" sh "$tools/ship.sh" "feat(site): add a page" "$F/body2" --dry-run
+t "subject: another capital start is refused" 1 "does not match" sh "$tools/ship.sh" "Release notes" "$F/body2" --dry-run
+git commit -q --allow-empty -m "Release v1.2.0"; git commit -q --allow-empty -m "chore(site): tidy"
+t "subject: check-commits passes a release and a scope" 0 "commits pass" sh "$tools/check-commits.sh" origin/main..HEAD
+# shellcheck disable=SC2016  # backticks are code marks of Markdown
+printf '| `products.app.subject_pattern` | `^app: ` |\n' >>"$KIT_ORG"
+t "subject: the pattern of the product replaces the common one" 1 "does not match ^app: " sh "$tools/ship.sh" "feat: again" "$F/body2" --dry-run
+t "subject: and check-commits reads it too" 1 "the subject does not match ^app: " sh "$tools/check-commits.sh" origin/main..HEAD
+git checkout -q main
+
 # ---------------------------------------------------------------- plan-batch.sh
 fx plan
 cat >"$F/notes/gaps.md" <<'EOF'

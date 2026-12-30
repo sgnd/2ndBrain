@@ -57,7 +57,7 @@
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
 # fails once as on a time-out, with no answer; the file goes), and write-partial/release-create (a create that stores
 # the release as a draft with every file but the last, then fails; the file goes), where <write> is
-# issue-create, issue-close, pr-create, pr-comment, pr-edit (`pr edit --base` moves the base), pr-review, pr-merge, release-create or release-edit.
+# issue-create, issue-close, pr-create, pr-comment, pr-edit (`pr edit` with --base, --title, --body-file), pr-review, pr-merge, release-create or release-edit.
 # Releases: release/<tag>/ holds notes, title (default the tag), draft (default false), prerelease (default false) and
 # the asset files; `release view` answers tagName and body as text and every other field through the tool's -q filter
 # with jq (name, isDraft, isPrerelease, body, assets by their file names). `release create` takes --prerelease. The file
@@ -217,7 +217,8 @@ case $cmd in
   "pr comment") wfail pr-comment
     printf '%s\t%s\n' "$(login)" "$text" >>"$D/pr/$1/comments"; wtimeout pr-comment ;;
   "pr ready") echo false >"$D/pr/$1/draft" ;;
-  "pr edit") wfail pr-edit; [ -z "$ebase" ] || echo "$ebase" >"$D/pr/$1/base" ;;
+  "pr edit") wfail pr-edit; [ -z "$ebase" ] || echo "$ebase" >"$D/pr/$1/base"
+    [ -z "$title" ] || printf '%s\n' "$title" >"$D/pr/$1/title"; [ -z "$bodyf" ] || cp "$bodyf" "${D:?}/pr/$1/body"; wtimeout pr-edit ;;
   "pr checks")
     if [ -s "$D/checks-fail" ]; then
       how=$(head -1 "$D/checks-fail"); tail -n +2 "$D/checks-fail" >"$D/checks-fail.next"; mv "${D:?}/checks-fail.next" "${D:?}/checks-fail"
