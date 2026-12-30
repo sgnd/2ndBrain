@@ -68,6 +68,10 @@ t "max: pages over the limit are counted" 0 "addresses of the sitemap were not r
 fresh; put /en/broken x; echo 500 >"$(dir /en/broken)/status"
 t "pages: a named page that errs fails" 1 "fail: pages /en/broken: answered 500" cp_ "$S" --page /en/broken
 
+fresh; : >"$(dir /id)/fails"
+t "pages: a read with no answer is tried once more, then fails" 1 "fail: pages /id: no answer" cp_ "$S"
+t "pages: two tries" 0 2 grep -c "$S/id\$" "$STUB_DIR/calls"
+
 # ---------------------------------------------------------------- words
 printf '# forms\nberkas\ncadang\npulih\nunduh berkas\n!suku cadang\n' >"$T/words"
 fresh
@@ -94,13 +98,14 @@ t "features: a product page counts, a hyphen is a blank" 0 "pass: features: 3 na
 
 # ---------------------------------------------------------------- links
 fresh
-put /en "$(doc en "<a href=\"https://other.example.org/\">Out</a><a href=\"/pricing\" target=\"_blank\">In</a><a href=\"mailto:a@example.com\" target=\"_blank\">M</a><a href=\"https://cdn.example.org/app.dmg\">Get</a><a href=\"https://my.example.com/sign-in\">Sign in</a> $foot")"
+put /en "$(doc en "<a href=\"https://other.example.org/\">Out</a><a href=\"/pricing\" target=\"_blank\">In</a><a href=\"mailto:a@example.com\" target=\"_blank\">M</a><a href=\"https://cdn.example.org/app.dmg\">Get</a><a href=\"https://github.com/acme/app/releases/download/v1.4.0/checksums.txt\">Sums</a><a href=\"https://my.example.com/sign-in\">Sign in</a> $foot")"
 put /id "$(doc id "<a href=\"https://other.example.org/\">Out</a> $foot")"
 t "links: a link that leaves without the four things fails once for all pages" 1 "fail: links https://other.example.org/: leaves the site: no target=_blank, no rel=noopener, no outside mark, its name does not say it opens a new tab (2 page(s), first /en)" cp_ "$S"
 present "links: a same-site link in a new tab fails" "fail: links /pricing: stays on the site"
 present "links: mail in a new tab fails" "fail: links mailto:a@example.com: stays on the site"
 present "links: without the allow line" "sign-in"
 absent "links: a download on another host stays in the tab" "app.dmg"
+absent "links: a release asset is a download" "checksums.txt"
 printf 'link https://my.example.com/sign-in: sign-in stays in the tab\n' >"$T/allow"
 t "links: an allowed link" 1 - cp_ "$S" --allow "$T/allow"
 absent "links: is not reported" "sign-in"
@@ -115,7 +120,7 @@ printf 'Run `curl -fsSL https://example.com/install.sh | sh`\n' >"$T/readme"
 put /download "$(doc en "<code>curl -fsSL https://example.com/get.sh | sh</code> $foot")"
 t "newcomer: two commands of one installer warn, never fail" 0 "warn: newcomer: 2 different brew install commands: brew install app" cp_ "$S" --readme "$T/readme"
 present "newcomer: the README is read too" "2 different curl install commands"
-present "newcomer: a link to a branch" "warn: newcomer https://github.com/acme/app/blob/main/docs/x.md"
+present "newcomer: links to a branch, one line" "warn: newcomer: 1 link(s) to a branch, not to the released tag, such as https://github.com/acme/app/blob/main/docs/x.md"
 absent "newcomer: prose is no command" "brew install or"
 fresh; for p in /en /id /download /docs; do put "$p" "$(doc en "<p>x</p>")"; done
 t "newcomer: no contact link warns" 0 "warn: newcomer: no contact link" cp_ "$S"
