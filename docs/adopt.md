@@ -822,37 +822,38 @@ unit, integration, contract, end to end, visual and accessibility, security, bud
 
 | Key | Value |
 |---|---|
-| `products.<name>.kind_evidence` | the evidence file, a path relative to the repository or, when no such file is there, to `org.notes_dir` |
+| `products.<name>.kind_evidence` | the evidence file, a path inside the repository, or else inside `org.notes_dir`; no `/`, `~/` or `..` in front or inside |
 | `products.<name>.kind9` | `yes` when the product has migrations or host steps, so kind 9 is needed too; `no` by default |
+| `products.<name>.part` | optional: `cli`, `cloud`, `web`, `app` or `library`, the rows "CLI", "API and cloud", "Web front", "Native apps" and "Design libraries" of the table of which kinds a product part needs |
 
-The evidence file is a Markdown table with these columns, in this order:
+The evidence file holds a Markdown table whose header is exactly these columns, in this order; only that table is read:
 
 ```markdown
 | Kind | Commit | Evidence | Exception |
 |---|---|---|---|
 | 1 | 0123456789abcdef0123456789abcdef01234567 | https://ci.example/run/41 | |
 | 6 | 0123456789abcdef0123456789abcdef01234567 | | not needed for this part |
-| 7 | 0123456789abcdef0123456789abcdef01234567 | | security release: mutation after |
+| 7 | 0123456789abcdef0123456789abcdef01234567 | https://ci.example/run/43 | security release: mutation after |
 ```
 
 - Kind: 1 to 9, or `kind 1` to `kind 9`.
 - Commit: the full 40-character sha of the commit to tag, in backticks or not. A short sha does not count.
-- Evidence: a run address, a run id or a file path, with no space in it. `not run`, `none`, `-` or an empty cell is no evidence.
+- Evidence: an `http://` or `https://` address, a run id made only of digits, or the path of a file that exists, from the repository root or `org.notes_dir`. Anything else (`not run`, `skipped`, `pending`, `n/a`, `failed`, `no`, an empty cell) is no evidence.
 - Exception: empty, or one of the exceptions the test rules allow:
-  - `not needed for this part`: the part does not need that kind (a native app needs no budgets, a design library no
-    end to end run);
-  - `security release: mutation after`: kind 7 only; a security release whose remaining mutation runs after the tag.
+  - `not needed for this part`: only for a kind the part leaves out. With `part` set, the kinds its row leaves out (`cli` and `cloud`: 6; `web`: none; `app`: 8; `library`: 5, 7 and 9). Without `part`, kinds 5 to 8; never kinds 1 to 4, and never kind 9 when `kind9` is `yes`;
+  - `security release: mutation after`: kind 7 only, and still with evidence of the mutation run made before the tag; the rest runs after it.
 
-Each kind 1 to 8, and 9 with `kind9 yes`, needs a row on the commit to tag with evidence or an allowed exception. One
-good row for a kind is enough. Rows that are not of this form (the header, the line under it) are skipped. When any
-kind fails, `release.sh` names each one and why, and makes no tag:
+Each kind 1 to 8, and 9 with `kind9 yes`, needs a row on the commit to tag with evidence or an allowed exception. Two
+rows of one kind on that commit that disagree (one covers it, the other does not) stop the tag. When any kind fails,
+`release.sh` names each one and why, and makes no tag:
 
 ```text
-kinds: <file> does not cover <sha>: kind 5: evidence "not run" is no run address, run id or file path; kind 8: no row. ...
+kinds: <file> does not cover <sha>: kind 5: evidence "not run" is no http(s) address, run id of digits or file that exists; kind 8: no row. ...
 ```
 
 With `kind_evidence` not set, `release.sh` prints one line that the kind gate is off and goes on. A `kind9` other than
-`yes` or `no`, or a file that is not there, stops the tool.
+`yes` or `no`, an unknown `part`, a path that leaves the repository or the notes, or a file that is in neither place
+(the refusal names both) stops the tool.
 
 ## A deploy never goes backwards
 

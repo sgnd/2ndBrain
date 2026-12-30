@@ -77,11 +77,18 @@ set_rows() {
 
 t "release: no kind_evidence key says the kind gate is off" 0 "kinds: the kind gate is off" rel
 printf '| `products.app.kind_evidence` | kinds.md |\n' >>"$KIT_ORG"
-t "release: no kind evidence file refuses" 1 "no kind evidence file at $F/notes/kinds.md" rel
+t "release: no kind evidence file refuses" 1 "or $F/notes/kinds.md (products.app.kind_evidence)" rel
 set_rows 8
 t "release: kinds 1 to 8 with run addresses pass" 0 "kinds: 1 to 8 covered on $S in $F/notes/kinds.md" rel
+mkdir -p tests; echo log >tests/e2e.log
 set_rows 8 "3|$S|tests/e2e.log|" "4|$S|4123|"
-t "release: a file path and a run id are evidence" 0 "kinds: 1 to 8 covered" rel
+t "release: a file that exists and a run id are evidence" 0 "kinds: 1 to 8 covered" rel
+set_rows 8 "3|$S|tests/missing.log|"
+t "release: a file that is not there is no evidence" 1 "kind 3: evidence \"tests/missing.log\" is no http(s) address" rel
+for w in skipped pending n/a failed no; do
+  set_rows 8 "3|$S|$w|"
+  t "release: the word $w is no evidence" 1 "kind 3: evidence \"$w\" is no http(s) address" rel
+done
 set_rows 7
 t "release: a kind with no row refuses, named" 1 "kind 8: no row" rel
 absent "release: a covered kind is not named" "kind 7:"
@@ -90,24 +97,53 @@ t "release: a short commit refuses" 1 "kind 2: commit $s7 is not $S" rel
 set_rows 8 "2|$X|https://ci.example/run/2|"
 t "release: another commit refuses" 1 "kind 2: commit $X is not $S" rel
 set_rows 8 "5|$S|not run|"
-t "release: evidence not run refuses" 1 "kind 5: evidence \"not run\" is no run address" rel
+t "release: evidence not run refuses" 1 "kind 5: evidence \"not run\" is no http(s) address" rel
 set_rows 8 "5|$S||"
 t "release: empty evidence refuses" 1 "kind 5: no evidence" rel
-set_rows 8 "6|$S||not needed for this part" "7|$S||security release: mutation after"
+set_rows 8 "6|$S||not needed for this part" "7|$S|https://ci.example/run/7|security release: mutation after"
 t "release: allowed exceptions pass" 0 "kinds: 1 to 8 covered" rel
+set_rows 8 "7|$S||security release: mutation after"
+t "release: the mutation exception with no evidence refuses" 1 "kind 7: exception \"security release: mutation after\" still needs evidence" rel
+set_rows 8 "3|$S||not needed for this part"
+t "release: not needed is refused for kinds 1 to 4" 1 "kind 3: exception \"not needed for this part\" is not allowed for kind 3" rel
 set_rows 8 "6|$S||we were busy"
 t "release: an exception not on the list refuses" 1 "kind 6: exception \"we were busy\" is not allowed for kind 6" rel
 set_rows 8 "5|$S||security release: mutation after"
 t "release: the mutation exception holds only for kind 7" 1 "kind 5: exception \"security release: mutation after\" is not allowed" rel
 set_rows 8 "1|$S|not run|" "4||https://ci.example/run/4|"
-t "release: every failed kind is named" 1 "kind 1: evidence \"not run\" is no run address, run id or file path; kind 4: commit empty is not $S" rel
-printf '| `products.app.kind9` | yes |\n' >>"$KIT_ORG"
+t "release: every failed kind is named" 1 "kind 1: evidence \"not run\" is no http(s) address, run id of digits or file that exists; kind 4: commit empty is not $S" rel
+set_rows 8; printf '| 5 | %s | not run | |\n' "$S" >>"$F/notes/kinds.md"
+t "release: two rows of one kind that disagree refuse" 1 "kind 5: two rows on $S disagree" rel
+set_rows 8; printf '\n| Kind | Commit | Run |\n|---|---|---|\n| 9 | %s | x |\n' "$S" >>"$F/notes/kinds.md"
+t "release: a row of another table is not read" 0 "kinds: 1 to 8 covered" rel
+{ printf '| Kind | Commit | Run | Exception |\n|---|---|---|---|\n'; all 8 | awk -F'|' '{ printf "| %s | %s | %s | |\n", $1, $2, $3 }'; } >"$F/notes/kinds.md"
+t "release: a table with another header is not read" 1 "kind 1: no row" rel
+printf '| `products.app.part` | library |\n' >>"$KIT_ORG"
+set_rows 8 "5|$S||not needed for this part" "7|$S||not needed for this part"
+t "release: part library may leave out kinds 5 and 7" 0 "kinds: 1 to 8 covered" rel
+set_rows 8 "6|$S||not needed for this part"
+t "release: part library needs kind 6" 1 "kind 6: exception \"not needed for this part\" is not allowed for kind 6" rel
+printf '| `products.app.part` | robot |\n' >>"$KIT_ORG"
+t "release: an unknown part refuses" 1 "part is cli, cloud, web, app or library, not robot" rel
+printf '| `products.app.part` |  |\n| `products.app.kind9` | yes |\n' >>"$KIT_ORG"
 set_rows 8
 t "release: kind9 yes needs kind 9" 1 "kind 9: no row" rel
 set_rows 9
 t "release: kind9 yes with kind 9 passes" 0 "kinds: 1 to 9 covered" rel
+set_rows 9 "9|$S||not needed for this part"
+t "release: kind9 yes refuses not needed for kind 9" 1 "kind 9: exception \"not needed for this part\" is not allowed for kind 9" rel
 printf '| `products.app.kind9` | maybe |\n' >>"$KIT_ORG"
 t "release: a kind9 that is not yes or no refuses" 1 "kind9 is yes or no, not maybe" rel
+printf '| `products.app.kind9` | no |\n' >>"$KIT_ORG"
+# shellcheck disable=SC2088  # "~/" is a value to refuse, not a path to expand
+for p in /etc/kinds.md "~/kinds.md" ../kinds.md docs/../kinds.md; do
+  printf '| `products.app.kind_evidence` | %s |\n' "$p" >>"$KIT_ORG"
+  t "release: kind_evidence $p is refused" 1 "kind_evidence is a path inside the repository or the notes" rel
+done
+printf '| `products.app.kind_evidence` | gone.md |\n' >>"$KIT_ORG"
+t "release: a missing file names both places" 1 "no kind evidence file at " rel
+present "release: the repository place is named" "/kinds/app/gone.md or "
+present "release: the notes place is named" "/kinds/notes/gone.md"
 printf '| `products.app.kind9` | no |\n| `products.app.kind_evidence` | docs/kinds.md |\n' >>"$KIT_ORG"
 mkdir -p docs; all 8 | awk -F'|' 'BEGIN { print "| Kind | Commit | Evidence | Exception |\n|---|---|---|---|" } { printf "| %s | %s | %s | |\n", $1, $2, $3 }' >docs/kinds.md
 t "release: a path in the repository is read there" 0 "kinds: 1 to 8 covered on $S in " rel
