@@ -5,19 +5,25 @@
 #   sh serve.sh start <scratch dir> <port> [--check <path>] [--expect <text>] [--timeout <s>] -- <server command...>
 #   sh serve.sh stop <scratch dir>
 #   sh serve.sh status <scratch dir>
-#   sh serve.sh run <scratch dir> <port> <check path> [--expect <text>] [--timeout <s>] -- <server command...> -- <client command...>
-#   <scratch dir> is a folder of the caller's own (mktemp -d); it holds server.pid (the process group), server.port and
-#   server.log (what the server prints). <port> must be free: a port that answers already is refused.
+#   sh serve.sh run <scratch dir> <port> <check path> [--expect <text>] [--timeout <s>] -- <server command...> --client <client command...>
+#   <scratch dir> is a folder of the caller's own (mktemp -d); it holds server.pid (the process group), server.id (the
+#   start time and command of the group's first process), server.port and server.log (what the server prints). <port>
+#   must be free: a port that answers already is refused.
 #   start  runs the command in a process group of its own (setsid, else perl's setsid, else set -m), then waits up to
-#          --timeout seconds (default 60) until the port answers: with --check <path> (starting with "/") an HTTP 200
+#          --timeout seconds (1 to 600, default 60) until the port answers: with --check <path> (starting with "/") an HTTP 200
 #          on that path, else a TCP connect. --expect <text> must then be in the body of that answer: it proves the
 #          server serves the build just made (it needs --check; "/" when not given). A server that never answers, or
 #          answers without the text, is stopped and its last log lines are shown.
-#   stop   sends TERM to the whole group, waits up to SERVE_STOP_WAIT seconds (default 5), sends KILL to what is left
-#          and removes server.pid. It stops only the group this tool recorded, never a process found by name.
+#   stop   checks that the group's first process still has the start time and command in server.id; when it does not
+#          (it ended, or its number now belongs to another process) it refuses, removes the stale files and says so.
+#          Then it sends TERM to the whole group, waits up to SERVE_STOP_WAIT seconds (0 to 600, default 5), sends KILL
+#          to what is left and removes the files. It stops only the group this tool recorded, never a process found by
+#          name. A child that calls setsid itself leaves the group and escapes stop; the warning below shows it when it
+#          listens.
 #   status says whether the recorded group runs and lists what listens on its port.
 #   run    is start, then the client command, then stop, whatever happens (a trap on EXIT, INT and TERM). It exits
-#          with the client's exit code.
+#          with the client's exit code. "--client" splits the server command from the client command, so either may
+#          hold "--". A word of the client command may not hold a line break.
 #   After stop and run, processes that still listen and whose working folder is inside the current git worktree (else
 #   the current folder) are listed as a warning. That list and status's list need lsof; without it they say so.
 # Needs: curl, kill, ps; nc or curl for the port; setsid, perl or a shell with set -m. Exit: 0 done (status: running),
@@ -45,6 +51,13 @@ check_port() {
   [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || die "the port '$1' is out of range"
 }
 
+# ident <pid>: the start time and command of a process, or nothing when it does not run.
+ident() { ps -o lstart= -p "$1" 2>/dev/null && ps -o command= -p "$1" 2>/dev/null; }
+record_id() { ident "$2" >"$1/server.id"; }
+# ours <scratch> <pid>: the process still has the start time and command recorded in server.id.
+ours() { now=$(ident "$2"); [ -n "$now" ] && [ -f "$1/server.id" ] && [ "$now" = "$(cat "$1/server.id")" ]; }
+forget() { rm -f "$1/server.pid" "$1/server.id"; }
+
 # read_pid <scratch>: prints the recorded group, or nothing.
 read_pid() {
   [ -f "$1/server.pid" ] || return 0
@@ -54,14 +67,22 @@ read_pid() {
   echo "$p"
 }
 
+# do_stop <scratch> [trusted]: "trusted" only from do_start, for the process it has just started.
 do_stop() {
   sc=$1; pg=$(read_pid "$sc") || exit 1
   if [ -z "$pg" ]; then echo "serve.sh: no server recorded in $sc"; return 0; fi
+  if [ "${2:-}" != trusted ]; then
+    if ! ours "$sc" "$pg"; then
+      forget "$sc"
+      echo "serve.sh: refused: process $pg is not the server this tool started (it ended, or the number is in use again); removed the stale files and stopped nothing" >&2
+      return 1
+    fi
+  fi
   # A process that has not made its group yet is stopped on its own first.
   if ! group_alive "$pg" && kill -0 "$pg" 2>/dev/null; then kill -TERM "$pg" 2>/dev/null; sleep 0.2; fi
   if group_alive "$pg"; then
     kill -TERM -"$pg" 2>/dev/null
-    n=0; max=$(( ${SERVE_STOP_WAIT:-5} * 5 ))
+    n=0; max=$((wait_s * 5))
     while group_alive "$pg" && [ "$n" -lt "$max" ]; do sleep 0.2; n=$((n + 1)); done
     if group_alive "$pg"; then kill -KILL -"$pg" 2>/dev/null; sleep 0.2; fi
     if group_alive "$pg"; then echo "serve.sh: group $pg still runs after KILL" >&2; return 1; fi
@@ -69,7 +90,7 @@ do_stop() {
   else
     echo "serve.sh: group $pg had already ended"
   fi
-  rm -f "$sc/server.pid"
+  forget "$sc"
 }
 
 # leftovers: lists listeners whose working folder is inside this worktree.
@@ -95,8 +116,8 @@ do_start() {
   sc=$1 port=$2 path=$3 expect=$4 timeout=$5; shift 5
   [ $# -gt 0 ] || usage
   pg=$(read_pid "$sc") || exit 1
-  if [ -n "$pg" ] && group_alive "$pg"; then die "a server of this folder runs already (group $pg); stop it first"; fi
-  rm -f "$sc/server.pid"
+  if [ -n "$pg" ] && ours "$sc" "$pg"; then die "a server of this folder runs already (group $pg); stop it first"; fi
+  forget "$sc"
   if port_open "$port"; then die "port $port is taken already; pick another port"; fi
   : >"$sc/server.log" || die "cannot write $sc/server.log"
   if command -v setsid >/dev/null 2>&1; then
@@ -110,6 +131,7 @@ do_start() {
   echo "$pg" >"$sc/server.pid"; echo "$port" >"$sc/server.port"
   # The group exists only once the new process has made it; until then only the process does.
   n=0; while ! group_alive "$pg" && kill -0 "$pg" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  record_id "$sc" "$pg"
   n=0; max=$((timeout * 5)); ready=0; why="it never answered on port $port within $timeout seconds"
   while [ "$n" -lt "$max" ]; do
     if ! group_alive "$pg"; then why="it ended before it answered"; break; fi
@@ -125,10 +147,11 @@ do_start() {
     sleep 0.2; n=$((n + 1))
   done
   rm -f "$sc/check.body"
-  if [ "$ready" = 1 ]; then echo "serve.sh: started group $pg on port $port (log: $sc/server.log)"; return 0; fi
+  # Recorded again once it answers: by then a wrapper such as sh -c has made way for the server with exec.
+  if [ "$ready" = 1 ]; then record_id "$sc" "$pg"; echo "serve.sh: started group $pg on port $port (log: $sc/server.log)"; return 0; fi
   echo "serve.sh: the server failed: $why. Its last log lines:" >&2
   tail -n 20 "$sc/server.log" | sed 's/^/    /' >&2
-  do_stop "$sc" >&2
+  do_stop "$sc" trusted >&2
   return 1
 }
 
@@ -148,7 +171,8 @@ parse_opts() {
   usage
 }
 check_opts() {
-  case $timeout in ''|*[!0-9]*|0) die "the timeout '$timeout' is not a whole number of seconds" ;; esac
+  case $timeout in ''|*[!0-9]*) die "the timeout '$timeout' is not a whole number of seconds" ;; esac
+  [ "${#timeout}" -le 3 ] && [ "$timeout" -ge 1 ] && [ "$timeout" -le 600 ] || die "the timeout '$timeout' is not between 1 and 600 seconds"
   if [ -n "$expect" ] && [ -z "$path" ]; then path=/; fi
   case $path in ''|/*) ;; *) die "the check path '$path' does not start with /" ;; esac
 }
@@ -158,6 +182,9 @@ cmd=$1; sc=$2; shift 2
 check_scratch "$sc"
 sc=$(cd "$sc" && pwd -P)
 path=''; expect=''; timeout=60
+wait_s=${SERVE_STOP_WAIT:-5}
+case $wait_s in ''|*[!0-9]*) die "SERVE_STOP_WAIT '$wait_s' is not a whole number of seconds" ;; esac
+[ "${#wait_s}" -le 3 ] && [ "$wait_s" -le 600 ] || die "SERVE_STOP_WAIT '$wait_s' is not between 0 and 600 seconds"
 case $cmd in
   start)
     [ $# -ge 1 ] || usage
@@ -171,7 +198,7 @@ case $cmd in
     [ $# -eq 0 ] || usage
     pg=$(read_pid "$sc") || exit 1
     port=$(cat "$sc/server.port" 2>/dev/null)
-    if [ -n "$pg" ] && group_alive "$pg"; then echo "serve.sh: running, group $pg, port ${port:-unknown}"; rc=0
+    if [ -n "$pg" ] && ours "$sc" "$pg"; then echo "serve.sh: running, group $pg, port ${port:-unknown}"; rc=0
     else echo "serve.sh: not running"; rc=1; fi
     [ -z "$port" ] || listeners "$port"
     exit "$rc" ;;
@@ -180,10 +207,10 @@ case $cmd in
     port=$1 path=$2; shift 2; check_port "$port"
     [ -n "$path" ] || die "run needs a check path, such as /"
     parse_opts "$@"; shift "$shifted"; check_opts
-    # The first "--" splits the server command from the client command; the client may hold "--" of its own. The
-    # client's words go to a file, one per line (so a word may not hold a line break), the server's stay in "$@".
-    i=0; for a in "$@"; do [ "$a" = -- ] && break; i=$((i + 1)); done
-    [ "$i" -gt 0 ] && [ "$i" -lt $(($# - 1)) ] || die "run needs a server command, then --, then a client command"
+    # The first "--client" splits the server command from the client command; both may hold "--". The client's words
+    # go to a file, one per line (so a word may not hold a line break), the server's stay in "$@".
+    i=0; for a in "$@"; do [ "$a" = --client ] && break; i=$((i + 1)); done
+    [ "$i" -gt 0 ] && [ "$i" -lt $(($# - 1)) ] || die "run needs a server command, then --client, then a client command"
     : >"$sc/client.args" || exit 1
     n=$#; j=0
     for a in "$@"; do
@@ -197,7 +224,7 @@ case $cmd in
     do_start "$sc" "$port" "$path" "$expect" "$timeout" "$@" || exit 1
     # Rebuild the client command from the file and run it.
     set --
-    while IFS= read -r a; do set -- "$@" "$a"; done <"$sc/client.args"
+    while IFS= read -r a || [ -n "$a" ]; do set -- "$@" "$a"; done <"$sc/client.args"
     rm -f "$sc/client.args"
     "$@"; rc=$?
     exit "$rc" ;;

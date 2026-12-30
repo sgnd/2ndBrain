@@ -70,12 +70,26 @@ check "the wrong build leaves the port free" '! answers "$p"'
 
 # 4. run stops the server when the client fails, and passes the client's exit code.
 mkdir "$T/e"; p=$(freeport)
-t "run passes a failed client's code" 3 "stopped group" S run "$T/e" "$p" / --timeout 20 -- sh -c "$WEB" sh "$T/www" "$p" -- sh -c 'curl -sf "http://127.0.0.1:$1/" | grep -q build-abc123 && exit 3' sh "$p"
+t "run passes a failed client's code" 3 "stopped group" S run "$T/e" "$p" / --timeout 20 -- sh -c "$WEB" sh "$T/www" "$p" --client sh -c 'curl -sf "http://127.0.0.1:$1/" | grep -q build-abc123 && exit 3' sh "$p"
 check "run leaves the port free" '! answers "$p"'
 check "run leaves no PID file" '[ ! -f "$T/e/server.pid" ]'
 mkdir "$T/f"; p=$(freeport)
-t "run with a client that passes exits 0" 0 - S run "$T/f" "$p" / --timeout 20 -- sh -c "$WEB" sh "$T/www" "$p" -- curl -sf -o /dev/null "http://127.0.0.1:$p/"
-t "run without a client is refused" 1 "client command" S run "$T/f" "$p" / -- sleep 1 --
+t "run with a client that passes exits 0" 0 - S run "$T/f" "$p" / --timeout 20 -- sh -c "$WEB" sh "$T/www" "$p" --client curl -sf -o /dev/null "http://127.0.0.1:$p/"
+t "run without a client is refused" 1 "client command" S run "$T/f" "$p" / -- sleep 1 --client
+# The server command and the client command may each hold "--". The example of docs/adopt.md, with a stand-in npm.
+mkdir "$T/bin" "$T/i"; p=$(freeport)
+cat >"$T/bin/npm" <<EOF2
+#!/bin/sh
+# Stand-in: "npm run preview -- --port N" serves the build folder, "npm run test:browser" reads the page.
+case "\$*" in
+  "run preview -- --port "*) exec python3 -m http.server --bind 127.0.0.1 --directory "$T/www" "\$5" ;;
+  "run test:browser -- --strict") curl -sf "http://127.0.0.1:$p/" | grep -q build-abc123 ;;
+  *) echo "npm stand-in: unknown \$*" >&2; exit 9 ;;
+esac
+EOF2
+chmod 755 "$T/bin/npm"
+t "run with the docs example" 0 "stopped group" env PATH="$T/bin:$PATH" sh "$tools/serve.sh" run "$T/i" "$p" / --expect build-abc123 --timeout 20 -- npm run preview -- --port "$p" --client npm run test:browser -- --strict
+check "the docs example leaves the port free" '! answers "$p"'
 
 # 5. The whole group is stopped, a child process included.
 mkdir "$T/g"; p=$(freeport)
@@ -92,11 +106,28 @@ pg=$(cat "$T/h/server.pid" 2>/dev/null)
 t "stop kills it" 0 "stopped group" env SERVE_STOP_WAIT=1 sh "$tools/serve.sh" stop "$T/h"
 check "the TERM-proof group is gone" '! alive "$pg"'
 
+# 5b. A stale PID file never stops a process this tool did not start.
+mkdir "$T/j"; sleep 300 & other=$!; echo "$other" >"$T/j/child.pid"
+echo "$other" >"$T/j/server.pid"
+t "stop with another process's number refuses" 1 "refused" S stop "$T/j"
+check "the other process survives stop" 'kill -0 "$other" 2>/dev/null'
+check "the stale files are removed" '[ ! -f "$T/j/server.pid" ]'
+echo "$other" >"$T/j/server.pid"; printf 'Thu Jan  1 00:00:00 1970\nsleep 300\n' >"$T/j/server.id"
+t "stop with a start time that differs refuses" 1 "refused" S stop "$T/j"
+check "the other process survives a wrong start time" 'kill -0 "$other" 2>/dev/null'
+echo "$other" >"$T/j/server.pid"
+t "status with another process's number says not running" 1 "not running" S status "$T/j"
+kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
+
 # 6. Usage and bad input.
 t "no arguments is a usage error" 2 "Usage:" S
 t "a missing scratch folder is refused" 1 "does not exist" S stop "$T/none"
 t "a port that is no number is refused" 1 "not a number" S start "$T/a" 80x -- sleep 1
 t "a check path without / is refused" 1 "does not start with /" S start "$T/a" "$(freeport)" --check x -- sleep 1
+t "a timeout over 600 is refused" 1 "between 1 and 600" S start "$T/a" "$(freeport)" --timeout 601 -- sleep 1
+t "a timeout of 0 is refused" 1 "between 1 and 600" S start "$T/a" "$(freeport)" --timeout 0 -- sleep 1
+t "a stop wait that is no number is refused" 1 "SERVE_STOP_WAIT" env SERVE_STOP_WAIT=x sh "$tools/serve.sh" stop "$T/a"
+t "a stop wait over 600 is refused" 1 "between 0 and 600" env SERVE_STOP_WAIT=601 sh "$tools/serve.sh" stop "$T/a"
 echo junk >"$T/a/server.pid"
 t "a PID file that is no number stops it" 1 "does not hold a number" S stop "$T/a"
 rm -f "${T:?}/a/server.pid"
