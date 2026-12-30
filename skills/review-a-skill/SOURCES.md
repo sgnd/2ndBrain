@@ -44,7 +44,7 @@ License of this skill: MIT, except the files listed here under CC BY-SA 4.0: non
 
 ## Where sources disagreed
 
-- **Verdict scale.** SkillSpector uses APPROVE, CAUTION, REJECT; trojan-skill-hunter uses PASS, FAIL, NEEDS HUMAN REVIEW; the method we reviewed sources with before writing this skill used SAFE AS TEXT, SAFE WITH CARE, DO NOT USE. We keep ours, because it separates "safe to copy as text" from "safe to install", which the other two scales do not, and we add "needs a person to decide" as a finding-level outcome (J4) to keep what NEEDS HUMAN REVIEW offers.
+- **Verdict scale.** SkillSpector uses APPROVE, CAUTION, REJECT; trojan-skill-hunter uses PASS, FAIL, NEEDS HUMAN REVIEW; the method we reviewed sources with before writing this skill used SAFE AS TEXT, SAFE WITH CARE, DO NOT USE. We keep those, because they separate "safe to copy as text" from "safe to install", which the other two scales do not. We add SAFE WITH ITS READ SCRIPTS, so that a script that was read is not stripped only for being a script, and we add "needs a person to decide" as a finding-level outcome (J4) to keep what NEEDS HUMAN REVIEW offers.
 - **Scanner first or reading first.** SkillSpector runs its scanner first and reads the source around its hits; our method reads first and runs nothing. We read first: a scanner is optional and only runs offline after the person agrees, because running a tool on untrusted material is itself a risk and a clean scan proves only its own rules.
 - **Incomplete coverage.** SkillSpector caps an uncovered generated text at CAUTION; we apply the same cap to every kind of incomplete review (J2) and go further when the uncovered part can run (DO NOT USE), because unread executable code is the case this review exists to catch.
 
