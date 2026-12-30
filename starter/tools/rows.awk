@@ -7,9 +7,9 @@
 # (products.<name>.columns, "7,8" by default). icol 0 means the list has no issue cell. The default is read by
 # lib.sh, not here. When the issue cell is missing, empty, "none" or "-", the issue is read from the gap text, from
 # the first "Issue: https://github.com/<owner>/<repo>/issues/<n>" in it, and printed as <owner>/<repo>#<n>.
-# When the gap text names none, the status cell is read the same way. A real issue cell always wins over the text.
+# The status cell is read the same way, and its links are those of the row too. A real issue cell always wins over the text.
 # The last field holds every issue the row links, separated by spaces, as <owner>/<repo>#<n>: all those of the
-# issue cell when it holds a value, else all the addresses of the gap text, else of the status cell. A row may link several.
+# issue cell when it holds a value, else all the addresses of the gap text and of the status cell. A row may link several.
 # A pipe inside a cell that is not written \| makes more cells than the table has (its delimiter line says how
 # many): the gap text then ends at that pipe. For such a row, and only when nothing else names an issue, the
 # addresses are read from the whole row. A row with as many cells as its table is read as before.
@@ -42,6 +42,12 @@ function celllinks(c,   out) {
   }
   return out
 }
+# both: the links of a, then those of b that a does not hold (letter case ignored, as GitHub names have none).
+function both(a, b,   n, p, i) {
+  n = split(b, p, " ")
+  for (i = 1; i <= n; i++) if (index(" " tolower(a) " ", " " tolower(p[i]) " ") == 0) a = a (a == "" ? "" : " ") p[i]
+  return a
+}
 function first(l) { sub(/ .*/, "", l); return l }
 BEGIN { SOH = sprintf("%c", 1) }
 /^\|/ {
@@ -60,7 +66,7 @@ BEGIN { SOH = sprintf("%c", 1) }
   iss = cell; links = ""
   if (cell == "" || cell == "none" || cell == "-") {
     links = textlinks(gap)
-    if (links == "") links = textlinks(st)
+    links = both(links, textlinks(st))
     # A pipe in a cell that is not written \| splits the row into more cells than its table has, so the gap text
     # ends early and the cells after it are shifted: the address is then read from the whole row.
     if (links == "" && width > 0 && cells > width) { all = line; gsub(SOH, "|", all); links = textlinks(all) }

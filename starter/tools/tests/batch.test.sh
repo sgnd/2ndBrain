@@ -140,5 +140,15 @@ t "start-branch: and says it in one line" 0 "1" sh -c 'printf "%s\n" "$1" | grep
 printf '| `products.app_x.repo` |  |\n' >>"$KIT_ORG"
 t "start-branch: an underscore form with an empty repo cell is no slip" 1 "the key products.app-x.list is missing" env KIT_PRODUCT=app-x sh "$tools/start-branch.sh" XY01 fix four </dev/null
 
+# ---------------------------------------------------------------- the issue links of a row
+fx links
+cat >"$F/notes/gaps.md" <<'EOF'
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| XY01 | One. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | none | Open. Issue: https://github.com/demo/web/issues/7 Issue: https://github.com/demo/app/issues/1 |
+EOF
+t "rows: the links of the gap text and of the status cell together, each once" 0 "demo/app#1 demo/web#7" awk -f "$tools/rows.awk" "$F/notes/gaps.md"
+absent "rows: a link named twice is listed once" "demo/web#7 demo/app#1"
+
 echo "batch: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

@@ -67,7 +67,7 @@ mutate bug-bar.awk '!ar && sev == "low"' '!ar' "a cloud medium bug with no area 
 mutate bug-count.sh '$2 == "open" || $2 == "deferred"' '$2 != ""' "done private rows are counted"
 mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
 mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
-mutate rows.awk 'links = textlinks(st)' 'links = ""' "an issue named in the status cell is not read"
+mutate rows.awk 'links = both(links, textlinks(st))' 'links = links' "an issue named in the status cell is not read"
 mutate rows.awk '(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) next' '[0-9]+[a-z]?$/) next' "an ID with a hyphen is not read as a row"
 mutate rows.awk '[0-9]+[a-z]?$/) next' '[0-9]+$/) next' "an ID with a lowercase letter after the number is not read as a row"
 mutate rows.awk '[0-9]+[a-z]?$/) next' '[0-9]+[a-z]*$/) next' "two lowercase letters after the number are read as a row ID"

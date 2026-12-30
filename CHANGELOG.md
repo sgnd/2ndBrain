@@ -22,6 +22,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
+- A row links the issues of its gap text and of its status cell together; before, the status cell was read only when the gap text named none.
 - `start-branch.sh` names the worktree `wt-<repository>-...` where several checkouts share one work folder.
 - `start-branch.sh` stops with one line at a key it cannot read; before, it could wait for input.
 - When the release entry of `release.sh` fails or stops half way, the commands it prints name a `checksums.txt` that still exists.
