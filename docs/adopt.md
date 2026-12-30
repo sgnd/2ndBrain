@@ -840,7 +840,7 @@ The evidence file holds a Markdown table whose header is exactly these columns, 
 - Commit: the full 40-character sha of the commit to tag, in backticks or not. A short sha does not count.
 - Evidence: an `http://` or `https://` address, a run id made only of digits, or the path of a file that exists, from the repository root or `org.notes_dir`. Anything else (`not run`, `skipped`, `pending`, `n/a`, `failed`, `no`, an empty cell) is no evidence.
 - Exception: empty, or one of the exceptions the test rules allow:
-  - `not needed for this part`: only for a kind the part leaves out. With `part` set, the kinds its row leaves out (`cli` and `cloud`: 6; `web`: none; `app`: 8; `library`: 5, 7 and 9). Without `part`, kinds 5 to 8; never kinds 1 to 4, and never kind 9 when `kind9` is `yes`;
+  - `not needed for this part`: only for a kind the part leaves out. With `part` set, the kinds its row leaves out (`cli` and `cloud`: 6; `web`: none; `app`: 8; `library`: 5, 7 and 9). Without `part`, kinds 5, 6 and 8 (kind 7 only with `part` `library`); never kinds 1 to 4, and never kind 9 when `kind9` is `yes`;
   - `security release: mutation after`: kind 7 only, and still with evidence of the mutation run made before the tag; the rest runs after it.
 
 Each kind 1 to 8, and 9 with `kind9 yes`, needs a row on the commit to tag with evidence or an allowed exception. Two

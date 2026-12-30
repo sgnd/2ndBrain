@@ -85,6 +85,8 @@ set_rows 8 "3|$S|tests/e2e.log|" "4|$S|4123|"
 t "release: a file that exists and a run id are evidence" 0 "kinds: 1 to 8 covered" rel
 set_rows 8 "3|$S|tests/missing.log|"
 t "release: a file that is not there is no evidence" 1 "kind 3: evidence \"tests/missing.log\" is no http(s) address" rel
+set_rows 8 "3|$S|tests|"
+t "release: a directory is no evidence" 1 "kind 3: evidence \"tests\" is no http(s) address" rel
 for w in skipped pending n/a failed no; do
   set_rows 8 "3|$S|$w|"
   t "release: the word $w is no evidence" 1 "kind 3: evidence \"$w\" is no http(s) address" rel
@@ -102,6 +104,10 @@ set_rows 8 "5|$S||"
 t "release: empty evidence refuses" 1 "kind 5: no evidence" rel
 set_rows 8 "6|$S||not needed for this part" "7|$S|https://ci.example/run/7|security release: mutation after"
 t "release: allowed exceptions pass" 0 "kinds: 1 to 8 covered" rel
+set_rows 8 "5|$S||not needed for this part" "8|$S||not needed for this part"
+t "release: without part, kinds 5 and 8 may be left out" 0 "kinds: 1 to 8 covered" rel
+set_rows 8 "7|$S||not needed for this part"
+t "release: without part, kind 7 may not be left out" 1 "kind 7: exception \"not needed for this part\" is not allowed for kind 7" rel
 set_rows 8 "7|$S||security release: mutation after"
 t "release: the mutation exception with no evidence refuses" 1 "kind 7: exception \"security release: mutation after\" still needs evidence" rel
 set_rows 8 "3|$S||not needed for this part"

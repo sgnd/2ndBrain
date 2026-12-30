@@ -763,9 +763,9 @@ soak_gate
 kind_gate() {
   ke=$(pkey kind_evidence ""); k9=$(pkey kind9 no); kp=$(pkey part "")
   case $k9 in yes|no) ;; *) die "products.$(product).kind9 is yes or no, not $k9. No tag" ;; esac
-  # The kinds each part leaves out (tests.md, "Which kinds a product part needs"); without part, kinds 5 to 8.
+  # The kinds each part leaves out (tests.md, "Which kinds a product part needs"); without part, kinds 5, 6 and 8 (kind 7 only with part library).
   case $kp in
-    "") skip="5 6 7 8" ;; cli|cloud) skip="6" ;; web) skip="" ;; app) skip="8" ;; library) skip="5 7 9" ;;
+    "") skip="5 6 8" ;; cli|cloud) skip="6" ;; web) skip="" ;; app) skip="8" ;; library) skip="5 7 9" ;;
     *) die "products.$(product).part is cli, cloud, web, app or library, not $kp. No tag" ;;
   esac
   [ -n "$ke" ] || { say "kinds: the kind gate is off (products.$(product).kind_evidence is not set)"; return 0; }
@@ -776,11 +776,17 @@ kind_gate() {
   kf=$top/$ke; [ -f "$kf" ] || kf=$nd/$ke
   [ -f "$kf" ] || die "no kind evidence file at $top/$ke or $nd/$ke (products.$(product).kind_evidence): no tag"
   last=8; [ "$k9" = no ] || last=9
+  # The evidence cells that name a regular file (sh [ -f ], so a directory is no evidence), one per line, for awk.
+  : >"$T/kind-files"
+  awk -F"|" '/^[ \t]*\|/ { e = $4; gsub(/^[ \t`]+|[ \t`]+$/, "", e); if (e != "" && e !~ /^[\/~]/ && e !~ /[ \t]/) print e }' "$kf" | sort -u | while IFS= read -r e; do
+    if [ -f "$top/$e" ] || [ -f "$nd/$e" ]; then printf '%s\n' "$e"; fi
+  done >"$T/kind-files"
   # One line per kind that fails: "kind <n>: <why>".
-  kr=$(awk -F'|' -v target="$target" -v last="$last" -v skip=" $skip " -v top="$top" -v nd="$nd" '
+  kr=$(awk -F'|' -v target="$target" -v last="$last" -v skip=" $skip " -v ff="$T/kind-files" '
     function trim(s) { gsub(/^[ \t`]+|[ \t`]+$/, "", s); return s }
-    function isfile(p,  l, r) { r = (getline l < p); close(p); return r >= 0 }
-    function evidence(e) { return e ~ /^https?:\/\/[^ \t]+$/ || e ~ /^[0-9]+$/ || (e !~ /^[\/~]/ && e != "" && e !~ /[ \t]/ && (isfile(top "/" e) || isfile(nd "/" e))) }
+    BEGIN { while ((getline l < ff) > 0) files[l] = 1; close(ff) }
+    function isfile(p) { return p in files }
+    function evidence(e) { return e ~ /^https?:\/\/[^ \t]+$/ || e ~ /^[0-9]+$/ || (e !~ /^[\/~]/ && e != "" && e !~ /[ \t]/ && isfile(e)) }
     # check <k> <evidence> <exception>: "" when the row covers the kind, else why not.
     function check(k, ev, ex) {
       if (ex == "not needed for this part") return index(skip, " " k " ") ? "" : "exception \"" ex "\" is not allowed for kind " k
