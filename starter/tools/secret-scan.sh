@@ -2,9 +2,9 @@
 # secret-scan.sh: scans the commits of a pull request or of a push for secrets with gitleaks, a pinned release checked by its sha256.
 # Usage: sh secret-scan.sh [<base> <head>]
 #   Without arguments, on a push (GITHUB_EVENT_NAME=push) to the default branch or a tag, the head is GITHUB_SHA. On a
-#   branch the base is the event's "before", else (all zeros, missing or not in the checkout) the newest v* tag before
-#   the head; on a tag it is that tag first, else "before". Only v* tags count: their own push is scanned. With neither,
-#   the whole history of the head is scanned.
+#   branch the base is the newest v* tag at or behind the event's "before", else "before" itself, else (all zeros,
+#   missing or not in the checkout) the newest v* tag before the head; on a tag it is that last tag first, else
+#   "before". Only v* tags count: their own push is scanned. With neither, the whole history of the head is scanned.
 #   Else the range comes from the pull request event (GITHUB_EVENT_PATH: the base and head sha), else
 #   from GITHUB_BASE_REF (origin/<base ref>..HEAD). The checkout needs the whole history (fetch-depth 0) and the tags;
 #   a push in a shallow checkout is refused.
@@ -13,15 +13,23 @@
 #   "gitleaks git" on that range with --redact and --no-color. A merge commit is diffed against its first parent, so
 #   text added while resolving a merge is read too. An error in gitleaks' log fails the run even when gitleaks exits 0. It sends nothing out and needs no key.
 #   For each finding it prints only the rule, the file and the line, never the secret or the matched text.
+#   A .gitleaks.toml in the current folder is checked first: gitleaks runs with it on a few made-up samples in a
+#   temporary repository, one per rule of $sample_rules, and a sample that is not found stops the run. It cannot see an
+#   allowlist for one path or value, nor a rule that has no sample: a person reads those in the pull request, so a range
+#   that changes .gitleaks.toml or .gitleaksignore gets a line that says so. GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML
+#   are ignored.
 #   KIT_CURL names another curl, KIT_GITLEAKS an already checked gitleaks binary to use instead of the download (the
 #   tests). A product copies this file: docs/adopt.md, "Secret scan in CI". It stands alone (no lib.sh).
 # Needs: curl, tar, jq, git, and sha256sum or shasum. Exit: 0 no finding, 1 a finding, 2 usage error,
-#   3 the download or the scan failed (a wrong checksum among them).
+#   3 the download or the scan failed (a wrong checksum among them), or .gitleaks.toml leaves a sample unfound.
 set -eu
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
 usage() { echo "usage: sh secret-scan.sh [<base> <head>]" >&2; exit 2; }
 # An upgrade must check that a git failure (try a range that does not resolve) is still logged as ERR or FTL: gitleaks
-# exits 0 on it, so that log line is all that fails the run.
+# exits 0 on it, so that log line is all that fails the run. It must also check that each sample is still found by the
+# default rules (the tests do, with a real gitleaks).
 version=8.30.1
+sample_rules='github-pat aws-access-token private-key'
 # The project's release address, in two parts so no line names an owner and a repository as one address.
 gh=https://github.com; project=gitleaks/gitleaks
 ref_re='^[A-Za-z0-9][A-Za-z0-9._/-]*$'
@@ -52,10 +60,15 @@ push_range() {
   # An empty base: neither is there, so everything is scanned.
   case $GITHUB_REF in
     refs/tags/*) base=${tag:-$before} ;;
-    *) base=${before:-$tag} ;;
+    *) base=${before:-$tag}
+      # The run of the push that ended at before may have been dropped: a concurrency group keeps only the newest
+      # waiting run. So start at the newest v* tag at or behind before. That tag is an ancestor of before, so all it
+      # reaches before reaches too, and tag..head holds every commit of before..head: never a shorter range. A tag
+      # above before (a fast-forward over it) is not taken, as its own push may have had no scan.
+      if [ -n "$before" ] && old=$(git describe --tags --abbrev=0 --match 'v*' "$before" 2>/dev/null) &&
+        is_ref "$old" && git merge-base --is-ancestor "refs/tags/$old" "$before" 2>/dev/null; then base=$old; fi ;;
   esac
 }
-
 
 case $# in
   2) base=$1; head=$2 ;;
@@ -96,7 +109,45 @@ else
   bin=$T/bin/gitleaks
 fi
 
+# The lines of gitleaks' log $1, without the lines that could hold a secret.
+show_log() { grep -E '^[0-9:APMapm ]*(ERR|WRN|FTL|INF)' "$1" | grep -v -i 'secret\|match' >&2 || true; }
+# sample <rule>: made-up text that the default rule finds, put together here so that no scan flags this file.
+sample() {
+  body=x7Kq2Vn9Rt4Lw8Zc3Hs6Jd1Fg5Mb0Py7Uk4T
+  case $1 in
+    github-pat) printf '%s_%s\n' ghp "$body" ;;
+    aws-access-token) printf '%s%s\n' AKI AQ3ZT7XKW5NRB2VHM ;;
+    private-key) printf -- '-----%s %s-----\n' BEGIN 'PRIVATE KEY' "$body$body" '' END 'PRIVATE KEY' ;;
+  esac
+}
+# check_config: stops unless gitleaks finds every sample with the repository's own .gitleaks.toml. It runs in the
+# current folder, so a relative "path" under [extend] resolves as in the real scan.
+check_config() {
+  mkdir -p "$T/samples/kit-samples" || exit 3
+  for rule in $sample_rules; do sample "$rule" >"$T/samples/kit-samples/$rule" || exit 3; done
+  # In a hook these name the caller's repository.
+  (unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+    git init -q --template= "$T/samples" && git -C "$T/samples" add -f . &&
+      git -C "$T/samples" -c user.name=kit -c user.email=kit -c commit.gpgSign=false -c core.hooksPath=/dev/null \
+        commit -q -m samples &&
+      "$bin" git --config .gitleaks.toml --redact --no-banner --no-color --exit-code 0 \
+        --report-format json --report-path "$T/samples.json" "$T/samples") >"$T/samples.log" 2>&1 ||
+    { echo "secret-scan: the check of .gitleaks.toml failed; the log:" >&2; show_log "$T/samples.log"; exit 3; }
+  missing=
+  for rule in $sample_rules; do
+    jq -e --arg r "$rule" 'any(.[]; .RuleID == $r)' "$T/samples.json" >/dev/null 2>&1 || missing="$missing $rule"
+  done
+  [ -n "$missing" ] || return 0
+  echo "secret-scan: .gitleaks.toml switches rules off; a sample was not found for:$missing" >&2
+  echo "secret-scan: start the file with [extend] and useDefault = true, without these in disabledRules, then add a narrow allowlist" >&2
+  exit 3
+}
+
 echo "secret-scan: gitleaks $version on $range"
+changed=$(git log --format= --name-only --diff-merges=first-parent "$range" -- .gitleaks.toml .gitleaksignore 2>/dev/null |
+  sort -u | tr '\n' ' ')
+[ -z "$changed" ] || echo "secret-scan: for the reader: this range changes what the scan skips: ${changed% }"
+if [ -f .gitleaks.toml ]; then check_config; fi
 rc=0
 # git log shows no diff for a merge commit unless told to; gitleaks splits these options on spaces.
 "$bin" git --log-opts="--diff-merges=first-parent $range" --redact --no-banner --no-color --exit-code 1 \
@@ -107,12 +158,12 @@ errors=
 if grep -q -E '^[0-9:APMapm ]*(ERR|FTL)' "$T/log"; then errors=1; fi
 if [ -z "$n" ] || { [ "$n" = 0 ] && [ -n "$errors" ]; }; then
   echo "secret-scan: gitleaks gave no report or logged an error (exit $rc); its log, without the lines that could hold a secret:" >&2
-  grep -E '^[0-9:APMapm ]*(ERR|WRN|FTL|INF)' "$T/log" | grep -v -i 'secret\|match' >&2 || true
+  show_log "$T/log"
   exit 3
 fi
 if [ "$n" = 0 ] && [ "$rc" = 0 ]; then echo "secret-scan: no finding"; exit 0; fi
 if [ "$n" = 0 ]; then echo "secret-scan: gitleaks failed (exit $rc) with no finding" >&2; exit 3; fi
 echo "secret-scan: $n finding(s); the secrets are not printed:" >&2
 jq -r '.[] | "  \(.RuleID)  \(.File):\(.StartLine)  commit \(.Commit[0:12])"' "$T/report.json" >&2
-echo "secret-scan: remove each secret from the branch history and rotate it; a false find gets a gitleaks:allow comment" >&2
+echo "secret-scan: rotate each secret; removing it in a later commit does not clear the finding, as each commit is read; a false find: docs/adopt.md, \"Secret scan in CI\"" >&2
 exit 1

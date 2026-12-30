@@ -1035,11 +1035,15 @@ jobs:
 
 - It downloads the gitleaks release from GitHub with curl and refuses it unless its sha256 equals the one pinned in
   the script. It uses no third-party Action and no licence key, and sends nothing out.
-- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch it scans from the push's
-  `before` to the pushed commit; when `before` is all zeros, missing or no longer in the checkout, from the newest `v*`
-  tag before the commit. On a tag push it starts at that earlier `v*` tag, else at `before`. Other tags do not count,
-  as their push starts no run. With neither, it scans the whole history of the commit. So the checkout needs
-  `fetch-depth: 0` and the tags. Locally: `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch it scans from the newest `v*` tag
+  at or behind the push's `before` to the pushed commit, and from `before` itself when there is no such tag; when
+  `before` is all zeros, missing or no longer in the checkout, from the newest `v*` tag before the commit. On a tag push
+  it starts at that earlier `v*` tag, else at `before`. Other tags do not count, as their push starts no run. With
+  neither, it scans the whole history of the commit. So the checkout needs `fetch-depth: 0` and the tags. Locally:
+  `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- Give the job no `concurrency` group on a push, or one of its own per commit (`secret-scan-${{ github.sha }}`). In a
+  group per branch GitHub keeps only the newest waiting run and drops the others. The start at the last `v*` tag makes
+  the next push read those commits too, but a repository with no `v*` tag yet has only `before` to start from.
 - The whole-history scan is bounded only by the job's `timeout-minutes`. On a big repository it can run out and turn
   the job red, which is safe: nothing passes unread. Raise the timeout for that run.
 - A merge commit is diffed against its first parent, so text added while resolving a merge is scanned too. An error
@@ -1048,7 +1052,26 @@ jobs:
   request's run never saw.
 - A finding fails the job. The log shows the rule, the file, the line and the commit of each finding, never the
   secret: gitleaks runs with `--redact` and the script prints only those fields.
-- A false find gets a `gitleaks:allow` comment on its line, or a path in a `.gitleaks.toml` allowlist.
+- The scan reads each commit, so removing a secret in a later commit does not clear the finding: rotate the secret. A
+  finding on the default branch comes back on every push until a `v*` tag is past it or it is allowed by name.
+- A false find gets a `gitleaks:allow` comment on its line in the same commit. When that commit can no longer change, it
+  gets its fingerprint (`<commit>:<file>:<rule>:<line>`) in `.gitleaksignore`, or a narrow entry in `.gitleaks.toml`.
+- A `.gitleaks.toml` replaces the default rules unless it extends them, so start it like this:
+
+  ```toml
+  [extend]
+  useDefault = true
+
+  [[allowlists]]
+  description = "made-up tokens of the parser tests"
+  paths = ['''^tests/fixtures/tokens\.txt$''']
+  ```
+
+- When the repository has a `.gitleaks.toml`, the script first runs gitleaks with it on three made-up samples (a GitHub
+  token, an AWS access key ID and a private key block) and exits 3 when one is not found, with the names of the rules.
+  It ignores `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML`. This check cannot see an allowlist for one path or value, nor
+  a rule that has no sample. When the range changes `.gitleaks.toml` or `.gitleaksignore`, the log has a line that says
+  so: read that change in the pull request.
 - What it does not catch: a password or token with no known shape, such as a plain word, and secrets in history that
   is older than the scanned range. The scan runs only after the push, so the secret is already
   on GitHub when the job fails: rotate it.
