@@ -4,7 +4,8 @@
 # Usage: sh check-pages.sh <https://host> [--page <path>]... [--max <n>] [--words <file> [--lang <code>]]
 #        [--features <file or folder>] [--allow <file>] [--newest <vX.Y.Z>] [--readme <file>] [--only <check>[,<check>]]
 #   The pages: "/", every --page, then the addresses of /sitemap.xml on this host, up to --max in all (default 60; the
-#   line "note: pages:" says how many were not read). A redirect on this host is followed (three at most).
+#   line "note: pages:" says how many were not read). A redirect on this host is followed (three at most),
+#   and a read with no answer is tried once more.
 #   The checks (--only names some of them; words, features and version also need their option):
 #   words     No banned word form on the pages of one language (--lang, default id: <html lang>, else the path /id).
 #             --words is the product's file, one entry per line, "#" starts a comment: a word or phrase is banned;
@@ -91,13 +92,15 @@ host=$(bare_host "$site")
 # get <path>: one GET, redirects on this host followed. The body goes to $T/body; code is the last status, 000 when no
 # answer came (the reason in $T/err); at is the path that answered.
 get() {
-  at=$1; hop=0
+  at=$1; hop=0; tried=
   while :; do
     [ "$reads" = 0 ] || sleep "$pause"; reads=$((reads + 1))
     : >"$T/raw"; : >"$T/body"
     code=$("$curl" -q -sS --max-time 20 --max-filesize 5000000 --proto =https -A 'Mozilla/5.0 (compatible; site-check)' \
       -D "$T/raw" -o "$T/body" -w '%{http_code}' "$site$at" 2>"$T/err") || code=000
     is '^[0-9][0-9][0-9]$' "$code" || code=000
+    # One more try when no answer came: a dropped connection is no finding.
+    if [ "$code" = 000 ] && [ "$tried" != "$at" ]; then tried=$at; continue; fi
     case $code in 30[12378]) ;; *) return 0 ;; esac
     _to=$(tr -d '\r' <"$T/raw" | awk 'tolower($0) ~ /^location:/ { sub(/^[^:]*:[ \t]*/, ""); print; exit }' | clean)
     _to=${_to%%#*}; _to=${_to%%\?*}
@@ -298,7 +301,7 @@ if on links; then
       href = $4; blank = ($5 == "_blank"); rel = $6; out = 0; l = tolower(href)
       for (i = 1; i <= na; i++) if (index(href, al[i]) == 1) next
       path = l; sub(/[?#].*$/, "", path)
-      down = $7 == 1 || path ~ /[.](zip|gz|tgz|xz|dmg|pkg|exe|msi|deb|rpm|apk|pdf)$/
+      down = $7 == 1 || path ~ /\/releases\/(latest\/)?download\// || path ~ /[.](zip|gz|tgz|xz|dmg|pkg|exe|msi|deb|rpm|apk|pdf)$/
       if (!down && l ~ /^(https?:)?\/\//) { h = l; sub(/^(https?:)?\/\//, "", h); sub(/[\/?#].*$/, "", h); sub(/:.*/, "", h); sub(/^www[.]/, "", h); out = (h != host) }
       total++; why = ""
       if (out) {
@@ -350,8 +353,9 @@ if on newcomer; then
     $3 == "L" { l = tolower($4)
       if (l ~ /^mailto:/ || l ~ /\/(contact|kontak)([\/?#-]|$)/) contact = 1
       if (l ~ /\/issues([\/?#]|$)/) issues = 1
-      if (l ~ /github[.]com\/[^\/]+\/[^\/]+\/(blob|tree)\/(main|master)(\/|$)/ && !($4 in b)) { b[$4] = 1; printf "warn\tnewcomer %s: a link to a branch, not to the released tag (first %s)\n", substr($4, 1, 150), $1 } }
+      if (l ~ /github[.]com\/[^\/]+\/[^\/]+\/(blob|tree)\/(main|master)(\/|$)/ && !($4 in b)) { b[$4] = 1; if (!nb++) { one = substr($4, 1, 150); on = $1 } } }
     END {
+      if (nb) printf "warn\tnewcomer: %d link(s) to a branch, not to the released tag, such as %s (first %s)\n", nb, one, on
       if (contact) print "pass\tnewcomer: a contact link"; else print "warn\tnewcomer: no contact link (mail or a contact page) on the pages read"
       if (issues) print "pass\tnewcomer: an issues link"; else print "warn\tnewcomer: no issues link on the pages read"
     }' "$T/all" >>"$T/newcomer.out"
