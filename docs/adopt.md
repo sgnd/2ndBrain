@@ -889,3 +889,40 @@ The step of a workflow, as a sketch:
       - name: The new build is live
         run: sh tools/check-live.sh https://example.com "$GITHUB_SHA" --page / --page /pricing
 ```
+
+## Servers that always stop
+
+A dev, preview or test server started with `&` or `nohup` outlives the session or agent that started it. Its parent
+exits, nothing knows its number, and it keeps its port until someone finds it by hand. `starter/tools/serve.sh` keeps
+the number: it runs the server in a process group of its own and writes that group to a scratch folder you made.
+
+```sh
+dir=$(mktemp -d)
+sh $KIT/tools/serve.sh start "$dir" 4173 --check / --expect "<build id>" -- npm run preview -- --port 4173
+sh $KIT/tools/serve.sh status "$dir"
+sh $KIT/tools/serve.sh stop "$dir"
+# or all in one: the server stops whatever the client does
+sh $KIT/tools/serve.sh run "$dir" 4173 / -- npm run preview -- --port 4173 --client npm run test:browser
+```
+
+- `start` needs `setsid` or `perl` to give the server a session of its own, and refuses without them. It refuses a port that answers already: give each server a port of its own. It waits up to `--timeout`
+  seconds (1 to 600, default 60) for an HTTP 200 on the `--check` path, or for a TCP connect without one. `--expect` proves
+  the server serves the build just made, not an older one on the same port. A server that never answers is stopped,
+  and the last lines of `server.log` are shown.
+- `stop` first checks the group against `server.id`. While the group's first process runs, its start time must be
+  the one recorded at start; when it is not, or when no start time was saved because the first process had ended first, its number went to another process, so `stop` stops nothing, removes
+  the stale files and says so. When the first process has ended (a wrapper that starts the server and exits) but the
+  group has members left, the group is still this one: its number cannot be reused while a member lives. Each member
+  must then have started at or after the moment `start` ran (to the second); otherwise `stop` keeps the files, lists
+  the members and stops nothing. Only start times are compared, so a server that renames its title is still known.
+  Then it sends TERM to the whole group, children included, waits up to
+  `SERVE_STOP_WAIT` seconds (0 to 600, default 5), and sends KILL. It stops only the group it recorded, never a
+  process found by name. A child that calls `setsid` itself leaves the group and escapes `stop`; the warning below
+  shows it when it listens.
+- `run` takes the server command after `--` and the client command after `--client`, so either may hold `--` of its
+  own. A word of the client command may not hold a line break. It stops the server on exit, on Ctrl-C and on TERM,
+  and exits with the client's code.
+- After `stop` and `run` it lists processes that still listen and work inside the current worktree: a server started
+  another way. That needs `lsof`; without it, it says so.
+- In an agent's brief: start every server with `serve.sh`, or keep its PID some other way, and stop it before the
+  report.
