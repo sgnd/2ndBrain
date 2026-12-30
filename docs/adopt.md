@@ -166,6 +166,14 @@ You run the tools by path, from inside your product repository. The kit is never
      open (`Part-of: AP01` says the same on a line of its own; the text then says `Refs #<n>`, never `Closes #<n>`, for that row's issue; with `public_ids no` write `Part-of: #<n>`, the row's issue), `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
      `Row:` line; before it, it only warns.
+   - `Part of #<n>` in the text (also `Part of: #<n>`, in bold, in a list item, inside a sentence, `owner/repo#<n>` or
+     the address) links the issue and leaves it open, for a pull request that takes only part in it (for
+     example when another person closes the issue after their own check). It needs no row for that issue; a row that
+     links it is marked "Part done", never done, and a finished row is left as it is. `ship.sh` refuses a text that says `Part of #<n>` while a closing
+     word (in the text, the title or a commit message) closes the same issue, and `merge-when-green.sh`, and so
+     `land.sh`, reads the live title, text and commit messages again right before the merge and refuses the same. A
+     closing word counts in any form GitHub may act on (`**closes** #<n>`, `closes:#<n>`, `closes GH-<n>`, over a line
+     end, the address): in doubt, refused.
    - For a public repository whose pull request text should not enter the history, set
      `products.<name>.neutral_squash` to `yes`: the squash commit then holds the title and the number only, with an
      empty body (`merge-when-green.sh`, and so `land.sh`). Not set: GitHub's own text.

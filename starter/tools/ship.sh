@@ -22,6 +22,9 @@
 #     Optional: products.<name>.row_required_from = YYYY-MM-DD refuses from that day any text without a "Row:" line,
 #     an issue alone does not do (before the day: a warning). Not set: a row or an issue is enough;
 #   - a text that closes an issue of another repository;
+#   - a text with "Part of #<n>" for an issue that a closing word also closes, in the text, the title or a commit
+#     message of the branch. "Part of #<n>" names the issue as "Refs" does, and needs no row: the issue stays open, and
+#     land.sh marks a row that links it "Part done", never done;
 #   - with products.<name>.require_skills_line = yes, a text without a line "Skills read: <names>" (the check of
 #     land.sh, skills_check in lib.sh), so a pull request that land.sh would hold is not opened;
 #   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate);
@@ -120,7 +123,12 @@ for id in $(form "done"); do named="$named row $id"; done
 for id in $(form part); do named="$named row $id (part)"; done
 [ "$hasnone" = no ] || named="$named no row ($none)"
 issues=
-for i in $(body_issues "$body" "$R"); do named="$named issue $i"; done
+partof=$(body_issues "$body" "$R" part | sort -u)
+for i in $(body_issues "$body" "$R"); do
+  if printf '%s\n' "$partof" | grep -qxF -e "$i"; then named="$named issue $i (part)"; else named="$named issue $i"; fi
+done
+both=$({ printf '%s\n' "$title"; git log --format=%B "origin/$tb..HEAD"; } | part_and_closed "$body" "$R")
+[ -z "$both" ] || die "the text says 'Part of' for issue $both and a closing word closes it (in the text, the title or a commit message): pick one, so the merge does what the text says"
 for i in $(body_issues "$body" "$R" closing); do
   [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ] || die "the text closes an issue of another repository ($i): the kit closes only issues of $R"
   issues="$issues $i"
@@ -154,6 +162,10 @@ for n in $(form partissue); do
   done
   named="$named issue $i (part)"; partissues="$partissues${partissues:+,}$i"
 done
+# "Part of #<n>": recorded with them, so land.sh marks a row that links the issue as part. No row needs to link it.
+for i in $partof; do
+  case ",$partissues," in *",$i,"*) ;; *) partissues="$partissues${partissues:+,}$i" ;; esac
+done
 rowlist=$(form "done" | sort -u | tr '\n' ',' | sed 's/,$//')
 partlist=$(form part | sort -u | tr '\n' ',' | sed 's/,$//')
 # products.<name>.row_required_from (YYYY-MM-DD): from that day a text without a Row: line is refused, before it
@@ -169,7 +181,7 @@ if [ -n "$from" ] && ! grep -qiE '^(Row|Part-of):' "$body"; then
   fi
   say "the text has no 'Row: <ID>' line: land will not mark a row (required from $from)" >&2
 fi
-[ -n "$named" ] || die "the text names no row and no issue: add a line $rowhint or 'Closes #<n>'"
+[ -n "$named" ] || die "the text names no row and no issue: add a line $rowhint, 'Closes #<n>' or, to leave the issue open, 'Part of #<n>'"
 # The rule land.sh holds the text to, so a pull request that cannot land is not opened.
 why=$(skills_check "$body") || die "$why"
 # The checks of public text on the title, the branch name and the text (public_text_check in lib.sh), then the words of
