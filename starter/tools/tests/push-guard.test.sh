@@ -179,6 +179,11 @@ commit t/space "a b's.md" "made for Fabrikam" "docs: add a page"
 t "names: a private word in a file whose name holds a space and a quote is refused" 1 "private text" sh "$C" main..HEAD
 git checkout -q -B t/magic main; printf 'made for Fabrikam\n' >":(exclude)*"; GIT_LITERAL_PATHSPECS=1 git add ":(exclude)*"; git commit -qm "docs: add a page"
 t "names: a file named like a pathspec magic is still checked" 1 "private text" sh "$C" main..HEAD
+# A known binary format whose header looks like UTF-16 (an icon starts 00 00 01 00) is binary, not unreadable text.
+git checkout -q -B t/ico main; printf '\000\000\001\000\001\000\000\330\101\000' >favicon.ico; git add favicon.ico; git commit -qm "docs: add an icon"
+t "binary: an icon whose header looks like UTF-16 passes" 0 - sh "$C" main..HEAD
+git checkout -q -B t/u16 main; printf 'm\000a\000d\000e\000 \000f\000o\000r\000 \000F\000a\000b\000r\000i\000k\000a\000m\000' >note.txt; git add note.txt; git commit -qm "docs: add a note"
+t "binary: a UTF-16 text file is still read and a private word in it refused" 1 "private" sh "$C" main..HEAD
 commit t/dq 'say"x.md' "plain" "docs: add a page"
 t "names: a name git still quotes is refused" 1 "prints in quotes" sh "$C" main..HEAD
 # A -diff attribute hides nothing.
