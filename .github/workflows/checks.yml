@@ -79,6 +79,8 @@ jobs:
         run: sh starter/tools/check-kit.sh
       - name: Shellcheck of the tools and their tests
         run: cd starter/tools && shellcheck -x -s sh ./*.sh tests/*.sh
+      - name: Land tests, the checks land.sh requires itself on the head
+        run: sh starter/tools/tests/land.test.sh
       - name: Walk test, the whole chain on a local fixture
         run: sh starter/tools/tests/walk.test.sh
       - name: Link tests, the converter and the wiki-style link check

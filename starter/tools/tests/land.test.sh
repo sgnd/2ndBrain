@@ -1,0 +1,107 @@
+#!/bin/sh
+# land.test.sh: land.sh with products.<name>.require_check, the checks it requires itself on the exact head. Each case
+# runs against a local fixture (a bare git repository as the remote, gh-stub.sh in place of gh).
+# Usage: sh starter/tools/tests/land.test.sh [<tools folder>]
+# Needs: git, awk, sed, jq. Ends with "land: N cases as expected, M not". Exit 0 when every case went as expected.
+set -u
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app STUB_DIR="$T/gh" STUB_BARE="$T/remote.git" KIT_ORG="$T/ORGANIZATION.md"
+export KIT_PRODUCT=app KIT_WAIT=0 KIT_READ_WAIT=0 KIT_WRITE_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
+export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
+unset PRIVATE_WORDS_TEXT KIT_VISIBILITY
+
+ok=0; bad=0; OUT=
+# t <name> <want exit> <want text> <command ...>
+t() {
+  name=$1; want=$2; text=$3; shift 3
+  OUT=$("$@" 2>&1); rc=$?
+  has=0; case $OUT in *"$text"*) has=1 ;; esac
+  if [ "$rc" = "$want" ] && [ "$has" = 1 ]; then ok=$((ok + 1))
+  else bad=$((bad + 1)); echo "FAIL: $name (exit $rc, wanted $want, text \"$text\")"; printf '%s\n' "$OUT" | sed 's/^/    /'; fi
+}
+# org [<require_check value>]: the organization file, with the row only when a value is given.
+org() {
+  cat >"$KIT_ORG" <<EOF
+| Key | Value |
+|---|---|
+| \`org.author\` | Jane Example <jane@example.com> |
+| \`products.app.repo\` | demo/app |
+| \`products.app.list\` | $T/gaps.md |
+| \`products.app.prefix\` | XY |
+| \`products.app.visibility\` | private |
+EOF
+  # shellcheck disable=SC2016  # the backticks are the text of the row
+  [ -z "${1:-}" ] || printf '| `products.app.require_check` | %s |\n' "$1" >>"$KIT_ORG"
+}
+# run_of <head sha of the run> <status> <conclusion or null> [name]: one check run as GitHub gives it.
+run_of() { jq -nc --arg h "$1" --arg s "$2" --arg c "$3" --arg n "${4:-secret-scan}" '{head_sha: $h, name: $n, status: $s, conclusion: (if $c == "null" then null else $c end)}'; }
+# runs <sha asked> [check run ...]: what GitHub answers for the check runs of that commit.
+runs() { s=$1; shift; printf '%s\n' "$@" | jq -sc '{total_count: length, check_runs: .}' >"$STUB_DIR/check-runs/$s"; }
+# mkpr <name>: a pull request of one file with a ready review and a green check; sets PR and H.
+mkpr() {
+  (git checkout -q -b "feat/$1" origin/main && echo "$1" >"$1.txt" && git add "$1.txt" && git commit -q -m "feat: $1" &&
+    git push -q origin "feat/$1" && git checkout -q main) || exit 1
+  H=$(git rev-parse "feat/$1")
+  PR=$("$KIT_GH" pr create -R demo/app -H "feat/$1" -t "feat: $1" -F "$T/body" | sed 's#.*/##')
+  "$KIT_GH" pr review "$PR" -R demo/app --comment --body-file "$T/review"
+  echo "SUCCESS test" >"$STUB_DIR/checks/$H"
+  "$KIT_GH" pr comment "$PR" -R demo/app -b "kit-ship: head=$H body=x rows= part= none=yes issues="
+}
+land() { sh "$tools/land.sh" "$PR" "$H" --no-main-run "$@"; }
+
+mkdir -p "$STUB_DIR/checks" "$STUB_DIR/check-runs"
+printf '# Planned work\n' >"$T/gaps.md"
+echo "Adds one file." >"$T/body"
+printf 'Verdict: ready\n\nRead by a session that did not write it.\n' >"$T/review"
+org
+git init -q --bare -b main "$STUB_BARE"
+git clone -q "$STUB_BARE" "$T/app" 2>/dev/null
+(cd "$T/app" && echo "# app" >README.md && git add README.md && git commit -q -m "docs: start" && git push -q origin main) || exit 1
+cd "$T/app" || exit 1
+other=$(git rev-parse main)
+mkpr one
+
+refused="NOT LANDED $PR: the check secret-scan (products.app.require_check)"
+org secret-scan
+t "require_check: no run of the check refuses" 1 "$refused is missing on $H" land
+runs "$H" "$(run_of "$H" in_progress null)"
+t "require_check: a pending run refuses" 1 "$refused is in_progress on $H" land
+runs "$H" "$(run_of "$H" completed failure)"
+t "require_check: a failed run refuses" 1 "$refused is failure on $H" land
+runs "$H" "$(run_of "$H" completed skipped)"
+t "require_check: a skipped run refuses" 1 "$refused is skipped on $H" land
+runs "$H" "$(run_of "$H" completed failure)" "$(run_of "$H" completed success)"
+t "require_check: one failed run among passed ones of the name refuses" 1 "$refused is failure on $H" land
+runs "$H" "$(run_of "$H" completed success lint)"
+t "require_check: the success of another check does not count" 1 "$refused is missing on $H" land
+runs "$H"; runs "$other" "$(run_of "$other" completed success)"
+t "require_check: success on another commit only refuses" 1 "$refused is missing on $H" land
+runs "$H" "$(run_of "$other" completed success)"
+t "require_check: a run that names another head does not count" 1 "$refused is missing on $H" land
+runs "$H" "$(run_of "$H" completed success)"
+: >"$STUB_DIR/check-runs-fail"
+t "require_check: check runs that cannot be read refuse" 1 "NOT LANDED $PR: cannot read the check runs of $H" land
+rm "${STUB_DIR:?}/check-runs-fail"
+org "secret-scan, deep scan"
+t "require_check: each name of the list is needed" 1 "the check deep scan (products.app.require_check) is missing on $H" land
+org " , "
+t "require_check: a row that names no check refuses" 1 "require_check names no check" land
+org secret-scan
+t "require_check: success on the head passes a dry run" 0 "dry-run: would squash-merge" land --dry-run
+org "secret-scan, deep scan"
+runs "$H" "$(run_of "$H" completed success)" "$(run_of "$H" completed success "deep scan")"
+t "require_check: every named check passed, it lands" 0 "LANDED $PR " land
+
+# Not set: no check run is asked for, and a head without any lands.
+org
+mkpr two
+: >"$STUB_DIR/calls"
+t "require_check: not set, it lands as before" 0 "LANDED $PR " land
+t "require_check: not set, the check runs are not read" 1 "0" grep -c check-runs "$STUB_DIR/calls"
+
+echo "land: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]
