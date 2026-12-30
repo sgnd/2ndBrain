@@ -1,6 +1,6 @@
 ---
 name: review-a-skill
-description: Read before anyone installs, copies, vendors or updates an agent skill, plugin, hook, custom agent, instruction file or MCP server configuration, to decide whether it is safe to use as text, safe with care, or not safe. It is a checklist a reviewer can follow without having seen the material before.
+description: Read before anyone installs, copies, vendors or updates an agent skill, plugin, hook, custom agent, instruction file or MCP server configuration, to decide whether it is safe to use as text, safe with its read scripts, safe with care, or not safe. It is a checklist a reviewer can follow without having seen the material before.
 ---
 
 # review-a-skill
@@ -72,7 +72,7 @@ For each hit decide: legitimate and explained, a bad habit to strip, or a real t
 
 ### Step 10: Decide the verdict
 
-Use section 5. Give one verdict for the repository as an install and one per skill you would take as text, with what to strip.
+Use section 5. Give one verdict for the repository as an install and one per skill you would take, with what to strip.
 
 ### Step 11: Write the result
 
@@ -155,7 +155,8 @@ Detailed in `references/checklist.md`; the IDs match.
 
 | Verdict | Means |
 |---|---|
-| SAFE AS TEXT | The `SKILL.md` and its reference text, copied at this commit without any script, hook, plugin manifest or MCP config, cannot harm the user. Requires: no high or medium finding in the text, every header line harmless, and a complete review of the text |
+| SAFE AS TEXT | The `SKILL.md` and its reference text, copied at this commit without any script, hook, plugin manifest or MCP config, cannot harm the user. Requires: no high or medium finding in the text, every header line harmless, and a complete review of the text. Where the skill ships scripts, this is the answer only when a script or a hook is itself the finding |
+| SAFE WITH ITS READ SCRIPTS | The same text together with its scripts, without any hook, plugin manifest or MCP config, cannot harm the user. Requires all that SAFE AS TEXT asks of the text, and every script named, read in full and pinned to the reviewed commit, with no high or medium finding in it |
 | SAFE WITH CARE | Usable after named strips or under named conditions. Findings exist but each is explained, necessary and removable, or the review was incomplete in a named way |
 | DO NOT USE | Any unexplained high finding; hidden instructions; credential theft or undisclosed sending; obfuscated execution; persistence nobody asked for; a skill that plainly does something other than what its description says; all three risky powers without containment |
 
@@ -164,8 +165,8 @@ Severity words: **high** can steal data, run unreviewed code or steer the agent 
 Rules:
 
 - **J1.** Never lower an unexplained high finding because of reputation, popularity, a vendor name, a familiar package name or a low scanner score.
-- **J2.** An incomplete review cannot end in SAFE AS TEXT. At most SAFE WITH CARE, and DO NOT USE when the uncovered part can run.
-- **J3.** A repository can be DO NOT USE as an install while single skills in it are SAFE AS TEXT after a strip. Say which.
+- **J2.** An incomplete review cannot end in SAFE AS TEXT or SAFE WITH ITS READ SCRIPTS. At most SAFE WITH CARE, and DO NOT USE when the uncovered part can run.
+- **J3.** A repository can be DO NOT USE as an install while single skills in it are SAFE AS TEXT or SAFE WITH ITS READ SCRIPTS after a strip. Say which.
 - **J4.** "Needs a person to decide" is a valid outcome for an ambiguous hit.
 - **J5.** Confidence describes the review: high when everything that can run was read in full; medium when parts were only searched; low when significant parts could not be read.
 
