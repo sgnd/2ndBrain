@@ -972,6 +972,44 @@ sh tools/check-lang.sh https://example.com [--old <path>]...
   one language.
 - It makes only GET reads, one a second, with a generic User-Agent, follows no redirect and sends no token.
 
+## Secret scan in CI
+
+`starter/tools/secret-scan.sh` scans the commits of a pull request for secrets with gitleaks 8.30.1. Copy it to
+`tools/secret-scan.sh` and paste this job into your workflow:
+
+```yaml
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Secret scan of the pull request's commits
+        run: sh tools/secret-scan.sh
+```
+
+- It downloads the gitleaks release from GitHub with curl and refuses it unless its sha256 equals the one pinned in
+  the script. It uses no third-party Action and no licence key, and sends nothing out.
+- It scans `<base sha>..<head sha>` of the pull request, so the checkout needs `fetch-depth: 0`. Locally:
+  `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- A finding fails the job. The log shows the rule, the file, the line and the commit of each finding, never the
+  secret: gitleaks runs with `--redact` and the script prints only those fields.
+- A false find gets a `gitleaks:allow` comment on its line, or a path in a `.gitleaks.toml` allowlist.
+- What it does not catch: a password or token with no known shape, such as a plain word, and secrets in history that
+  is older than the pull request. On a private repository the scan runs only after the push, so the secret is already
+  on GitHub when the job fails: rotate it.
+- To move to a newer gitleaks, change the version and both checksums in the script, taken from the release's own
+  `gitleaks_<version>_checksums.txt`.
+
 ## Servers that always stop
 
 A dev, preview or test server started with `&` or `nohup` outlives the session or agent that started it. Its parent
