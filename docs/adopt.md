@@ -589,15 +589,16 @@ whose content or path is a file of one of the `private.repo.*` repositories, rea
 tree that cannot be read whole refuses: the check fails closed. A match by path alone passes with
 `KIT_FOREIGN_OK="<reason>"`; a match by content never does.
 
-It reads only what the branch adds. The added lines come from the diff between the merge base with the default
-branch and the head, and a line that is also in the same file on the merge base or on the default branch is not new:
-a line already public, or a merge of the default branch into the branch, adds nothing. Only commits that the default
-branch does not hold have their messages read. A failed read of a private tree is made again, three reads in all; an
+It reads only what the branch adds, commit by commit: every commit the default branch does not hold is published,
+also one whose change a later commit takes back. Each commit is read against its first parent (a merge too), as
+text, so a `-diff` or `binary` attribute hides nothing; a file git still calls binary is read whole. A line, or a
+file, that is also in the same file on the merge base or on the default branch is not new: a line already public,
+or a merge of the default branch into the branch, adds nothing. A failed read of a private tree is made again, three reads in all; an
 empty private repository counts as one with no files.
 
 Vendored third-party files are left out of the row-ID scan, because minified code is full of letter and digit tokens.
 A file counts as vendored when its path is under a folder `vendor/` or `third_party/`, when its name ends `.min.js` or
-`.min.css`, or when `.gitattributes` marks it, for example `site/lib/** linguist-vendored` (or `linguist-generated`
+`.min.css`, or when the `.gitattributes` of the default branch (at the merge base) marks it, so the mark lands before the files it covers; for example `site/lib/** linguist-vendored` (or `linguist-generated`
 for generated files). The private-text and foreign-file checks still read those files.
 
 How a push is known as the kit's: the marker only tells the hook. Afterwards, the ship record that `ship.sh` posts on

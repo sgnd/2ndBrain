@@ -147,7 +147,17 @@ t "scope: a new line with a row ID is refused" 1 "row ID in an added line of doc
 commit t/vend site/vendor/x.min.js "var a=XY1;" "docs: add vendored code"
 t "vendor: a row-ID-like token in a vendored file passes" 0 - sh "$C" main..HEAD
 commit t/vattr lib/up.js "var a=XY1;" .gitattributes "lib/up.js linguist-vendored" "docs: add marked code"
-t "vendor: a file .gitattributes marks linguist-vendored passes the row-ID scan" 0 - sh "$C" main..HEAD
+t "vendor: a vendored mark the branch adds for its own file does not skip the row-ID scan" 1 "row ID in an added line of lib/up.js" sh "$C" main..HEAD
+git checkout -q -B b/attr main; echo "lib/up.js linguist-vendored" >.gitattributes; git add .gitattributes; git commit -qm "docs: attributes"
+git checkout -q -B t/vattr2 b/attr; mkdir -p lib; echo "var a=XY1;" >lib/up.js; git add lib/up.js; git commit -qm "docs: add marked code"
+t "vendor: a file the base's .gitattributes marks linguist-vendored passes the row-ID scan" 0 - sh "$C" b/attr..HEAD
+# Every commit is read: a private word that a later commit takes back is still published with the first one.
+git checkout -q -B t/undo main; echo "made for Fabrikam" >u.md; git add u.md; git commit -qm "docs: add u"
+echo "plain" >u.md; git commit -qam "docs: tidy u"
+t "commits: a private word a later commit removes is refused" 1 "private text" sh "$C" main..HEAD
+# A -diff attribute hides nothing.
+commit t/nodiff .gitattributes "h.txt -diff" h.txt "made for Fabrikam" "docs: add h"
+t "binary: a text file marked -diff that holds a private word is refused" 1 "private text" sh "$C" main..HEAD
 commit t/vsrc src/x.js "var a=XY1;" "docs: add code"
 t "vendor: the same token in a file that is not vendored is refused" 1 "row ID in an added line of src/x.js" sh "$C" main..HEAD
 commit t/vword site/vendor/x.min.js "var a='Fabrikam';" "docs: add vendored code"
