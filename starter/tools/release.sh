@@ -46,6 +46,11 @@
 #     kind, commit, run, verdict) that does not hold, for every kind, rows with verdict pass on the commit to tag on
 #     soak_days distinct dates of the window that ends today; the refusal names each kind that is short, with its count
 #     and dates (soak_gate; docs/adopt.md, "A soak before a tag"). One or two of the keys alone stop the tool.
+#   - with products.<name>.kind_evidence set, an evidence file (a Markdown table: kind, commit, evidence, exception)
+#     that does not name each test kind 1 to 8, and 9 with products.<name>.kind9 yes, on the full commit to tag with an
+#     http(s) address, run id of digits or file that exists, or an allowed exception (products.<name>.part narrows
+#     "not needed for this part"); the refusal names each kind that failed and why
+#     (kind_gate; docs/adopt.md, "Test kinds before a tag"). Not set: one line says the kind gate is off.
 #   - an open Dependabot alert of the repository (alerts_read in lib.sh: first gh api repos/<repo>/vulnerability-alerts,
 #     204 on and 404 off, as an empty list is no proof they are on; then repos/<repo>/dependabot/alerts?state=open, every
 #     page) of severity critical or high in a package that ships (every dependency scope but development: runtime, none,
@@ -753,6 +758,63 @@ soak_gate() {
   say "soak: $sd days of $sk passed on $target ($win)"
 }
 soak_gate
+# The kinds: with products.<name>.kind_evidence set, the evidence file must name each test kind 1 to 8 (and 9 with
+# products.<name>.kind9 yes) on the commit to tag, with its evidence or an allowed exception (kind_gate).
+kind_gate() {
+  ke=$(pkey kind_evidence ""); k9=$(pkey kind9 no); kp=$(pkey part "")
+  case $k9 in yes|no) ;; *) die "products.$(product).kind9 is yes or no, not $k9. No tag" ;; esac
+  # The kinds each part leaves out (tests.md, "Which kinds a product part needs"); without part, kinds 5, 6 and 8 (kind 7 only with part library).
+  case $kp in
+    "") skip="5 6 8" ;; cli|cloud) skip="6" ;; web) skip="" ;; app) skip="8" ;; library) skip="5 7 9" ;;
+    *) die "products.$(product).part is cli, cloud, web, app or library, not $kp. No tag" ;;
+  esac
+  [ -n "$ke" ] || { say "kinds: the kind gate is off (products.$(product).kind_evidence is not set)"; return 0; }
+  # shellcheck disable=SC2088  # "~/" is matched as text on purpose
+  case $ke in /*|"~/"*|..|../*|*/../*|*/..) die "products.$(product).kind_evidence is a path inside the repository or the notes, with no /, ~/ or .. in front or inside, not $ke. No tag" ;; esac
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$PWD
+  nd=$(notes_path .); nd=${nd%/.}
+  kf=$top/$ke; [ -f "$kf" ] || kf=$nd/$ke
+  [ -f "$kf" ] || die "no kind evidence file at $top/$ke or $nd/$ke (products.$(product).kind_evidence): no tag"
+  last=8; [ "$k9" = no ] || last=9
+  # The evidence cells that name a regular file (sh [ -f ], so a directory is no evidence), one per line, for awk.
+  : >"$T/kind-files"
+  awk -F"|" '/^[ \t]*\|/ { e = $4; gsub(/^[ \t`]+|[ \t`]+$/, "", e); if (e != "" && e !~ /^[\/~]/ && e !~ /[ \t]/) print e }' "$kf" | sort -u | while IFS= read -r e; do
+    if [ -f "$top/$e" ] || [ -f "$nd/$e" ]; then printf '%s\n' "$e"; fi
+  done >"$T/kind-files"
+  # One line per kind that fails: "kind <n>: <why>".
+  kr=$(awk -F'|' -v target="$target" -v last="$last" -v skip=" $skip " -v ff="$T/kind-files" '
+    function trim(s) { gsub(/^[ \t`]+|[ \t`]+$/, "", s); return s }
+    BEGIN { while ((getline l < ff) > 0) files[l] = 1; close(ff) }
+    function isfile(p) { return p in files }
+    function evidence(e) { return e ~ /^https?:\/\/[^ \t]+$/ || e ~ /^[0-9]+$/ || (e !~ /^[\/~]/ && e != "" && e !~ /[ \t]/ && isfile(e)) }
+    # check <k> <evidence> <exception>: "" when the row covers the kind, else why not.
+    function check(k, ev, ex) {
+      if (ex == "not needed for this part") return index(skip, " " k " ") ? "" : "exception \"" ex "\" is not allowed for kind " k
+      if (ex == "security release: mutation after") {
+        if (k != 7) return "exception \"" ex "\" is not allowed for kind " k
+        return evidence(ev) ? "" : "exception \"" ex "\" still needs evidence of the mutation run before the tag" }
+      if (ex != "") return "exception \"" ex "\" is not allowed for kind " k
+      if (ev == "") return "no evidence"
+      return evidence(ev) ? "" : "evidence \"" ev "\" is no http(s) address, run id of digits or file that exists"
+    }
+    !/^[ \t]*\|/ { intable = 0; next }
+    { h = tolower(trim($2)) "," tolower(trim($3)) "," tolower(trim($4)) "," tolower(trim($5)) }
+    !intable { if (h == "kind,commit,evidence,exception" && NF == 6) intable = 1; next }
+    {
+      k = tolower(trim($2)); sub(/^kind[ \t]+/, "", k)
+      if (k !~ /^[1-9]$/) next
+      k += 0; c = tolower(trim($3))
+      if (c != target) { if (!(k in why)) why[k] = "commit " (c == "" ? "empty" : c) " is not " target; next }
+      r = check(k, trim($4), tolower(trim($5)))
+      if (r == "") good[k]++; else { badr[k]++; why[k] = r }
+    }
+    END { for (i = 1; i <= last; i++) {
+      if (good[i] && badr[i]) print "kind " i ": two rows on " target " disagree (" why[i] ")"
+      else if (!good[i]) print "kind " i ": " (i in why ? why[i] : "no row") } }' "$kf") || die "cannot read the kind evidence file $kf: no tag"
+  [ -z "$kr" ] || die "kinds: $kf does not cover $target: $(printf '%s\n' "$kr" | awk '{ printf "%s%s", (n++ ? "; " : ""), $0 }'). Each kind needs a row on the full commit with an http(s) address, a run id or a file that exists, or an allowed exception (\"not needed for this part\" for a kind the part leaves out, or for kind 7 \"security release: mutation after\" with evidence). No tag"
+  say "kinds: 1 to $last covered on $target in $kf"
+}
+kind_gate
 head_ci
 alerts_gate
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
