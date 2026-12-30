@@ -149,12 +149,20 @@ ingest() {
   _s=$1
   [ -s "$_s" ] || { nf=$((nf + 1)); return 0; }
   enc=
+  # A known binary format (icon, PNG, GIF, JPEG, WebP/RIFF, PDF, zip, gzip) is binary, never UTF-16: an icon's
+  # header (00 00 01 00) looks like UTF-16 without a byte-order mark.
+  case $(od -An -tx1 -N4 "$_s" | tr -d ' \n') in
+    00000100|00000200|89504e47|47494638|ffd8ff*|52494646|25504446|504b0304|1f8b*) magic=1 ;;
+    *) magic=0 ;;
+  esac
+  if [ "$magic" = 0 ]; then
   case $(od -An -tx1 -N2 "$_s" | tr -d ' \n') in fffe|feff) enc=UTF-16 ;; esac
   # UTF-16 without a byte-order mark: every other byte is zero
   case $(od -An -tx1 -N4 "$_s" | tr -d ' \n') in
     [0-9a-f][0-9a-f]00[0-9a-f][0-9a-f]00) [ -n "$enc" ] || enc=UTF-16LE ;;
     00[0-9a-f][0-9a-f]00[0-9a-f][0-9a-f]) [ -n "$enc" ] || enc=UTF-16BE ;;
   esac
+  fi
   if [ -n "$enc" ]; then
     if command -v iconv >/dev/null 2>&1 && iconv -f "$enc" -t UTF-8 "$_s" >"$T/conv" 2>/dev/null; then _s=$T/conv
     else hit "$3:0: not read as text ($enc, and iconv could not convert it)"; return 0; fi
