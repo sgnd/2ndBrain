@@ -31,6 +31,7 @@ The first word of the Status cell is the state. `rows.awk` reads it.
 | `Done`, `Merged`, `Shipped`, `Fixed` | done | The change is in. `mark-row.sh <ID> done` writes it with the pull request address. |
 | `Released` | done | A release brought it. `release.sh` writes it. |
 | `Deferred` | deferred | Waiting. The text says why and on what. |
+| `Folded into <ID>` | folded | The work lives on in that row. It needs no open issue of its own while that row is open or deferred; `sync-check.sh` reports `folded-row-missing` when it is not. |
 | `Dropped`, `Closed`, `Superseded` | dropped | Only on a person's word. |
 
 The list has no cell for the kind of work, so a tool cannot tell a bug row from another. Bugs are counted on GitHub, by the label `bug` (`bug-label.sh`, `bug-count.sh`); a row whose issue is private (the issue cell says `private`, or the gap or status cell says `issue: private`) is counted, and said to be unseen. A product with `products.<name>.bug_bar` gets a verdict per deliverable that exists (`products.<name>.deliverables` and `platforms`; one that does not is `not released yet`, whatever its bugs, with its counts shown) from the labels `severity:`, `platform:`, `area:` and `deliverable:`, which are set by hand (`starter/README.md`, `bug-count.sh`). Any open high or medium bug makes its deliverable over, whatever its area; for the cloud, a bug with no severity label also counts, and makes a released cloud `unknown`; `area:` only decides which low bugs count toward the bar.

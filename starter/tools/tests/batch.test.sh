@@ -150,5 +150,20 @@ EOF
 t "rows: the links of the gap text and of the status cell together, each once" 0 "demo/app#1 demo/web#7" awk -f "$tools/rows.awk" "$F/notes/gaps.md"
 absent "rows: a link named twice is listed once" "demo/web#7 demo/app#1"
 
+# A row whose work lives on in another row.
+cat >"$F/notes/gaps.md" <<'EOF'
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| XY01 | One. | P1 | S | x | none | demo/app#1 | Folded into XY02 (2026-12-07) |
+| XY02 | Two. | P1 | S | x | none | demo/app#2 | Open (2026-12-01) |
+| XY03 | Three. | P1 | S | x | none | demo/app#3 | Folded into XY09 |
+EOF
+t "rows: a row folded into an open row is folded" 0 "XY01	folded	" awk -f "$tools/rows.awk" "$F/notes/gaps.md"
+present "rows: a row folded into a row that is not there is folded-lost" "XY03	folded-lost	"
+for i in 1 2 3; do "$KIT_GH" issue create -R demo/app -t "i$i" >/dev/null; done
+"$KIT_GH" issue close 1 -R demo/app >/dev/null
+t "sync-check: a folded row whose named row is not there is reported" 1 "folded-row-missing XY03" sh "$tools/sync-check.sh"
+absent "sync-check: a folded row needs no open issue of its own" "open-row-closed-issue XY01"
+
 echo "batch: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

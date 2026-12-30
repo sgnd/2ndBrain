@@ -15,13 +15,15 @@
 # addresses are read from the whole row. A row with as many cells as its table is read as before.
 # The state comes from the first word of the status cell, because mark-row.sh writes the newest state first:
 #   done: Done Released Merged Shipped Fixed; dropped: Dropped Closed Superseded; deferred: Deferred;
-#   anything else (Open, Part done, Started) is open.
+#   anything else (Open, Part done, Started) is open. "Folded into <ID>" says the work lives on in that row: folded
+#   while that row is open or deferred, else folded-lost (no such row, or it is finished or folded itself).
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function state(s,   w) {
   w = tolower(trim(s)); sub(/^[*_`]+/, "", w); sub(/[^a-z].*$/, "", w)
   if (w ~ /^(done|released|merged|shipped|fixed)$/) return "done"
   if (w ~ /^(dropped|closed|superseded)$/) return "dropped"
   if (w == "deferred") return "deferred"
+  if (w == "folded") return "folded"
   return "open"
 }
 # textlinks: every "Issue: https://github.com/<owner>/<repo>/issues/<n>" of a text, as <owner>/<repo>#<n>, in order.
@@ -72,5 +74,17 @@ BEGIN { SOH = sprintf("%c", 1) }
     if (links == "" && width > 0 && cells > width) { all = line; gsub(SOH, "|", all); links = textlinks(all) }
     if (links != "") iss = first(links)
   } else links = celllinks(cell)
-  printf "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", id, state(st), iss, st, NR, gap, links
+  # The lines are printed at the end: the row a folded row names may come after it.
+  count++; ids[count] = id; states[count] = state(st); rest[count] = sprintf("%s\t%s\t%d\t%s\t%s", iss, st, NR, gap, links)
+  if (!(id in known)) known[id] = states[count]
+  if (states[count] == "folded") {
+    t = st; sub(/^[*_` ]*[A-Za-z]+[*_` ]+([Ii]nto[*_` ]+)?[\[]?/, "", t); sub(/[^A-Z0-9a-z-].*$/, "", t); into[count] = t
+  }
+}
+END {
+  for (i = 1; i <= count; i++) {
+    s = states[i]
+    if (s == "folded" && known[into[i]] != "open" && known[into[i]] != "deferred") s = "folded-lost"
+    printf "%s\t%s\t%s\n", ids[i], s, rest[i]
+  }
 }
