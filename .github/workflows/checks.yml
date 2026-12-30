@@ -93,3 +93,5 @@ jobs:
         run: sh starter/tools/tests/runner-install.test.sh
       - name: Serve tests, a server started, checked and stopped by its process group
         run: sh starter/tools/tests/serve.test.sh
+      - name: Release kind tests, the test kinds release.sh needs before a tag
+        run: sh starter/tools/tests/release-kinds.test.sh

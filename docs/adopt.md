@@ -814,6 +814,46 @@ The soak counts runs on one commit, so a fix during the soak starts it again. Wi
 is checked; one or two of them alone, a `soak_days` that is no whole number from 1 to 999, or a log that is not there
 stop the tool, so a typing mistake never removes the check.
 
+## Test kinds before a tag
+
+A release names, for the commit it tags, each kind of test that ran on it and where the proof is: static checks,
+unit, integration, contract, end to end, visual and accessibility, security, budgets, and release and operations
+(kinds 1 to 9). `release.sh` reads that list before it tags when the product sets these keys of the organization file:
+
+| Key | Value |
+|---|---|
+| `products.<name>.kind_evidence` | the evidence file, a path relative to the repository or, when no such file is there, to `org.notes_dir` |
+| `products.<name>.kind9` | `yes` when the product has migrations or host steps, so kind 9 is needed too; `no` by default |
+
+The evidence file is a Markdown table with these columns, in this order:
+
+```markdown
+| Kind | Commit | Evidence | Exception |
+|---|---|---|---|
+| 1 | 0123456789abcdef0123456789abcdef01234567 | https://ci.example/run/41 | |
+| 6 | 0123456789abcdef0123456789abcdef01234567 | | not needed for this part |
+| 7 | 0123456789abcdef0123456789abcdef01234567 | | security release: mutation after |
+```
+
+- Kind: 1 to 9, or `kind 1` to `kind 9`.
+- Commit: the full 40-character sha of the commit to tag, in backticks or not. A short sha does not count.
+- Evidence: a run address, a run id or a file path, with no space in it. `not run`, `none`, `-` or an empty cell is no evidence.
+- Exception: empty, or one of the exceptions the test rules allow:
+  - `not needed for this part`: the part does not need that kind (a native app needs no budgets, a design library no
+    end to end run);
+  - `security release: mutation after`: kind 7 only; a security release whose remaining mutation runs after the tag.
+
+Each kind 1 to 8, and 9 with `kind9 yes`, needs a row on the commit to tag with evidence or an allowed exception. One
+good row for a kind is enough. Rows that are not of this form (the header, the line under it) are skipped. When any
+kind fails, `release.sh` names each one and why, and makes no tag:
+
+```text
+kinds: <file> does not cover <sha>: kind 5: evidence "not run" is no run address, run id or file path; kind 8: no row. ...
+```
+
+With `kind_evidence` not set, `release.sh` prints one line that the kind gate is off and goes on. A `kind9` other than
+`yes` or `no`, or a file that is not there, stops the tool.
+
 ## A deploy never goes backwards
 
 A deploy that runs when a tag arrives can put an older release live: a tag made by hand on a stale commit, or a
