@@ -59,7 +59,15 @@
 # Then one line with the open Dependabot alerts of the repository by severity, or "unknown" when they are off or cannot
 # be read (alerts_line in lib.sh), right before the SUMMARY, also with --summary. It is no mismatch and changes no exit
 # code; unknown alerts are named in what the "in sync" line cannot see.
-# Reads only: the list, the notice folder, git and du on this checkout, and gh calls that list, view or read (gh api GET).
+# Then, when products.<name>.site holds the address of the product's site, what check-pages.sh reads there, one line
+# each, also with --summary: "Site <address>: docs: ..." (present, with the number of docs pages in the sitemap, or
+# missing) and "Site <address>: site offers vX, newest vY", the version the home and download page name against the
+# newest published vX.Y.Z release of this repository (set site on the key whose repository releases the tool). A site
+# held back on purpose says why in products.<name>.site_hold, "YYYY-MM-DD <reason>", and reads "(held since ...)".
+# Like the alerts line these are no mismatch, change no exit code, and what could not be read is named in what the
+# "in sync" line cannot see.
+# Reads only: the list, the notice folder, git and du on this checkout, the site (curl GET, when set), and gh calls that
+# list, view or read (gh api GET).
 # Exit: 0 in sync, 1 a mismatch, 2 something could not be read, a linked repository included (then nothing is called
 # "in sync").
 # The "in sync" line says what the check cannot see.
@@ -120,6 +128,8 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sync.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 
 # products.<name>.release_pin.<n>: owner/repo|path|pattern. The first line of that file that matches the pattern
 # (grep -E) holds the version the consumer pins. In the organization file a pipe is written \|.
 P=$(product) || exit 2
+siteurl=$(pkey site "") || exit 2
+sitehold=$(pkey site_hold "") || exit 2
 org_all | awk -F'\t' -v pre="products.$P.release_pin." 'index($1, pre) == 1 && substr($1, length(pre) + 1) ~ /^[0-9]+$/ { print $1 "\t" $2 }' >"$T/pins"
 badpin=$(awk -F'\t' '{ n = split($2, a, "|"); if (n != 3 || a[1] !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ || a[2] == "" || a[3] == "") { print $1; exit } }' "$T/pins")
 [ -z "$badpin" ] || { echo "$kit_name: $badpin must read owner/repo|path|pattern (a pipe is written \\| in the organization file; the pattern holds no pipe)" >&2; exit 2; }
@@ -503,6 +513,37 @@ age="Minimum release age of $R: $(age_line)"; printf '%s\n' "$age"
 case $age in *"$R: unknown ("*) blind="$blind; the minimum release age of $R is unknown" ;; esac
 alerts=$(alerts_line "$T/alerts"); echo "$alerts"
 case $alerts in *": unknown ("*) blind="$blind; the Dependabot alerts of $R are unknown" ;; esac
+# The product's site: the docs section and the version it offers (check-pages.sh holds the reading rules).
+site_lines() {
+  siteurl=${siteurl%/}
+  kit_gh release list -R "$R" --limit 200 --json tagName,isDraft,isPrerelease \
+    -q '.[] | select((.isDraft or .isPrerelease) | not) | .tagName' >"$T/published" 2>/dev/null </dev/null || : >"$T/published"
+  newest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' "$T/published" | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1)
+  if [ -n "$newest" ]; then sh "$kit_dir/check-pages.sh" "$siteurl" --only docs,version --newest "$newest" >"$T/site" 2>"$T/site.err" </dev/null
+  else sh "$kit_dir/check-pages.sh" "$siteurl" --only docs >"$T/site" 2>"$T/site.err" </dev/null; fi
+  if [ $? = 2 ]; then
+    say "Site $siteurl: unknown ($(tail -n 1 "$T/site.err"))"; blind="$blind; the site $siteurl is unknown"; return 0
+  fi
+  [ -n "$newest" ] || say "Site $siteurl: version not compared (no published vX.Y.Z release of $R)"
+  while IFS= read -r l; do
+    rest=${l#*: }
+    case $l in
+      *": pages: "*) ;;
+      *": pages "*) say "Site $siteurl: $rest"; blind="$blind; a page of $siteurl could not be read" ;;
+      *": docs: unknown"*) say "Site $siteurl: $rest"; blind="$blind; the docs of $siteurl are unknown" ;;
+      *": docs: "*) say "Site $siteurl: $rest" ;;
+      *": version: the site names no version"*) say "Site $siteurl: $rest"; blind="$blind; the version $siteurl offers is unknown" ;;
+      "pass: version: "*) say "Site $siteurl: ${rest#version: }"
+        [ -z "$sitehold" ] || say "Site $siteurl: products.<name>.site_hold is set and the site is not behind: remove the row" ;;
+      "fail: version: "*)
+        held=
+        if printf '%s\n' "$sitehold" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2} +[^ ]'; then held=" (held since ${sitehold%% *}: ${sitehold#* })"
+        elif [ -n "$sitehold" ]; then say "Site $siteurl: products.<name>.site_hold needs a date and a reason (\"YYYY-MM-DD <reason>\"): ignored"; fi
+        say "Site $siteurl: ${rest#version: }$held" ;;
+    esac
+  done <"$T/site"
+}
+[ -z "$siteurl" ] || site_lines
 # A repository that was not read: never "in sync", exit 2 (a mismatch found in what was read is still counted).
 if [ -n "$notread" ]; then
   printf 'not read: %s\n' "$notread"
