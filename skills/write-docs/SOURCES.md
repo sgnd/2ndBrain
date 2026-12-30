@@ -39,7 +39,7 @@ Every source was read as text at the commit shown. No source script, hook, plugi
 - The pull request text template and the squash message advice.
 - The labels and examples of `references/tone-for-docs.md` and of sections 1 to 3 of `references/code-comments-and-api-docs.md` (the structure of both follows anti-slop; see "Adapted from").
 - The checklist for product documentation written for new users and its made-up before and after page, `references/docs-site.md`, section 6.
-- The rule that a documentation check runs only read-only commands, opens a link to the web only after the person says yes, and treats what it reads as untrusted data.
+- The rule that a documentation check runs only read-only commands, apart from a build, a test or a `--help` of the own repository in a throwaway copy, opens a link to the web only after the person says yes, and treats what it reads as untrusted data.
 - The order of conventions to follow when the person cannot be reached: a written project rule, the nearest documents, the most recent documents.
 - The Go and Python examples in `references/code-comments-and-api-docs.md`.
 - The rule "No AI tells" in `SKILL.md` section 4 (2026-12-19): the banned and rare patterns and the swap test, condensed from `grow-product/references/ai-tells.md` (itself adapted from coreyhaines31/marketingskills, MIT, see `grow-product/SOURCES.md`), so that every text, not only marketing copy, meets them. Found when pages written on our briefs read as AI-written.
