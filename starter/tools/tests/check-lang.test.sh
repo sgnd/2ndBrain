@@ -98,6 +98,10 @@ t "old: a 308 to an anchor under /en is a note, no fault" 0 - cl "$S"
 row "old: the anchor row" "old /pricing" "none location" "/en#pricing" note
 fresh; redirect "$(dir /pricing)" 308 https://docs.example.com/x ""
 t "old: a 308 to an outside https address is a note, no fault" 0 - cl "$S"
+fresh; redirect "$(dir /pricing)" 308 "$S:443/pricing" ""
+t "old: a 308 to this site written with a port fails" 1 - cl "$S"
+fresh; redirect "$(dir /pricing)" 308 "$S#x" ""
+t "old: a 308 to this site with only an anchor fails" 1 - cl "$S"
 fresh; redirect "$(dir /pricing)" 308 /id/pricing ""
 t "old: a 308 to a page outside /en fails" 1 - cl "$S"
 row "old: the outside row" "old /pricing" "none location" "/id/pricing" fault

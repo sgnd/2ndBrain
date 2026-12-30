@@ -149,12 +149,14 @@ for p in $olds; do
     row "$s status" 308 "$code" "$(verdict "$code" 308)"
     [ "$code" = 308 ] || continue
     loc=$(local_path "$(hdr location)")
-    # The same page under /en is ok; another page or anchor under /en, or an outside https address (a docs site), is
-    # a chosen target: a note. Anything else, such as a target on this site outside /en, is a fault.
+    # The same page under /en is ok; another page or anchor under /en, or an https address on another host (a docs site),
+    # is a chosen target: a note. Anything else, such as a target on this site outside /en, is a fault.
     case $loc in
       "/en$p") r=ok ;;
       /en|/en/*|/en#*|/en\?*) r=note ;;
-      https://*) r=note ;;
+      https://*)
+        _h=${loc#https://}; _h=${_h%%[/:?#]*}; _sh=${site#https://}; _sh=${_sh%%[/:?#]*}
+        if [ "$(printf '%s' "$_h" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$_sh" | tr '[:upper:]' '[:lower:]')" ]; then r=fault; else r=note; fi ;;
       *) r=fault ;;
     esac
     row "$s location" "/en$p" "$loc" "$r"
