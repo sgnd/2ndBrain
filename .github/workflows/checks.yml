@@ -1,4 +1,4 @@
-# Read-only checks of the repository text. No network beyond the checkout; the only secret is the optional PRIVATE_WORDS_TEXT, read by the privacy gate.
+# Read-only checks of the repository text. No network beyond the checkout and the pinned gitleaks download of the secret-scan job; the only secret is the optional PRIVATE_WORDS_TEXT, read by the privacy gate.
 name: checks
 
 on:

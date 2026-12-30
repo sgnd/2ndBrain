@@ -1005,7 +1005,7 @@ jobs:
   secret: gitleaks runs with `--redact` and the script prints only those fields.
 - A false find gets a `gitleaks:allow` comment on its line, or a path in a `.gitleaks.toml` allowlist.
 - What it does not catch: a password or token with no known shape, such as a plain word, and secrets in history that
-  is older than the pull request. On a private repository the scan runs only after the push, so the secret is already
+  is older than the pull request. The scan runs only after the push, so the secret is already
   on GitHub when the job fails: rotate it.
 - To move to a newer gitleaks, change the version and both checksums in the script, taken from the release's own
   `gitleaks_<version>_checksums.txt`.
