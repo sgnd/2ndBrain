@@ -11,7 +11,7 @@
 #                           link several issues, see docs/planned-work.md)
 #   open-row-closed-issue   the row is open, every issue it links is closed
 #   issue-without-row       an open issue that no row links and whose title names no row
-#   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n" and "Part-of: <ID or #n>" only link
+#   open-row-merged-pr      a merged pull request names the row (or closes its issue; "Refs #n", "Part of #n" and "Part-of: <ID or #n>" only link
 #                           it), the row is still open and does not record that pull request (its address with this owner and
 #                           repository, in any letter case: the same number in another repository is another one)
 #   merged-pr-without-row   a merged pull request names no row, no issue of a row and no "Row: none, <reason>" line, as
@@ -239,7 +239,7 @@ if { [ -n "$noticedir" ] || [ -s "$T/pins" ]; } && [ -n "$tag" ]; then
   done <"$T/pins"
 fi
 
-awk -F'\t' -v MAIN="$R" -v sinces="$(tr '\n' ' ' <"$T/sinces")" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" '
+awk -F'\t' -v MAIN="$R" -v sinces="$(tr '\n' ' ' <"$T/sinces")" -v needpr="$needpr" -v OUT="$T/out" -v others="$(tr '\n' ' ' <"$T/others")" "$link_awk"'
   # bare: each issue address that follows an "Issue: <address>" of a text with only blanks, commas or semicolons
   # between and no "Issue:" word of its own. rows.awk reads an address only after the word, so the row does not link it.
   function bare(id, g,   a) {
@@ -281,8 +281,9 @@ awk -F'\t' -v MAIN="$R" -v sinces="$(tr '\n' ' ' <"$T/sinces")" -v needpr="$need
     while (match(t, /[Rr]ow: *[A-Za-z0-9-]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[Rr]ow: */, "", r); named = named " " r; t = substr(t, RSTART + RLENGTH) }
     t = body
     while (match(t, /([Cc]loses|[Ff]ixes|[Rr]esolves) +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if (tolower(R r) in byissue) named = named " " byissue[tolower(R r)]; t = substr(t, RSTART + RLENGTH) }
-    # "Refs #n" names the issue without closing it: a link, never a row that should be done.
+    # "Refs #n" and "Part of #n" (in every form link_awk reads) name the issue without closing it: a link, never a row that should be done.
     t = body; hit = 0
+    m = split(issue_refs(body, "part of", R), pl, "\n"); for (k = 1; k <= m; k++) if (tolower(pl[k]) in byissue) hit = 1
     while (match(t, /[Rr]efs +#[0-9]+/)) { r = substr(t, RSTART, RLENGTH); sub(/^[A-Za-z]+ +/, "", r); if (tolower(R r) in byissue) hit = 1; t = substr(t, RSTART + RLENGTH) }
     m = split(named, ids, " ")
     for (k = 1; k <= m; k++) {

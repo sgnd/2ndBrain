@@ -662,19 +662,63 @@ id_holds() { printf '%s/.%s.ids\n' "$(dirname "$1")" "$(basename "$1")"; }
 # rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
 rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
 
-# body_rows <file> and body_issues <file> <owner/repo> [closing]: what a pull request text names.
+# link_awk: the awk functions that read an issue link anywhere in a text, shared by body_issues, part_and_closed and
+# sync-check.sh, so all of them read the same. unmark drops the marks of Markdown (bold, italic, code, strike, brackets)
+# and makes every run of blanks one space; HTML tags are read both ways (issue_refs). issue_refs(text, words, repo) gives, one a line, the issue after each of the
+# words: "#12", "GH-12", "owner/repo#12" or the address, with or without a colon, in any letter case.
+# shellcheck disable=SC2016  # an awk program, not a shell text
+link_awk='
+function unmark(s, tags,   i, n, p, o) {
+  # tags: a well formed HTML tag on one line becomes a blank, so its name does not stick to the word beside it.
+  if (tags) gsub(/<[\/]?[A-Za-z][A-Za-z0-9-]*([ \t\r][^<>\n]*)?[\/]?>/, " ", s)
+  gsub(/[*~`<>]|\[|\]/, "", s)
+  # "_" stays only inside a word. Split on it, not a walk over each character, which takes long on a large text.
+  if (index(s, "_")) {
+    # "[_]", not "_": with a one-character separator the awk of macOS splits at every line end too.
+    n = split(s, p, "[_]"); o = p[1]
+    for (i = 2; i <= n; i++) o = o ((p[i - 1] ~ /[A-Za-z0-9]$/ && p[i] ~ /^[A-Za-z0-9]/) ? "_" : "") p[i]
+    s = o
+  }
+  gsub(/[ \t\r\n]+/, " ", s); return s
+}
+function refs_in(s, words, R,   l, t, a, k, out, ref) {
+  s = " " s; l = tolower(s)
+  ref = "(https?://(www[.])?github[.]com/[a-z0-9_.-]+/[a-z0-9_.-]+/issues/|[a-z0-9_.-]+/[a-z0-9_.-]+#|gh-|#)[0-9]+"
+  while (match(l, "[^a-z0-9_](" words ") ?:? ?" ref)) {
+    t = substr(s, RSTART, RLENGTH); l = substr(l, RSTART + RLENGTH); s = substr(s, RSTART + RLENGTH)
+    match(tolower(t), ref "$"); t = substr(t, RSTART)
+    if (tolower(t) ~ /^http/) { k = split(t, a, "/"); t = a[k - 3] "/" a[k - 2] "#" a[k] }
+    else if (tolower(t) ~ /^gh-/) t = R "#" substr(t, 4)
+    else if (t ~ /^#/) t = R t
+    out = out t "\n"
+  }
+  return out
+}
+# Read with the tags blanked and as plain text, and take what either finds: text that only looks like a tag
+# ("a <b and this fixes #12 -> done") must hide nothing.
+function issue_refs(s, words, R,   i, n, p, seen, out) {
+  n = split(refs_in(unmark(s, 1), words, R) refs_in(unmark(s, 0), words, R), p, "\n")
+  for (i = 1; i <= n; i++) if (p[i] != "" && !(p[i] in seen)) { seen[p[i]] = 1; out = out p[i] "\n" }
+  return out
+}'
+
+# body_rows <file> and body_issues <file> <owner/repo> [closing|part]: what a pull request text names.
 # A row is named on a line "Row: AB12" (several IDs may follow); an issue on a line
-# "Closes #12", "Fixes <repository>#12", or "Refs" and the address of an issue.
-# "Refs" names an issue without closing it: with "closing" only the issues the text closes are printed, without it all.
+# "Closes #12", "Fixes <repository>#12", or "Refs" and the address of an issue, and by "Part of #12" anywhere (link_awk:
+# also "Part of: #12", in bold, in a list item, the address or owner/repo#12).
+# "Refs" and "Part of" name an issue without closing it: with "closing" only the issues the text closes are printed,
+# with "part" only those it takes part in ("Part of": the rows that link them are not done with this pull request),
+# without either all, each once.
 # A batch closes several issues: one line each, or one line in GitHub's form "Closes #12, closes #14" (the word
 # before each issue; "Closes #12, #14" closes #12 only, on GitHub and here).
 body_rows() {
   grep -iE '^Row:' "$1" | sed -E 's/^[Rr][Oo][Ww]: *//' | awk '{ gsub(/[,;. ]+/, "\n"); print }' |
     grep -E '^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$' || true
 }
-body_issues() {
-  _words='closes|fixes|resolves'; [ -n "${3:-}" ] || _words="$_words|refs"
-  grep -iE "^($_words) +" "$1" | awk -v R="$2" -v W="$_words" '{
+# line_issues <file> <owner/repo> <words> <first words>: the issues after the words, on lines that start with one of the
+# first words.
+line_issues() {
+  grep -iE "^($4) +" "$1" | awk -v R="$2" -v W="$3" '{
     l = $0
     while (match(tolower(l), "(^|[ ,;])(" W ") +[^ ,;]+")) {
       t = substr(l, RSTART, RLENGTH); l = substr(l, RSTART + RLENGTH); sub(/^[ ,;]*[A-Za-z]+ +/, "", t)
@@ -683,6 +727,27 @@ body_issues() {
       sub(/[^0-9]+$/, "", t)
       if (t ~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+$/) print t
     } }'
+}
+part_issues() {
+  awk -v R="$2" "$link_awk"'{ a = a "\n" $0 } END { printf "%s", issue_refs(a, "part of", R) }' "$1"
+}
+body_issues() {
+  case ${3:-} in
+    closing) line_issues "$1" "$2" 'closes|fixes|resolves' 'closes|fixes|resolves|part of' ;;
+    part) part_issues "$1" "$2" ;;
+    *) { line_issues "$1" "$2" 'closes|fixes|resolves|refs' 'closes|fixes|resolves|refs|part of'; part_issues "$1" "$2"; } | awk '!seen[$0]++' ;;
+  esac
+}
+
+# part_and_closed <text file> <owner/repo>: prints the first issue that a "Part of" of the text names and that a closing
+# word of GitHub closes, in that text or in the texts on stdin (a title, commit messages; a line "." between two keeps
+# their words apart). Every form GitHub may act on counts, anywhere in a line or over a line end, and more than those:
+# in doubt the merge is refused. Lower case.
+part_and_closed() {
+  _p=$(part_issues "$1" "$2" | tr '[:upper:]' '[:lower:]')
+  [ -n "$_p" ] || return 0
+  { cat "$1"; printf '\n.\n'; cat; } | awk -v R="$2" "$link_awk"'{ a = a "\n" $0 } END { printf "%s", issue_refs(a, "close[sd]?|fix(es|ed)?|resolve[sd]?", R) }' |
+    tr '[:upper:]' '[:lower:]' | grep -xF -e "$_p" | head -1
 }
 
 # skills_line_re: a line "Skills read: <names>", for grep -E and for the jq of gh alike, read without letter case and

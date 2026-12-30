@@ -83,7 +83,10 @@
 #      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
 #      The rows the record names as "part" ("Row: AB12 part" or "Part-of: AB12") are marked part done with the pull
-#      request address and stay open, and so do the rows that link an issue on a "Part-of: #<n>" line (for a Part-of: row ship.sh refuses a text that closes one of its issues).
+#      request address and stay open, and so do the rows that link an issue on a "Part-of: #<n>" or "Part of #<n>" line
+#      (for a Part-of: row ship.sh refuses a text that closes one of its issues).
+#      A live text that says "Part of #<n>" while the text, the title or a commit message closes issue <n> is a refusal of
+#      merge-when-green.sh, in the wait and again right before the merge, with a ship record or without one.
 #   After the merge it prints one line with the open Dependabot alerts of the repository by severity, or "unknown" when
 #   they are off or cannot be read (alerts_line in lib.sh). It only reports: it never holds a merge or changes the exit.
 #   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
@@ -330,7 +333,7 @@ fi
 body_issues "$T/prbody" "$R" closing >"$T/closes"
 : >"$T/rows"
 if [ -n "$rec_issues$rec_rows$rec_pi" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
-# "Part-of: #<n>": the rows that link a part issue of the record are part rows; the issue is not closed.
+# "Part-of: #<n>" and "Part of #<n>": the rows that link a part issue of the record are part rows; the issue is not closed.
 for i in $rec_pi; do
   rec_part="$rec_part $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), p, " "); for (k = 1; k <= n; k++) if (p[k] == tolower(i)) { print $1; break } }' "$T/rows" | tr '\n' ' ')"
 done
@@ -373,7 +376,12 @@ for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u | grep -v
   fi
 done
 
-for id in $rec_part; do
+for id in $(printf '%s\n' "$rec_part" | tr ' ' '\n' | sed '/^$/d' | sort -u); do
+  marked=1
+  # A finished row stays as it is: "Part done" would read as open again.
+  case $(awk -F'\t' -v id="$id" '$1 == id { print $2; exit }' "$T/rows") in
+    done|dropped) echo "row $id: finished already, left as it is"; continue ;;
+  esac
   if sh "$kit_dir/mark-row.sh" "$id" part "$url ($short)." >/dev/null; then echo "row $id: part done"; else echo "row $id: NOT marked"; rc=3; fi
 done
 # a row that a closed issue links is marked also when the text says "none" (row IDs that stay out of public text)

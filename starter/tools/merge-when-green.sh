@@ -41,6 +41,8 @@
 # It refuses: a short sha; a base that is not the default branch; a draft; a head that moved away from <sha>; no checks.
 # In a public repository the live title, branch name and text are checked as public text right before the merge
 # (public_text_check in lib.sh), also on --dry-run and --wait: the squash commit is made of them.
+# A live text that says "Part of #<n>" while a closing word closes issue <n>, in the text, the title or a commit message
+# (part_and_closed in lib.sh), is refused at the same three places: the squash commit would close the issue.
 # products.<name>.neutral_squash = yes (default no) makes the squash commit neutral, for a public repository whose
 # pull request text should not enter the history: the subject is the title and the number ("<title> (#<n>)"), the
 # body is empty. Not set: GitHub's own text.
@@ -251,12 +253,22 @@ fi
 # The squash commit is made of the live title (and the text, unless neutral_squash): it is checked as public text right
 # before the merge (public_text_check in lib.sh), so an edit made after ship.sh never reaches main unchecked.
 live_title=
+gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: try again. No merge"
+# A "Part of" issue stays open: no closing word for it may reach main, by the text or by the squash commit, which GitHub
+# makes of the title, the text or the commit messages.
+if [ -n "$(part_issues "$T/body" "$R")" ]; then
+  ttl=$(field title)
+  gh_read api "repos/$R/pulls/$pr/commits?per_page=100" --paginate -q '.[] | .commit.message | gsub("[\r\n]+"; " ")' >"$T/commits" ||
+    die "could not read the commit messages of pull request $pr: try again. No merge"
+  [ "$(wc -l <"$T/commits")" -lt 250 ] || die "pull request $pr has 250 commits or more, and GitHub lists no more: a closing word for a 'Part of' issue cannot be ruled out. No merge"
+  both=$({ printf '%s\n.\n' "$ttl"; awk '{ print; print "." }' "$T/commits"; } | part_and_closed "$T/body" "$R")
+  [ -z "$both" ] || die "the text of pull request $pr says 'Part of' for issue $both, and a closing word closes it (in the text, the title or a commit message): take the closing word out, then land again. No merge"
+fi
 if [ "$(visibility)" = public ]; then
   live_title=$(field title)
   # The same words as the walk check (walk_needed in lib.sh), so a branch that cannot be read reads alike in land.sh.
   live_branch=$(gh_read pr view "$pr" -R "$R" --json headRefName -q .headRefName) || live_branch=
   [ -n "$live_branch" ] || die "cannot read the branch of the pull request $pr for the checks of public text: try again. No merge"
-  gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: try again. No merge"
   ( public_text_check "$live_title" "$live_branch" "$T/body" "the text of pull request $pr" ) ||
     die "the title, branch or text of pull request $pr fails the checks of public text above (edited after ship.sh?): reword it with gh pr edit, then land again. No merge"
 fi

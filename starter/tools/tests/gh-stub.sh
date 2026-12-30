@@ -22,6 +22,7 @@
 # reviews-empty (any file: the reviews answer nothing), pr-view-empty/<field> (`pr view --json <field>` answers nothing), pr-view-empty-once/<field> (the next `pr view --json <field>` answers nothing, the reads after it answer), pr-view-fails-once/<field> (the next one exits 1), other/<owner>/<repo>/<n> (the state of an issue of another
 # repository, in lower case; no file: `issue view` fails), `--limit` caps the open pull request list as gh does, open-pr-list-fails and
 # pr-commits-fail and tags-read-fails (any file: that read exits 1 and prints the file's text, or `gh: HTTP 502` when it is empty; the tags of `api repos/<owner>/<repo>/git/matching-refs/tags/<prefix>` are those of the bare repository), contents/<owner>/<repo>/<path> (the file `api repos/<owner>/<repo>/contents/<path>` returns; a folder answers a JSON array of {name, type} through the tool's -q filter, and -q runs on a file's content too; none: exit 1 with `gh: HTTP 404`), contents-fails (holds one <owner>/<repo>/<path>: its read exits 1 with `gh: HTTP 502`),
+# pr-commit-list-fails (any file: `api repos/<owner>/<repo>/pulls/<n>/commits` exits 1; it answers the commit messages of the head against main),
 # pr-files-fail (any file: `api repos/<owner>/<repo>/pulls/<n>/files` exits 1; pr-files-fail-once: the next one exits 1, and the file goes), files-page-fails (the number of the page of
 # that list that cannot be read), files-no-patch (any file: that list has no
 # patch, as GitHub answers for a large diff). That list is the files of the head against main, each with its patch from the
@@ -327,6 +328,12 @@ case $cmd in
       [ "$pages" = all ] && [ $((page * per)) -lt "$total" ] || break
       page=$((page + 1))
     done ;;
+  "api repos/"*/pulls/*/commits*) n=${cmd#*/pulls/}; n=${n%%/*}
+    [ ! -e "$D/pr-commit-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    h=$(headsha "$n")
+    git --git-dir="$G" rev-list --reverse "main..$h" | while IFS= read -r c; do
+      jq -nc --arg m "$(git --git-dir="$G" log -1 --format=%B "$c")" '{commit: {message: $m}}'
+    done | jq -rs ". | $q" ;;
   "api repos/"*/pulls/*/reviews*) n=${cmd#*/pulls/}; n=${n%%/*}
     per=$(printf '%s\n' "$cmd" | sed -n 's/.*[?&]per_page=\([0-9]*\).*/\1/p'); per=${per:-30}; [ "$per" -le 100 ] || per=100
     [ "$(cat "$D/reviews-fail" 2>/dev/null)" != offline ] || { echo "error connecting to api.github.com" >&2; exit 1; }

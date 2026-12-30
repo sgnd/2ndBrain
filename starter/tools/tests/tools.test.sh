@@ -358,6 +358,44 @@ printf 'Closes #1\nRefs #2\nfixes demo/app#3\nResolves https://github.com/demo/a
 t "body_issues: without a form, Refs names an issue as well" 0 "got=demo/app#1,demo/app#2,demo/app#3,demo/app#4,other/thing#5," sh "$F/issues.sh" "$tools" "$F/b-issues"
 t "body_issues: closing leaves out Refs" 0 "got=demo/app#1,demo/app#3,demo/app#4," sh "$F/issues.sh" "$tools" "$F/b-issues" closing
 
+printf 'Part of #1\nCloses #2, part of #3\nRefs #4\npart of https://github.com/other/thing/issues/5.\nPart of the work.\n' >"$F/p-issues"
+t "body_issues: Part of names an issue as well" 0 "got=demo/app#2,demo/app#4,demo/app#1,demo/app#3,other/thing#5," sh "$F/issues.sh" "$tools" "$F/p-issues"
+t "body_issues: closing leaves out Part of" 0 "got=demo/app#2," sh "$F/issues.sh" "$tools" "$F/p-issues" closing
+t "body_issues: part gives the Part of issues only" 0 "got=demo/app#1,demo/app#3,other/thing#5," sh "$F/issues.sh" "$tools" "$F/p-issues" part
+
+# one form a line: every natural form of the part link, then every form of a closing word.
+for x in 'Part of #7' 'Part of: #7' '- Part of #7' '**Part of** #7' '**Part of:** #7' '  part OF #7.' 'This is part of #7, not all.' 'Part of demo/app#7' 'Part of https://github.com/demo/app/issues/7' 'Part of [#7](https://example.com)' 'Part of GH-7' '_Part of_ #7' '<b>Part of #7</b>'; do
+  printf '%s\n' "$x" >"$F/p-one"
+  t "body_issues: part link: $x" 0 "got=demo/app#7," sh "$F/issues.sh" "$tools" "$F/p-one" part
+done
+printf 'A counterpart of #7, the part of the text, Part-of: #7.\n' >"$F/p-one"
+t "body_issues: other words are no part link" 0 "got=" sh "$F/issues.sh" "$tools" "$F/p-one" part
+absent "body_issues: other words name no issue" "#7"
+cat >"$F/both.sh" <<'EOS'
+set -eu
+. "$1/lib.sh"
+printf 'got=%s\n' "$(part_and_closed "$2" demo/app </dev/null)"
+EOS
+for x in 'close #7' 'Closes #7' 'CLOSED #7' 'fix #7' 'Fixes: #7' 'fixed #7' 'resolve #7' 'resolves #7' 'resolved #7' '**closes** #7' 'closes **#7**' '_closes #7_' '`closes` #7' 'closes:#7' 'closes : #7' 'closes [#7](https://example.com)' 'closes GH-7' "$(printf 'closes\t#7')" "$(printf 'closes\n#7')" "$(printf 'closes\r\n\r\n#7')" 'closes demo/app#7' 'closes Demo/App#7' 'closes https://github.com/demo/app/issues/7' 'closes http://github.com/demo/app/issues/7' 'closes <https://www.github.com/demo/app/issues/7>' 'auto-close #7' 'It also fixes #7 here.' '<b>Closes #7</b>' '<p>fixes #7</p>' '<sub>resolves #7</sub>' '<br>closes #7' '<b>closes</b> #7' 'closes<br/>#7' '<a href="https://example.com">closes</a> #7' 'a <b and this fixes #7 -> done' 'List<T x closes #7 y>z' 'closes <demo/app#7>' "$(printf 'a <b\ncloses #7\n>')"; do
+  printf 'Part of #7\n%s\n' "$x" >"$F/p-both"
+  t "part_and_closed: $x" 0 "got=demo/app#7" sh "$F/both.sh" "$tools" "$F/p-both"
+done
+# Three commit messages: a "<b" in one, the closing word in the next, ">" in a third.
+printf 'Part of #7\n' >"$F/p-both"
+cat >"$F/commits.sh" <<'EOS'
+set -eu
+. "$1/lib.sh"
+printf 'got=%s\n' "$(printf 'docs: a <b\n.\ndocs: closes #7\n.\ndocs: c >\n.\n' | part_and_closed "$2" demo/app)"
+EOS
+t "part_and_closed: a stray < in one commit message hides nothing in the next" 0 "got=demo/app#7" sh "$F/commits.sh" "$tools" "$F/p-both"
+printf 'a <b\nPart of #7\n>\n' >"$F/p-one"
+t "body_issues: part link between stray brackets, once" 0 "got=demo/app#7," sh "$F/issues.sh" "$tools" "$F/p-one" part
+for x in 'prefix #7' 'hotfix #7' 'closes #70' 'closes other/thing#7' 'closes the gap, see #7' 'Refs #7'; do
+  printf 'Part of #7\n%s\n' "$x" >"$F/p-both"
+  t "part_and_closed: not a closing of #7: $x" 0 "got=" sh "$F/both.sh" "$tools" "$F/p-both"
+  absent "part_and_closed: nothing printed for: $x" "demo/app#7"
+done
+
 # ---- whose organization file: one that Git tracks came with the repository, so no tool takes its settings
 H="$T/org home"; mkdir -p "$H"
 me() { env KIT_ORG= XDG_CONFIG_HOME= HOME="$H" "$@"; }
@@ -1784,6 +1822,15 @@ fx sync-partof-issue
 t "sync-check: a row with an issue" 0 - sh "$tools/issue-for-row.sh" AB02
 mpr 8 feat/q "Part-of: #1"
 t "sync-check: a merged Part-of #n pull request with the row still open is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+pa=AB # the prefix of the fixture: a sample row ID is put together here, so none stands in the file
+fx sync-link
+t "sync-check: a row with an issue" 0 - sh "$tools/issue-for-row.sh" "${pa}02"
+mpr 8 feat/l "Part of #1"
+t "sync-check: a merged pull request that takes part in the issue of an open row names it and is in sync" 0 "in sync" sh "$tools/sync-check.sh"
+for x in 'Part of: #1' '- **Part of** #1' 'This is part of demo/app#1.' 'Part of https://github.com/demo/app/issues/1'; do
+  mpr 8 feat/l "$x"
+  t "sync-check: the part link is read: $x" 0 "in sync" sh "$tools/sync-check.sh"
+done
 fx sync-rownone
 mpr 8 feat/n "$(printf 'Intro.\nRow: none, tooling only\n')"
 t "sync-check: a merged pull request with Row: none and a reason names a row, as ship.sh reads it" 0 "in sync" sh "$tools/sync-check.sh"
@@ -2802,6 +2849,58 @@ t "ship: the record names the part issue, no row ID" 0 "partissues=demo/app#1 " 
 t "land: the row of a Part-of issue is marked part done" 0 "row AB01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
 absent "land: the row of a Part-of issue is not done" "row AB01: done"
 t "land: the Part-of issue stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
+pa=AB # the prefix of the fixture: a sample row ID is put together here, so none stands in the file
+# "Part of #<n>" links an issue that another person closes: the merge leaves it open and no row of it is done.
+fx link
+t "part of: an issue linked to the row" 0 - sh "$tools/issue-for-row.sh" "${pa}01"
+git checkout -q -b feat/lk origin/main; echo lk >lk.txt; git add lk.txt; git commit -q -m "docs: add lk"
+printf 'Part of #1\nCloses #1\n' >"$F/lk1"
+t "ship: Part of and Closes for one issue are refused" 1 "'Part of' for issue demo/app#1" sh "$tools/ship.sh" "docs: add lk" "$F/lk1" --dry-run
+printf 'Part of #1\nThis also fixes: demo/app#1.\n' >"$F/lk2"
+t "ship: a closing word inside a line counts too" 1 "'Part of' for issue demo/app#1" sh "$tools/ship.sh" "docs: add lk" "$F/lk2" --dry-run
+printf 'Part of #1\n' >"$F/lk3"
+t "ship: a closing word in the title counts too" 1 "'Part of' for issue demo/app#1" sh "$tools/ship.sh" "docs: resolves #1" "$F/lk3" --dry-run
+printf 'Part of #1\nCloses #10\n' >"$F/lk4"
+t "ship: Closes for another issue is accepted" 0 "issue demo/app#10 issue demo/app#1 (part)" sh "$tools/ship.sh" "docs: add lk" "$F/lk4" --dry-run
+printf 'Part of #9\n' >"$F/lk5"
+t "ship: Part of alone names the work, and no row needs to link it" 0 "issue demo/app#9 (part)" sh "$tools/ship.sh" "docs: add lk" "$F/lk5" --dry-run
+git commit -q --allow-empty -m "docs: more" -m "Closes #1"
+t "ship: a closing word in a commit message counts too" 1 "'Part of' for issue demo/app#1" sh "$tools/ship.sh" "docs: add lk" "$F/lk3" --dry-run
+git checkout -q main
+mkpr feat/lm "docs: add lm" "Row: none, a revision
+Part of #1"; P=$PR; PH=$H; mark
+t "ship: the record holds the Part of issue as part, not as one to close" 0 "partissues=demo/app#1 issues=" grep -h kit-ship "$STUB_DIR/pr/$P/comments"
+printf 'Row: none, a revision\nPart of #1\nCloses #1\n' >"$STUB_DIR/pr/$P/body"
+t "land: a text that now closes a Part of issue is refused before the merge" 1 "'Part of' for issue demo/app#1, and a closing word closes it" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+printf 'Row: none, a revision\nPart of #1\n' >"$STUB_DIR/pr/$P/body"
+cp "${STUB_DIR:?}/pr/$P/title" "${F:?}/title.keep"; echo "docs: resolves #1" >"$STUB_DIR/pr/$P/title"
+t "land: a title edited after ship that closes a Part of issue is refused" 1 "says 'Part of' for issue demo/app#1" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+t "merge-when-green: it refuses the title by itself too" 1 "says 'Part of' for issue demo/app#1" sh "$tools/merge-when-green.sh" "$P" "$PH"
+cp "${F:?}/title.keep" "${STUB_DIR:?}/pr/$P/title"; : >"$STUB_DIR/pr-commit-list-fails"
+t "land: commit messages that cannot be read hold a Part of merge" 1 "could not read the commit messages" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+rm "${STUB_DIR:?}/pr-commit-list-fails"
+# Opened by hand, with no ship record: a ready review alone, and a commit message that closes the issue.
+mkpr_raw feat/lr "docs: fixes #1" "Part of #1"; R1=$PR; R1H=$H; mark
+printf 'Verdict: ready\n\nRead.\n' >"$F/review"; "$KIT_GH" pr review "$R1" -R demo/app --comment --body-file "$F/review"
+echo "docs: add lr" >"$STUB_DIR/pr/$R1/title"
+t "land: with no ship record a commit message that closes a Part of issue is refused" 1 "says 'Part of' for issue demo/app#1" sh "$tools/land.sh" "$R1" "$R1H" --no-main-run
+t "land: the Part of issue is still open after the refusals" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
+t "land: the row of a Part of issue is marked part done" 0 "row ${pa}01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: the row of a Part of issue is not done" "row ${pa}01: done"
+absent "land: it does not say there was nothing to mark" "nothing to mark"
+t "land: the Part of issue stays open" 0 "OPEN" "$KIT_GH" issue view 1 -R demo/app --json state -q .state
+# Also when the other person closed the issue before land.sh ran, and the text names the row too.
+mkpr feat/ln "docs: add ln" "Row: ${pa}01
+Part of #1"; P=$PR; PH=$H; mark
+"$KIT_GH" issue close 1 -R demo/app >/dev/null
+t "land: a row whose Part of issue is closed already is still not marked done" 0 "row ${pa}01: part done" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+absent "land: a row named on a Row: line with a Part of issue is not done" "row ${pa}01: done"
+sh "$tools/mark-row.sh" "${pa}01" "done" "no pull request: checked" >/dev/null
+mkpr feat/lo "docs: add lo" "Row: none, a revision
+Part of #1"; P=$PR; PH=$H; mark
+t "land: a finished row is not rewritten to part done" 0 "row ${pa}01: finished already, left as it is" sh "$tools/land.sh" "$P" "$PH" --no-main-run
+t "land: the finished row still says Done" 0 "| Done (" grep "^| ${pa}01" "$F/notes/gaps.md"
+
 # the squash text
 fx sq
 mkpr feat/s1 "docs: add s1" "Row: AB01
