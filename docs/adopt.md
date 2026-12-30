@@ -899,6 +899,37 @@ The step of a workflow, as a sketch:
         run: sh tools/check-live.sh https://example.com "$GITHUB_SHA" --page / --page /pricing
 ```
 
+## The language addresses of a site
+
+A site in English and Indonesian can keep its addresses apart by language, so that a search engine and a cache see
+one page per address. `starter/tools/check-lang.sh` reads a site and says where it differs from this scheme:
+
+- `/en/*` and `/id/*` answer 200 whatever the visitor's language or country. Each page names itself as canonical and
+  links `hreflang` `en`, `id` and `x-default`, with `x-default` on `/`.
+- The root `/` is only a picker: 307 to `/en` or `/id`, with `Cache-Control: private, no-store`, and it follows the
+  cookie `lang`.
+- An old English address without a prefix answers 308 to `/en/<same path>`.
+- `/en` and `/id` send no `Set-Cookie`. The page script sets the cookie `lang` through `languageCookie(lang)`.
+
+```sh
+sh tools/check-lang.sh https://example.com [--old <path>]...
+```
+
+- Each case is read four times: with no extra header, with `Accept-Language: en-US`, with `Accept-Language: id-ID`
+  and with `cf-ipcountry: ID`. The root is also read with the cookie `lang` set to `en` and to `id`.
+- `--old` names an old address to try, more than once (default `/pricing` and `/docs`). One that answers 404 under
+  `/en` too is skipped.
+- It prints one table per check: the header set, what was expected, what was seen, and `ok`, `fault` or `note`. It
+  exits 1 on any fault.
+- Any Set-Cookie on an `/en` or `/id` answer is a fault: the page script sets the cookie `lang`. A note is no fault:
+  a page whose HTML does not hold `languageCookie` ("not seen": the script may set the cookie another way).
+- It reads `/en`, `/id`, the root and the old addresses; deeper pages under `/en/` and `/id/` are not read.
+- It always ends with `not seen: requests from outside this machine's country`: a CDN may replace the
+  `cf-ipcountry` it sends, so a visitor from another country can still get another answer.
+- A host that a row `lang_check.skip.<n>` of your organization file names is skipped whole, such as a docs site in
+  one language.
+- It makes only GET reads, one a second, with a generic User-Agent, follows no redirect and sends no token.
+
 ## Servers that always stop
 
 A dev, preview or test server started with `&` or `nohup` outlives the session or agent that started it. Its parent
