@@ -160,7 +160,7 @@ commit t/cafe "café.md" "made for Fabrikam" "docs: add a page"
 t "names: a private word in café.md is refused" 1 "private text" sh "$C" main..HEAD
 commit t/space "a b's.md" "made for Fabrikam" "docs: add a page"
 t "names: a private word in a file whose name holds a space and a quote is refused" 1 "private text" sh "$C" main..HEAD
-commit t/magic ":(exclude)*" "made for Fabrikam" "docs: add a page"
+git checkout -q -B t/magic main; printf 'made for Fabrikam\n' >":(exclude)*"; GIT_LITERAL_PATHSPECS=1 git add ":(exclude)*"; git commit -qm "docs: add a page"
 t "names: a file named like a pathspec magic is still checked" 1 "private text" sh "$C" main..HEAD
 commit t/dq 'say"x.md' "plain" "docs: add a page"
 t "names: a name git still quotes is refused" 1 "prints in quotes" sh "$C" main..HEAD
