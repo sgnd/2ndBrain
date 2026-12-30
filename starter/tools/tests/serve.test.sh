@@ -125,10 +125,19 @@ t "start through a wrapper that exits" 0 "started group" S start "$T/k" "$p" --c
 # shellcheck disable=SC2034  # read by the checks below
 kid=$(cat "$T/k/child.pid" 2>/dev/null); pg=$(cat "$T/k/server.pid" 2>/dev/null)
 check "the wrapper has exited" '! kill -0 "$pg" 2>/dev/null'
+check "a fast wrapper leaves only the start moment" '[ "$(grep -c . "$T/k/server.id" 2>/dev/null)" = 1 ]'
 t "status sees the group through its child" 0 "running" S status "$T/k"
 t "stop stops the group of an exited wrapper" 0 "stopped group $pg" S stop "$T/k"
 check "the server child is stopped" '! kill -0 "$kid" 2>/dev/null'
 check "the wrapper's port is free" '! answers "$p"'
+# The wrapper had ended before its start time was saved, and another process got its number: stop must not kill it.
+mkdir "$T/m"; sleep 300 & other=$!; echo "$other" >"$T/m/child.pid"
+echo "$other" >"$T/m/server.pid"; echo $(( $(date +%s) - 100 )) >"$T/m/server.id"
+t "stop refuses a live number with no saved start time" 1 "had ended before its start time was saved" S stop "$T/m"
+check "the process with the reused number survives" 'kill -0 "$other" 2>/dev/null'
+echo "$other" >"$T/m/server.pid"; echo $(( $(date +%s) - 100 )) >"$T/m/server.id"
+t "status says not running for it" 1 "not running" S status "$T/m"
+kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
 # A group member that started before the recorded moment is not stopped, and the files stay.
 mkdir "$T/l"
 perl -MPOSIX -e 'POSIX::setsid(); my $k = fork; if (!$k) { exec "sleep", "300" } open my $f, ">", $ARGV[0]; print $f "$k\n"; close $f' "$T/l/child.pid" &

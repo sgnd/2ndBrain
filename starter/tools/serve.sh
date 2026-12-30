@@ -9,7 +9,7 @@
 #   <scratch dir> is a folder of the caller's own (mktemp -d); it holds server.pid (the process group), server.id (the
 #   moment start ran, in epoch seconds, and the start time of the group's first process), server.port and server.log (what the server prints). <port>
 #   must be free: a port that answers already is refused.
-#   start  runs the command in a process group of its own (setsid, else perl's setsid, else set -m), then waits up to
+#   start  runs the command in a process group of its own (setsid, else perl's setsid; without either it refuses), then waits up to
 #          --timeout seconds (1 to 600, default 60) until the port answers: with --check <path> (starting with "/") an HTTP 200
 #          on that path, else a TCP connect. --expect <text> must then be in the body of that answer: it proves the
 #          server serves the build just made (it needs --check; "/" when not given). A server that never answers, or
@@ -30,7 +30,7 @@
 #          hold "--". A word of the client command may not hold a line break.
 #   After stop and run, processes that still listen and whose working folder is inside the current git worktree (else
 #   the current folder) are listed as a warning. That list and status's list need lsof; without it they say so.
-# Needs: curl, kill, ps; nc or curl for the port; setsid, perl or a shell with set -m. Exit: 0 done (status: running),
+# Needs: curl, kill, ps; nc or curl for the port; setsid or perl. Exit: 0 done (status: running),
 # 1 failed (status: not running), 2 usage error; run: the client's code.
 set -u
 
@@ -68,15 +68,19 @@ started() {
 record_id() { { echo "$2"; lstart "$3"; } >"$1/server.id"; }
 members() { ps -A -o pid=,pgid= 2>/dev/null | awk -v g="$1" '$2 == g { print $1 }'; }
 # ours <scratch> <pgid>: 0 the recorded group, 1 the number belongs to another process, 3 the group has ended,
-# 2 members are left that started before the record, so it cannot be shown to be ours (they are printed).
+# 2 members are left that started before the record, so it cannot be shown to be ours (they are printed), 4 a process
+# with that number runs but no start time of the first process was saved. The start-time rule for members applies
+# only when the first process has ended.
 ours() {
   [ -f "$1/server.id" ] || return 1
   since=$(sed -n 1p "$1/server.id"); was=$(sed -n 2p "$1/server.id")
   case $since in ''|*[!0-9]*) return 1 ;; esac
   cur=$(lstart "$2")
   if [ -n "$cur" ]; then
-    if [ -n "$was" ]; then [ "$cur" = "$was" ] && return 0; return 1; fi
-    st=$(started "$2") && [ "$st" -ge $((since - 1)) ] && return 0; return 1
+    # No start time saved means the first process had ended before start could read it, so a process with that
+    # number now is another one.
+    [ -n "$was" ] || return 4
+    [ "$cur" = "$was" ] && return 0; return 1
   fi
   m=$(members "$2"); [ -n "$m" ] || return 3
   old=
@@ -107,6 +111,9 @@ do_stop() {
       3) forget "$sc"; echo "serve.sh: group $pg had already ended"; return 0 ;;
       2) echo "serve.sh: refused: group $pg has members that started before this server, so they are not shown to be its own; kept the files and stopped nothing:" >&2
          printf '%s\n' "$left" >&2; return 1 ;;
+      4) forget "$sc"
+         echo "serve.sh: refused: process $pg runs, but the server's first process had ended before its start time was saved, so this is another process; removed the stale files and stopped nothing" >&2
+         return 1 ;;
       *) forget "$sc"
          echo "serve.sh: refused: process $pg is not the server this tool started (its number is in use again); removed the stale files and stopped nothing" >&2
          return 1 ;;
@@ -155,14 +162,14 @@ do_start() {
   fi
   forget "$sc"
   if port_open "$port"; then die "port $port is taken already; pick another port"; fi
+  # set -m is no fallback: its group stays in the caller's session, where another process may join it.
+  command -v setsid >/dev/null 2>&1 || command -v perl >/dev/null 2>&1 || die "needs setsid or perl to start the server in a session of its own"
   : >"$sc/server.log" || die "cannot write $sc/server.log"
   since=$(date +%s)
   if command -v setsid >/dev/null 2>&1; then
     setsid "$@" </dev/null >>"$sc/server.log" 2>&1 &
-  elif command -v perl >/dev/null 2>&1; then
-    perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "cannot run $ARGV[0]: $!\n"' "$@" </dev/null >>"$sc/server.log" 2>&1 &
   else
-    set -m; "$@" </dev/null >>"$sc/server.log" 2>&1 & set +m
+    perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "cannot run $ARGV[0]: $!\n"' "$@" </dev/null >>"$sc/server.log" 2>&1 &
   fi
   pg=$!
   echo "$pg" >"$sc/server.pid"; echo "$port" >"$sc/server.port"

@@ -905,12 +905,12 @@ sh $KIT/tools/serve.sh stop "$dir"
 sh $KIT/tools/serve.sh run "$dir" 4173 / -- npm run preview -- --port 4173 --client npm run test:browser
 ```
 
-- `start` refuses a port that answers already: give each server a port of its own. It waits up to `--timeout`
+- `start` needs `setsid` or `perl` to give the server a session of its own, and refuses without them. It refuses a port that answers already: give each server a port of its own. It waits up to `--timeout`
   seconds (1 to 600, default 60) for an HTTP 200 on the `--check` path, or for a TCP connect without one. `--expect` proves
   the server serves the build just made, not an older one on the same port. A server that never answers is stopped,
   and the last lines of `server.log` are shown.
 - `stop` first checks the group against `server.id`. While the group's first process runs, its start time must be
-  the one recorded at start; when it is not, its number went to another process, so `stop` stops nothing, removes
+  the one recorded at start; when it is not, or when no start time was saved because the first process had ended first, its number went to another process, so `stop` stops nothing, removes
   the stale files and says so. When the first process has ended (a wrapper that starts the server and exits) but the
   group has members left, the group is still this one: its number cannot be reused while a member lives. Each member
   must then have started at or after the moment `start` ran (to the second); otherwise `stop` keeps the files, lists
