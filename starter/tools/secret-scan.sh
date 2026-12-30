@@ -1,9 +1,10 @@
 #!/bin/sh
 # secret-scan.sh: scans the commits of a pull request or of a push for secrets with gitleaks, a pinned release checked by its sha256.
 # Usage: sh secret-scan.sh [<base> <head>]
-#   Without arguments, on a push (GITHUB_EVENT_NAME=push) to the default branch or a tag, the head is GITHUB_SHA and
-#   the base is the newest tag before it ("git describe --tags --abbrev=0 <head>^"), else the event's "before"; when
-#   that is all zeros, missing or not in the checkout, the whole history of the head is scanned.
+#   Without arguments, on a push (GITHUB_EVENT_NAME=push) to the default branch or a tag, the head is GITHUB_SHA. On a
+#   branch the base is the event's "before", else (all zeros, missing or not in the checkout) the newest v* tag before
+#   the head; on a tag it is that tag first, else "before". Only v* tags count: their own push is scanned. With neither,
+#   the whole history of the head is scanned.
 #   Else the range comes from the pull request event (GITHUB_EVENT_PATH: the base and head sha), else
 #   from GITHUB_BASE_REF (origin/<base ref>..HEAD). The checkout needs the whole history (fetch-depth 0) and the tags;
 #   a push in a shallow checkout is refused.
@@ -18,6 +19,8 @@
 #   3 the download or the scan failed (a wrong checksum among them).
 set -eu
 usage() { echo "usage: sh secret-scan.sh [<base> <head>]" >&2; exit 2; }
+# An upgrade must check that a git failure (try a range that does not resolve) is still logged as ERR or FTL: gitleaks
+# exits 0 on it, so that log line is all that fails the run.
 version=8.30.1
 # The project's release address, in two parts so no line names an owner and a repository as one address.
 gh=https://github.com; project=gitleaks/gitleaks
@@ -39,12 +42,18 @@ push_range() {
   shallow=$(git rev-parse --is-shallow-repository) || exit 3
   [ "$shallow" = false ] || { echo "secret-scan: a shallow checkout: use fetch-depth 0" >&2; exit 3; }
   in_checkout "$head" || { echo "secret-scan: the pushed commit is not in the checkout" >&2; exit 3; }
-  base=$(git describe --tags --abbrev=0 "$head^" 2>/dev/null) && return 0
-  base=$(jq -r '.before // ""' "$GITHUB_EVENT_PATH") || exit 3
-  [ -n "$base" ] || return 0
-  is_sha "$base" || { echo "secret-scan: the event's before is not a commit sha" >&2; usage; }
-  # All zeros (a new ref) and a commit a forced push left behind are not there: scan everything.
-  in_checkout "$base" || base=
+  before=$(jq -r '.before // ""' "$GITHUB_EVENT_PATH") || exit 3
+  if [ -n "$before" ]; then
+    is_sha "$before" || { echo "secret-scan: the event's before is not a commit sha" >&2; usage; }
+    # All zeros (a new ref) and a commit a forced push left behind are not there.
+    in_checkout "$before" || before=
+  fi
+  tag=$(git describe --tags --abbrev=0 --match 'v*' "$head^" 2>/dev/null) || tag=
+  # An empty base: neither is there, so everything is scanned.
+  case $GITHUB_REF in
+    refs/tags/*) base=${tag:-$before} ;;
+    *) base=${before:-$tag} ;;
+  esac
 }
 
 

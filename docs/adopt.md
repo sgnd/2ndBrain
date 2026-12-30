@@ -1003,10 +1003,13 @@ jobs:
 
 - It downloads the gitleaks release from GitHub with curl and refuses it unless its sha256 equals the one pinned in
   the script. It uses no third-party Action and no licence key, and sends nothing out.
-- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch or a tag it scans from the
-  newest tag before the pushed commit to that commit; with no such tag, from the push's `before`; and when that is all
-  zeros, missing or no longer in the checkout, the whole history of the commit. So the checkout needs `fetch-depth: 0`
-  and the tags. Locally: `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch it scans from the push's
+  `before` to the pushed commit; when `before` is all zeros, missing or no longer in the checkout, from the newest `v*`
+  tag before the commit. On a tag push it starts at that earlier `v*` tag, else at `before`. Other tags do not count,
+  as their push starts no run. With neither, it scans the whole history of the commit. So the checkout needs
+  `fetch-depth: 0` and the tags. Locally: `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- The whole-history scan is bounded only by the job's `timeout-minutes`. On a big repository it can run out and turn
+  the job red, which is safe: nothing passes unread. Raise the timeout for that run.
 - A merge commit is diffed against its first parent, so text added while resolving a merge is scanned too. An error
   from git, such as a range that does not resolve, fails the job.
 - The run on the release head is the kind 7 secret-scan evidence: a squash merge makes a new commit, which the pull

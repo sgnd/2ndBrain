@@ -108,8 +108,16 @@ push() {
 }
 # scanned <name> <range>: gitleaks got exactly this range.
 scanned() { check "$1" grep -q -- "--log-opts=--diff-merges=first-parent $2 --redact" "$STUB_DIR/gitleaks.calls"; }
-t "push: a previous tag is the base" 0 "no finding" push tagged refs/heads/main "$third" "$second"
+t "push: a branch push starts at before" 0 "no finding" push tagged refs/heads/main "$third" "$second"
+scanned "push: before wins over an older tag" "$second..$third"
+t "push: an all-zero before falls back to the tag" 0 "no finding" push tagged refs/heads/main "$third" "$zero"
 scanned "push: the range starts at the previous tag" "v1.0.0..$third"
+# A branch tagged with another name started no run; then main moves to it.
+git -C "$T/tagged" tag spike "$second" || exit 1
+t "push: a fast-forward over a tag that is not v*" 0 "no finding" push tagged refs/heads/main "$third" "$first"
+scanned "push: the commits below that tag are read" "$first..$third"
+t "push: a tag that is not v* is no fallback" 0 "no finding" push tagged refs/heads/main "$third" "$zero"
+scanned "push: the fallback takes v* tags only" "v1.0.0..$third"
 t "push: with no tag the base is before" 0 "no finding" push plain refs/heads/main "$third" "$second"
 scanned "push: the range starts at before" "$second..$third"
 t "push: with no tag and an all-zero before" 0 "no finding" push plain refs/heads/main "$third" "$zero"
@@ -119,8 +127,8 @@ scanned "push: a missing before scans the whole history" "$third"
 t "push: a before that a forced push left behind" 0 "no finding" push plain refs/heads/main "$third" 1111111111111111111111111111111111111111
 scanned "push: an absent before scans the whole history" "$third"
 git -C "$T/tagged" tag v1.1.0 "$third" || exit 1
-t "push: a tag push" 0 "no finding" push tagged refs/tags/v1.1.0 "$third" "$zero"
-scanned "push: a tag push starts at the tag before it, not its own" "v1.0.0..$third"
+t "push: a tag push" 0 "no finding" push tagged refs/tags/v1.1.0 "$third" "$second"
+scanned "push: a tag push starts at the v* tag before it, not at before" "v1.0.0..$third"
 t "push: a malformed GITHUB_SHA is refused" 2 "not a commit sha" push plain refs/heads/main "--all" "$second"
 t "push: a short GITHUB_SHA is refused" 2 "not a commit sha" push plain refs/heads/main abc1234 "$second"
 t "push: a malformed before is refused" 2 "not a commit sha" push plain refs/heads/main "$third" "a..b"
