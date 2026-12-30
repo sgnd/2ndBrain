@@ -307,6 +307,14 @@ commit t/pathpy site/icon.py "A = '${m}19 6L45 2'" "docs: add icon code"
 t "path: path data in a .py string passes" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
 commit t/pathword site/icon2.json '{"d":"'"$m"'19 6 see XY12"}' "docs: add icon data"
 t "path: a string with any other word is scanned whole" 1 "row IDs ${m}19 XY12 in an added line of site/icon2.json" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+# A row ID whose prefix is made of path command letters (a test prefix SA) keeps its string in the scan.
+sed 's/| `products.tok.prefix` | DBA, EB, M, L, A, B, C |/| `products.tok.prefix` | DBA, EB, M, L, A, B, C, SA |/' "$F/org-paths.md" >"$F/org-sa.md"
+commit t/pathsa site/sa.json '{"a":"'"$m"'ac SA12"}' "docs: add sa data"
+t "path: a command-letter prefix ID alone in a path-like string is refused" 1 "SA12 in an added line of site/sa.json" env KIT_ORG="$F/org-sa.md" sh "$C" main..HEAD
+commit t/pathsa2 site/sa2.ts "export const d = '${m} 0 0 L SA12 5';" "docs: add sa code"
+t "path: a command-letter prefix ID mixed with path data is refused" 1 "SA12 in an added line of site/sa2.ts" env KIT_ORG="$F/org-sa.md" sh "$C" main..HEAD
+commit t/pathsa3 site/sa3.json '{"d":"'"$m"'19 6L45 2"}' "docs: add sa path"
+t "path: plain path data still passes with a command-letter prefix configured" 0 - env KIT_ORG="$F/org-sa.md" sh "$C" main..HEAD
 commit t/pathmd docs/icon.md "draw '${m}19 6L45 2' here" "docs: add icon note"
 t "path: path data in a text file is scanned" 1 "in an added line of docs/icon.md" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
 commit t/paper docs/paper.md "print on A4, A10, B5 or C6 paper" "docs: add paper"

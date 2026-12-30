@@ -117,13 +117,18 @@ blank_d() {
 # blank_s: standard input with each string literal that is wholly SVG path data emptied: "...", '...' or the escaped
 # \"...\" of JSON, whose text starts with M or m, holds only path command letters (MmLlHhVvCcSsQqTtAaZz), digits,
 # signs, dots, commas and spaces, and has a space, a comma or a second command letter. Only these characters, so a
-# string with any other word in it is scanned whole. The line count stays the same.
+# string with any other word in it is scanned whole. A string that holds a whole word made of a row-ID prefix of two
+# or three letters ($idpre: id_prefixes and the list) and digits (SA12, CS12) is kept and scanned too. A one-letter
+# prefix (M, L) is path data's own form, so it does not keep a string. The line count stays the same.
 blank_s() {
-  awk 'BEGIN { re = "(\\\\\"|\"|\047)[Mm][-+0-9MmLlHhVvCcSsQqTtAaZz., ]*(\\\\\"|\"|\047)" }
+  awk -v pre="$idpre" 'BEGIN { n = split(pre, p, " "); all = ""
+      for (i = 1; i <= n; i++) if (length(p[i]) > 1) all = all (all == "" ? "" : "|") p[i]
+      idre = (all == "") ? "^$" : "(^|[^A-Za-z0-9])(" all ")[0-9]+([^A-Za-z0-9]|$)"
+      re = "(\\\\\"|\"|\047)[Mm][-+0-9MmLlHhVvCcSsQqTtAaZz., ]*(\\\\\"|\"|\047)" }
     { l = $0; o = ""
       while (match(l, re)) { m = substr(l, RSTART, RLENGTH); q = (substr(m, 1, 1) == "\\") ? 2 : 1
         b = substr(m, 1, q); e = substr(m, length(m) - q + 1); t = substr(m, q + 1, length(m) - 2 * q)
-        if (b == e && length(m) > 2 * q && t ~ /[ ,]|.[MmLlHhVvCcSsQqTtAaZz]/) { o = o substr(l, 1, RSTART - 1) b e; l = substr(l, RSTART + RLENGTH) }
+        if (b == e && length(m) > 2 * q && t ~ /[ ,]|.[MmLlHhVvCcSsQqTtAaZz]/ && (all == "" || t !~ idre)) { o = o substr(l, 1, RSTART - 1) b e; l = substr(l, RSTART + RLENGTH) }
         else { o = o substr(l, 1, RSTART); l = substr(l, RSTART + 1) } }
       print o l }'
 }

@@ -601,7 +601,8 @@ public repository does not have yet (on the merge base or the default branch), a
 file's path (`check-private.sh --file-as`), so a `private.allow_path` row allows its names there as in the tracked
 file; in a commit message, a title or a branch name the name is still refused. In a `.ts`, `.tsx`, `.js`, `.mjs`,
 `.py` or `.json` file a string that is wholly SVG path data (`"m19 6l45 2"`, also the escaped `d=\"...\"` of JSON)
-is left out of the row-ID scan; a string with any other word in it is scanned whole. Paper sizes `A0` to `A10`, `B0`
+is left out of the row-ID scan; a string with any other word in it, or with a row ID whose prefix has two or three
+letters (`SA12`), is scanned whole. Paper sizes `A0` to `A10`, `B0`
 to `B10` and `C0` to `C10` are no row IDs unless the list holds that ID. A row-ID hit names every token of its line,
 the file, the short commit hash and the line number in that file in that commit. Every pushed commit is public: a
 token a later commit removes still counts, so fold unpushed commits into one. A row ID that is a known false positive
