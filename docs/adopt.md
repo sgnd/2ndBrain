@@ -889,3 +889,31 @@ The step of a workflow, as a sketch:
       - name: The new build is live
         run: sh tools/check-live.sh https://example.com "$GITHUB_SHA" --page / --page /pricing
 ```
+
+## Servers that always stop
+
+A dev, preview or test server started with `&` or `nohup` outlives the session or agent that started it. Its parent
+exits, nothing knows its number, and it keeps its port until someone finds it by hand. `starter/tools/serve.sh` keeps
+the number: it runs the server in a process group of its own and writes that group to a scratch folder you made.
+
+```sh
+dir=$(mktemp -d)
+sh $KIT/tools/serve.sh start "$dir" 4173 --check / --expect "<build id>" -- npm run preview -- --port 4173
+sh $KIT/tools/serve.sh status "$dir"
+sh $KIT/tools/serve.sh stop "$dir"
+# or all in one: the server stops whatever the client does
+sh $KIT/tools/serve.sh run "$dir" 4173 / -- npm run preview -- --port 4173 -- npm run test:browser
+```
+
+- `start` refuses a port that answers already: give each server a port of its own. It waits up to `--timeout`
+  seconds (default 60) for an HTTP 200 on the `--check` path, or for a TCP connect without one. `--expect` proves
+  the server serves the build just made, not an older one on the same port. A server that never answers is stopped,
+  and the last lines of `server.log` are shown.
+- `stop` sends TERM to the whole group, children included, waits up to `SERVE_STOP_WAIT` seconds (default 5), then
+  sends KILL. It stops only the group it recorded, never a process found by name.
+- `run` splits at the first `--` after its options: the server command before, the client command after. It stops the
+  server on exit, on Ctrl-C and on TERM, and exits with the client's code.
+- After `stop` and `run` it lists processes that still listen and work inside the current worktree: a server started
+  another way. That needs `lsof`; without it, it says so.
+- In an agent's brief: start every server with `serve.sh`, or keep its PID some other way, and stop it before the
+  report.
