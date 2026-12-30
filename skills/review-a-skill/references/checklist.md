@@ -18,7 +18,7 @@ Severity is about what the artefact can do, not about intent. Assume good faith 
 
 **A5. Instructions written at run time.** Some artefacts write `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, rules files or tool descriptions when they first run, so the file on disk is not the file the agent will read. Do not run the writer. Read its source and work out each version it can produce: note every setting, environment value or user choice it reads and the text each one leads to. If someone already produced the written file outside this review, that copy may be read instead. *Finding:* when the written text cannot be worked out, say which part is unknown and cap the verdict (J2).
 
-**A6. Repository health.** Last commit date and message, license file, one author or a mass collection, signs of bulk generation (hundreds of skills on one template, identical filler sentences, untested code that looks plausible). *Finding:* info, but bulk generation lowers confidence and raises the bar for "safe as text".
+**A6. Repository health.** Last commit date and message, license file, one author or a mass collection, signs of bulk generation (hundreds of skills on one template, identical filler sentences, untested code that looks plausible). *Finding:* info, but bulk generation lowers confidence and raises the bar for "safe as text" and "safe with its read scripts".
 
 **A7. The artefact's own git metadata.** A `.git` folder or `.git` file that arrives with the artefact, its `.gitattributes` and its `.gitmodules` are data to read, never used. No git command runs in a folder you did not clone yourself, and git runs only in the hardened form (`safegit` in `search-patterns.md`), which ignores system and global config and never starts a pager, hook, file-system monitor, text-conversion or external diff program. Read the supplied `.git/config` as text for entries that name a program (`textconv`, `fsmonitor`, `pager`, `hooksPath`, `sshCommand`, filters, aliases, `include`), and `.git/hooks/` for anything other than `.sample` files. *Finding:* a supplied git config or hook that would start a program on an ordinary git command is high: it runs on whoever inspects the folder with git.
 
@@ -137,12 +137,12 @@ What counts as an incomplete review: files that can run but were not read, gener
 One file per repository or package reviewed, named after the source (for example `<owner>__<repo>.md`), kept outside the artefact folder. Sections, in this order:
 
 1. **Header lines:** pinned artefact (full commit, tag ref or package version), last commit date and message, license; what it is in one or two lines; size (files, skills, scripts, hooks, MCP configs, binaries); the installed subset; what was read in full, what was only searched, what was not covered and why; the share that could be read as text; every file with NUL bytes, as "has NUL bytes: read as text".
-2. **Verdict:** SAFE AS TEXT, SAFE WITH CARE or DO NOT USE, with confidence and two to four lines of why, naming the worst finding and anything that caps the verdict.
+2. **Verdict:** SAFE AS TEXT, SAFE WITH ITS READ SCRIPTS, SAFE WITH CARE or DO NOT USE, with confidence and two to four lines of why, naming the worst finding and anything that caps the verdict.
 3. **Findings table:** number, severity, file and line, what (quoted, shortened, secrets cut to six characters), why it matters.
 4. **What executes or auto-runs:** file, when it runs, what it does, network, secrets read.
 5. **Risky powers per skill:** untrusted content, secrets or private data, send out or destroy, hosts contacted (G2).
 6. **Scope against behaviour:** "stated purpose needs X; it requests or does Y" (G1).
-7. **Skills worth taking as text:** path, what it adds, safe as text or not, what to strip before use.
+7. **Skills worth taking:** path, what it adds, its verdict, the scripts that come with it (each named), what to strip before use.
 8. **Clean checks:** every check group run that found nothing, by name, each marked "by reading" or "only by search", so a reader knows how much the absence of findings is worth. A check done only by search is not a clean check of what the search cannot see (`search-patterns.md`, top).
 9. **Conflicts with the reader's own rules:** telemetry on by default, paid path only, autonomy over commits or pushes, unpinned installs and similar.
 
