@@ -361,6 +361,15 @@ printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|-
 words XY1; sed 's#planned-work/index.md#planned-work/full.md#' "$F/org-words" >"$F/org-full"
 t "ids.word: a word the list holds as an ID still counts" 1 "row ID XY1" env KIT_ORG="$F/org-full" sh "$C" main..HEAD
 
+# The "sk-" token shape needs a boundary in front. The made-up token is built here, so this file holds none.
+s=sk; made="$s-abcdefghijklmnopqrstuvwx"
+printf 'see docs/page.md#a%s-for-a-code-from-the-sign-in-page\n' "$s" >"$F/anchor"
+t "token: an anchor that holds the letters inside a word passes" 0 - sh "$tools/check-private.sh" --no-files --file "$F/anchor"
+for before in '' 'key ' 'key "' "key '" 'key=' 'key:'; do
+  printf '%s%s\n' "$before" "$made" >"$F/token"
+  t "token: refused after \"$before\"" 1 "token:1: token" sh "$tools/check-private.sh" --no-files --file "$F/token"
+done
+
 # ---- ship.sh runs the content check before its push.
 git checkout -q t/hash
 printf 'docs: add a copy\n\nRow: none, a test of the guard\n' >"$F/text"
