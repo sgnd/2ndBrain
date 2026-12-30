@@ -251,6 +251,16 @@ org() {
   die "the key $1 is missing in $_f: add a row for it (ORGANIZATION.example.md shows each key)"
 }
 
+# word_rows: reads the organization file's "key<tab>value" lines (org.awk) on standard input and prints each row
+# private.word.*, private.client.* and private.competitor.* as "<key><tab><pattern>". env_word_rows prints each
+# pattern line of PRIVATE_WORDS_TEXT (not a comment, not blank) as "PRIVATE_WORDS_TEXT line <n><tab><pattern>". A hit
+# names the word by that key, which stays the same when another row is removed.
+word_rows() { awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $1 "\t" $2 }'; }
+env_word_rows() {
+  [ -z "${PRIVATE_WORDS_TEXT:-}" ] || printf '%s\n' "$PRIVATE_WORDS_TEXT" |
+    awk '!/^#/ && !/^[[:space:]]*$/ { print "PRIVATE_WORDS_TEXT line " NR "\t" $0 }'
+}
+
 # allow_path_rows: reads the organization file's "key<tab>value" lines (org.awk) on standard input and prints each
 # row private.allow_path.* as "<owner/repo, lower case><tab><path glob><tab><name patterns>". A row in another form
 # than "<owner/repo>:<path glob> <name> [<name> ...]", or a name pattern allow_name_ok refuses, stops the tool.

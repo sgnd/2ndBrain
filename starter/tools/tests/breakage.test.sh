@@ -2,7 +2,7 @@
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
-# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
+# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -34,6 +34,7 @@ mutate() {
            check-live.*) KIT_FAIL_FAST=1 sh "$d/tests/check-live.test.sh" >/dev/null 2>&1 ;;
            bug-*) KIT_FAIL_FAST=1 sh "$d/tests/bug.test.sh" >/dev/null 2>&1 ;;
            check-neutral.*) KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 ;;
+           check-public-push.*) KIT_FAIL_FAST=1 sh "$d/tests/push-guard.test.sh" >/dev/null 2>&1 ;;
            land-stack.*|plan-batch.*) sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
               && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 \
@@ -114,7 +115,7 @@ mutate check-commits.sh '[ "$(visibility)" = public ]' '[ "$(visibility)" = noth
 mutate check-private.sh "report token '" "true '" "a token passes"
 mutate check-private.sh 'report "home path"' 'true "home path"' "a home path passes"
 mutate check-private.sh "report email '" "true '" "an email address passes"
-mutate check-private.sh 'report "private word #$i" "$w" m -i' ':' "a private word passes"
+mutate check-private.sh 'report "private word $k" "$w" m -i' ':' "a private word passes"
 mutate check-private.sh 'if [ "$vis" = public ]; then' 'if [ "$vis" = nothing ]; then' "a tracked organization file passes in a public repository"
 mutate check-private.sh 's#^([^:]*:[0-9]+):.*#\1#' 's#^([^:]*:[0-9]+):.*#\0#' "the matched text is printed instead of the place"
 mutate check-kit.sh 'grep -nF -e "$v"' 'grep -nF -e "NOMATCH-$v"' "a hardcoded organization value passes"
@@ -238,8 +239,8 @@ mutate org.awk 'val[k] = v' 'if (!(k in val)) val[k] = v' "the first row of a ke
 mutate rows.awk 'if (w == "deferred") return' 'if (w == "xdeferred") return' "a deferred row reads as open"
 mutate set-cell.awk 'old == "" ? "" : " Earlier: " old' '""' "the earlier status is dropped"
 mutate check-private.sh 'git ls-files -z -co' 'git ls-files -co' "files with non-ASCII names are skipped"
-mutate check-private.sh 'report "private word #$i" "$w" m -i' 'report "private word #$i" "$w" m ""' "a word in other case passes"
-mutate check-private.sh 'report "private word #$i" "$w" j -i "(across a line break)" "$T/plain"' ':' "a word split by a line break passes"
+mutate check-private.sh 'report "private word $k" "$w" m -i' 'report "private word $k" "$w" m ""' "a word in other case passes"
+mutate check-private.sh 'report "private word $k" "$w" j -i "(across a line break)" "$T/plain"' ':' "a word split by a line break passes"
 mutate check-private.sh 'die "no organization file at' 'echo "no organization file at' "a missing organization file turns the word check off"
 mutate check-private.sh 'die "$real has no private.word row' 'echo "$real has no private.word row' "a file with no words turns the word check off"
 mutate check-private.sh 'if [ "$_rc" -ge 2 ]' 'if [ "$_rc" -ge 99 ]' "an invalid pattern is dropped"
@@ -359,7 +360,7 @@ mutate ship.sh 'public_text_check "$title" "$cur" "$body"' ':' "ship does not ch
 mutate post-review.sh 'public_text_check "$live_title"' ': "$live_title"' "a title edited after ship passes post-review"
 mutate merge-when-green.sh '( public_text_check "$live_title"' '( : "$live_title"' "a title edited after ship reaches the squash commit"
 mutate release.sh '[ -z "$notes" ] || public_text_check' 'true || public_text_check' "release notes are not checked as public text"
-mutate check-private.sh "\"\$real\" | awk -F'\\t' '\$1 ~ /^private\\.(word|client|competitor)" "\"\$real\" | awk -F'\\t' '\$1 ~ /^private\\.(word)" "client and competitor names pass"
+mutate lib.sh "/^private\\.(word|client|competitor)\\./ && \$2 != \"\" { print \$1" "/^private\\.(word)\\./ && \$2 != \"\" { print \$1" "client and competitor names pass"
 mutate post-review.sh 'public_text_check "" "" "$f" "the review"' ':' "a private row ID reaches a public review"
 mutate check-private.sh '[ "$_keep" = 0 ] || printf' '[ "$_keep" = 9 ] || printf' "every hit in a listed file passes"
 mutate check-private.sh 'if [ -s "$T/mt" ]; then' 'if false; then' "a name listed for a file is still a hit there"
@@ -367,6 +368,11 @@ mutate check-private.sh 'allow_whole "$_t" "$_nm" || _keep=1' ':' "a longer priv
 mutate check-private.sh "printf '@name\\t%s\\t%s\\n'" "printf '@none\\t%s\\t%s\\n'" "a listed file cannot carry its name in its file name"
 mutate lib.sh '! printf '"'"'abcdefghij klmnop 0123456789\n'"'"' | grep -qiE -e "$1"' 'true' "a name pattern that matches every name is allowed"
 mutate check-private.sh 'case $p in $a_glob)' 'case $p in *)' "a listed name passes in every file"
+mutate check-private.sh 'case $xp in $a_glob)' 'case $xp in *)' "a listed name passes in every file of a push"
+mutate check-public-push.sh 'set -- "$@" --file-as "$p" "$f"' 'set -- "$@" --file "$f"' "a listed name is refused in its listed file at push time"
+mutate check-public-push.sh '*.min.css|*.svg)' '*.min.css)' "svg path data is read as a row ID"
+mutate check-public-push.sh '($2 in p) && !($2 in b)' '($2 in p)' "a path the public repository has already is a foreign file"
+mutate check-public-push.sh 'set -- "$@" "refs/remotes/origin/$branch"' ':' "a commit already pushed is read again"
 mutate check-private.sh '= "$here" ] || continue' '= "$here" ] || :' "a listed name passes in another repository"
 mutate lib.sh 'if ! ids_public; then' 'if true; then' "a text is refused for a row ID where row IDs are public"
 mutate lib.sh '[ -z "$_h" ] || die "$_pw holds' 'true || die "$_pw holds' "a private row ID in a review passes"

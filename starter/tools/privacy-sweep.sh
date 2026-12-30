@@ -65,9 +65,8 @@ if [ "$unshipped" = 1 ]; then
   exit 0
 fi
 # The private words, as check-private.sh reads them.
-org_all | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
+{ org_all | word_rows; env_word_rows; } >"$T/words"
 org_all | allow_path_rows >"$T/apath"
-[ -z "${PRIVATE_WORDS_TEXT:-}" ] || printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
 [ -s "$T/words" ] || die "no private.word row and no PRIVATE_WORDS_TEXT: the sweep would look for no word"
 
 # fetch_once <api path> <jq filter>: one read of every page into $T/got; read_again makes it three reads in all.
@@ -115,12 +114,10 @@ cut -f3- "$T/all" >"$T/text"
 LC_ALL=C; export LC_ALL  # byte-wise: a file in another encoding must not stop awk or grep
 id_hits "$T/text" >"$T/ids" || exit 3
 awk -F'\t' -v r="$repo" 'NR == FNR { k[FNR] = $1; f[FNR] = $2; next } { print r "\t" k[$1] "\t" f[$1] "\trow ID\t" $2 }' "$T/all" "$T/ids" >"$T/hits"
-n=0
-while IFS= read -r w; do
-  n=$((n + 1))
+while IFS="$tab" read -r n w; do
   { grep -noiE -e "$w" "$T/text" 2>/dev/null || true; } >"$T/w"
   awk -v n="$n" -v r="$repo" 'NR == FNR { split($0, a, "\t"); k[FNR] = a[1]; f[FNR] = a[2]; next }
-    { i = index($0, ":"); l = substr($0, 1, i - 1); print r "\t" k[l] "\t" f[l] "\tprivate word #" n "\t" substr($0, i + 1) }' "$T/all" "$T/w" >>"$T/hits"
+    { i = index($0, ":"); l = substr($0, 1, i - 1); print r "\t" k[l] "\t" f[l] "\tprivate word " n "\t" substr($0, i + 1) }' "$T/all" "$T/w" >>"$T/hits"
 done <"$T/words"
 # allowed <path> <matched text>: a row private.allow_path.* (allow_path_rows in lib.sh) allows this text in this file.
 allowed() {
@@ -136,7 +133,7 @@ if [ -s "$T/apath" ]; then
   set -f
   : >"$T/kept"
   while IFS= read -r h; do
-    case $h in *"	file	"*"	private word #"*) ;; *) printf '%s\n' "$h" >>"$T/kept"; continue ;; esac
+    case $h in *"	file	"*"	private word "*) ;; *) printf '%s\n' "$h" >>"$T/kept"; continue ;; esac
     ref=$(printf '%s\n' "$h" | cut -f3); txt=$(printf '%s\n' "$h" | cut -f5-)
     allowed "${ref%:*}" "$txt" || printf '%s\n' "$h" >>"$T/kept"
   done <"$T/hits"

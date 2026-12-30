@@ -1,9 +1,14 @@
 #!/bin/sh
 # check-public-push.sh: the content check of the commits about to be pushed to a public repository. ship.sh runs it
-# before its push when the repository is public. It reads what the branch adds: the commit messages of the range and
-# the diff from the merge base of <base> and <head> to <head>. A line that is also in the same file on the merge base
-# or on <base> is not new, so a merge of <base> into the branch, and lines already public on <base>, add nothing.
-# Usage: sh check-public-push.sh <base>..<head>   (for example origin/main..HEAD)
+# before its push when the repository is public. It reads what the branch adds, commit by commit.
+# Usage: sh check-public-push.sh <base>..<head> [--branch <name>]   (for example origin/main..HEAD --branch feat/x)
+#   Published already, so never scanned: the commits reachable from <base>, from the default branch of origin
+#   (origin/HEAD, else asked with git ls-remote; not found: refused) and, with --branch, from origin/<name>, the remote
+#   copy of the branch being pushed, when it exists. Every other commit of <head> is scanned, one by one: a private
+#   word that one unpushed commit adds and a later one removes is still refused.
+#   The line base is always the default branch D and the merge base of <head> and D: a line or a blob that is also
+#   in the same file there is not new. <base> never moves the line base, so a branch pushed before and then merged
+#   with main does not count main's lines as new.
 # It refuses, and names where, never the matched text:
 #   - workspace path: text that names a folder of your own workspace, in a commit message, an added line or a file
 #     path: a file under raw-archive/ (the bare folder name passes), org.notes_dir, the folder of each products.<name>.list (with notes/ or work/ in front, the
@@ -12,34 +17,51 @@
 #     Not scanned for row IDs: vendored third-party files, that is a path under a folder vendor/ or third_party/, a
 #     name ending .min.js or .min.css, or a file the .gitattributes of the merge base marks linguist-vendored or
 #     linguist-generated (for example "site/lib/** linguist-vendored"; a mark the branch adds itself counts from the
-#     next branch on). The other checks still read them;
+#     next branch on), and an .svg file (its path data, a command letter and digits, looks like an ID). In every other file the
+#     value of a d="..." or d='...' attribute (inlined SVG path data) is left out of this scan. The other checks
+#     still read them;
 #   - private text: check-private.sh on the commit messages and on the added lines (private.word, private.client and
-#     private.competitor rows, tokens, home paths, addresses);
+#     private.competitor rows, tokens, home paths, addresses); the added lines of a file are passed with its repository
+#     path (--file-as), so a private.allow_path row allows its names there as in the tracked file;
 #   - foreign file: a file the range adds or changes whose content (blob hash) or whose path is a file of a private
 #     repository of the organization file (rows private.repo.*, owner/name each), at that repository's default branch.
 #     Each private tree is read once per run, with gh; a failed read is made again, three reads in all,
 #     KIT_READ_WAIT seconds apart (default 5). An empty repository (HTTP 409) is an empty tree. A tree that still
 #     cannot be read, or that GitHub cuts short (truncated), refuses: the check fails closed. Common files every repository has (README, LICENSE, CHANGELOG,
 #     .gitignore, go.mod, package.json, index.md, anything under .github/, and the empty file) are not compared. A
-#     match by path alone passes with KIT_FOREIGN_OK=<reason>, printed; a match by content never passes.
+#     match by path alone counts only for a path that is on neither the line base nor D (a file the public
+#     repository has already, such as a lock file, passes); it passes with KIT_FOREIGN_OK=<reason>, printed. A match
+#     by content never passes.
 #     No private.repo row: said on standard error, and that one check is skipped.
 # What it cannot see: other branches of the private repositories, a file that was changed before it was copied, and
 # private facts that hold no word, path or ID it knows.
 # Reads only. Needs: git, gh, awk, grep. Exit: 0 clean, 1 refused or a read failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
-[ $# = 1 ] && [ "${1#-}" = "$1" ] || { echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2; }
-range=$1
+usage() { echo "usage: sh check-public-push.sh <base>..<head> [--branch <name>]" >&2; exit 2; }
+[ $# = 1 ] || [ $# = 3 ] || usage
+[ "${1#-}" = "$1" ] || usage
+range=$1; branch=
+if [ $# = 3 ]; then [ "$2" = --branch ] && [ -n "$3" ] || usage; branch=$3; fi
 # gq: git with file names printed as they are (core.quotePath off), so a name such as café.md is found by its lookups,
 # and every path taken literally (GIT_LITERAL_PATHSPECS), so a file named like a pathspec magic cannot hide itself.
 # A name git still quotes (a tab, a line break or a double quote in it) is refused below.
 gq() { GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false "$@"; }
-case $range in *...*|..*|*..) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; *..*) ;; *) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; esac
+case $range in *...*|..*|*..) usage ;; *..*) ;; *) usage ;; esac
 base=${range%%..*}; head=${range#*..}
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-pushcheck.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
-gq rev-list "$range" >"$T/commits" || die "cannot read the commits of $range"
+gq rev-parse -q --verify "$base^{commit}" >/dev/null || die "no commit $base"
+gq rev-parse -q --verify "$head^{commit}" >/dev/null || die "no commit $head"
+# D: the default branch of origin.
+D=$(gq symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) ||
+  D=$(gq ls-remote --symref origin HEAD 2>/dev/null | awk '$1 == "ref:" && $3 == "HEAD" { sub(/^refs\/heads\//, "origin/", $2); print $2; exit }') || D=
+if [ -z "$D" ] || ! gq rev-parse -q --verify "$D^{commit}" >/dev/null; then die "cannot tell the default branch of origin (origin/HEAD): run git remote set-head origin --auto"; fi
+set -- "$base" "$D"
+if [ -n "$branch" ] && gq rev-parse -q --verify "refs/remotes/origin/$branch^{commit}" >/dev/null; then set -- "$@" "refs/remotes/origin/$branch"; fi
+gq rev-list "$head" --not "$@" >"$T/commits" || die "cannot read the commits of $range"
 [ -s "$T/commits" ] || exit 0
-mb=$(gq merge-base "$base" "$head") || die "no merge base of $base and $head"
+mb=$(gq merge-base "$D" "$head") || die "no merge base of $D and $head"
+base=$D
 hits=0
 hit() { echo "$kit_name: $*" >&2; hits=$((hits + 1)); }
 
@@ -50,7 +72,10 @@ hit() { echo "$kit_name: $*" >&2; hits=$((hits + 1)); }
 # brings nothing. Diffs are read as text (--text), so a -diff or binary attribute hides nothing; a file git still
 # calls binary is handed whole, as it stands in that commit, to check-private.sh. Each other changed file is written
 # with only its new lines kept (the rest blank, so line numbers hold) for check-private.sh.
-gq log --format=%B "$range" >"$T/msg"
+mkdir "$T/msgs"; : >"$T/msg"
+while IFS= read -r c; do
+  gq log -1 --format=%B "$c" >"$T/msgs/commit-$(printf %s "$c" | cut -c1-8)"; cat "$T/msgs/commit-$(printf %s "$c" | cut -c1-8)" >>"$T/msg"
+done <"$T/commits"
 empty_tree=$(gq hash-object -t tree /dev/null)
 : >"$T/blobs"; : >"$T/added"; : >"$T/files"; i=0
 while IFS= read -r c; do
@@ -65,7 +90,7 @@ while IFS= read -r c; do
     printf '%s\t%s\n' "$sha" "$p" >>"$T/blobs"
     i=$((i + 1)); mkdir "$T/new.$i"; f="$T/new.$i/${p##*/}"
     if grep -qxF -- "$p" "$T/cbin"; then
-      gq cat-file blob "$sha" >"$f"; printf '%s\n' "$f" >>"$T/files"; continue
+      gq cat-file blob "$sha" >"$f"; printf '%s\t%s\n' "$p" "$f" >>"$T/files"; continue
     fi
     gq diff --text --no-textconv --unified=0 --no-renames --no-color --no-ext-diff "$par" "$c" -- "$p" |
       awk '/^@@ / { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; next } /^\+\+\+ / { next } /^\+/ { print n "\t" substr($0, 2); n++ }' >"$T/d"
@@ -74,7 +99,7 @@ while IFS= read -r c; do
     [ -s "$T/keep" ] || continue
     awk -F'\t' -v p="$p" '{ print p "\t" substr($0, length($1) + 2) }' "$T/keep" >>"$T/added"
     gq cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"
-    printf '%s\n' "$f" >>"$T/files"
+    printf '%s\t%s\n' "$p" "$f" >>"$T/files"
   done <"$T/cb"
 done <"$T/commits"
 sort -u "$T/blobs" -o "$T/blobs"
@@ -114,18 +139,19 @@ if ! ids_public; then
   cut -f1 "$T/added" | sort -u >"$T/apaths"
   : >"$T/vendored"
   while IFS= read -r p; do
-    case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
+    case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css|*.svg) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
     gq check-attr --source="$mb" linguist-vendored linguist-generated -- "$p" | grep -qE ': (set|true)$' && printf '%s\n' "$p" >>"$T/vendored"
   done <"$T/apaths"
   awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/added" >"$T/idadded"
-  cut -f2 "$T/idadded" >"$T/idtext"
+  cut -f2 "$T/idadded" | sed -E "s/(^|[[:space:]])d=\"[^\"]*\"/\\1d=\"\"/g; s/(^|[[:space:]])d='[^']*'/\\1d=''/g" >"$T/idtext"
   l=$(id_lines "$T/idtext") || exit 1
   for n in $(printf '%s' "$l" | tr ',' ' '); do hit "row ID in an added line of $(awk -F'\t' -v n="$n" 'NR == n { print $1 }' "$T/idadded")"; done
 fi
 
 # Private text: the messages, and the new lines of each changed file.
-set -- --commits "$range"
-while IFS= read -r p; do set -- "$@" --file "$p"; done <"$T/files"
+set --
+for m in "$T"/msgs/*; do set -- "$@" --file "$m"; done
+while IFS="$tab" read -r p f; do set -- "$@" --file-as "$p" "$f"; done <"$T/files"
 sh "$kit_dir/check-private.sh" --no-files "$@" >&2 || hit "private text: see the lines above"
 
 # Foreign files.
@@ -144,6 +170,11 @@ else
     echo false >"$2"
   }
   awk -F'\t' -v c="$common" -v e="$empty" '$1 != e && $2 !~ c' "$T/blobs" >"$T/mine"
+  # The paths the public repository has already, on the line base or on D: a path match there is no finding.
+  : >"$T/onbase"
+  cut -f2 "$T/mine" | sort -u | while IFS= read -r p; do
+    if gq cat-file -e "$mb:$p" 2>/dev/null || gq cat-file -e "$D:$p" 2>/dev/null; then printf '%s\n' "$p"; fi
+  done >"$T/onbase"
   i=0
   while IFS= read -r pr; do
     i=$((i + 1))
@@ -153,8 +184,8 @@ else
       hit "cannot read the files of the private repository $pr ($(head -1 "$T/err")): refused, the check fails closed"; continue
     fi
     [ "$(head -1 "$T/tree.$i")" = false ] || { hit "GitHub cut the file list of $pr short (or gave none): refused, the check fails closed"; continue; }
-    awk -F'\t' -v r="$pr" -v ok="${KIT_FOREIGN_OK:-}" 'NR == FNR { if (FNR > 1) { h[$1] = 1; p[$2] = 1 }; next }
-      $1 in h { print "C\t" $2 "\t" r; next } $2 in p { print (ok == "" ? "P" : "O") "\t" $2 "\t" r }' "$T/tree.$i" "$T/mine" >>"$T/foreign"
+    awk -F'\t' -v r="$pr" -v ok="${KIT_FOREIGN_OK:-}" 'FILENAME == ARGV[1] { b[$0] = 1; next } FILENAME == ARGV[2] { if (FNR > 1) { h[$1] = 1; p[$2] = 1 }; next }
+      $1 in h { print "C\t" $2 "\t" r; next } ($2 in p) && !($2 in b) { print (ok == "" ? "P" : "O") "\t" $2 "\t" r }' "$T/onbase" "$T/tree.$i" "$T/mine" >>"$T/foreign"
   done <"$T/private"
   if [ -s "$T/foreign" ]; then
     while IFS="$tab" read -r k p r; do

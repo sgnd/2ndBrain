@@ -1,13 +1,17 @@
 #!/bin/sh
 # check-private.sh: the privacy gate. Fails when a file, a file name, a commit message or a short text (a branch
 # name, a pull request title) holds private text.
-# Usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...]
+# Usage: sh check-private.sh [--no-files] [--file <path> ...] [--file-as <repo path> <file> ...] [--commits <range>]
+#                            [--name <text> ...]
 #                            [--example-words] [--fail-on-binary]
 #                            [--allow-binary <regex> ...]
 #   no option: every file git tracks or would track (not ignored) in the current repository, and its name; of a
 #   symbolic link also the text of its target, which git stores and publishes (also when it points to nothing)
 #   --file: these files too (a pull request text, a review, release notes); --commits: these commit messages;
 #   --name: a short text to check as it is (a branch name, a title; repeat the option for each)
+#   --file-as: the file is the text of this path of the repository (check-public-push.sh passes the added lines of
+#     each changed file this way), so the rows private.allow_path.* apply to it as to that tracked file; repeat it
+#     for each. The repository path holds no tab and no line break
 #   --example-words: CI of a repository that has no organization file and no PRIVATE_WORDS_TEXT (a fork): check
 #     the sample words only, and say so loudly
 #   --fail-on-binary: a file that cannot be read as text is a hit, not only a count (CI should pass it)
@@ -19,7 +23,7 @@
 #   token              the shape of a common API token or a private key
 #   home path          /Users/<name>/ or /home/<name>/, except placeholder names (you, user, runner, ...)
 #   email              an address outside example domains and noreply addresses
-#   private word #N    pattern N of the private word list (case does not matter; a zero-width character or a
+#   private word <key> the row of that key (private.word.6) or "PRIVATE_WORDS_TEXT line <n>" (case does not matter; a zero-width character or a
 #                      line break inside a word does not hide it: "(across a line break)" says so; runs of
 #                      spaces, tabs and other space characters count as one space; invisible format characters
 #                      are removed)
@@ -35,7 +39,7 @@
 # when each text it matches there is a whole match of a name pattern, case ignored; a longer word that holds the name
 # is still a hit. A name pattern names one thing and holds no space: write one as [[:space:]]. Everywhere else the
 # name is still a hit: --file texts, commit messages, --name texts and the names of other files have no path, so they
-# never match a row. A row that is not in this form, or a name pattern that is not valid, matches empty text or
+# never match a row; a --file-as text has the path it is given. A row that is not in this form, or a name pattern that is not valid, matches empty text or
 # matches a long plain string (as .* does), stops the gate.
 # Patterns are extended regular expressions (grep -E). A pattern that is not valid is a hit.
 # What a text gate cannot see, said plainly:
@@ -47,12 +51,17 @@
 # Exit: 0 clean, 1 private text found or the gate cannot run safely, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
-files=1; extra=; commits=; names=; example_words=0; fail_bin=0; binallow=
+files=1; extra=; fileas=; commits=; names=; example_words=0; fail_bin=0; binallow=
 while [ $# -gt 0 ]; do
   case $1 in
     --no-files) files=0; shift ;;
     --file) shift; while [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; do extra="$extra
 $1"; shift; done ;;
+    --file-as) [ $# -ge 3 ] || { echo "usage: --file-as <repo path> <file>" >&2; exit 2; }
+      case $2 in *"$tab"*|*"
+"*) echo "check-private: --file-as: a repository path with a tab or a line break" >&2; exit 2 ;; esac
+      fileas="$fileas
+$2$tab$3"; shift 3 ;;
     --name) names="$names
 ${2:?}"; shift 2 ;;
     --commits) commits=${2:?}; shift 2 ;;
@@ -60,7 +69,7 @@ ${2:?}"; shift 2 ;;
     --fail-on-binary) fail_bin=1; shift ;;
     --allow-binary) binallow="$binallow
 ${2:?}"; shift 2 ;;
-    *) echo "usage: sh check-private.sh [--no-files] [--file <path> ...] [--commits <range>] [--name <text> ...] [--example-words] [--fail-on-binary] [--allow-binary <regex> ...]" >&2; exit 2 ;;
+    *) echo "usage: sh check-private.sh [--no-files] [--file <path> ...] [--file-as <repo path> <file> ...] [--commits <range>] [--name <text> ...] [--example-words] [--fail-on-binary] [--allow-binary <regex> ...]" >&2; exit 2 ;;
   esac
 done
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-private.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
@@ -74,18 +83,18 @@ real=$(org_file)
 : >"$T/words"; : >"$T/allow"; : >"$T/apath"
 source_kind=
 if [ -f "$real" ]; then
-  awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
+  awk -f "$kit_dir/org.awk" "$real" | word_rows >"$T/words"
   awk -f "$kit_dir/org.awk" "$real" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
   awk -f "$kit_dir/org.awk" "$real" | allow_path_rows >"$T/apath"
   source_kind="organization file"
 fi
 if [ -n "${PRIVATE_WORDS_TEXT:-}" ]; then
-  printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
+  env_word_rows >>"$T/words"
   source_kind="${source_kind:+$source_kind and }PRIVATE_WORDS_TEXT"
 fi
 if [ ! -s "$T/words" ]; then
   if [ "$example_words" = 1 ]; then
-    awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
+    awk -f "$kit_dir/org.awk" "$example" | word_rows >"$T/words"
     awk -f "$kit_dir/org.awk" "$example" | awk -F'\t' '$1 ~ /^private\.allow\./ && $2 != "" { print $2 }' >"$T/allow"
     source_kind="EXAMPLE WORDS ONLY"
     echo "check-private: EXAMPLE WORDS ONLY: your own private words were not checked, only the sample words" >&2
@@ -184,6 +193,14 @@ while IFS= read -r p; do
   [ -f "$p" ] || die "no file $p"
   x=$((x + 1)); ingest "$p" "x/$x" "$(basename "$p")"
 done <"$T/extra"
+# --file-as texts: keyed x/<n> like --file, shown by their repository path, listed in $T/xas for the allow_path rows.
+: >"$T/xas"
+printf '%s\n' "$fileas" | sed '/^$/d' >"$T/fileas"
+while IFS="$tab" read -r rp p; do
+  [ -f "$p" ] || die "no file $p"
+  x=$((x + 1)); ingest "$p" "x/$x" "$(printf '%s' "$rp" | LC_ALL=C tr -c '[:print:]' '?')"
+  printf 'x/%s\t%s\n' "$x" "$rp" >>"$T/xas"
+done <"$T/fileas"
 if [ -n "$commits" ]; then
   for h in $(git rev-list "$commits"); do
     git log -1 --format=%B "$h" >"$T/msg"; k=c/$(printf %s "$h" | cut -c1-8)
@@ -240,15 +257,19 @@ while IFS= read -r k; do rm -f "$T/m/$k" "$T/e/$k" "$T/j/$k"; done <"$T/exkeys"
 
 # Rows private.allow_path.* (allow_path_rows in lib.sh): the tracked files of this repository whose path matches a
 # row's glob, as "<mirror key><tab><line, 0 for every line><tab><name patterns>": the file's text, and its own line
-# of the file-name list. report drops a word's hit there only when a name pattern matches the whole matched text.
+# of the file-name list; and each --file-as text whose given path matches. report drops a word's hit there only when a name pattern matches the whole matched text.
 : >"$T/akeys"
-if [ -s "$T/apath" ] && [ -d "$T/names" ]; then
+if [ -s "$T/apath" ] && { [ -d "$T/names" ] || [ -s "$T/xas" ]; }; then
   here=$( (cd "$top" && origin_repo) | tr '[:upper:]' '[:lower:]')
   set -f
   while IFS='	' read -r a_repo a_glob a_names; do
     [ "$a_repo" = "$here" ] || continue
+    while IFS="$tab" read -r xk xp; do
+      # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
+      case $xp in $a_glob) [ ! -f "$T/m/$xk" ] || printf '%s\t0\t%s\n' "$xk" "$a_names" >>"$T/akeys" ;; esac
+    done <"$T/xas"
     f=1
-    while [ -f "$T/names/$f" ]; do
+    while [ -d "$T/names" ] && [ -f "$T/names/$f" ]; do
       p=$(cat "$T/names/$f")
       # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
       case $p in $a_glob)
@@ -261,12 +282,12 @@ if [ -s "$T/apath" ] && [ -d "$T/names" ]; then
   set +f
 fi
 i=0
-while IFS= read -r w; do
+while IFS="$tab" read -r k w; do
   i=$((i + 1))
-  report "private word #$i" "$w" m -i
+  report "private word $k" "$w" m -i
   # the plain hits of this word, as places, so that the joined check reports only what is new
   (cd "$T/m" && grep -rlIiE -e "$w" . 2>/dev/null | sed 's#^\./##' || true) >"$T/plain"
-  report "private word #$i" "$w" j -i "(across a line break)" "$T/plain"
+  report "private word $k" "$w" j -i "(across a line break)" "$T/plain"
 done <"$T/words"
 nw=$i
 

@@ -69,8 +69,8 @@ echo '[{"number": 1, "title": "docs: plain words", "body": "P256 and A11y only."
 echo '[]' >"$C/issues.json"; echo '[]' >"$C/releases.json"; echo '[{"name": "main"}]' >"$C/branches.json"
 
 t "sweep: hits exit 1" 1 - sh "$S" demo/app --no-files
-for want in "demo/app	pr-title	#7	row ID	XY12" "demo/app	pr-body	#7	row ID	QZ3" "demo/app	pr-branch	#7	row ID	XY12" "demo/app	pr-body	#7	private word #1	Fabrikam" \
-  "demo/app	issue-body	#9	private word #2	the boss said" "demo/app	release-body	v1.0.0	row ID	XY40b" \
+for want in "demo/app	pr-title	#7	row ID	XY12" "demo/app	pr-body	#7	row ID	QZ3" "demo/app	pr-branch	#7	row ID	XY12" "demo/app	pr-body	#7	private word private.word.1	Fabrikam" \
+  "demo/app	issue-body	#9	private word private.word.2	the boss said" "demo/app	release-body	v1.0.0	row ID	XY40b" \
   "demo/app	branch	fix/XY77-order	row ID	XY77" "demo/app	archive-ref	refs/archive/2026-12-01/feat/QZ5-x	row ID	QZ5"; do
   case $OUT in *"$want"*) ok=$((ok + 1)) ;; *) fail "sweep: the line \"$want\" is listed"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac
 done
@@ -78,7 +78,7 @@ case $OUT in *"issue-title	#7"*) fail "sweep: a pull request is not counted agai
 case $OUT in *"P1"*|*"MD5"*|*"xy77"*) fail "sweep: words of id_words and a lower-case branch are no hits"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
 t "sweep: a clean repository exits 0 with no line" 0 - sh "$S" demo/clean --no-files
 if [ -z "$OUT" ]; then ok=$((ok + 1)); else fail "sweep: a clean repository prints nothing"; fi
-t "sweep: PRIVATE_WORDS_TEXT adds words" 1 "private word #3	A11y" env PRIVATE_WORDS_TEXT="A11y" sh "$S" demo/clean --no-files
+t "sweep: PRIVATE_WORDS_TEXT adds words" 1 "private word PRIVATE_WORDS_TEXT line 1	A11y" env PRIVATE_WORDS_TEXT="A11y" sh "$S" demo/clean --no-files
 : >"$C/issues.json.fail"
 t "sweep: a failed read exits 3 and says so" 3 "cannot read issue" sh "$S" demo/clean --no-files
 # --unshipped: the branches the kit did not push (no ship record of their head on a pull request of the branch).
@@ -129,11 +129,11 @@ git -C "$W" add -A; git -C "$W" -c user.name=Jane -c user.email=jane@example.com
 mkdir -p "$F/git/demo"; git clone -q --bare "$W" "$F/git/demo/site.git"
 G="GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file://$F/git/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/"
 # shellcheck disable=SC2086  # $G is the three assignments for env
-t "sweep: a client name in mixed case is a hit" 1 "demo/site	issue-title	#3	private word #3	CONTOSO" env $G sh "$S" demo/site
-case $OUT in *"pr-body	#2	private word #4	Globex"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in a pull request body is still a hit"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac
-case $OUT in *"branch	content/compare.globex.md	private word #4"*) ok=$((ok + 1)) ;; *) fail "sweep: a branch named like the listed file is still a hit" ;; esac
-case $OUT in *"content/home.md:1	private word #4"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in another file is a hit" ;; esac
-case $OUT in *"content/compare.en.md:2	private word #5	Initech"*) ok=$((ok + 1)) ;; *) fail "sweep: a name not on the row is a hit in the listed file" ;; esac
+t "sweep: a client name in mixed case is a hit" 1 "demo/site	issue-title	#3	private word private.client.1	CONTOSO" env $G sh "$S" demo/site
+case $OUT in *"pr-body	#2	private word private.competitor.1	Globex"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in a pull request body is still a hit"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac
+case $OUT in *"branch	content/compare.globex.md	private word private.competitor.1"*) ok=$((ok + 1)) ;; *) fail "sweep: a branch named like the listed file is still a hit" ;; esac
+case $OUT in *"content/home.md:1	private word private.competitor.1"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in another file is a hit" ;; esac
+case $OUT in *"content/compare.en.md:2	private word private.competitor.2	Initech"*) ok=$((ok + 1)) ;; *) fail "sweep: a name not on the row is a hit in the listed file" ;; esac
 case $OUT in *"compare.en.md:1	"*|*"compare.id.md:1	"*) fail "sweep: a listed name in the listed file and its translation is no hit"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
 printf '| `private.allow_path.2` | `demo/site:content/home.md [a-z]+` |\n' >>"$KIT_ORG"
 t "sweep: a name pattern that names more than one thing stops the sweep" 1 "matches more than one name" sh "$S" demo/site --no-files

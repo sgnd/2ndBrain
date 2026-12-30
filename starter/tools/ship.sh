@@ -180,7 +180,7 @@ if [ "$vis" = public ]; then
   case $cur in archive/*) die "$cur is an archive name, and $R is public: archive work goes to the private archive repository (sh $kit_dir/archive-push.sh)" ;; esac
   sh "$kit_dir/check-neutral.sh" --commits "origin/$tb..HEAD" >&2 ||
     die "a word that describes a fault would be public: see the lines above"
-  sh "$kit_dir/check-public-push.sh" "origin/$tb..HEAD" || exit 1
+  sh "$kit_dir/check-public-push.sh" "origin/$tb..HEAD" --branch "$cur" || exit 1
 fi
 sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request on $tb in $R for:$named"; exit 0; fi
