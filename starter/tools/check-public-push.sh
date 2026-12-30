@@ -1,18 +1,25 @@
 #!/bin/sh
 # check-public-push.sh: the content check of the commits about to be pushed to a public repository. ship.sh runs it
-# before its push when the repository is public; it reads every commit of the range, not only the last tree.
-# Usage: sh check-public-push.sh <range>   (for example origin/main..HEAD; run it in a clean checkout of HEAD)
+# before its push when the repository is public. It reads what the branch adds: the commit messages of the range and
+# the diff from the merge base of <base> and <head> to <head>. A line that is also in the same file on the merge base
+# or on <base> is not new, so a merge of <base> into the branch, and lines already public on <base>, add nothing.
+# Usage: sh check-public-push.sh <base>..<head>   (for example origin/main..HEAD)
 # It refuses, and names where, never the matched text:
 #   - workspace path: text that names a folder of your own workspace, in a commit message, an added line or a file
 #     path: a file under raw-archive/ (the bare folder name passes), org.notes_dir, the folder of each products.<name>.list (with notes/ or work/ in front, the
 #     planned-work folder left off), and the extended regular expressions of the rows private.path.*;
-#   - row ID: where ids_public says no, a row ID of any product in a commit message or an added line (id_lines);
-#   - private text: check-private.sh on the commit messages and on the files the range adds or changes (private.word,
-#     private.client and private.competitor rows, tokens, home paths, addresses);
+#   - row ID: where ids_public says no, a row ID of any product in a commit message or an added line (id_lines).
+#     Not scanned for row IDs: vendored third-party files, that is a path under a folder vendor/ or third_party/, a
+#     name ending .min.js or .min.css, or a file the .gitattributes of the merge base marks linguist-vendored or
+#     linguist-generated (for example "site/lib/** linguist-vendored"; a mark the branch adds itself counts from the
+#     next branch on). The other checks still read them;
+#   - private text: check-private.sh on the commit messages and on the added lines (private.word, private.client and
+#     private.competitor rows, tokens, home paths, addresses);
 #   - foreign file: a file the range adds or changes whose content (blob hash) or whose path is a file of a private
 #     repository of the organization file (rows private.repo.*, owner/name each), at that repository's default branch.
-#     Each private tree is read once per run, with gh. A tree that cannot be read, or that GitHub cuts short
-#     (truncated), refuses: the check fails closed. Common files every repository has (README, LICENSE, CHANGELOG,
+#     Each private tree is read once per run, with gh; a failed read is made again, three reads in all,
+#     KIT_READ_WAIT seconds apart (default 5). An empty repository (HTTP 409) is an empty tree. A tree that still
+#     cannot be read, or that GitHub cuts short (truncated), refuses: the check fails closed. Common files every repository has (README, LICENSE, CHANGELOG,
 #     .gitignore, go.mod, package.json, index.md, anything under .github/, and the empty file) are not compared. A
 #     match by path alone passes with KIT_FOREIGN_OK=<reason>, printed; a match by content never passes.
 #     No private.repo row: said on standard error, and that one check is skipped.
@@ -21,22 +28,58 @@
 # Reads only. Needs: git, gh, awk, grep. Exit: 0 clean, 1 refused or a read failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
-[ $# = 1 ] && [ "${1#-}" = "$1" ] || { echo "usage: sh check-public-push.sh <range>" >&2; exit 2; }
+[ $# = 1 ] && [ "${1#-}" = "$1" ] || { echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2; }
 range=$1
+# gq: git with file names printed as they are (core.quotePath off), so a name such as café.md is found by its lookups,
+# and every path taken literally (GIT_LITERAL_PATHSPECS), so a file named like a pathspec magic cannot hide itself.
+# A name git still quotes (a tab, a line break or a double quote in it) is refused below.
+gq() { GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false "$@"; }
+case $range in *...*|..*|*..) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; *..*) ;; *) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; esac
+base=${range%%..*}; head=${range#*..}
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-pushcheck.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
-git rev-list "$range" >"$T/commits" || die "cannot read the commits of $range"
+gq rev-list "$range" >"$T/commits" || die "cannot read the commits of $range"
 [ -s "$T/commits" ] || exit 0
+mb=$(gq merge-base "$base" "$head") || die "no merge base of $base and $head"
 hits=0
 hit() { echo "$kit_name: $*" >&2; hits=$((hits + 1)); }
 
-# The commits: their messages, the lines they add ("<path><tab><line>"), the blobs they add or change ("<sha><tab><path>").
-git log --format=%B "$range" >"$T/msg"
-git log -p --unified=0 --no-renames --no-color --no-ext-diff --format= "$range" |
-  awk '/^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next } /^\+/ && f != "" { print f "\t" substr($0, 2) }' >"$T/added"
-git log --raw --no-renames --no-abbrev --format= "$range" |
-  awk -F'\t' '/^:/ { split($1, m, " "); if (m[5] != "D" && m[2] != "160000") print m[4] "\t" $2 }' | sort -u >"$T/blobs"
-cut -f2 "$T/added" >"$T/addtext"
+# What the branch adds, read commit by commit (each commit of the range is published, also one whose change a later
+# commit takes back): the messages, the blobs each commit adds or changes against its first parent
+# ("<sha><tab><path>"), and the lines each commit adds ("<path><tab><line>"). A merge is read against its first parent.
+# A blob or a line that is also in the same file on the merge base or on <base> is not new, so a merge of <base>
+# brings nothing. Diffs are read as text (--text), so a -diff or binary attribute hides nothing; a file git still
+# calls binary is handed whole, as it stands in that commit, to check-private.sh. Each other changed file is written
+# with only its new lines kept (the rest blank, so line numbers hold) for check-private.sh.
+gq log --format=%B "$range" >"$T/msg"
+empty_tree=$(gq hash-object -t tree /dev/null)
+: >"$T/blobs"; : >"$T/added"; : >"$T/files"; i=0
+while IFS= read -r c; do
+  par=$(gq rev-parse -q --verify "$c^1" 2>/dev/null) || par=$empty_tree
+  gq diff --raw --no-renames --no-abbrev "$par" "$c" |
+    awk -F'\t' '/^:/ { split($1, m, " "); if (m[5] != "D" && m[2] != "160000") print m[4] "\t" $2 }' >"$T/cb"
+  gq diff --numstat --no-renames "$par" "$c" | awk -F'\t' '$1 == "-" { print $3 }' >"$T/cbin"
+  while IFS="$tab" read -r sha p; do
+    case $p in \"*) hit "a file name git prints in quotes (a tab, a line break or a double quote in it): refused, rename it"; continue ;; esac
+    [ "$(gq rev-parse -q --verify "$mb:$p" 2>/dev/null)" != "$sha" ] || continue
+    [ "$(gq rev-parse -q --verify "$base:$p" 2>/dev/null)" != "$sha" ] || continue
+    printf '%s\t%s\n' "$sha" "$p" >>"$T/blobs"
+    i=$((i + 1)); mkdir "$T/new.$i"; f="$T/new.$i/${p##*/}"
+    if grep -qxF -- "$p" "$T/cbin"; then
+      gq cat-file blob "$sha" >"$f"; printf '%s\n' "$f" >>"$T/files"; continue
+    fi
+    gq diff --text --no-textconv --unified=0 --no-renames --no-color --no-ext-diff "$par" "$c" -- "$p" |
+      awk '/^@@ / { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; next } /^\+\+\+ / { next } /^\+/ { print n "\t" substr($0, 2); n++ }' >"$T/d"
+    { gq show "$mb:$p" 2>/dev/null || true; gq show "$base:$p" 2>/dev/null || true; } >"$T/old"
+    awk -F'\t' 'FILENAME == ARGV[1] { o[$0] = 1; next } { t = substr($0, length($1) + 2); if (!(t in o)) print }' "$T/old" "$T/d" >"$T/keep"
+    [ -s "$T/keep" ] || continue
+    awk -F'\t' -v p="$p" '{ print p "\t" substr($0, length($1) + 2) }' "$T/keep" >>"$T/added"
+    gq cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"
+    printf '%s\n' "$f" >>"$T/files"
+  done <"$T/cb"
+done <"$T/commits"
+sort -u "$T/blobs" -o "$T/blobs"
 cut -f2 "$T/blobs" | sort -u >"$T/paths"
+cut -f2 "$T/added" >"$T/addtext"
 
 # Workspace paths.
 : >"$T/fixed"
@@ -67,13 +110,20 @@ wpath "$T/paths" "the file path" self
 if ! ids_public; then
   l=$(id_lines "$T/msg") || exit 1
   [ -z "$l" ] || hit "row ID in a commit message (line $l of the messages): row IDs stay out of public text here"
-  l=$(id_lines "$T/addtext") || exit 1
-  for n in $(printf '%s' "$l" | tr ',' ' '); do hit "row ID in an added line of $(awk -F'\t' -v n="$n" 'NR == n { print $1 }' "$T/added")"; done
+  # Vendored third-party code (minified code is full of letter and digit tokens) is left out of this scan only.
+  cut -f1 "$T/added" | sort -u >"$T/apaths"
+  : >"$T/vendored"
+  while IFS= read -r p; do
+    case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
+    gq check-attr --source="$mb" linguist-vendored linguist-generated -- "$p" | grep -qE ': (set|true)$' && printf '%s\n' "$p" >>"$T/vendored"
+  done <"$T/apaths"
+  awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/added" >"$T/idadded"
+  cut -f2 "$T/idadded" >"$T/idtext"
+  l=$(id_lines "$T/idtext") || exit 1
+  for n in $(printf '%s' "$l" | tr ',' ' '); do hit "row ID in an added line of $(awk -F'\t' -v n="$n" 'NR == n { print $1 }' "$T/idadded")"; done
 fi
 
-# Private text: the messages, and the files the range adds or changes as they stand in HEAD.
-: >"$T/files"
-while IFS= read -r p; do [ ! -f "$p" ] || printf '%s\n' "$p" >>"$T/files"; done <"$T/paths"
+# Private text: the messages, and the new lines of each changed file.
 set -- --commits "$range"
 while IFS= read -r p; do set -- "$@" --file "$p"; done <"$T/files"
 sh "$kit_dir/check-private.sh" --no-files "$@" >&2 || hit "private text: see the lines above"
@@ -86,14 +136,20 @@ org_all | awk -F'\t' '$1 ~ /^private\.repo\./ && $2 != "" { print $2 }' >"$T/pri
 if [ ! -s "$T/private" ]; then
   echo "$kit_name: no private.repo row in $(org_file): files are not compared with private repositories" >&2
 else
+  # tree_once <owner/name> <out>: one read of that tree. An empty repository (HTTP 409) is an empty tree.
+  tree_once() {
+    kit_gh api "repos/$1/git/trees/HEAD?recursive=1" \
+      -q '(.truncated | tostring), (.tree[] | select(.type == "blob") | "\(.sha)\t\(.path)")' >"$2" 2>"$T/err" && return 0
+    grep -q 'Git Repository is empty' "$T/err" || return 1
+    echo false >"$2"
+  }
   awk -F'\t' -v c="$common" -v e="$empty" '$1 != e && $2 !~ c' "$T/blobs" >"$T/mine"
   i=0
   while IFS= read -r pr; do
     i=$((i + 1))
     printf '%s\n' "$pr" | grep -qxE '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' || { hit "private.repo row \"$pr\" is not owner/name: refused"; continue; }
     [ "$(printf '%s' "$pr" | tr '[:upper:]' '[:lower:]')" != "$own" ] || continue
-    if ! kit_gh api "repos/$pr/git/trees/HEAD?recursive=1" \
-      -q '(.truncated | tostring), (.tree[] | select(.type == "blob") | "\(.sha)\t\(.path)")' >"$T/tree.$i" 2>"$T/err"; then
+    if ! read_again tree_once "$pr" "$T/tree.$i"; then
       hit "cannot read the files of the private repository $pr ($(head -1 "$T/err")): refused, the check fails closed"; continue
     fi
     [ "$(head -1 "$T/tree.$i")" = false ] || { hit "GitHub cut the file list of $pr short (or gave none): refused, the check fails closed"; continue; }

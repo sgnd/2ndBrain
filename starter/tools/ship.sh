@@ -26,7 +26,7 @@
 #     land.sh, skills_check in lib.sh), so a pull request that land.sh would hold is not opened;
 #   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate);
 #   - in a public repository, a branch named archive/... (archive-push.sh is the way for such work), and what
-#     check-public-push.sh refuses in the commits of the branch: a path of your workspace, a row ID, private text, a
+#     check-public-push.sh refuses in what the branch adds: a path of your workspace, a row ID, private text, a
 #     file of a private repository;
 #   - in a public repository, a word that describes a fault in the title, the text, the branch name or a commit
 #     message of the branch (check-neutral.sh holds the words): GitHub keeps every old title in the public timeline,

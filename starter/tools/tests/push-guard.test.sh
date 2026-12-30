@@ -131,6 +131,52 @@ commit t/idline docs/c.md "see XY1 for more" "docs: add c"
 t "content: a row ID in an added line is refused" 1 "row ID in an added line of docs/c.md" sh "$C" main..HEAD
 commit t/word docs/d.md "made for Fabrikam" "docs: add d"
 t "content: a private word in a changed file is refused" 1 "private text" sh "$C" main..HEAD
+# Only what the branch adds counts: lines already on the base, and a merge of the base, add nothing.
+git checkout -q -B b/base main; mkdir -p docs; printf 'made for Fabrikam\nsee XY1\nplain\n' >docs/old.md; git add docs/old.md; git commit -qm "docs: old"
+git checkout -q -B t/touch b/base; printf 'made for Fabrikam\nsee XY1\nplain words\n' >docs/old.md; git commit -qam "docs: touch old"
+t "scope: a line already on the base in a touched file is not a finding" 0 - sh "$C" b/base..HEAD
+git checkout -q -B b/base2 b/base; printf 'Fabrikam and XY1 on the base\n' >docs/later.md; git add docs/later.md; git commit -qm "docs: later"
+git checkout -q -B t/merge b/base; echo fine >e.txt; git add e.txt; git commit -qm "docs: add e"; git merge -q --no-edit b/base2
+echo "a clean line" >>docs/later.md; git commit -qam "docs: extend later"
+t "scope: a merge of the base into the branch adds no finding, also in a file it brought" 0 - sh "$C" b/base2..HEAD
+git checkout -q -B t/new t/touch; printf 'made for Fabrikam\nsee XY1\nplain words\nnow for Fabrikam too\n' >docs/old.md; git commit -qam "docs: more"
+t "scope: a new line with a private word is refused" 1 "private text" sh "$C" b/base..HEAD
+git checkout -q -B t/newid t/touch; printf 'made for Fabrikam\nsee XY1\nplain words\nand XY1 here\n' >docs/old.md; git commit -qam "docs: more"
+t "scope: a new line with a row ID is refused" 1 "row ID in an added line of docs/old.md" sh "$C" b/base..HEAD
+# Vendored third-party files are left out of the row-ID scan only.
+commit t/vend site/vendor/x.min.js "var a=XY1;" "docs: add vendored code"
+t "vendor: a row-ID-like token in a vendored file passes" 0 - sh "$C" main..HEAD
+commit t/vattr lib/up.js "var a=XY1;" .gitattributes "lib/up.js linguist-vendored" "docs: add marked code"
+t "vendor: a vendored mark the branch adds for its own file does not skip the row-ID scan" 1 "row ID in an added line of lib/up.js" sh "$C" main..HEAD
+git checkout -q -B b/attr main; echo "lib/up.js linguist-vendored" >.gitattributes; git add .gitattributes; git commit -qm "docs: attributes"
+git checkout -q -B t/vattr2 b/attr; mkdir -p lib; echo "var a=XY1;" >lib/up.js; git add lib/up.js; git commit -qm "docs: add marked code"
+t "vendor: a file the base's .gitattributes marks linguist-vendored passes the row-ID scan" 0 - sh "$C" b/attr..HEAD
+# Every commit is read: a private word that a later commit takes back is still published with the first one.
+git checkout -q -B t/undo main; echo "made for Fabrikam" >u.md; git add u.md; git commit -qm "docs: add u"
+echo "plain" >u.md; git commit -qam "docs: tidy u"
+t "commits: a private word a later commit removes is refused" 1 "private text" sh "$C" main..HEAD
+# File names git would quote.
+commit t/cafe "café.md" "made for Fabrikam" "docs: add a page"
+t "names: a private word in café.md is refused" 1 "private text" sh "$C" main..HEAD
+commit t/space "a b's.md" "made for Fabrikam" "docs: add a page"
+t "names: a private word in a file whose name holds a space and a quote is refused" 1 "private text" sh "$C" main..HEAD
+git checkout -q -B t/magic main; printf 'made for Fabrikam\n' >":(exclude)*"; GIT_LITERAL_PATHSPECS=1 git add ":(exclude)*"; git commit -qm "docs: add a page"
+t "names: a file named like a pathspec magic is still checked" 1 "private text" sh "$C" main..HEAD
+commit t/dq 'say"x.md' "plain" "docs: add a page"
+t "names: a name git still quotes is refused" 1 "prints in quotes" sh "$C" main..HEAD
+# A -diff attribute hides nothing.
+commit t/nodiff .gitattributes "h.txt -diff" h.txt "made for Fabrikam" "docs: add h"
+t "binary: a text file marked -diff that holds a private word is refused" 1 "private text" sh "$C" main..HEAD
+commit t/vsrc src/x.js "var a=XY1;" "docs: add code"
+t "vendor: the same token in a file that is not vendored is refused" 1 "row ID in an added line of src/x.js" sh "$C" main..HEAD
+commit t/vword site/vendor/x.min.js "var a='Fabrikam';" "docs: add vendored code"
+t "vendor: a private word in a vendored file is still refused" 1 "private text" sh "$C" main..HEAD
+git checkout -q t/clean
+mkdir -p "$S/trees-empty/demo"; : >"$S/trees-empty/demo/secret"
+t "content: an empty private repository (HTTP 409) is an empty tree and passes" 0 - sh "$C" main..HEAD
+rm "${S:?}/trees-empty/demo/secret"
+mkdir -p "$S/trees-fail/demo"; echo 2 >"$S/trees-fail/demo/secret"
+t "content: a read that fails twice, then answers, passes" 0 - sh "$C" main..HEAD
 git checkout -q t/clean
 mkdir -p "$S/trees-fail/demo"; : >"$S/trees-fail/demo/secret"
 t "content: a private tree that cannot be read refuses (fails closed)" 1 "fails closed" sh "$C" main..HEAD

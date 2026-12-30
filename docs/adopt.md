@@ -573,7 +573,7 @@ ready, or may not be public yet, goes to a private archive.
 | What | How |
 |---|---|
 | Install the guard | `sh $KIT/tools/install-hooks.sh` in each clone of a public repository. `start-branch.sh` runs it too. One install covers every worktree of the clone. It installs when any remote is public, not only origin. A `pre-push` hook that was there is kept as `pre-push.kit-chained` and still runs. |
-| Push a branch | `ship.sh`. It runs `check-public-push.sh` on every commit of the branch first, then pushes through `push_marked`: a marker file, named in `KIT_PUSH` for that one push, that holds the head and the branch. |
+| Push a branch | `ship.sh`. It runs `check-public-push.sh` on what the branch adds first, then pushes through `push_marked`: a marker file, named in `KIT_PUSH` for that one push, that holds the head and the branch. |
 | Push a tag | `release.sh`, also with a marker for that one tag. |
 | Keep work that is not ready | `sh $KIT/tools/archive-push.sh [<branch>]`. From a public repository it goes to `archive.repo` (which must be private, as GitHub says) as `refs/archive/<owner>-<repo>/<branch>`; from a private one to that repository as `refs/archive/<date>/<branch>`. It never pushes a branch, and it reads the ref back after the push. |
 | Find what got past | `sh $KIT/tools/privacy-sweep.sh <owner/repo> --unshipped`, daily. |
@@ -589,6 +589,18 @@ front, and the `private.path.*` rows); a row ID where `public_ids` is no; privat
 whose content or path is a file of one of the `private.repo.*` repositories, read with `gh` once per run. A private
 tree that cannot be read whole refuses: the check fails closed. A match by path alone passes with
 `KIT_FOREIGN_OK="<reason>"`; a match by content never does.
+
+It reads only what the branch adds, commit by commit: every commit the default branch does not hold is published,
+also one whose change a later commit takes back. Each commit is read against its first parent (a merge too), as
+text, so a `-diff` or `binary` attribute hides nothing; a file git still calls binary is read whole. A line, or a
+file, that is also in the same file on the merge base or on the default branch is not new: a line already public,
+or a merge of the default branch into the branch, adds nothing. A failed read of a private tree is made again, three reads in all; an
+empty private repository counts as one with no files.
+
+Vendored third-party files are left out of the row-ID scan, because minified code is full of letter and digit tokens.
+A file counts as vendored when its path is under a folder `vendor/` or `third_party/`, when its name ends `.min.js` or
+`.min.css`, or when the `.gitattributes` of the default branch (at the merge base) marks it, so the mark lands before the files it covers; for example `site/lib/** linguist-vendored` (or `linguist-generated`
+for generated files). The private-text and foreign-file checks still read those files.
 
 How a push is known as the kit's: the marker only tells the hook. Afterwards, the ship record that `ship.sh` posts on
 the pull request (`kit-ship: head=<commit> ...`) is the mark. `privacy-sweep.sh --unshipped` lists every branch but the
