@@ -22,7 +22,9 @@
 #     attribute of a <path or <glyph element (path data, a command letter and digits, looks like an ID) is left out of
 #     this scan, to the end of its line at most; the rest of the file is scanned. In an added line of a .css, .scss,
 #     .less, .json, .html, .htm, .svg, .xml, .jsx, .tsx, .vue, .js or .ts file a hex colour (#DBA582) is no ID unless
-#     the list of planned work holds it. Commit messages get neither rule. The other checks still read all of it;
+#     the list of planned work holds it or it is a short form (#EB12) of a row ID of any product in the organization
+#     file.
+#     Commit messages get neither rule. The other checks still read all of it;
 #   - private text: check-private.sh on the commit messages and on the added lines (private.word, private.client and
 #     private.competitor rows, tokens, home paths, addresses); the added lines of a file are passed with its repository
 #     path (--file-as), so a private.allow_path row allows its names there as in the tracked file;
@@ -105,17 +107,24 @@ blank_d() {
       print o l }'
 }
 # unhex: standard input with each hex colour ("#" and 3, 4, 6 or 8 hex digits, a whole word) cut down to its "#",
-# unless the token without "#" is an ID of the list of planned work ($T/listids). Used only on added lines of style,
-# markup, data and token files, never on messages, titles, bodies or Row: lines.
+# unless the token without "#" is an ID of the list of planned work ($T/listids), or is a short form (3 or 4 digits,
+# #EB12) with the form of a row ID of any product in the organization file (a prefix of id_prefixes, digits, at most
+# one lowercase letter). A full colour (6 or 8 digits, #DBA582) stays a colour where a prefix is made of hex letters.
+# Used only on added lines of style, markup, data and token files, never on messages, titles, bodies or Row: lines.
 unhex() {
-  awk 'FILENAME == ARGV[1] { id[$0] = 1; next }
+  awk -v pre="$idpre" 'BEGIN { n = split(pre, p, " "); all = ""
+      for (i = 1; i <= n; i++) all = all (all == "" ? "" : "|") p[i]
+      re = (all == "") ? "^$" : "^(" all ")[0-9]+[a-z]?$" }
+    FILENAME == ARGV[1] { id[$0] = 1; next }
     { l = $0; o = ""
-      while (match(l, /#[0-9A-Fa-f]+/)) { m = substr(l, RSTART, RLENGTH); k = RLENGTH - 1
-        if ((k == 3 || k == 4 || k == 6 || k == 8) && substr(l, RSTART + RLENGTH, 1) !~ /[A-Za-z0-9_]/ && !(substr(m, 2) in id)) m = "#"
+      while (match(l, /#[0-9A-Fa-f]+/)) { m = substr(l, RSTART, RLENGTH); k = RLENGTH - 1; t = substr(m, 2)
+        if ((k == 3 || k == 4 || k == 6 || k == 8) && substr(l, RSTART + RLENGTH, 1) !~ /[A-Za-z0-9_]/ && !(t in id) && !(k <= 4 && t ~ re)) m = "#"
         o = o substr(l, 1, RSTART - 1) m; l = substr(l, RSTART + RLENGTH) }
       print o l }' "$T/listids" -
 }
 rows 2>/dev/null | cut -f1 | sed '/^$/d' >"$T/listids" || : >"$T/listids"
+# The prefixes matter only where the row-ID scan runs (ids_public says no); there id_prefixes stops on a bad config.
+if ids_public; then idpre=""; else idpre=$(id_prefixes) || exit 1; fi
 : >"$T/blobs"; : >"$T/added"; : >"$T/idsrc"; : >"$T/files"; i=0
 while IFS= read -r c; do
   par=$(gq rev-parse -q --verify "$c^1" 2>/dev/null) || par=$empty_tree

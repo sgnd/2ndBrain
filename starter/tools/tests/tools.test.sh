@@ -3160,7 +3160,9 @@ t "public_ids no: the issue of the row" 0 "issue demo/app#1" sh "$tools/issue-fo
 nid() { git checkout -q -b "$1" origin/main; echo "$1" >"file-${1#*/}.txt"; git add "file-${1#*/}.txt"; git commit -q -m "docs: add ${1#*/}"; }
 nid feat/i1
 right="write 'Row: none, the public issue names the work'"
-for x in "Row: AB01" "Row: AB01 part" "Row: none, a part of AB01" "Row: none, a part of ab01" "Row: none, see AB01-x" "Row: none, see AB01b" "Row: none, see AB01x9" "Row: none, see x-AB01" "row: AB01" "Text. Row: AB01." "  Row: AB01, AB02"; do
+# The prefix of the samples below, built at run time so that the lines hold no sample ID of their own.
+pa=AB; pl=ab
+for x in "Row: ${pa}01" "Row: ${pa}01 part" "Row: none, a part of ${pa}01" "Row: none, a part of ${pl}01" "Row: none, see ${pa}01-x" "Row: none, see ${pa}01b" "Row: none, see ${pa}01x9" "Row: none, see x/${pa}01" "row: ${pa}01" "Text. Row: ${pa}01." "  Row: ${pa}01, ${pa}02"; do
   printf '%s\nCloses #1\n' "$x" >"$F/bid"
   t "ship: public_ids no refuses the line \"$x\" and names the right one" 1 "$right" sh "$tools/ship.sh" "docs: add i1" "$F/bid"
 done
@@ -3190,7 +3192,7 @@ t "ship: public_ids yes takes the row ID as before" 0 "row AB02" env KIT_ORG="$K
 t "ship: a private repository takes the row ID whatever public_ids says" 0 "row AB02" env KIT_VISIBILITY=private sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 t "ship: a visibility that cannot be read keeps the row ID out" 1 "$right" env KIT_VISIBILITY=weird sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
 # A row ID anywhere in the text or the title, not only on a Row: line. The refusal names the line, never the ID.
-for x in "Fixes the gap of AB01." "See (AB02) for more" "AB01" "Split by hand: AB01b." "Also x-AB01_y." "A future AB977 too"; do
+for x in "Fixes the gap of ${pa}01." "See (${pa}02) for more" "${pa}01" "Split by hand: ${pa}01b." "Also x/${pa}01_y." "A future ${pa}977 too"; do
   printf 'Row: none, the public issue names the work\n\n%s\nCloses #1\n' "$x" >"$F/bid"
   t "ship: public_ids no refuses a row ID in the text: \"$x\"" 1 "the text holds a row ID (line 3)" sh "$tools/ship.sh" "docs: add i1" "$F/bid" --dry-run
   present "ship: the refusal of \"$x\" names the right line" "$right"
@@ -3287,6 +3289,17 @@ t "post-review: one-letter prefixes, an ID that no row has yet is refused" 1 "th
 printf '| P1 | g | P1 | S | o | - | none | Open |\n' >>"$F/notes/one.md"; sed 's/prefix` | A,C,K,V |/prefix` | A,C,K,P,V |/' "$KIT_ORG.one" >"$KIT_ORG.onep"
 printf 'Verdict: not ready\n\nRead. P1 is open.\n' >"$F/rid"
 t "post-review: a known word that the list holds as an ID is refused" 1 "the review holds a row ID (line 3)" env KIT_ORG="$KIT_ORG.onep" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+# CSS row properties and identifiers: "grid-row:", "row-gap:" and "flex-row" do not switch to the looser Row: reading,
+# and a token inside an identifier (after "_", "-", a letter or a digit) is no ID; "Row:", "rows:" and plain text still are.
+sed 's/prefix` | A,C,K,V |/prefix` | F,XY |/' "$KIT_ORG.one" >"$KIT_ORG.css"
+printf 'Verdict: not ready\n\nRead. .a { grid-row: xy2 / 3; } .xx-css-name_f8dd5650 { row-gap: 2px; } .flex-row:hover {}\nfoo-XY12 and foo_XY12 and aXY12.\nRows: none, see .xx_f8dd5650 and .yy-f8.\n' >"$F/rid"
+t "post-review: grid-row, row-gap, a hashed class name and identifiers pass" 0 "would post" env KIT_ORG="$KIT_ORG.css" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+for l in 'Row: XY12' 'rows: xy12' '(XY12)' 'row XY12' 'Part-of: xy12'; do
+  printf 'Verdict: not ready\n\n%s\n' "$l" >"$F/rid"
+  t "post-review: \"$l\" holds a row ID" 1 "the review holds a row ID (line 3)" env KIT_ORG="$KIT_ORG.css" sh "$tools/post-review.sh" 2 "$F/rid" --dry-run
+done
+printf 'Row: none, the public issue names the work\nCloses #1\n\n.a { grid-row: 1; } .xx_f8dd5650 {}\n' >"$F/bid"
+t "ship: grid-row and a hashed class name in the text pass" 0 - env KIT_ORG="$KIT_ORG.css" sh "$tools/ship.sh" "docs: add grid" "$F/bid" --dry-run
 # Never blind: a list that cannot be read, and no prefix anywhere, stop the check.
 sed "s#notes/gaps.md#notes/missing.md#" "$KIT_ORG" >"$KIT_ORG.nolist"
 printf 'Verdict: not ready\n\nRead. The gap of AB01 is open.\n' >"$F/rid"
