@@ -2,9 +2,12 @@
 # secret-scan.test.sh: secret-scan.sh against stand-ins for curl and gitleaks, written into a temporary folder. No
 # request leaves the machine and no real gitleaks runs; the real scan runs only in CI.
 # Usage: sh starter/tools/tests/secret-scan.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
-# Needs: jq, tar. Ends with "secret-scan: N cases as expected, M not". Exit 0 when every case went as expected.
+# Needs: jq, tar, git. Ends with "secret-scan: N cases as expected, M not". Exit 0 when every case went as expected.
 # shellcheck disable=SC2016  # the stand-ins hold their own $ in single quotes on purpose
 set -u
+# A CI run sets these for its own event; every case sets the ones it needs.
+unset GITHUB_EVENT_NAME GITHUB_EVENT_PATH GITHUB_BASE_REF GITHUB_REF GITHUB_SHA
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-secret-scan-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1
@@ -72,6 +75,52 @@ t "scan: an error exit with an empty report fails" 3 "failed" env STUB_REPORT="$
 printf '{"pull_request":{"base":{"sha":"%s"},"head":{"sha":"%s"}}}\n' aaaaaaa bbbbbbb >"$T/event.json"
 t "scan: the range comes from the pull request event" 0 "aaaaaaa..bbbbbbb" env GITHUB_EVENT_PATH="$T/event.json" STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh"
 t "scan: else from the base ref" 0 "origin/main..HEAD" env -u GITHUB_EVENT_PATH GITHUB_BASE_REF=main STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh"
+
+# ---------------------------------------------------------------- a push
+# A repository of three commits, the first one tagged in $T/tagged and no tag in $T/plain.
+git init -q "$T/plain" || exit 1
+for n in one two three; do
+  git -C "$T/plain" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "$n" || exit 1
+done
+first=$(git -C "$T/plain" rev-parse HEAD~2) || exit 1
+second=$(git -C "$T/plain" rev-parse HEAD~1) || exit 1
+third=$(git -C "$T/plain" rev-parse HEAD) || exit 1
+git clone -q "$T/plain" "$T/tagged" && git -C "$T/tagged" tag v1.0.0 "$first" || exit 1
+git clone -q --depth 1 "file://$T/plain" "$T/shallow" || exit 1
+zero=0000000000000000000000000000000000000000
+# push <repository> <ref> <sha> <before or -> [<name=value> ...]
+push() {
+  repo=$1; ref=$2; sha=$3; before=$4; shift 4
+  if [ "$before" = - ]; then printf '{"repository":{"default_branch":"main"}}\n' >"$T/push.json"
+  else printf '{"before":"%s","repository":{"default_branch":"main"}}\n' "$before" >"$T/push.json"; fi
+  : >"$STUB_DIR/gitleaks.calls"
+  (cd "$T/$repo" && env GITHUB_EVENT_NAME=push GITHUB_EVENT_PATH="$T/push.json" GITHUB_REF="$ref" GITHUB_SHA="$sha" \
+    STUB_REPORT="$T/clean.json" STUB_RC=0 "$@" sh "$tools/secret-scan.sh")
+}
+# scanned <name> <range>: gitleaks got exactly this range.
+scanned() { check "$1" grep -q -- "--log-opts=$2 --redact" "$STUB_DIR/gitleaks.calls"; }
+t "push: a previous tag is the base" 0 "no finding" push tagged refs/heads/main "$third" "$second"
+scanned "push: the range starts at the previous tag" "v1.0.0..$third"
+t "push: with no tag the base is before" 0 "no finding" push plain refs/heads/main "$third" "$second"
+scanned "push: the range starts at before" "$second..$third"
+t "push: with no tag and an all-zero before" 0 "no finding" push plain refs/heads/main "$third" "$zero"
+scanned "push: an all-zero before scans the whole history" "$third"
+t "push: with no tag and no before" 0 "no finding" push plain refs/heads/main "$third" -
+scanned "push: a missing before scans the whole history" "$third"
+t "push: a before that a forced push left behind" 0 "no finding" push plain refs/heads/main "$third" 1111111111111111111111111111111111111111
+scanned "push: an absent before scans the whole history" "$third"
+git -C "$T/tagged" tag v1.1.0 "$third" || exit 1
+t "push: a tag push" 0 "no finding" push tagged refs/tags/v1.1.0 "$third" "$zero"
+scanned "push: a tag push starts at the tag before it, not its own" "v1.0.0..$third"
+t "push: a malformed GITHUB_SHA is refused" 2 "not a commit sha" push plain refs/heads/main "--all" "$second"
+t "push: a short GITHUB_SHA is refused" 2 "not a commit sha" push plain refs/heads/main abc1234 "$second"
+t "push: a malformed before is refused" 2 "not a commit sha" push plain refs/heads/main "$third" "a..b"
+check "push: a refused sha never reaches gitleaks" [ ! -s "$STUB_DIR/gitleaks.calls" ]
+t "push: another branch has no range" 2 "no range" push plain refs/heads/topic "$third" "$second"
+t "push: a shallow checkout is refused" 3 "shallow" push shallow refs/heads/main "$third" "$second"
+t "push: a finding fails" 1 "generic-api-key" push tagged refs/heads/main "$third" "$second" STUB_REPORT="$T/found.json" STUB_RC=1
+present "push: the commit of the finding is printed" "commit 111111111111"
+absent "push: the secret is never printed" "$FAKE"
 
 echo "secret-scan: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
