@@ -1048,6 +1048,8 @@ jobs:
   the job red, which is safe: nothing passes unread. Raise the timeout for that run.
 - A merge commit is diffed against its first parent, so text added while resolving a merge is scanned too. An error
   from git, such as a range that does not resolve, fails the job.
+- Files that git treats as binary are read too, so a range with many images or archives takes longer (about three times
+  as long on a diff of 236 MB). Raise `timeout-minutes` for such a repository.
 - The run on the release head is the kind 7 secret-scan evidence: a squash merge makes a new commit, which the pull
   request's run never saw.
 - A finding fails the job. The log shows the rule, the file, the line and the commit of each finding, never the
@@ -1056,7 +1058,8 @@ jobs:
   finding on the default branch comes back on every push until a `v*` tag is past it or it is allowed by name.
 - A false find gets a `gitleaks:allow` comment on its line in the same commit. When that commit can no longer change, it
   gets its fingerprint (`<commit>:<file>:<rule>:<line>`) in `.gitleaksignore`, or a narrow entry in `.gitleaks.toml`.
-- A `.gitleaks.toml` replaces the default rules unless it extends them, so start it like this:
+- A `.gitleaks.toml` replaces the default rules unless it extends them, so start it like this. It is the only config file the
+  script reads: a `.gitleaks.json` is ignored, and so are `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML`.
 
   ```toml
   [extend]
@@ -1068,10 +1071,11 @@ jobs:
   ```
 
 - When the repository has a `.gitleaks.toml`, the script first runs gitleaks with it on three made-up samples (a GitHub
-  token, an AWS access key ID and a private key block) and exits 3 when one is not found, with the names of the rules.
-  It ignores `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML`. This check cannot see an allowlist for one path or value, nor
-  a rule that has no sample. When the range changes `.gitleaks.toml` or `.gitleaksignore`, the log has a line that says
-  so: read that change in the pull request.
+  token, an AWS access key ID and a private key block) and exits 3 when no rule finds one, with the names of the
+  default rules. A wider rule of your own may take the place of a default one in `disabledRules`. This check cannot see
+  an allowlist for a path, for a file type (`\.txt$` passes it and skips every text file) or for a value, nor a rule that
+  has no sample. When the range changes `.gitleaks.toml`, `.gitleaksignore` or the file that `path` under `[extend]`
+  names, the log has a line that says so: read that change in the pull request.
 - What it does not catch: a password or token with no known shape, such as a plain word, and secrets in history that
   is older than the scanned range. The scan runs only after the push, so the secret is already
   on GitHub when the job fails: rotate it.
