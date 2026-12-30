@@ -974,12 +974,15 @@ sh tools/check-lang.sh https://example.com [--old <path>]...
 
 ## Secret scan in CI
 
-`starter/tools/secret-scan.sh` scans the commits of a pull request for secrets with gitleaks 8.30.1. Copy it to
+`starter/tools/secret-scan.sh` scans the commits of a pull request or of a push for secrets with gitleaks 8.30.1. Copy it to
 `tools/secret-scan.sh` and paste this job into your workflow:
 
 ```yaml
 on:
   pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -993,19 +996,29 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Secret scan of the pull request's commits
+          fetch-tags: true
+      - name: Secret scan of the new commits
         run: sh tools/secret-scan.sh
 ```
 
 - It downloads the gitleaks release from GitHub with curl and refuses it unless its sha256 equals the one pinned in
   the script. It uses no third-party Action and no licence key, and sends nothing out.
-- It scans `<base sha>..<head sha>` of the pull request, so the checkout needs `fetch-depth: 0`. Locally:
-  `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch it scans from the push's
+  `before` to the pushed commit; when `before` is all zeros, missing or no longer in the checkout, from the newest `v*`
+  tag before the commit. On a tag push it starts at that earlier `v*` tag, else at `before`. Other tags do not count,
+  as their push starts no run. With neither, it scans the whole history of the commit. So the checkout needs
+  `fetch-depth: 0` and the tags. Locally: `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- The whole-history scan is bounded only by the job's `timeout-minutes`. On a big repository it can run out and turn
+  the job red, which is safe: nothing passes unread. Raise the timeout for that run.
+- A merge commit is diffed against its first parent, so text added while resolving a merge is scanned too. An error
+  from git, such as a range that does not resolve, fails the job.
+- The run on the release head is the kind 7 secret-scan evidence: a squash merge makes a new commit, which the pull
+  request's run never saw.
 - A finding fails the job. The log shows the rule, the file, the line and the commit of each finding, never the
   secret: gitleaks runs with `--redact` and the script prints only those fields.
 - A false find gets a `gitleaks:allow` comment on its line, or a path in a `.gitleaks.toml` allowlist.
 - What it does not catch: a password or token with no known shape, such as a plain word, and secrets in history that
-  is older than the pull request. The scan runs only after the push, so the secret is already
+  is older than the scanned range. The scan runs only after the push, so the secret is already
   on GitHub when the job fails: rotate it.
 - To move to a newer gitleaks, change the version and both checksums in the script, taken from the release's own
   `gitleaks_<version>_checksums.txt`.
