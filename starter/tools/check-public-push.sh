@@ -30,9 +30,10 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 [ $# = 1 ] && [ "${1#-}" = "$1" ] || { echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2; }
 range=$1
-# gq: git with file names printed as they are (core.quotePath off), so a name such as café.md is found by its lookups.
+# gq: git with file names printed as they are (core.quotePath off), so a name such as café.md is found by its lookups,
+# and every path taken literally (GIT_LITERAL_PATHSPECS), so a file named like a pathspec magic cannot hide itself.
 # A name git still quotes (a tab, a line break or a double quote in it) is refused below.
-gq() { git -c core.quotePath=false "$@"; }
+gq() { GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false "$@"; }
 case $range in *...*|..*|*..) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; *..*) ;; *) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; esac
 base=${range%%..*}; head=${range#*..}
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-pushcheck.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
