@@ -36,6 +36,7 @@ cat >"$KIT_ORG" <<EOF
 | \`products.app.list\` | personal/alpha/planned-work/index.md |
 | \`products.app.prefix\` | XY |
 | \`products.app.public_ids\` | no |
+| \`products.tok.prefix\` | DBA, EB |
 | \`private.word.1\` | Fabrikam |
 | \`private.allow_path.1\` | \`demo/app:docs/compare.*.md \\bfabrikam\\b\` |
 | \`private.repo.1\` | demo/secret |
@@ -114,7 +115,7 @@ t "install: a private origin with a public second remote gets the hook" 0 "the r
 # ---- check-public-push.sh: the commits of a branch, against the organization file and the private trees.
 commit() { git checkout -q -B "$1" main; shift; while [ $# -gt 1 ]; do mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; git add "$1"; shift 2; done; git commit -qm "${1:-docs: add}"; }
 C="$tools/check-public-push.sh"
-echo '{"truncated": false, "tree": [{"path": "src/inner.go", "type": "blob", "sha": "1111111111111111111111111111111111111111"}, {"path": "lib/kept.txt", "type": "blob", "sha": "'"$(printf 'private body\n' | git hash-object --stdin)"'"}, {"path": "README.md", "type": "blob", "sha": "2222222222222222222222222222222222222222"}]}' >"$S/trees/demo/secret"
+echo '{"truncated": false, "tree": [{"path": "src/inner.go", "type": "blob", "sha": "1111111111111111111111111111111111111111"}, {"path": "lib/kept.txt", "type": "blob", "sha": "'"$(printf 'private body\n' | git hash-object --stdin)"'"}, {"path": "README.md", "type": "blob", "sha": "2222222222222222222222222222222222222222"}, {"path": "AGENTS.md", "type": "blob", "sha": "3333333333333333333333333333333333333333"}, {"path": "CLAUDE.md", "type": "blob", "sha": "'"$(printf 'private agent text\n' | git hash-object --stdin)"'"}]}' >"$S/trees/demo/secret"
 commit t/clean docs/guide.md "plain words; the folder raw-archive/ stays ignored" README.md "readme" "docs: add a guide"
 t "content: clean commits pass, the bare raw-archive/ folder name included" 0 - sh "$C" main..HEAD
 commit t/path src/inner.go "package inner" "docs: add inner"
@@ -203,7 +204,7 @@ cp "$S/trees/demo/secret.full" "${S:?}/trees/demo/secret"
 git checkout -q main
 
 # SVG path data looks like a row ID (a command letter and digits): .svg files and d="..." values are left out of the row-ID scan only.
-commit t/svg site/icon.svg "$(printf '<path d="M0 0\n  XY12 5 6 7"/>')" "docs: add an icon"
+commit t/svg site/icon.svg '<path d="m 0 0 XY12 5 6 7"/>' "docs: add an icon"
 t "svg: path data in an .svg file passes the row-ID scan" 0 - sh "$C" main..HEAD
 commit t/svghtml site/page.html '<p>x</p><svg><path class="i" d="M0 0 XY12 5 6 7"/></svg>' "docs: add a page"
 t "svg: inlined path data in a d attribute passes the row-ID scan" 0 - sh "$C" main..HEAD
@@ -241,10 +242,51 @@ echo "and XY8" >>docs/pm.md; git commit -qam "docs: extend pm"
 t "base: a new unpushed commit with a row ID is still refused" 1 "row ID in an added line of docs/pm.md" sh "$C" origin/t/pm..HEAD --branch t/pm
 pub "$main"
 
+# Hex colours are never row IDs, also where a prefix is made of hex letters.
+commit t/hex site/tokens.css ':root { --a: #DBA582; --b: #EB6834; --c: #dba582; --d: #EB12; }' "docs: add tokens"
+t "hex: colours in upper and lower case pass the row-ID scan" 0 - sh "$C" main..HEAD
+commit t/hexid docs/h.md "see DBA582 and EB6834" "docs: add h"
+t "hex: the same tokens without # are refused" 1 "row ID in an added line of docs/h.md" sh "$C" main..HEAD
+commit t/hexlong docs/h2.md "see #EB6834a" "docs: add h2"
+t "hex: a token of other length after # is still read" 1 "row ID in an added line of docs/h2.md" sh "$C" main..HEAD
+# The default branch is what origin says, not the local origin/HEAD.
+commit t/dev docs/dev.md "see XY1" "docs: add dev"
+git update-ref refs/remotes/origin/dev HEAD; git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev
+t "default: an origin/HEAD that points to another branch is not taken as the default branch" 1 "row ID in an added line of docs/dev.md" sh "$C" main..HEAD
+git symbolic-ref --delete refs/remotes/origin/HEAD; git update-ref -d refs/remotes/origin/dev
+# d="..." is blanked in markup files only; an .svg file is scanned outside its path data.
+commit t/dmd docs/d.md 'an attribute d="m 0 XY12" in prose' "docs: add d"
+t "markup: a d attribute in a file that is not markup is scanned" 1 "row ID in an added line of docs/d.md" sh "$C" main..HEAD
+commit t/svgid site/note.svg "$(printf '<path d="m 0 0 XY12 5"/>\n<!-- see XY12 -->')" "docs: add an icon"
+t "markup: a row ID outside the path data of an .svg file is refused" 1 "row ID in an added line of site/note.svg" sh "$C" main..HEAD
+commit t/dopen site/open.svg "$(printf '<path d="m 0 0 5\n<!-- see XY12 -->')" "docs: add an icon"
+t "markup: an unclosed d value is blanked to the end of its line only" 1 "row ID in an added line of site/open.svg" sh "$C" main..HEAD
+commit t/dother site/data.xml '<item d="XY12"/>' "docs: add data"
+t "markup: a d attribute of an element that is not a path is scanned" 1 "row ID in an added line of site/data.xml" sh "$C" main..HEAD
+commit t/hexjson site/tokens.json '{ "accent": "#DBA582", "edge": "#EB6834" }' "docs: add tokens"
+t "hex: a colour in a .json token file passes" 0 - sh "$C" main..HEAD
+commit t/hexmsg docs/hm.md "plain" "docs: fix #EB12"
+t "hex: a hex-only prefix ID after # in a commit message is refused" 1 "row ID in a commit message" sh "$C" main..HEAD
+commit t/hexmd docs/hx.md "see #EB12" "docs: add hx"
+t "hex: a hex-only prefix ID after # in a text file is refused" 1 "row ID in an added line of docs/hx.md" sh "$C" main..HEAD
+# Commit messages are saved by their full hash.
+commit t/msgword docs/m.md "plain" "docs: for Fabrikam"
+t "messages: a hit in a commit message names the full hash" 1 "commit-$(git rev-parse HEAD)" sh "$C" main..HEAD
+# Agent and policy files are compared by content only.
+commit t/agents AGENTS.md "how agents work here" "docs: add agent notes"
+t "foreign: an AGENTS.md whose path a private repository has passes" 0 - sh "$C" main..HEAD
+commit t/claude CLAUDE.md "private agent text" "docs: add agent notes"
+t "foreign: a CLAUDE.md whose content is a private file is refused" 1 "its content is a file of the private repository demo/secret" sh "$C" main..HEAD
+git checkout -q main
+t "header: says what only the private-text check catches" 0 "caught only by the private-text check" grep -A 1 "already has is" "$C"
+
 # ---- ship.sh runs the content check before its push.
 git checkout -q t/hash
 printf 'docs: add a copy\n\nRow: none, a test of the guard\n' >"$F/text"
 t "ship: a foreign file stops ship.sh before its push" 1 "its content is a file of the private repository" sh "$tools/ship.sh" "docs: add a copy" "$F/text" --dry-run
+printf 'docs: add a copy\n\nFixes #EB12 colours.\nRow: none, a test of the guard\n' >"$F/text2"
+git checkout -q t/clean
+t "ship: a hex-only prefix ID after # in the PR text is refused" 1 "row ID" sh "$tools/ship.sh" "docs: add a copy" "$F/text2" --dry-run
 git checkout -q -B archive/old main; echo z >z.txt; git add z.txt; git commit -qm "docs: old work"
 t "ship: an archive branch is refused in a public repository" 1 "archive name" sh "$tools/ship.sh" "docs: old work" "$F/text" --dry-run
 git checkout -q main

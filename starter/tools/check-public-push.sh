@@ -3,7 +3,8 @@
 # before its push when the repository is public. It reads what the branch adds, commit by commit.
 # Usage: sh check-public-push.sh <base>..<head> [--branch <name>]   (for example origin/main..HEAD --branch feat/x)
 #   Published already, so never scanned: the commits reachable from <base>, from the default branch of origin
-#   (origin/HEAD, else asked with git ls-remote; not found: refused) and, with --branch, from origin/<name>, the remote
+#   (asked with git ls-remote --symref, else GitHub's defaultBranchRef with gh, else the local origin/HEAD when it
+#   points under refs/remotes/origin/; not found: refused) and, with --branch, from origin/<name>, the remote
 #   copy of the branch being pushed, when it exists. Every other commit of <head> is scanned, one by one: a private
 #   word that one unpushed commit adds and a later one removes is still refused.
 #   The line base is always the default branch D and the merge base of <head> and D: a line or a blob that is also
@@ -17,9 +18,11 @@
 #     Not scanned for row IDs: vendored third-party files, that is a path under a folder vendor/ or third_party/, a
 #     name ending .min.js or .min.css, or a file the .gitattributes of the merge base marks linguist-vendored or
 #     linguist-generated (for example "site/lib/** linguist-vendored"; a mark the branch adds itself counts from the
-#     next branch on), and an .svg file (its path data, a command letter and digits, looks like an ID). In every other file the
-#     value of a d="..." or d='...' attribute (inlined SVG path data) is left out of this scan. The other checks
-#     still read them;
+#     next branch on). In a markup file (.html, .htm, .svg, .xml, .jsx, .tsx, .vue) the value of a d="..." or d='...'
+#     attribute of a <path or <glyph element (path data, a command letter and digits, looks like an ID) is left out of
+#     this scan, to the end of its line at most; the rest of the file is scanned. In an added line of a .css, .scss,
+#     .less, .json, .html, .htm, .svg, .xml, .jsx, .tsx, .vue, .js or .ts file a hex colour (#DBA582) is no ID unless
+#     the list of planned work holds it. Commit messages get neither rule. The other checks still read all of it;
 #   - private text: check-private.sh on the commit messages and on the added lines (private.word, private.client and
 #     private.competitor rows, tokens, home paths, addresses); the added lines of a file are passed with its repository
 #     path (--file-as), so a private.allow_path row allows its names there as in the tracked file;
@@ -28,13 +31,15 @@
 #     Each private tree is read once per run, with gh; a failed read is made again, three reads in all,
 #     KIT_READ_WAIT seconds apart (default 5). An empty repository (HTTP 409) is an empty tree. A tree that still
 #     cannot be read, or that GitHub cuts short (truncated), refuses: the check fails closed. Common files every repository has (README, LICENSE, CHANGELOG,
-#     .gitignore, go.mod, package.json, index.md, anything under .github/, and the empty file) are not compared. A
+#     .gitignore, go.mod, package.json, index.md, anything under .github/, and the empty file) are not compared.
+#     AGENTS.md, CLAUDE.md, CONTRIBUTING.md, SECURITY.md and CODE_OF_CONDUCT.md are compared by content only. A
 #     match by path alone counts only for a path that is on neither the line base nor D (a file the public
 #     repository has already, such as a lock file, passes); it passes with KIT_FOREIGN_OK=<reason>, printed. A match
 #     by content never passes.
 #     No private.repo row: said on standard error, and that one check is skipped.
 # What it cannot see: other branches of the private repositories, a file that was changed before it was copied, and
-# private facts that hold no word, path or ID it knows.
+# private facts that hold no word, path or ID it knows. An edited copy of a private file placed at a path the public
+# base already has is caught only by the private-text check.
 # Reads only. Needs: git, gh, awk, grep. Exit: 0 clean, 1 refused or a read failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -52,10 +57,20 @@ base=${range%%..*}; head=${range#*..}
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-pushcheck.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 gq rev-parse -q --verify "$base^{commit}" >/dev/null || die "no commit $base"
 gq rev-parse -q --verify "$head^{commit}" >/dev/null || die "no commit $head"
-# D: the default branch of origin.
-D=$(gq symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) ||
-  D=$(gq ls-remote --symref origin HEAD 2>/dev/null | awk '$1 == "ref:" && $3 == "HEAD" { sub(/^refs\/heads\//, "origin/", $2); print $2; exit }') || D=
-if [ -z "$D" ] || ! gq rev-parse -q --verify "$D^{commit}" >/dev/null; then die "cannot tell the default branch of origin (origin/HEAD): run git remote set-head origin --auto"; fi
+# D: the default branch of origin, as origin itself says (git ls-remote --symref), else as GitHub says
+# (defaultBranchRef), else the local origin/HEAD, which can point to any branch (set by hand, or a local branch of
+# that name) and is taken only when it is a ref under refs/remotes/origin/.
+D=$(gq ls-remote --symref origin HEAD 2>/dev/null | awk '$1 == "ref:" && $3 == "HEAD" && $2 ~ /^refs\/heads\/./ { sub(/^refs\/heads\//, "origin/", $2); print $2; exit }') || D=
+if [ -z "$D" ]; then
+  r=$(origin_repo); [ -z "$r" ] || D=$(kit_gh repo view "$r" --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null) || D=
+  [ -z "$D" ] || D=origin/$D
+fi
+if [ -z "$D" ]; then
+  D=$(gq symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null) || D=
+  case $D in refs/remotes/origin/?*) D=origin/${D#refs/remotes/origin/} ;; *) D= ;; esac
+fi
+if [ -z "$D" ] || ! gq rev-parse -q --verify "refs/remotes/$D^{commit}" >/dev/null; then die "cannot tell the default branch of origin ($D): run git fetch origin"; fi
+D=refs/remotes/$D
 set -- "$base" "$D"
 if [ -n "$branch" ] && gq rev-parse -q --verify "refs/remotes/origin/$branch^{commit}" >/dev/null; then set -- "$@" "refs/remotes/origin/$branch"; fi
 gq rev-list "$head" --not "$@" >"$T/commits" || die "cannot read the commits of $range"
@@ -74,10 +89,34 @@ hit() { echo "$kit_name: $*" >&2; hits=$((hits + 1)); }
 # with only its new lines kept (the rest blank, so line numbers hold) for check-private.sh.
 mkdir "$T/msgs"; : >"$T/msg"
 while IFS= read -r c; do
-  gq log -1 --format=%B "$c" >"$T/msgs/commit-$(printf %s "$c" | cut -c1-8)"; cat "$T/msgs/commit-$(printf %s "$c" | cut -c1-8)" >>"$T/msg"
+  gq log -1 --format=%B "$c" >"$T/msgs/commit-$c"; cat "$T/msgs/commit-$c" >>"$T/msg"
 done <"$T/commits"
 empty_tree=$(gq hash-object -t tree /dev/null)
-: >"$T/blobs"; : >"$T/added"; : >"$T/files"; i=0
+# blank_d: standard input with the value of each d="..." or d='...' attribute of a <path or <glyph element emptied.
+# A value that is not closed on its line is emptied to the end of that line only; the line count stays the same.
+blank_d() {
+  awk 'function bl(s,   o, m, i, q, e) { o = ""
+      while (match(s, /(^|[[:space:]])d=("[^"]*("|$)|\047[^\047]*(\047|$))/)) { m = substr(s, RSTART, RLENGTH); i = index(m, "d=")
+        q = substr(m, i + 2, 1); e = (length(m) > i + 2 && substr(m, length(m)) == q) ? q : ""
+        o = o substr(s, 1, RSTART - 1) substr(m, 1, i + 2) e; s = substr(s, RSTART + RLENGTH) }
+      return o s }
+    { l = $0; o = ""
+      while (match(l, /<(path|glyph)[[:space:]][^>]*/)) { a = RSTART; n = RLENGTH; o = o substr(l, 1, a - 1) bl(substr(l, a, n)); l = substr(l, a + n) }
+      print o l }'
+}
+# unhex: standard input with each hex colour ("#" and 3, 4, 6 or 8 hex digits, a whole word) cut down to its "#",
+# unless the token without "#" is an ID of the list of planned work ($T/listids). Used only on added lines of style,
+# markup, data and token files, never on messages, titles, bodies or Row: lines.
+unhex() {
+  awk 'FILENAME == ARGV[1] { id[$0] = 1; next }
+    { l = $0; o = ""
+      while (match(l, /#[0-9A-Fa-f]+/)) { m = substr(l, RSTART, RLENGTH); k = RLENGTH - 1
+        if ((k == 3 || k == 4 || k == 6 || k == 8) && substr(l, RSTART + RLENGTH, 1) !~ /[A-Za-z0-9_]/ && !(substr(m, 2) in id)) m = "#"
+        o = o substr(l, 1, RSTART - 1) m; l = substr(l, RSTART + RLENGTH) }
+      print o l }' "$T/listids" -
+}
+rows 2>/dev/null | cut -f1 | sed '/^$/d' >"$T/listids" || : >"$T/listids"
+: >"$T/blobs"; : >"$T/added"; : >"$T/idsrc"; : >"$T/files"; i=0
 while IFS= read -r c; do
   par=$(gq rev-parse -q --verify "$c^1" 2>/dev/null) || par=$empty_tree
   gq diff --raw --no-renames --no-abbrev "$par" "$c" |
@@ -98,6 +137,16 @@ while IFS= read -r c; do
     awk -F'\t' 'FILENAME == ARGV[1] { o[$0] = 1; next } { t = substr($0, length($1) + 2); if (!(t in o)) print }' "$T/old" "$T/d" >"$T/keep"
     [ -s "$T/keep" ] || continue
     awk -F'\t' -v p="$p" '{ print p "\t" substr($0, length($1) + 2) }' "$T/keep" >>"$T/added"
+    # The text the row-ID scan reads: the new lines, with path data blanked in markup files (blank_d) and hex colours
+    # left out in style, markup, data and token files (unhex).
+    case $p in
+      *.html|*.htm|*.svg|*.xml|*.jsx|*.tsx|*.vue) gq cat-file blob "$sha" | blank_d >"$T/idf" ;;
+      *) gq cat-file blob "$sha" >"$T/idf" ;;
+    esac
+    case $p in
+      *.css|*.scss|*.less|*.json|*.html|*.htm|*.svg|*.xml|*.jsx|*.tsx|*.vue|*.js|*.ts) unhex <"$T/idf" >"$T/idf2"; mv "$T/idf2" "$T/idf" ;;
+    esac
+    awk -F'\t' -v p="$p" 'FILENAME == ARGV[1] { k[$1] = 1; next } FNR in k { print p "\t" $0 }' "$T/keep" "$T/idf" >>"$T/idsrc"
     gq cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"
     printf '%s\t%s\n' "$p" "$f" >>"$T/files"
   done <"$T/cb"
@@ -139,11 +188,11 @@ if ! ids_public; then
   cut -f1 "$T/added" | sort -u >"$T/apaths"
   : >"$T/vendored"
   while IFS= read -r p; do
-    case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css|*.svg) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
+    case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
     gq check-attr --source="$mb" linguist-vendored linguist-generated -- "$p" | grep -qE ': (set|true)$' && printf '%s\n' "$p" >>"$T/vendored"
   done <"$T/apaths"
-  awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/added" >"$T/idadded"
-  cut -f2 "$T/idadded" | sed -E "s/(^|[[:space:]])d=\"[^\"]*\"/\\1d=\"\"/g; s/(^|[[:space:]])d='[^']*'/\\1d=''/g" >"$T/idtext"
+  awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/idsrc" >"$T/idadded"
+  cut -f2- "$T/idadded" >"$T/idtext"
   l=$(id_lines "$T/idtext") || exit 1
   for n in $(printf '%s' "$l" | tr ',' ' '); do hit "row ID in an added line of $(awk -F'\t' -v n="$n" 'NR == n { print $1 }' "$T/idadded")"; done
 fi
@@ -155,7 +204,9 @@ while IFS="$tab" read -r p f; do set -- "$@" --file-as "$p" "$f"; done <"$T/file
 sh "$kit_dir/check-private.sh" --no-files "$@" >&2 || hit "private text: see the lines above"
 
 # Foreign files.
-common='(^|/)(README|LICENSE|LICENCE|COPYING|CHANGELOG|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT|NOTICE|AUTHORS)(\.[A-Za-z]+)?$|(^|/)\.(gitignore|gitattributes|editorconfig|gitkeep|keep)$|(^|/)(go\.mod|go\.sum|package\.json|package-lock\.json|Makefile|Dockerfile|index\.md)$|^\.github/'
+common='(^|/)(README|LICENSE|LICENCE|COPYING|CHANGELOG|NOTICE|AUTHORS)(\.[A-Za-z]+)?$|(^|/)\.(gitignore|gitattributes|editorconfig|gitkeep|keep)$|(^|/)(go\.mod|go\.sum|package\.json|package-lock\.json|Makefile|Dockerfile|index\.md)$|^\.github/'
+# Files of agent and policy text many repositories have: a path match there is no finding, a content match is.
+pathonly='(^|/)(AGENTS|CLAUDE|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)\.md$'
 empty=e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 own=$(origin_repo | tr '[:upper:]' '[:lower:]')
 org_all | awk -F'\t' '$1 ~ /^private\.repo\./ && $2 != "" { print $2 }' >"$T/private"
@@ -184,8 +235,8 @@ else
       hit "cannot read the files of the private repository $pr ($(head -1 "$T/err")): refused, the check fails closed"; continue
     fi
     [ "$(head -1 "$T/tree.$i")" = false ] || { hit "GitHub cut the file list of $pr short (or gave none): refused, the check fails closed"; continue; }
-    awk -F'\t' -v r="$pr" -v ok="${KIT_FOREIGN_OK:-}" 'FILENAME == ARGV[1] { b[$0] = 1; next } FILENAME == ARGV[2] { if (FNR > 1) { h[$1] = 1; p[$2] = 1 }; next }
-      $1 in h { print "C\t" $2 "\t" r; next } ($2 in p) && !($2 in b) { print (ok == "" ? "P" : "O") "\t" $2 "\t" r }' "$T/onbase" "$T/tree.$i" "$T/mine" >>"$T/foreign"
+    awk -F'\t' -v r="$pr" -v ok="${KIT_FOREIGN_OK:-}" -v po="$pathonly" 'FILENAME == ARGV[1] { b[$0] = 1; next } FILENAME == ARGV[2] { if (FNR > 1) { h[$1] = 1; p[$2] = 1 }; next }
+      $1 in h { print "C\t" $2 "\t" r; next } ($2 in p) && !($2 in b) && $2 !~ po { print (ok == "" ? "P" : "O") "\t" $2 "\t" r }' "$T/onbase" "$T/tree.$i" "$T/mine" >>"$T/foreign"
   done <"$T/private"
   if [ -s "$T/foreign" ]; then
     while IFS="$tab" read -r k p r; do
