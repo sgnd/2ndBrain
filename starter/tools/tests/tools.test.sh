@@ -682,7 +682,7 @@ t "land: a red main after the merge is reported and exits 1" 1 "RED" sh "$tools/
 fx land7
 mkpr feat/l7 "docs: add l7" "Row: AB01"; L=$PR; LH=$H; mark
 echo "CI:in_progress:" >"$STUB_DIR/main-run"
-t "land: a main run that never finishes is not called green" 1 "NO FINISHED RUN" sh "$tools/land.sh" "$L" "$LH"
+t "land: a main run that never finishes is not called green" 1 "NO FINISHED RUN" sh "$tools/land.sh" "$L" "$LH" --wait-main
 fx land8
 mkpr feat/l8 "docs: add l8" "Row: AB01"; L=$PR; LH=$H; mark
 t "land: --no-main-run skips the read of main" 0 "main: not read" sh "$tools/land.sh" "$L" "$LH" --no-main-run
@@ -1623,6 +1623,8 @@ t "ship: a pull request and a ship record that time out after they were written 
 t "ship: one pull request" 0 "1" sh -c "ls -d '$STUB_DIR'/pr/* | grep -c ."
 t "ship: one ship record" 0 "1" sh -c "grep -c 'kit-ship: head=' '$STUB_DIR/pr/$PR/comments'"
 W1=$PR; W1H=$H; mark
+# A row links the issue: land.sh exits 3 for a closed issue that no row links.
+printf '| %s09 | w one. Issue: https://github.com/demo/app/issues/%s | P1 | S | x | none | none | Open (2026-12-01) |\n' AB "$i1" >>"$F/notes/gaps.md"
 git checkout -q -b feat/w2 origin/main; echo w2 >w2.txt; git add w2.txt; git commit -q -m "docs: add w2"; printf 'Row: AB02\n' >"$F/body-w2"
 : >"$STUB_DIR/write-fails/pr-comment"
 t "ship: a ship record that fails every time names the way to finish" 1 "its ship record could not be posted (three tries, each read back): run ship.sh again on feat/w2" sh "$tools/ship.sh" "docs: add w2" "$F/body-w2"

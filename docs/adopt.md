@@ -123,7 +123,10 @@ You run the tools by path, from inside your product repository. The kit is never
    Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. The title and text of the pull request and its reviews are public too, so `ship.sh` then refuses a row ID anywhere in the title, the text or a commit message of the branch, a `Row:` line included, and `post-review.sh` one anywhere in the review; each refusal names the line, not the ID. An ID of any product in the organization file counts, not only this one's. An ID there is a whole word: a prefix of one to three letters (of any `products.<key>.prefix` or of an ID in the list), digits, and at most one lowercase letter (`ABC1` and `CAB1` are other words). The words of `id_words` in `lib.sh`, such as `MD5`, `P1`, `K8s` or a paper size such as `A4`, pass unless the list holds that ID. The check stops when the list cannot be read, or when neither the prefix nor the list names a prefix. Write `Row: none, the public issue names the work` and `Closes #<n>`, name the work in words, and `land.sh` marks the row that links that issue. Things to know:
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
-     `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
+     `land.sh` finds no run after `KIT_MAIN_TRIES` reads (default 4) of `KIT_WAIT` seconds and exits 1. Runs that are
+     still running after those reads are named ("main: still running") and do not change the exit: read them before
+     the next merge, or use `--wait-main`, which waits up to `KIT_TRIES` reads and exits 1 when they do not finish. A
+     job that is not required and got no runner is named, and does not make the default branch red.
    - Every check on the head decides a merge, required or not: a check that failed, was cancelled, timed out, needs
      action, failed to start or ended in an error holds it, and one that still runs is waited for. The required
      checks must also be there and pass: those GitHub names for the default branch, in its rules (rulesets) and in
@@ -736,7 +739,10 @@ Do not merge the old pull request by hand to get past `land.sh`: the plan would 
 ## No CI: the local gate
 
 A repository without CI has no check that can be green, so `land.sh` refuses it with "no checks". Set
-`products.<name>.ci` to `none` in your organization file, and the gate moves into the review:
+`products.<name>.ci` to `none` in your organization file, and the gate moves into the review. The setting is for a
+repository without code: a pull request that changes a source or build file is refused, so the pull request that brings
+the first code brings its CI workflow and removes the setting. `products.<name>.code_paths` (a `grep -E` pattern,
+letter case ignored) says what counts as code.
 
 - Every change needs a `Verdict: ready` review on its head, whatever `require_review` says.
 - That review holds a line of its own, in this form, naming the commands run on exactly that head:

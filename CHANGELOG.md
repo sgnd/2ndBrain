@@ -22,6 +22,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
+- `land.sh` ends soon after the merge: it reads the runs of the default branch `KIT_MAIN_TRIES` times (default 4) and says which still run; `--wait-main` waits for them as before.
+- `land.sh` no longer calls the default branch red when the only jobs that are not green are not required and got no runner; it names them.
+- With `products.<name>.ci` `none`, `land.sh` refuses a pull request that changes code (`products.<name>.code_paths`): the first code comes with its CI.
+- `land.sh` also marks the rows of an issue in another repository of the list, and says (exit 3) when it closed an issue that no row links.
 - `privacy-sweep.sh` reads the `private.client` and `private.competitor` rows as well as `private.word`, and matches them with case ignored, as `check-private.sh` does. Before, it read `private.word` rows only and matched with case, so a client name in other letters was missed. A test in `sweep.test.sh`.
 - The example organization file said private words are matched with case; `check-private.sh` ignores case, and the file now says so.
 - The refusal of `land.sh` and `merge-when-green.sh` for a pull request whose base is not the default branch now says how to go on: land the lower one of the stack first (`land-stack.sh <lower> <upper>`), or, when it has landed, move the base (`gh pr edit <n> -R <repo> --base <default>`), merge `origin/<default>` into the branch, run `ship.sh` again, get a verdict on the new head, then `land.sh`. A test in `batch.test.sh`.

@@ -4,7 +4,8 @@
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
 # KIT_WAIT (seconds between two reads of a check, or of a release a workflow writes, default 30), KIT_TRIES (reads
-# before giving up, default 120), KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
+# before giving up, default 120), KIT_MAIN_TRIES (reads of the runs of main after a merge of land.sh, default 4),
+# KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
 # read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
