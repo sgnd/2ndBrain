@@ -908,7 +908,8 @@ one page per address. `starter/tools/check-lang.sh` reads a site and says where 
   links `hreflang` `en`, `id` and `x-default`, with `x-default` on `/`.
 - The root `/` is only a picker: 307 to `/en` or `/id`, with `Cache-Control: private, no-store`, and it follows the
   cookie `lang`.
-- An old English address without a prefix answers 308 to `/en/<same path>`.
+- An old English address without a prefix answers 308 to `/en/<same path>`. A 308 to another page or anchor under
+  `/en`, or to an outside https address such as a docs site, is a note; a 200 or a 307 is a fault.
 - `/en` and `/id` send no `Set-Cookie`. The page script sets the cookie `lang` through `languageCookie(lang)`.
 
 ```sh
