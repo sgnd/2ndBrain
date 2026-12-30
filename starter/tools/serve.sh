@@ -7,16 +7,20 @@
 #   sh serve.sh status <scratch dir>
 #   sh serve.sh run <scratch dir> <port> <check path> [--expect <text>] [--timeout <s>] -- <server command...> --client <client command...>
 #   <scratch dir> is a folder of the caller's own (mktemp -d); it holds server.pid (the process group), server.id (the
-#   start time and command of the group's first process), server.port and server.log (what the server prints). <port>
+#   moment start ran, in epoch seconds, and the start time of the group's first process), server.port and server.log (what the server prints). <port>
 #   must be free: a port that answers already is refused.
 #   start  runs the command in a process group of its own (setsid, else perl's setsid, else set -m), then waits up to
 #          --timeout seconds (1 to 600, default 60) until the port answers: with --check <path> (starting with "/") an HTTP 200
 #          on that path, else a TCP connect. --expect <text> must then be in the body of that answer: it proves the
 #          server serves the build just made (it needs --check; "/" when not given). A server that never answers, or
 #          answers without the text, is stopped and its last log lines are shown.
-#   stop   checks that the group's first process still has the start time and command in server.id; when it does not
-#          (it ended, or its number now belongs to another process) it refuses, removes the stale files and says so.
-#          Then it sends TERM to the whole group, waits up to SERVE_STOP_WAIT seconds (0 to 600, default 5), sends KILL
+#   stop   checks the group against server.id first. While the group's first process runs, its start time must be
+#          the one recorded; when it is not, the number belongs to another process now: stop refuses, removes the
+#          stale files and says so. When the first process has ended (a wrapper that starts the server and exits) but
+#          the group still has members, the group is still this one, as its number cannot be reused while a member
+#          lives; each member must have started at or after the moment start ran (to the second), or stop keeps the
+#          files, lists the members and stops nothing. Only start times are compared, so a server that renames its
+#          title is still known. Then it sends TERM to the whole group, waits up to SERVE_STOP_WAIT seconds (0 to 600, default 5), sends KILL
 #          to what is left and removes the files. It stops only the group this tool recorded, never a process found by
 #          name. A child that calls setsid itself leaves the group and escapes stop; the warning below shows it when it
 #          listens.
@@ -51,11 +55,36 @@ check_port() {
   [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || die "the port '$1' is out of range"
 }
 
-# ident <pid>: the start time and command of a process, or nothing when it does not run.
-ident() { ps -o lstart= -p "$1" 2>/dev/null && ps -o command= -p "$1" 2>/dev/null; }
-record_id() { ident "$2" >"$1/server.id"; }
-# ours <scratch> <pid>: the process still has the start time and command recorded in server.id.
-ours() { now=$(ident "$2"); [ -n "$now" ] && [ -f "$1/server.id" ] && [ "$now" = "$(cat "$1/server.id")" ]; }
+# lstart <pid>: the start time of a process as ps prints it, or nothing when it does not run.
+lstart() { ps -o lstart= -p "$1" 2>/dev/null; }
+# started <pid>: the start of a process in epoch seconds, from its elapsed time ([[dd-]hh:]mm:ss).
+started() {
+  e=$(ps -o etime= -p "$1" 2>/dev/null | tr -d ' ')
+  [ -n "$e" ] || return 1
+  echo "$e" | awk -v now="$(date +%s)" '{ d = 0; t = $0; if (index(t, "-")) { split(t, a, "-"); d = a[1]; t = a[2] }
+    n = split(t, b, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + b[i]; print now - (d * 86400 + s) }'
+}
+# record_id <scratch> <since> <pid>: the moment start ran, then the first process's start time when it still runs.
+record_id() { { echo "$2"; lstart "$3"; } >"$1/server.id"; }
+members() { ps -A -o pid=,pgid= 2>/dev/null | awk -v g="$1" '$2 == g { print $1 }'; }
+# ours <scratch> <pgid>: 0 the recorded group, 1 the number belongs to another process, 3 the group has ended,
+# 2 members are left that started before the record, so it cannot be shown to be ours (they are printed).
+ours() {
+  [ -f "$1/server.id" ] || return 1
+  since=$(sed -n 1p "$1/server.id"); was=$(sed -n 2p "$1/server.id")
+  case $since in ''|*[!0-9]*) return 1 ;; esac
+  cur=$(lstart "$2")
+  if [ -n "$cur" ]; then
+    if [ -n "$was" ]; then [ "$cur" = "$was" ] && return 0; return 1; fi
+    st=$(started "$2") && [ "$st" -ge $((since - 1)) ] && return 0; return 1
+  fi
+  m=$(members "$2"); [ -n "$m" ] || return 3
+  old=
+  for p in $m; do st=$(started "$p") || continue; [ "$st" -ge $((since - 1)) ] || old="$old $p"; done
+  [ -z "$old" ] && return 0
+  for p in $old; do echo "    $p: $(ps -o lstart=,command= -p "$p" 2>/dev/null)"; done
+  return 2
+}
 forget() { rm -f "$1/server.pid" "$1/server.id"; }
 
 # read_pid <scratch>: prints the recorded group, or nothing.
@@ -72,11 +101,16 @@ do_stop() {
   sc=$1; pg=$(read_pid "$sc") || exit 1
   if [ -z "$pg" ]; then echo "serve.sh: no server recorded in $sc"; return 0; fi
   if [ "${2:-}" != trusted ]; then
-    if ! ours "$sc" "$pg"; then
-      forget "$sc"
-      echo "serve.sh: refused: process $pg is not the server this tool started (it ended, or the number is in use again); removed the stale files and stopped nothing" >&2
-      return 1
-    fi
+    left=$(ours "$sc" "$pg"); why=$?
+    case $why in
+      0) ;;
+      3) forget "$sc"; echo "serve.sh: group $pg had already ended"; return 0 ;;
+      2) echo "serve.sh: refused: group $pg has members that started before this server, so they are not shown to be its own; kept the files and stopped nothing:" >&2
+         printf '%s\n' "$left" >&2; return 1 ;;
+      *) forget "$sc"
+         echo "serve.sh: refused: process $pg is not the server this tool started (its number is in use again); removed the stale files and stopped nothing" >&2
+         return 1 ;;
+    esac
   fi
   # A process that has not made its group yet is stopped on its own first.
   if ! group_alive "$pg" && kill -0 "$pg" 2>/dev/null; then kill -TERM "$pg" 2>/dev/null; sleep 0.2; fi
@@ -116,10 +150,13 @@ do_start() {
   sc=$1 port=$2 path=$3 expect=$4 timeout=$5; shift 5
   [ $# -gt 0 ] || usage
   pg=$(read_pid "$sc") || exit 1
-  if [ -n "$pg" ] && ours "$sc" "$pg"; then die "a server of this folder runs already (group $pg); stop it first"; fi
+  if [ -n "$pg" ]; then
+    ours "$sc" "$pg" >/dev/null; case $? in 0|2) die "a server of this folder runs already (group $pg); stop it first" ;; esac
+  fi
   forget "$sc"
   if port_open "$port"; then die "port $port is taken already; pick another port"; fi
   : >"$sc/server.log" || die "cannot write $sc/server.log"
+  since=$(date +%s)
   if command -v setsid >/dev/null 2>&1; then
     setsid "$@" </dev/null >>"$sc/server.log" 2>&1 &
   elif command -v perl >/dev/null 2>&1; then
@@ -131,7 +168,7 @@ do_start() {
   echo "$pg" >"$sc/server.pid"; echo "$port" >"$sc/server.port"
   # The group exists only once the new process has made it; until then only the process does.
   n=0; while ! group_alive "$pg" && kill -0 "$pg" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
-  record_id "$sc" "$pg"
+  record_id "$sc" "$since" "$pg"
   n=0; max=$((timeout * 5)); ready=0; why="it never answered on port $port within $timeout seconds"
   while [ "$n" -lt "$max" ]; do
     if ! group_alive "$pg"; then why="it ended before it answered"; break; fi
@@ -147,10 +184,11 @@ do_start() {
     sleep 0.2; n=$((n + 1))
   done
   rm -f "$sc/check.body"
-  # Recorded again once it answers: by then a wrapper such as sh -c has made way for the server with exec.
-  if [ "$ready" = 1 ]; then record_id "$sc" "$pg"; echo "serve.sh: started group $pg on port $port (log: $sc/server.log)"; return 0; fi
+  if [ "$ready" = 1 ]; then echo "serve.sh: started group $pg on port $port (log: $sc/server.log)"; return 0; fi
   echo "serve.sh: the server failed: $why. Its last log lines:" >&2
   tail -n 20 "$sc/server.log" | sed 's/^/    /' >&2
+  # Trusted: this process started the group a moment ago. The number could be reused only if the whole group ended
+  # and a new process took it within these milliseconds; that window is accepted.
   do_stop "$sc" trusted >&2
   return 1
 }
@@ -198,7 +236,7 @@ case $cmd in
     [ $# -eq 0 ] || usage
     pg=$(read_pid "$sc") || exit 1
     port=$(cat "$sc/server.port" 2>/dev/null)
-    if [ -n "$pg" ] && ours "$sc" "$pg"; then echo "serve.sh: running, group $pg, port ${port:-unknown}"; rc=0
+    if [ -n "$pg" ] && ours "$sc" "$pg" >/dev/null; then echo "serve.sh: running, group $pg, port ${port:-unknown}"; rc=0
     else echo "serve.sh: not running"; rc=1; fi
     [ -z "$port" ] || listeners "$port"
     exit "$rc" ;;

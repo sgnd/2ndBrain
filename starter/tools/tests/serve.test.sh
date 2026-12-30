@@ -112,12 +112,34 @@ echo "$other" >"$T/j/server.pid"
 t "stop with another process's number refuses" 1 "refused" S stop "$T/j"
 check "the other process survives stop" 'kill -0 "$other" 2>/dev/null'
 check "the stale files are removed" '[ ! -f "$T/j/server.pid" ]'
-echo "$other" >"$T/j/server.pid"; printf 'Thu Jan  1 00:00:00 1970\nsleep 300\n' >"$T/j/server.id"
+echo "$other" >"$T/j/server.pid"; printf '0\nThu Jan  1 00:00:00 1970\n' >"$T/j/server.id"
 t "stop with a start time that differs refuses" 1 "refused" S stop "$T/j"
 check "the other process survives a wrong start time" 'kill -0 "$other" 2>/dev/null'
 echo "$other" >"$T/j/server.pid"
 t "status with another process's number says not running" 1 "not running" S status "$T/j"
 kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
+
+# 5c. A wrapper that starts the server and exits: the group lives on in its child, and stop stops it.
+mkdir "$T/k"; p=$(freeport)
+t "start through a wrapper that exits" 0 "started group" S start "$T/k" "$p" --check / --timeout 20 -- sh -c 'python3 -m http.server --bind 127.0.0.1 --directory "$1" "$2" >/dev/null 2>&1 & echo $! >"$3/child.pid"' sh "$T/www" "$p" "$T/k"
+# shellcheck disable=SC2034  # read by the checks below
+kid=$(cat "$T/k/child.pid" 2>/dev/null); pg=$(cat "$T/k/server.pid" 2>/dev/null)
+check "the wrapper has exited" '! kill -0 "$pg" 2>/dev/null'
+t "status sees the group through its child" 0 "running" S status "$T/k"
+t "stop stops the group of an exited wrapper" 0 "stopped group $pg" S stop "$T/k"
+check "the server child is stopped" '! kill -0 "$kid" 2>/dev/null'
+check "the wrapper's port is free" '! answers "$p"'
+# A group member that started before the recorded moment is not stopped, and the files stay.
+mkdir "$T/l"
+perl -MPOSIX -e 'POSIX::setsid(); my $k = fork; if (!$k) { exec "sleep", "300" } open my $f, ">", $ARGV[0]; print $f "$k\n"; close $f' "$T/l/child.pid" &
+pg=$!; wait "$pg"
+old=$(cat "$T/l/child.pid" 2>/dev/null)
+echo "$pg" >"$T/l/server.pid"; echo $(( $(date +%s) + 100 )) >"$T/l/server.id"
+t "stop refuses a member older than the record" 1 "kept the files" S stop "$T/l"
+present "the refusal lists the member" "$old"
+check "the older member survives" 'kill -0 "$old" 2>/dev/null'
+check "the files stay" '[ -f "$T/l/server.pid" ] && [ -f "$T/l/server.id" ]'
+kill "$old" 2>/dev/null
 
 # 6. Usage and bad input.
 t "no arguments is a usage error" 2 "Usage:" S

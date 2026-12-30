@@ -909,9 +909,13 @@ sh $KIT/tools/serve.sh run "$dir" 4173 / -- npm run preview -- --port 4173 --cli
   seconds (1 to 600, default 60) for an HTTP 200 on the `--check` path, or for a TCP connect without one. `--expect` proves
   the server serves the build just made, not an older one on the same port. A server that never answers is stopped,
   and the last lines of `server.log` are shown.
-- `stop` first checks that the group's first process still has the start time and command recorded in `server.id`
-  at start. When it does not (the server ended and its number went to another process), it stops nothing, removes
-  the stale files and says so. Then it sends TERM to the whole group, children included, waits up to
+- `stop` first checks the group against `server.id`. While the group's first process runs, its start time must be
+  the one recorded at start; when it is not, its number went to another process, so `stop` stops nothing, removes
+  the stale files and says so. When the first process has ended (a wrapper that starts the server and exits) but the
+  group has members left, the group is still this one: its number cannot be reused while a member lives. Each member
+  must then have started at or after the moment `start` ran (to the second); otherwise `stop` keeps the files, lists
+  the members and stops nothing. Only start times are compared, so a server that renames its title is still known.
+  Then it sends TERM to the whole group, children included, waits up to
   `SERVE_STOP_WAIT` seconds (0 to 600, default 5), and sends KILL. It stops only the group it recorded, never a
   process found by name. A child that calls `setsid` itself leaves the group and escapes `stop`; the warning below
   shows it when it listens.
