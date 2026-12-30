@@ -509,7 +509,7 @@ ids_public() {
 # id_words: the words that look like a row ID but are none (a hash, a curve, a short form, a priority, a paper size
 # A0 to A10, B0 to B10 and C0 to C10). id_lines skips them, unless the list of this product holds that very ID. The one
 # place for that list.
-id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521 $(for _s in A B C; do for _n in 0 1 2 3 4 5 6 7 8 9 10; do printf '%s ' "$_s$_n"; done; done)"
+id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521 $(for _pz in A B C; do for _pd in 0 1 2 3 4 5 6 7 8 9 10; do printf '%s ' "$_pz$_pd"; done; done)"
 
 # id_prefixes: the row-ID prefixes id_lines looks for, separated by spaces: products.<key>.prefix of every key in the
 # organization file and the prefix of every ID in this product's list. It stops on a prefix that is not one to three
