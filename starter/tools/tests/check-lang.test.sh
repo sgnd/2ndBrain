@@ -93,6 +93,22 @@ row "canonical: the row" "page /id" "none canonical" "$S/en" fault
 fresh; page en "" "$S/en"
 t "hreflang: x-default to /en fails" 1 - cl "$S"
 row "hreflang: the row" "page /en" "al-en hreflang x-default" "$S/en" fault
+fresh; redirect "$(dir /pricing)" 308 /en#pricing ""
+t "old: a 308 to an anchor under /en is a note, no fault" 0 - cl "$S"
+row "old: the anchor row" "old /pricing" "none location" "/en#pricing" note
+fresh; redirect "$(dir /pricing)" 308 https://docs.example.com/x ""
+t "old: a 308 to an outside https address is a note, no fault" 0 - cl "$S"
+fresh; redirect "$(dir /pricing)" 308 "$S:443/pricing" ""
+t "old: a 308 to this site written with a port fails" 1 - cl "$S"
+fresh; redirect "$(dir /pricing)" 308 "$S#x" ""
+t "old: a 308 to this site with only an anchor fails" 1 - cl "$S"
+fresh; redirect "$(dir /pricing)" 308 /id/pricing ""
+t "old: a 308 to a page outside /en fails" 1 - cl "$S"
+row "old: the outside row" "old /pricing" "none location" "/id/pricing" fault
+fresh; redirect "$(dir /pricing)" 307 /en/pricing ""
+t "old: a 307 fails" 1 - cl "$S"
+fresh; page en "" "$S"; page id "" "$S"
+t "hreflang: x-default to the bare site without its last slash passes" 0 - cl "$S"
 fresh; echo "set-cookie: session=1; Path=/" >>"$(dir /en)/headers"
 t "set-cookie: another cookie on /en fails" 1 - cl "$S"
 row "set-cookie: the row" "page /en" "none set-cookie" "session=1; Path=/" fault
@@ -128,8 +144,8 @@ fresh; echo 301 >"$(dir /pricing)/status"
 t "old: a 301 fails" 1 - cl "$S"
 row "old: the row" "old /pricing" "none status" 301 fault
 fresh; redirect "$(dir /pricing)" 308 "$S/en" ""
-t "old: a move to another page fails" 1 - cl "$S"
-row "old: the row, with the address as a path on the site" "old /pricing" "al-en location" /en fault
+t "old: a move to another page under /en is a note, no fault" 0 - cl "$S"
+row "old: the row, with the address as a path on the site" "old /pricing" "al-en location" /en note
 fresh; redirect "$(dir /about)" 308 /en/about ""; mkdir -p "$(dir /en/about)"
 t "old: --old names the addresses to try" 0 - cl "$S" --old /about
 row "old: the row" "old /about" "cc-id location" /en/about ok

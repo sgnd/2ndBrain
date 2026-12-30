@@ -8,7 +8,8 @@
 #     the cookie lang, through languageCookie(lang).
 #   - The root / is only a picker: 307 to /en or /id, with Cache-Control private and no-store, and it follows the
 #     cookie lang.
-#   - An old English address without a prefix answers 308 to /en<same path>.
+#   - An old English address without a prefix answers 308 to /en<same path>; a 308 to another page or anchor under
+#     /en, or to an outside https address such as a docs site, is a note. A 200 or a 307 is a fault.
 #   Each case is read four times: with no extra header, with Accept-Language: en-US, with Accept-Language: id-ID and
 #   with cf-ipcountry: ID. The root is also read twice with the cookie lang (en, then id). --old names an old address
 #   to try, more than once (default /pricing and /docs); one that answers 404 under /en too is skipped.
@@ -108,7 +109,7 @@ for lang in en id; do
     for h in en id x-default; do
       want=$site/$h; [ "$h" != x-default ] || want=$site/
       v=$(link_href hreflang "$h")
-      row "$s hreflang $h" "$want" "$v" "$(verdict "$v" "$want")"
+      row "$s hreflang $h" "$want" "$v" "$(verdict "$v" "$want" "${want%/}")"
     done
     ck=$(hdr set-cookie)
     if [ -z "$ck" ]; then row "$s set-cookie" none "" ok
@@ -148,7 +149,17 @@ for p in $olds; do
     row "$s status" 308 "$code" "$(verdict "$code" 308)"
     [ "$code" = 308 ] || continue
     loc=$(local_path "$(hdr location)")
-    row "$s location" "/en$p" "$loc" "$(verdict "$loc" "/en$p")"
+    # The same page under /en is ok; another page or anchor under /en, or an https address on another host (a docs site),
+    # is a chosen target: a note. Anything else, such as a target on this site outside /en, is a fault.
+    case $loc in
+      "/en$p") r=ok ;;
+      /en|/en/*|/en#*|/en\?*) r=note ;;
+      https://*)
+        _h=${loc#https://}; _h=${_h%%[/:?#]*}; _sh=${site#https://}; _sh=${_sh%%[/:?#]*}
+        if [ "$(printf '%s' "$_h" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$_sh" | tr '[:upper:]' '[:lower:]')" ]; then r=fault; else r=note; fi ;;
+      *) r=fault ;;
+    esac
+    row "$s location" "/en$p" "$loc" "$r"
   done
 done
 
