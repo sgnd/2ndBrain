@@ -10,7 +10,7 @@
 #   The line base is always the default branch D and the merge base of <head> and D: a line or a blob that is also
 #   in the same file there is not new. <base> never moves the line base, so a branch pushed before and then merged
 #   with main does not count main's lines as new.
-# It refuses, and names where, never the matched text:
+# It refuses, and names where, never the matched text (a row-ID hit names its tokens, already in the added line):
 #   - workspace path: text that names a folder of your own workspace, in a commit message, an added line or a file
 #     path: a file under raw-archive/ (the bare folder name passes), org.notes_dir, the folder of each products.<name>.list (with notes/ or work/ in front, the
 #     planned-work folder left off), and the extended regular expressions of the rows private.path.*;
@@ -23,9 +23,15 @@
 #     this scan, to the end of its line at most; the rest of the file is scanned. In an added line of a .css, .scss,
 #     .less, .json, .html, .htm, .svg, .xml, .jsx, .tsx, .vue, .js or .ts file a hex colour (#DBA582) is no ID unless
 #     the list of planned work holds it or it is a short form (#EB12) of a row ID of any product in the organization
-#     file.
+#     file. In a .ts, .tsx, .js, .mjs, .py or .json file a string literal ("...", '...' or the escaped \"...\" of
+#     JSON) that is wholly SVG path data (it starts with M or m and holds only path command letters, digits, signs,
+#     dots, commas and spaces) is left out of this scan (blank_s). Paper sizes A0 to A10, B0 to B10 and C0 to C10 are
+#     no row IDs unless the list of planned work holds that ID (id_words in lib.sh).
+#     A hit names every token of its line, the file, the short commit hash and the line number in that file in that
+#     commit; every pushed commit is public, so a token a later commit removes still counts.
 #     KIT_ID_OK="<token>:<reason> ..." leaves each listed token out of the added lines for one run, printed with its
-#     reason (a known false positive: path data inside a JSON string, a paper size in copied upstream text).
+#     reason, one word (hyphens join words: path-data); a pair with no reason stops the check. For a known false
+#     positive the rules above miss.
 #     Commit messages get none of these rules. The other checks still read all of it;
 #   - private text: check-private.sh on the commit messages and on the added lines (private.word, private.client and
 #     private.competitor rows, tokens, home paths, addresses); the added lines of a file are passed with its repository
@@ -108,6 +114,24 @@ blank_d() {
       while (match(l, /<(path|glyph)[[:space:]][^>]*/)) { a = RSTART; n = RLENGTH; o = o substr(l, 1, a - 1) bl(substr(l, a, n)); l = substr(l, a + n) }
       print o l }'
 }
+# blank_s: standard input with each string literal that is wholly SVG path data emptied: "...", '...' or the escaped
+# \"...\" of JSON, whose text starts with M or m, holds only path command letters (MmLlHhVvCcSsQqTtAaZz), digits,
+# signs, dots, commas and spaces, and has a space, a comma or a second command letter. Only these characters, so a
+# string with any other word in it is scanned whole. A string that holds a whole word made of a row-ID prefix of two
+# or three letters ($idpre: id_prefixes and the list) and digits (SA12, CS12) is kept and scanned too. A one-letter
+# prefix (M, L) is path data's own form, so it does not keep a string. The line count stays the same.
+blank_s() {
+  awk -v pre="$idpre" 'BEGIN { n = split(pre, p, " "); all = ""
+      for (i = 1; i <= n; i++) if (length(p[i]) > 1) all = all (all == "" ? "" : "|") p[i]
+      idre = (all == "") ? "^$" : "(^|[^A-Za-z0-9])(" all ")[0-9]+([^A-Za-z0-9]|$)"
+      re = "(\\\\\"|\"|\047)[Mm][-+0-9MmLlHhVvCcSsQqTtAaZz., ]*(\\\\\"|\"|\047)" }
+    { l = $0; o = ""
+      while (match(l, re)) { m = substr(l, RSTART, RLENGTH); q = (substr(m, 1, 1) == "\\") ? 2 : 1
+        b = substr(m, 1, q); e = substr(m, length(m) - q + 1); t = substr(m, q + 1, length(m) - 2 * q)
+        if (b == e && length(m) > 2 * q && t ~ /[ ,]|.[MmLlHhVvCcSsQqTtAaZz]/ && (all == "" || t !~ idre)) { o = o substr(l, 1, RSTART - 1) b e; l = substr(l, RSTART + RLENGTH) }
+        else { o = o substr(l, 1, RSTART); l = substr(l, RSTART + 1) } }
+      print o l }'
+}
 # unhex: standard input with each hex colour ("#" and 3, 4, 6 or 8 hex digits, a whole word) cut down to its "#",
 # unless the token without "#" is an ID of the list of planned work ($T/listids), or is a short form (3 or 4 digits,
 # #EB12) with the form of a row ID of any product in the organization file (a prefix of id_prefixes, digits, at most
@@ -157,7 +181,10 @@ while IFS= read -r c; do
     case $p in
       *.css|*.scss|*.less|*.json|*.html|*.htm|*.svg|*.xml|*.jsx|*.tsx|*.vue|*.js|*.ts) unhex <"$T/idf" >"$T/idf2"; mv "$T/idf2" "$T/idf" ;;
     esac
-    awk -F'\t' -v p="$p" 'FILENAME == ARGV[1] { k[$1] = 1; next } FNR in k { print p "\t" $0 }' "$T/keep" "$T/idf" >>"$T/idsrc"
+    case $p in
+      *.ts|*.tsx|*.js|*.mjs|*.py|*.json) blank_s <"$T/idf" >"$T/idf2"; mv "$T/idf2" "$T/idf" ;;
+    esac
+    awk -F'\t' -v p="$p" -v c="$c" 'FILENAME == ARGV[1] { k[$1] = 1; next } FNR in k { print p "\t" substr(c, 1, 7) "\t" FNR "\t" $0 }' "$T/keep" "$T/idf" >>"$T/idsrc"
     gq cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"
     printf '%s\t%s\n' "$p" "$f" >>"$T/files"
   done <"$T/cb"
@@ -203,11 +230,12 @@ if ! ids_public; then
     gq check-attr --source="$mb" linguist-vendored linguist-generated -- "$p" | grep -qE ': (set|true)$' && printf '%s\n' "$p" >>"$T/vendored"
   done <"$T/apaths"
   awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/idsrc" >"$T/idadded"
-  cut -f2- "$T/idadded" >"$T/idtext"
+  cut -f4- "$T/idadded" >"$T/idtext"
   # KIT_ID_OK="<token>:<reason> [<token>:<reason> ...]": each listed token, as a whole word, is left out of the added
   # lines for this run (a known false positive such as path data in a JSON string or a paper size in copied text).
   # Commit messages are not touched. Each token is printed with its reason.
   if [ -n "${KIT_ID_OK:-}" ]; then
+    set -f
     for pair in $KIT_ID_OK; do
       tok=${pair%%:*}; why=${pair#*:}
       case $tok in ''|*[!A-Za-z0-9_-]*) die "KIT_ID_OK: \"$pair\" is not <token>:<reason> (a token is letters, digits, - or _)" ;; esac
@@ -215,9 +243,16 @@ if ! ids_public; then
       awk -v t="$tok" '{ o = ""; while (match($0, t)) { b = substr($0, RSTART - 1, 1); a = substr($0, RSTART + RLENGTH, 1); if (b !~ /[A-Za-z0-9_]/ && a !~ /[A-Za-z0-9_]/) o = o substr($0, 1, RSTART - 1) " "; else o = o substr($0, 1, RSTART + RLENGTH - 1); $0 = substr($0, RSTART + RLENGTH) } print o $0 }' "$T/idtext" >"$T/idtext.ok" && mv "$T/idtext.ok" "$T/idtext"
       echo "$kit_name: row-ID token $tok passed in added lines: KIT_ID_OK reason: $why" >&2
     done
+    set +f
   fi
-  l=$(id_lines "$T/idtext") || exit 1
-  for n in $(printf '%s' "$l" | tr ',' ' '); do hit "row ID in an added line of $(awk -F'\t' -v n="$n" 'NR == n { print $1 }' "$T/idadded")"; done
+  # One hit per line: every token of that line, space-separated, the file, the short commit hash and the line number
+  # in that file in that commit.
+  id_hits "$T/idtext" >"$T/idhits" || exit 1
+  awk -F'\t' 'FILENAME == ARGV[1] { a[FNR] = $1 "\t" $2 "\t" $3; next }
+    { if (!($1 in k)) { o[++n] = $1; t[$1] = $2 } else t[$1] = t[$1] " " $2; k[$1]++ }
+    END { for (i = 1; i <= n; i++) print (k[o[i]] > 1 ? "row IDs" : "row ID") "\t" t[o[i]] "\t" a[o[i]] }' "$T/idadded" "$T/idhits" >"$T/idwhere"
+  while IFS="$tab" read -r w tok p c n; do hit "$w $tok in an added line of $p (commit $c, line $n)"; done <"$T/idwhere"
+  [ ! -s "$T/idwhere" ] || echo "$kit_name: every pushed commit is public: a token a later commit removes still counts; fold unpushed commits into one" >&2
 fi
 
 # Private text: the messages, and the new lines of each changed file.

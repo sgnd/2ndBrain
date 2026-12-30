@@ -131,7 +131,7 @@ t "content: a raw-archive path is refused" 1 "workspace path in the file path ra
 commit t/id docs/b.md "plain" "docs: tidy XY1 words"
 t "content: a row ID in a commit message is refused" 1 "row ID in a commit message" sh "$C" main..HEAD
 commit t/idline docs/c.md "see XY1 for more" "docs: add c"
-t "content: a row ID in an added line is refused" 1 "row ID in an added line of docs/c.md" sh "$C" main..HEAD
+t "content: a row ID in an added line is refused" 1 "in an added line of docs/c.md" sh "$C" main..HEAD
 commit t/word docs/d.md "made for Fabrikam" "docs: add d"
 t "content: a private word in a changed file is refused" 1 "private text" sh "$C" main..HEAD
 commit t/allow docs/compare.xy.md "how we differ from Fabrikam" "docs: add a comparison"
@@ -153,16 +153,16 @@ pub() { git update-ref refs/remotes/origin/main "$1"; }
 pub b/base2
 t "scope: a merge of the default branch into the branch adds no finding, also in a file it brought" 0 - sh "$C" b/base2..HEAD
 pub "$main"
-t "scope: a merge of another branch than the default one is read as new" 1 "row ID in an added line of docs/later.md" sh "$C" b/base2..HEAD
+t "scope: a merge of another branch than the default one is read as new" 1 "in an added line of docs/later.md" sh "$C" b/base2..HEAD
 git checkout -q -B t/new t/touch; printf 'made for Fabrikam\nsee XY1\nplain words\nnow for Fabrikam too\n' >docs/old.md; git commit -qam "docs: more"
 t "scope: a new line with a private word is refused" 1 "private text" sh "$C" b/base..HEAD
 git checkout -q -B t/newid t/touch; printf 'made for Fabrikam\nsee XY1\nplain words\nand XY1 here\n' >docs/old.md; git commit -qam "docs: more"
-t "scope: a new line with a row ID is refused" 1 "row ID in an added line of docs/old.md" sh "$C" b/base..HEAD
+t "scope: a new line with a row ID is refused" 1 "in an added line of docs/old.md" sh "$C" b/base..HEAD
 # Vendored third-party files are left out of the row-ID scan only.
 commit t/vend site/vendor/x.min.js "var a=XY1;" "docs: add vendored code"
 t "vendor: a row-ID-like token in a vendored file passes" 0 - sh "$C" main..HEAD
 commit t/vattr lib/up.js "var a=XY1;" .gitattributes "lib/up.js linguist-vendored" "docs: add marked code"
-t "vendor: a vendored mark the branch adds for its own file does not skip the row-ID scan" 1 "row ID in an added line of lib/up.js" sh "$C" main..HEAD
+t "vendor: a vendored mark the branch adds for its own file does not skip the row-ID scan" 1 "in an added line of lib/up.js" sh "$C" main..HEAD
 git checkout -q -B b/attr main; echo "lib/up.js linguist-vendored" >.gitattributes; git add .gitattributes; git commit -qm "docs: attributes"
 git checkout -q -B t/vattr2 b/attr; mkdir -p lib; echo "var a=XY1;" >lib/up.js; git add lib/up.js; git commit -qm "docs: add marked code"
 pub b/attr
@@ -190,7 +190,7 @@ t "names: a name git still quotes is refused" 1 "prints in quotes" sh "$C" main.
 commit t/nodiff .gitattributes "h.txt -diff" h.txt "made for Fabrikam" "docs: add h"
 t "binary: a text file marked -diff that holds a private word is refused" 1 "private text" sh "$C" main..HEAD
 commit t/vsrc src/x.js "var a=XY1;" "docs: add code"
-t "vendor: the same token in a file that is not vendored is refused" 1 "row ID in an added line of src/x.js" sh "$C" main..HEAD
+t "vendor: the same token in a file that is not vendored is refused" 1 "in an added line of src/x.js" sh "$C" main..HEAD
 commit t/vword site/vendor/x.min.js "var a='Fabrikam';" "docs: add vendored code"
 t "vendor: a private word in a vendored file is still refused" 1 "private text" sh "$C" main..HEAD
 git checkout -q t/clean
@@ -214,7 +214,7 @@ t "svg: path data in an .svg file passes the row-ID scan" 0 - sh "$C" main..HEAD
 commit t/svghtml site/page.html '<p>x</p><svg><path class="i" d="M0 0 XY12 5 6 7"/></svg>' "docs: add a page"
 t "svg: inlined path data in a d attribute passes the row-ID scan" 0 - sh "$C" main..HEAD
 commit t/svgprose docs/p.md "row XY12 is open" "docs: add a page"
-t "svg: the same token in prose is refused" 1 "row ID in an added line of docs/p.md" sh "$C" main..HEAD
+t "svg: the same token in prose is refused" 1 "in an added line of docs/p.md" sh "$C" main..HEAD
 commit t/svgword site/w.svg '<!-- made for Fabrikam -->' "docs: add an icon"
 t "svg: a private word in an .svg file is still refused" 1 "private text" sh "$C" main..HEAD
 # A path match counts only for a path the public repository does not have yet; a content match always counts.
@@ -244,7 +244,7 @@ pub b/main2
 git checkout -q t/pm; git merge -q --no-edit b/main2
 t "base: main merged into a pushed branch adds nothing, read from origin/<branch>" 0 - sh "$C" origin/t/pm..HEAD --branch t/pm
 echo "and XY8" >>docs/pm.md; git commit -qam "docs: extend pm"
-t "base: a new unpushed commit with a row ID is still refused" 1 "row ID in an added line of docs/pm.md" sh "$C" origin/t/pm..HEAD --branch t/pm
+t "base: a new unpushed commit with a row ID is still refused" 1 "in an added line of docs/pm.md" sh "$C" origin/t/pm..HEAD --branch t/pm
 pub "$main"
 
 # Hex colours are never row IDs, also where a prefix is made of hex letters.
@@ -252,47 +252,82 @@ commit t/hex site/tokens.css ':root { --a: #DBA582; --b: #EB6834; --c: #dba582; 
 t "hex: colours in upper and lower case pass the row-ID scan" 0 - sh "$C" main..HEAD
 # A short form with the form of a row ID of any product, this one or another, is refused.
 commit t/hexother site/tokens.css ':root { --d: #EB12; }' "docs: add tokens"
-t "hex: a short form with another product's prefix is refused" 1 "row ID in an added line of site/tokens.css" sh "$C" main..HEAD
+t "hex: a short form with another product's prefix is refused" 1 "in an added line of site/tokens.css" sh "$C" main..HEAD
 commit t/hexown site/own.json '{ "a": "#DBA582", "b": "#XY12" }' "docs: add tokens"
-t "hex: a short form with this product's prefix is refused" 1 "row ID in an added line of site/own.json" sh "$C" main..HEAD
+t "hex: a short form with this product's prefix is refused" 1 "in an added line of site/own.json" sh "$C" main..HEAD
 commit t/hexjo site/other.json '{ "a": "#DBA582", "b": "#EB12" }' "docs: add tokens"
-t "hex: in a .json token file another product's ID after # is refused" 1 "row ID in an added line of site/other.json" sh "$C" main..HEAD
+t "hex: in a .json token file another product's ID after # is refused" 1 "in an added line of site/other.json" sh "$C" main..HEAD
 # CSS row properties and hashed class names are not row IDs.
 commit t/cssrow site/grid.css '.a { grid-row: 1; row-gap: 2px; } .xy_f8dd5650 { } .flex-row { } foo-XY12 foo_XY12' "docs: add grid"
 t "row: grid-row, row-gap and identifiers pass the row-ID scan" 0 - sh "$C" main..HEAD
 commit t/hexid docs/h.md "see DBA582 and EB6834" "docs: add h"
-t "hex: the same tokens without # are refused" 1 "row ID in an added line of docs/h.md" sh "$C" main..HEAD
+t "hex: the same tokens without # are refused" 1 "in an added line of docs/h.md" sh "$C" main..HEAD
 commit t/hexlong docs/h2.md "see #EB6834a" "docs: add h2"
-t "hex: a token of other length after # is still read" 1 "row ID in an added line of docs/h2.md" sh "$C" main..HEAD
+t "hex: a token of other length after # is still read" 1 "in an added line of docs/h2.md" sh "$C" main..HEAD
 # The default branch is what origin says, not the local origin/HEAD.
 commit t/dev docs/dev.md "see XY1" "docs: add dev"
 git update-ref refs/remotes/origin/dev HEAD; git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev
-t "default: an origin/HEAD that points to another branch is not taken as the default branch" 1 "row ID in an added line of docs/dev.md" sh "$C" main..HEAD
+t "default: an origin/HEAD that points to another branch is not taken as the default branch" 1 "in an added line of docs/dev.md" sh "$C" main..HEAD
 git symbolic-ref --delete refs/remotes/origin/HEAD; git update-ref -d refs/remotes/origin/dev
 # d="..." is blanked in markup files only; an .svg file is scanned outside its path data.
 commit t/dmd docs/d.md 'an attribute d="m 0 XY12" in prose' "docs: add d"
-t "markup: a d attribute in a file that is not markup is scanned" 1 "row ID in an added line of docs/d.md" sh "$C" main..HEAD
+t "markup: a d attribute in a file that is not markup is scanned" 1 "in an added line of docs/d.md" sh "$C" main..HEAD
 commit t/svgid site/note.svg "$(printf '<path d="m 0 0 XY12 5"/>\n<!-- see XY12 -->')" "docs: add an icon"
-t "markup: a row ID outside the path data of an .svg file is refused" 1 "row ID in an added line of site/note.svg" sh "$C" main..HEAD
+t "markup: a row ID outside the path data of an .svg file is refused" 1 "in an added line of site/note.svg" sh "$C" main..HEAD
 commit t/dopen site/open.svg "$(printf '<path d="m 0 0 5\n<!-- see XY12 -->')" "docs: add an icon"
-t "markup: an unclosed d value is blanked to the end of its line only" 1 "row ID in an added line of site/open.svg" sh "$C" main..HEAD
+t "markup: an unclosed d value is blanked to the end of its line only" 1 "in an added line of site/open.svg" sh "$C" main..HEAD
 commit t/dother site/data.xml '<item d="XY12"/>' "docs: add data"
-t "markup: a d attribute of an element that is not a path is scanned" 1 "row ID in an added line of site/data.xml" sh "$C" main..HEAD
+t "markup: a d attribute of an element that is not a path is scanned" 1 "in an added line of site/data.xml" sh "$C" main..HEAD
 # KIT_ID_OK="<token>:<reason>" leaves a listed token out of the added lines for one run, printed; others still count.
 commit t/idok site/art.json '{"d":"0 0 L-XY12 5 XY12"}' "docs: add art"
-t "id ok: without the override the token is refused" 1 "row ID in an added line of site/art.json" sh "$C" main..HEAD
+t "id ok: without the override the token is refused" 1 "in an added line of site/art.json" sh "$C" main..HEAD
 t "id ok: a listed token passes and is printed with its reason" 0 "KIT_ID_OK reason: path-data" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
 t "id ok: a token with no reason stops the gate" 1 "has no reason" env KIT_ID_OK=XY12 sh "$C" main..HEAD
 commit t/idok2 site/art2.json '{"d":"XY12 XY13"}' "docs: add art"
-t "id ok: a token not listed is still refused" 1 "row ID in an added line of site/art2.json" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+t "id ok: a token not listed is still refused" 1 "in an added line of site/art2.json" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
 commit t/idok3 site/art3.json '{"d":"XY123"}' "docs: add art"
-t "id ok: a listed token inside a longer token is not dropped" 1 "row ID in an added line of site/art3.json" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+t "id ok: a listed token inside a longer token is not dropped" 1 "in an added line of site/art3.json" env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+t "id ok: a pair with an empty reason stops the gate" 1 "has no reason" env KIT_ID_OK=XY12: sh "$C" main..HEAD
+t "id ok: a glob in the list is not expanded" 1 "is not <token>:<reason>" sh -c 'cd "$1" && : >XY99:x && env KIT_ID_OK="XY9?:x" sh "$2" main..HEAD; r=$?; rm -f XY99:x; exit $r' _ "$W" "$C"
+# A hit names the token, the file, the short commit hash and the line number, and says once that every pushed commit counts.
+commit t/where site/where.json "$(printf '{\n  "a": 1,\n  "b": "see XY12"\n}')" "docs: add where"
+t "where: a hit names the token, the commit and the line" 1 "row ID XY12 in an added line of site/where.json (commit $(git rev-parse --short=7 HEAD), line 3)" sh "$C" main..HEAD
+t "where: the refusal says every pushed commit is public" 1 "every pushed commit is public: a token a later commit removes still counts; fold unpushed commits into one" sh "$C" main..HEAD
+commit t/where3 docs/where3.md "see XY12, XY13 and XY14" "docs: add where3"
+t "where: every token of a flagged line is printed, on one line" 1 "row IDs XY12 XY13 XY14 in an added line of docs/where3.md (commit $(git rev-parse --short=7 HEAD), line 1)" sh "$C" main..HEAD
+# Path data in a string literal of a code or data file, and paper sizes, are no row IDs. Prefixes M, L, A, B and C
+# come from a copy of the organization file. The path data is built from $m so this file holds no such token itself.
+m=M
+sed 's/| `products.tok.prefix` | DBA, EB |/| `products.tok.prefix` | DBA, EB, M, L, A, B, C |/' "$KIT_ORG" >"$F/org-paths.md"
+commit t/pathjson site/icon.json '{"d":"'"$m"'17.74 14.4L-114 5Z","html":"<path d=\"'"$m"'19 6L45 2\"/>"}' "docs: add icon data"
+t "path: path data in JSON strings, escaped markup included, passes" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+commit t/pathts site/icon.ts "export const a = '${m}19 6L45 2'; export const b = \"m1 2l3 4z\";" "docs: add icon code"
+t "path: path data in a .ts string passes" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+commit t/pathpy site/icon.py "A = '${m}19 6L45 2'" "docs: add icon code"
+t "path: path data in a .py string passes" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+commit t/pathword site/icon2.json '{"d":"'"$m"'19 6 see XY12"}' "docs: add icon data"
+t "path: a string with any other word is scanned whole" 1 "row IDs ${m}19 XY12 in an added line of site/icon2.json" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+# A row ID whose prefix is made of path command letters (a test prefix SA) keeps its string in the scan.
+sed 's/| `products.tok.prefix` | DBA, EB, M, L, A, B, C |/| `products.tok.prefix` | DBA, EB, M, L, A, B, C, SA |/' "$F/org-paths.md" >"$F/org-sa.md"
+commit t/pathsa site/sa.json '{"a":"'"$m"'ac SA12"}' "docs: add sa data"
+t "path: a command-letter prefix ID alone in a path-like string is refused" 1 "SA12 in an added line of site/sa.json" env KIT_ORG="$F/org-sa.md" sh "$C" main..HEAD
+commit t/pathsa2 site/sa2.ts "export const d = '${m} 0 0 L SA12 5';" "docs: add sa code"
+t "path: a command-letter prefix ID mixed with path data is refused" 1 "SA12 in an added line of site/sa2.ts" env KIT_ORG="$F/org-sa.md" sh "$C" main..HEAD
+commit t/pathsa3 site/sa3.json '{"d":"'"$m"'19 6L45 2"}' "docs: add sa path"
+t "path: plain path data still passes with a command-letter prefix configured" 0 - env KIT_ORG="$F/org-sa.md" sh "$C" main..HEAD
+commit t/pathmd docs/icon.md "draw '${m}19 6L45 2' here" "docs: add icon note"
+t "path: path data in a text file is scanned" 1 "in an added line of docs/icon.md" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+commit t/paper docs/paper.md "print on A4, A10, B5 or C6 paper" "docs: add paper"
+t "paper: paper sizes are no row IDs" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+cp "${F:?}/notes/personal/alpha/planned-work/index.md" "${F:?}/list.bak"; printf '| A4 | paper | x | x | x | x | none | open |\n' >>"$F/notes/personal/alpha/planned-work/index.md"
+t "paper: a paper size the list holds is a row ID" 1 "row ID A4 in an added line of docs/paper.md" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+cp "${F:?}/list.bak" "${F:?}/notes/personal/alpha/planned-work/index.md"
 commit t/hexjson site/tokens.json '{ "accent": "#DBA582", "edge": "#EB6834" }' "docs: add tokens"
 t "hex: a colour in a .json token file passes" 0 - sh "$C" main..HEAD
 commit t/hexmsg docs/hm.md "plain" "docs: fix #EB12"
 t "hex: a hex-only prefix ID after # in a commit message is refused" 1 "row ID in a commit message" sh "$C" main..HEAD
 commit t/hexmd docs/hx.md "see #EB12" "docs: add hx"
-t "hex: a hex-only prefix ID after # in a text file is refused" 1 "row ID in an added line of docs/hx.md" sh "$C" main..HEAD
+t "hex: a hex-only prefix ID after # in a text file is refused" 1 "in an added line of docs/hx.md" sh "$C" main..HEAD
 # Commit messages are saved by their full hash.
 commit t/msgword docs/m.md "plain" "docs: for Fabrikam"
 t "messages: a hit in a commit message names the full hash" 1 "commit-$(git rev-parse HEAD)" sh "$C" main..HEAD

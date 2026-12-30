@@ -119,7 +119,7 @@ You run the tools by path, from inside your product repository. The kit is never
    sh $KIT/tools/land.sh <PR number> <full head sha>
    sh $KIT/tools/sync-check.sh
    ```
-   Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. The title and text of the pull request and its reviews are public too, so `ship.sh` then refuses a row ID anywhere in the title, the text or a commit message of the branch, a `Row:` line included, and `post-review.sh` one anywhere in the review; each refusal names the line, not the ID. An ID of any product in the organization file counts, not only this one's. An ID there is a whole word: a prefix of one to three letters (of any `products.<key>.prefix` or of an ID in the list), digits, and at most one lowercase letter (`ABC1` and `CAB1` are other words). The words of `id_words` in `lib.sh`, such as `MD5`, `P1` or `K8s`, pass unless the list holds that ID. The check stops when the list cannot be read, or when neither the prefix nor the list names a prefix. Write `Row: none, the public issue names the work` and `Closes #<n>`, name the work in words, and `land.sh` marks the row that links that issue. Things to know:
+   Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. The title and text of the pull request and its reviews are public too, so `ship.sh` then refuses a row ID anywhere in the title, the text or a commit message of the branch, a `Row:` line included, and `post-review.sh` one anywhere in the review; each refusal names the line, not the ID. An ID of any product in the organization file counts, not only this one's. An ID there is a whole word: a prefix of one to three letters (of any `products.<key>.prefix` or of an ID in the list), digits, and at most one lowercase letter (`ABC1` and `CAB1` are other words). The words of `id_words` in `lib.sh`, such as `MD5`, `P1`, `K8s` or a paper size such as `A4`, pass unless the list holds that ID. The check stops when the list cannot be read, or when neither the prefix nor the list names a prefix. Write `Row: none, the public issue names the work` and `Closes #<n>`, name the work in words, and `land.sh` marks the row that links that issue. Things to know:
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
      `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
@@ -599,10 +599,16 @@ tree that cannot be read whole refuses: the check fails closed. A match by path 
 public repository does not have yet (on the merge base or the default branch), and passes with
 `KIT_FOREIGN_OK="<reason>"`; a match by content never does. The added lines of each file are checked with that
 file's path (`check-private.sh --file-as`), so a `private.allow_path` row allows its names there as in the tracked
-file; in a commit message, a title or a branch name the name is still refused. A row ID that is a known false positive in the added
-lines (path data inside a JSON string, a paper size in copied upstream text) passes for one run with
-`KIT_ID_OK="<token>:<reason>"` (several pairs separated by spaces), printed with its reason; commit messages never
-get it.
+file; in a commit message, a title or a branch name the name is still refused. In a `.ts`, `.tsx`, `.js`, `.mjs`,
+`.py` or `.json` file a string that is wholly SVG path data (`"m19 6l45 2"`, also the escaped `d=\"...\"` of JSON)
+is left out of the row-ID scan; a string with any other word in it, or with a row ID whose prefix has two or three
+letters (`SA12`), is scanned whole. Paper sizes `A0` to `A10`, `B0`
+to `B10` and `C0` to `C10` are no row IDs unless the list holds that ID. A row-ID hit names every token of its line,
+the file, the short commit hash and the line number in that file in that commit. Every pushed commit is public: a
+token a later commit removes still counts, so fold unpushed commits into one. A row ID that is a known false positive
+in the added lines passes for one run with `KIT_ID_OK="<token>:<reason>"` (several pairs separated by spaces; a
+reason is one word, joined with hyphens such as `path-data`), printed with its reason; a pair with no reason stops the
+check, and commit messages never get it.
 
 It reads only what the branch adds, commit by commit: every commit that neither the default branch, the left side of
 the range nor the remote copy of the branch (`--branch <name>`, which `ship.sh` passes) holds is published, also one
