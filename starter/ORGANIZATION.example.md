@@ -117,5 +117,19 @@ its row. Leave the value empty when you have none.
 |---|---|---|
 | `private.allow_path.1` |  | check-private.sh and privacy-sweep.sh: names one file may hold |
 
+## Pushes to a public repository
+
+`check-public-push.sh` (run by `ship.sh` in a public repository) compares the files of a branch with the files of these
+private repositories, one row each, `owner/name`, at their default branch. Without a row that one check is skipped,
+and it says so. `private.path` rows are extended regular expressions for paths of your workspace that must never
+appear in a public repository, beside the ones it finds itself (a file under `raw-archive/`, `org.notes_dir`, the folder of each
+list). `archive.repo` is the private repository `archive-push.sh` sends work from a public repository to.
+
+| Key | Value | What reads it |
+|---|---|---|
+| `private.repo.1` | `acme/internal-app` | check-public-push.sh |
+| `private.path.1` | `clients/[a-z-]+/` | check-public-push.sh |
+| `archive.repo` | `acme/archive` | archive-push.sh, pre-push.sh |
+
 A private word can also come from a CI secret: put one pattern per line in the secret `PRIVATE_WORDS_TEXT` and
 pass it to the job as an environment variable. It is added to the rows above.

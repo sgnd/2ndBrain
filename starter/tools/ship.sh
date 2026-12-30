@@ -25,12 +25,18 @@
 #   - with products.<name>.require_skills_line = yes, a text without a line "Skills read: <names>" (the check of
 #     land.sh, skills_check in lib.sh), so a pull request that land.sh would hold is not opened;
 #   - in a public repository, a text, a title or a branch name that holds private text (the privacy gate);
+#   - in a public repository, a branch named archive/... (archive-push.sh is the way for such work), and what
+#     check-public-push.sh refuses in the commits of the branch: a path of your workspace, a row ID, private text, a
+#     file of a private repository;
 #   - in a public repository, a word that describes a fault in the title, the text, the branch name or a commit
 #     message of the branch (check-neutral.sh holds the words): GitHub keeps every old title in the public timeline,
 #     so the detail goes in the private issue. A false positive passes with KIT_NEUTRAL_OK=<reason>, printed.
 # Run it again on a branch whose pull request is open (after a commit pushed for a review fix): it checks the new head,
 # pushes, opens no second pull request, and posts a record for the new head, which land.sh needs. When it refuses that
 # head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
+# Its push goes through push_marked (lib.sh), which names this one head and branch for the pre-push hook of
+# install-hooks.sh; the ship
+# record below is how a pushed branch is later known as the kit's (privacy-sweep.sh --unshipped reads it).
 # After the push it posts one comment on the pull request, as the logged-in user: the ship record
 # "kit-ship: head=<sha> body=<hash of the text> rows=<IDs> part=<IDs> none=<yes|no> partissues=<owner/repo#n,...> issues=<owner/repo#n ...>". land.sh trusts the rows and
 # issues of that record, not the text of the pull request, which anyone who can edit it may change later.
@@ -171,14 +177,16 @@ why=$(skills_check "$body") || die "$why"
 vis=$(visibility)
 public_text_check "$title" "$cur" "$body"
 if [ "$vis" = public ]; then
+  case $cur in archive/*) die "$cur is an archive name, and $R is public: archive work goes to the private archive repository (sh $kit_dir/archive-push.sh)" ;; esac
   sh "$kit_dir/check-neutral.sh" --commits "origin/$tb..HEAD" >&2 ||
     die "a word that describes a fault would be public: see the lines above"
+  sh "$kit_dir/check-public-push.sh" "origin/$tb..HEAD" || exit 1
 fi
 sha=$(git rev-parse HEAD)
 if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull request on $tb in $R for:$named"; exit 0; fi
 # Each write that fails is read back first and made again only when it did not take place (write_sure in lib.sh).
 on_origin() { [ "$(git ls-remote origin "refs/heads/$cur" | awk -v r="refs/heads/$cur" '$2 == r { print $1 }')" = "$sha" ]; }
-write_sure on_origin git push -q -u origin "$cur" ||
+write_sure on_origin push_marked "$sha" "refs/heads/$cur" -q -u origin "$cur" ||
   die "could not push $cur (three tries, each read back): push it by hand (git push -u origin $cur), then run ship.sh again"
 new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') || pr=; [ -n "$pr" ]; }
 pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number')

@@ -33,14 +33,16 @@ cat >"$KIT_ORG" <<EOF
 | \`private.word.2\` | \\bthe boss said\\b |
 EOF
 printf '| ID | Status |\n|---|---|\n| XY1 | open |\n' >"$F/notes/gaps.md"
-# The stand-in: the answer of a path is the file api/<owner>/<repo>/<kind>.json, run through the -q filter.
+# The stand-in: the answer of a path is the file api/<owner>/<repo>/<kind>.json, run through the -q filter (the
+# repository itself: repo.json; issues/comments: issues-comments.json).
 cat >"$F/gh" <<'EOF'
 #!/bin/sh
 [ "$1" = api ] || exit 9
 p=${2%%\?*}; q=
 while [ $# -gt 0 ]; do [ "$1" = -q ] && q=$2; shift; done
 case $p in
-  repos/*/*/pulls|repos/*/*/issues|repos/*/*/releases|repos/*/*/branches|repos/*/*/git/matching-refs/archive) ;;
+  repos/*/*/pulls|repos/*/*/issues|repos/*/*/releases|repos/*/*/branches|repos/*/*/git/matching-refs/archive|repos/*/*/issues/comments) ;;
+  repos/*/*) p=$p/repo ;;
   *) exit 9 ;;
 esac
 r=${p#repos/}; o=${r%%/*}; r=${r#*/}; n=${r%%/*}; k=${r#*/}; k=$(printf '%s' "$k" | tr / -)
@@ -79,6 +81,29 @@ if [ -z "$OUT" ]; then ok=$((ok + 1)); else fail "sweep: a clean repository prin
 t "sweep: PRIVATE_WORDS_TEXT adds words" 1 "private word #3	A11y" env PRIVATE_WORDS_TEXT="A11y" sh "$S" demo/clean --no-files
 : >"$C/issues.json.fail"
 t "sweep: a failed read exits 3 and says so" 3 "cannot read issue" sh "$S" demo/clean --no-files
+# --unshipped: the branches the kit did not push (no ship record of their head on a pull request of the branch).
+U=$F/api/demo/ship; mkdir -p "$U"
+echo '{"default_branch": "main"}' >"$U/repo.json"
+cat >"$U/branches.json" <<'EOF'
+[{"name": "main", "commit": {"sha": "aaa"}}, {"name": "feat/shipped", "commit": {"sha": "bbb"}},
+ {"name": "feat/moved", "commit": {"sha": "ccc2"}}, {"name": "archive/old", "commit": {"sha": "ddd"}}]
+EOF
+cat >"$U/pulls.json" <<'EOF'
+[{"number": 3, "head": {"ref": "feat/shipped", "repo": {"full_name": "demo/ship"}}}, {"number": 4, "head": {"ref": "feat/moved", "repo": {"full_name": "Demo/Ship"}}},
+ {"number": 9, "head": {"ref": "archive/old", "repo": {"full_name": "someone/fork"}}}]
+EOF
+cat >"$U/issues-comments.json" <<'EOF'
+[{"issue_url": "https://api.github.com/repos/demo/ship/issues/3", "body": "kit-ship: head=bbb body=x rows= part= none=yes partissues= issues="},
+ {"issue_url": "https://api.github.com/repos/demo/ship/issues/4", "body": "looks fine\nkit-ship: head=ccc1 body=x rows= part= none=yes partissues= issues="},
+ {"issue_url": "https://api.github.com/repos/demo/ship/issues/9", "body": "kit-ship: head=ddd body=x"}]
+EOF
+t "unshipped: branches the kit did not push exit 1" 1 "demo/ship	unshipped-branch	archive/old	ddd" sh "$S" demo/ship --unshipped
+# archive/old has a record of its head, but on a pull request from a fork: still listed (the first case).
+case $OUT in *"feat/moved	ccc2"*) ok=$((ok + 1)) ;; *) fail "unshipped: a head pushed after its ship record is listed" ;; esac
+case $OUT in *"feat/shipped"*|*"	main	"*) fail "unshipped: a shipped branch and the default branch are not listed"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
+: >"$U/issues-comments.json.fail"
+t "unshipped: a failed read exits 3" 3 "cannot read" sh "$S" demo/ship --unshipped
+t "unshipped: with --no-files is a usage error" 2 usage sh "$S" demo/ship --unshipped --no-files
 t "sweep: no repository is a usage error" 2 usage sh "$S"
 t "sweep: an unknown option is a usage error" 2 usage sh "$S" demo/app --what
 t "sweep: an address is a usage error" 2 usage sh "$S" "https://github.com/demo/app"

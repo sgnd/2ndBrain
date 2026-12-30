@@ -2,6 +2,7 @@
 # privacy-sweep.sh: lists the private text that already stands on one public repository. The gates (ship.sh,
 # post-review.sh, check-private.sh, check-commits.sh) stop new text; this reads what is there.
 # Usage: sh privacy-sweep.sh <owner/repo> [--no-files]
+#        sh privacy-sweep.sh <owner/repo> --unshipped
 # It reads, with gh api and every page, 100 a page:
 #   pr-title, pr-body        every pull request, all states; pr-branch: its head branch name, which the pull request
 #                            shows after the branch is deleted
@@ -21,19 +22,48 @@
 #   bodies, branches and release notes have no path, so a row never allows them.
 # Output: one line per hit, tab separated: <repo> <kind> <number, name or path:line> <rule> <matched text>.
 # The matched text is printed, so run it on your own machine only, never in a public CI log.
+# --unshipped: the backstop of the pre-push hook (install-hooks.sh), which `git push --no-verify` skips. It lists every
+#   branch of the repository, but the default branch, that the kit did not push: its head commit has no ship record
+#   ("kit-ship: head=<that commit>", the comment ship.sh posts after its push) on a pull request of that branch from
+#   the repository itself (a fork's pull request with the same branch name does not count). One line
+#   each: <repo> unshipped-branch <branch> <head commit>. A record is a comment anyone who can comment may write: it
+#   tells a kit push from a slip, it proves nothing against someone who means harm. Read with four calls, every page.
 # A read that fails is made again, three reads in all, KIT_READ_WAIT seconds apart (read_again in lib.sh).
 # Reads only: it renames, edits and pushes nothing. Needs: gh, git, jq (through gh -q), awk, grep.
 # Exit: 0 clean, 1 hits found, 2 usage error, 3 a read failed (the output is then incomplete).
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage() { echo "usage: sh privacy-sweep.sh <owner/repo> [--no-files]" >&2; exit 2; }
-repo=; files=1
+usage() { echo "usage: sh privacy-sweep.sh <owner/repo> [--no-files | --unshipped]" >&2; exit 2; }
+repo=; files=1; unshipped=0
 for a in "$@"; do
-  case $a in --no-files) files=0 ;; -*) usage ;; *) [ -z "$repo" ] || usage; repo=$a ;; esac
+  case $a in --no-files) files=0 ;; --unshipped) unshipped=1 ;; -*) usage ;; *) [ -z "$repo" ] || usage; repo=$a ;; esac
 done
 printf '%s\n' "$repo" | grep -qxE '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' || usage
+[ "$unshipped" = 0 ] || [ "$files" = 1 ] || usage
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-sweep.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
 failed=0
+if [ "$unshipped" = 1 ]; then
+  # read_to <file> <api path> <jq filter>: every page into the file, three reads in all; a read that fails stops with 3.
+  # shellcheck disable=SC2329  # called through read_again
+  read_once() { kit_gh api "$2" --paginate -q "$3" >"$1" 2>"$T/err" </dev/null; }
+  read_to() { read_again read_once "$@" || { echo "$kit_name: $repo: cannot read $2 ($(head -1 "$T/err"))" >&2; exit 3; }; }
+  read_to "$T/default" "repos/$repo" '.default_branch'
+  read_to "$T/branches" "repos/$repo/branches?per_page=100" '.[] | [.name, .commit.sha] | @tsv'
+  read_to "$T/pulls" "repos/$repo/pulls?state=all&per_page=100" '.[] | [.number, .head.ref, (.head.repo.full_name // "")] | @tsv'
+  # shellcheck disable=SC2016  # a jq filter: $n is jq's, not the shell's
+  read_to "$T/records" "repos/$repo/issues/comments?per_page=100" \
+    '.[] | (.issue_url | split("/") | last) as $n | (.body // "" | split("\n")[] | select(startswith("kit-ship: head=")) | [$n, (split(" ")[1] | ltrimstr("head="))] | @tsv)'
+  [ -s "$T/default" ] || { echo "$kit_name: $repo: no default branch read" >&2; exit 3; }
+  # A branch is shipped when a pull request of that branch holds a record of its head commit.
+  awk -F'\t' -v r="$repo" -v d="$(head -1 "$T/default")" '
+    FILENAME ~ /records$/ { rec[$1 "\t" $2] = 1; next }
+    FILENAME ~ /pulls$/ { if (tolower($3) == tolower(r)) prs[$2] = prs[$2] " " $1; next }
+    $1 != d { n = split(prs[$1], p, " "); s = 0; for (i = 1; i <= n; i++) if ((p[i] "\t" $2) in rec) s = 1
+      if (!s) print r "\tunshipped-branch\t" $1 "\t" $2 }' "$T/records" "$T/pulls" "$T/branches" >"$T/hits"
+  cat "$T/hits"
+  [ -s "$T/hits" ] && exit 1
+  exit 0
+fi
 # The private words, as check-private.sh reads them.
 org_all | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
 org_all | allow_path_rows >"$T/apath"
