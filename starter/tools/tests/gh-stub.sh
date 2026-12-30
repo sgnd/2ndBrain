@@ -9,7 +9,8 @@
 # Test knobs (files in STUB_DIR): visibility (PUBLIC or PRIVATE), visibility-of/<owner>/<repo> (what `repo view <owner>/<repo>
 # --json visibility` prints for that repository, in lower-case path; else visibility), trees/<owner>/<repo> (the JSON
 # `api repos/<owner>/<repo>/git/trees/<ref>` answers, run through the tool's -q filter; none: HTTP 404), trees-fail/<owner>/<repo>
-# (any file: that read exits 1 with HTTP 502), checks/<sha> (lines "SUCCESS test"),
+# (a file: that read exits 1 with HTTP 502; a number in it: only that many reads fail, then it is spent),
+# trees-empty/<owner>/<repo> (any file: that read answers HTTP 409, an empty repository), checks/<sha> (lines "SUCCESS test"),
 # main-run (the run a merge commit gets, default "CI:completed:success"), review-commit (the commit a posted
 # review is recorded on, to test a review that landed on another head), repo-view-fails (any file: `repo view`
 # exits 1), squash merges take --subject and --body (an empty body is no second paragraph), perm/<login> (that login's permission on the repository, default read), perm-fails (any file: no permission can be read), reviews-fail (the number of the page of reviews that cannot be read, or offline: no answer at all), checks-then-review (a review that is added right after the first read of the checks), checks-next (what the checks say from the second read on), pr-view-fails/<field> (`pr view --json <field>` exits 1), login (who the stub is logged in as, default maintainer),
@@ -294,7 +295,11 @@ case $cmd in
     { cat "$D/alerts" 2>/dev/null || echo '[]'; } | { if [ "$pages" = all ]; then cat; else head -1; fi; } |
       while IFS= read -r page; do printf '%s\n' "$page" | jq -r "$q"; done ;;
   "api repos/"*/git/trees/*) f=${cmd#*repos/}; f=$(printf '%s' "${f%%/git/trees/*}" | tr '[:upper:]' '[:lower:]')
-    [ ! -e "$D/trees-fail/$f" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    if [ -e "$D/trees-fail/$f" ]; then
+      n=$(cat "$D/trees-fail/$f")
+      case $n in '') echo "gh: HTTP 502" >&2; exit 1 ;; 0) ;; *) echo $((n - 1)) >"$D/trees-fail/$f"; echo "gh: unexpected EOF" >&2; exit 1 ;; esac
+    fi
+    [ ! -e "$D/trees-empty/$f" ] || { echo '{"message":"Git Repository is empty."}'; echo "gh: Git Repository is empty. (HTTP 409)" >&2; exit 1; }
     [ -f "$D/trees/$f" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
     jq -r "$q" "$D/trees/$f" ;;
   "api repos/"*/contents/*) f=${cmd#*repos/}; f="${f%%/contents/*}/${f#*/contents/}"
