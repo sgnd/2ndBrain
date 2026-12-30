@@ -510,18 +510,10 @@ ids_public() {
 # skips them, unless the list of this product holds that very ID. The one place for that list.
 id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521"
 
-# id_lines [file]: the numbers of the lines of a text (standard input without a file) that hold a row ID of this
-# product or of any other product in the organization file, separated by commas; empty when none does. ship.sh and public_text_check refuse such a text where ids_public
-# says no, and name the lines, never the ID. An ID is a whole word, with no letter or digit right before or after it:
-#   - a prefix of one to three letters (of products.<key>.prefix of every key in the organization file, or of an ID in
-#     this product's list, as rows.awk reads it), digits, and at most one lowercase letter (AB12, AB977 that no row has
-#     yet, ABC7b, A-MV1, W33);
-#   - but not a word of id_words (MD5, P1, A11y), unless this product's list holds that ID.
-# On a line where a word "Row:" or "Part-of:" stands, where ship.sh reads the rows from, the check is stricter: the letter case does
-# not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
-# It never runs blind: it stops when the list cannot be read, when any products.<key>.prefix holds a value that is not
-# one to three capital letters, and when neither the prefix nor the list names a prefix.
-id_lines() {
+# id_prefixes: the row-ID prefixes id_lines looks for, separated by spaces: products.<key>.prefix of every key in the
+# organization file and the prefix of every ID in this product's list. It stops on a prefix that is not one to three
+# capital letters, on a list that cannot be read, and when it finds none.
+id_prefixes() {
   _pre=$(pkey prefix "") || exit 1
   _pre=$(printf '%s' "$_pre" | tr ',' ' ')
   for _x in $_pre; do
@@ -534,12 +526,31 @@ id_lines() {
   [ -z "$_bad" ] || die "$_bad, not one to three capital letters: the row-ID check cannot run"
   _pre="$_pre $(printf '%s\n' "$_oth" | cut -f2 | tr '\n' ' ')"
   _ids=$(rows) || die "the list of planned work cannot be read: the row-ID check cannot run"
-  _ids=$(printf '%s\n' "$_ids" | cut -f1 | sed '/^$/d')
-  _known=$(printf '%s\n' "$_ids" | sed -n 's/^\([A-Z-]*[A-Z]\)[0-9].*$/\1/p' | tr '\n' ' ')
-  _ids=$(printf '%s' "$_ids" | tr '\n' ' ')
+  _known=$(printf '%s\n' "$_ids" | cut -f1 | sed -n 's/^\([A-Z-]*[A-Z]\)[0-9].*$/\1/p' | tr '\n' ' ')
   [ -n "$(printf '%s' "$_pre$_known" | tr -d ' ')" ] ||
     die "products.$(product).prefix is empty and the list holds no row ID: the row-ID check has nothing to look for"
-  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre $_known" -v ids="$_ids" -v words="$id_words" -v show="${_id_show:-0}" '
+  printf '%s %s\n' "$_pre" "$_known"
+}
+
+# id_lines [file]: the numbers of the lines of a text (standard input without a file) that hold a row ID of this
+# product or of any other product in the organization file (id_prefixes), separated by commas; empty when none does.
+# ship.sh and public_text_check refuse such a text where ids_public says no, and name the lines, never the ID. An ID
+# is a whole word, with no letter, digit, "_" or "-" right before it and no letter or digit right after it, so a part
+# of an identifier (xx_f8dd5650, foo-AB12, foo_AB12) is none:
+#   - a prefix of one to three letters (of products.<key>.prefix of every key in the organization file, or of an ID in
+#     this product's list, as rows.awk reads it), digits, and at most one lowercase letter (AB12, AB977 that no row has
+#     yet, ABC7b, A-MV1, W33);
+#   - but not a word of id_words (MD5, P1, A11y), unless this product's list holds that ID.
+# On a line where a word "Row:", "Rows:" or "Part-of:" stands (with no letter, digit, "_" or "-" right before it, so
+# not the CSS grid-row: or row-gap:), where ship.sh reads the rows from, the check is stricter: the letter case does
+# not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
+# It never runs blind: it stops when the list cannot be read, when any products.<key>.prefix holds a value that is not
+# one to three capital letters, and when neither the prefix nor the list names a prefix.
+id_lines() {
+  _pre=$(id_prefixes) || exit 1
+  _lid=$(rows) || die "the list of planned work cannot be read: the row-ID check cannot run"
+  _ids=$(printf '%s\n' "$_lid" | cut -f1 | sed '/^$/d' | tr '\n' ' ')
+  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre" -v ids="$_ids" -v words="$id_words" -v show="${_id_show:-0}" '
     function add(a, x) { return a (a == "" ? "" : "|") x }
     # blank(l, x): l with every whole word x put out of reach of the ID pattern.
     function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9])" x "([^A-Za-z0-9]|$)"
@@ -549,10 +560,10 @@ id_lines() {
       for (i = 1; i <= n; i++) if (!(p[i] in seen)) { seen[p[i]] = 1; all = add(all, p[i]) }
       n = split(ids, d, " "); for (i = 1; i <= n; i++) isid[d[i]] = 1
       nw = 0; n = split(words, x, " "); for (i = 1; i <= n; i++) if (!(x[i] in isid)) wd[++nw] = x[i]
-      re = "(^|[^A-Za-z0-9])((" all ")[0-9]+[a-z]?)([^A-Za-z0-9]|$)"
-      up = "(^|[^A-Z0-9])((" all ")[0-9]+)([^0-9]|$)" }
+      re = "(^|[^A-Za-z0-9_-])((" all ")[0-9]+[a-z]?)([^A-Za-z0-9]|$)"
+      up = "(^|[^A-Z0-9_-])((" all ")[0-9]+)([^0-9]|$)" }
     all != "" { l = $0; for (i = 1; i <= nw; i++) l = blank(l, wd[i])
-      if (tolower(l) ~ /(^|[^a-z])(row|part-of):/) { l = toupper(l); r = up } else r = re
+      if (tolower(l) ~ /(^|[^a-z0-9_-])(rows?|part-of):/) { l = toupper(l); r = up } else r = re
       if (l ~ r) hits = hits (hits == "" ? "" : ",") NR
       # show: every ID of the line, "<line><tab><ID>" (id_hits).
       if (show) { s = l; t = (r == up) ? "(" all ")[0-9]+" : "(" all ")[0-9]+[a-z]?"

@@ -243,8 +243,18 @@ t "base: a new unpushed commit with a row ID is still refused" 1 "row ID in an a
 pub "$main"
 
 # Hex colours are never row IDs, also where a prefix is made of hex letters.
-commit t/hex site/tokens.css ':root { --a: #DBA582; --b: #EB6834; --c: #dba582; --d: #EB12; }' "docs: add tokens"
+commit t/hex site/tokens.css ':root { --a: #DBA582; --b: #EB6834; --c: #dba582; --d: #eb12; --e: #ABC; }' "docs: add tokens"
 t "hex: colours in upper and lower case pass the row-ID scan" 0 - sh "$C" main..HEAD
+# A short form with the form of a row ID of any product, this one or another, is refused.
+commit t/hexother site/tokens.css ':root { --d: #EB12; }' "docs: add tokens"
+t "hex: a short form with another product's prefix is refused" 1 "row ID in an added line of site/tokens.css" sh "$C" main..HEAD
+commit t/hexown site/own.json '{ "a": "#DBA582", "b": "#XY12" }' "docs: add tokens"
+t "hex: a short form with this product's prefix is refused" 1 "row ID in an added line of site/own.json" sh "$C" main..HEAD
+commit t/hexjo site/other.json '{ "a": "#DBA582", "b": "#EB12" }' "docs: add tokens"
+t "hex: in a .json token file another product's ID after # is refused" 1 "row ID in an added line of site/other.json" sh "$C" main..HEAD
+# CSS row properties and hashed class names are not row IDs.
+commit t/cssrow site/grid.css '.a { grid-row: 1; row-gap: 2px; } .xy_f8dd5650 { } .flex-row { } foo-XY12 foo_XY12' "docs: add grid"
+t "row: grid-row, row-gap and identifiers pass the row-ID scan" 0 - sh "$C" main..HEAD
 commit t/hexid docs/h.md "see DBA582 and EB6834" "docs: add h"
 t "hex: the same tokens without # are refused" 1 "row ID in an added line of docs/h.md" sh "$C" main..HEAD
 commit t/hexlong docs/h2.md "see #EB6834a" "docs: add h2"
