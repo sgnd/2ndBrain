@@ -69,6 +69,10 @@
 #      body (for a public repository whose pull request text should not enter the history).
 #      In a public repository merge-when-green.sh checks the live title, branch name and text as public text (public_text_check
 #      in lib.sh) in the wait and again right before the merge: an edit made after ship.sh is refused, not merged.
+#      With products.<name>.require_check (check names separated by commas; default none) each named check also needs a
+#      check run on exactly this head, read from the commit's check runs: at least one, and every one of that name
+#      completed with success. A missing, pending, skipped or failed one is a refusal, also with ci = none and with
+#      --without-check. It is for a repository whose plan cannot make a check required. A commit status is no check run.
 #   4. The merge commit is on origin/<default branch>. Then the worktree that holds the branch of the pull request is
 #      removed (git worktree remove, never --force) and the local branch deleted (git branch -d, never -D), each line
 #      starting "cleanup:", only when nothing can be lost: the branch is at the head that landed, the worktree is not the
@@ -175,6 +179,19 @@ wmode=--wait; [ "$dry" = 0 ] || wmode=--dry-run
 green=$(sh "$kit_dir/merge-when-green.sh" "$pr" "$sha" $wmode $noci "$@" 2>&1) || no "$(printf '%s\n' "$green" | tail -1 | sed 's/^merge-when-green.sh: //')"
 # The reruns of the wait, each "Run again, <k> of <n>: ...", are said (a dry run prints all of $green below).
 [ "$dry" = 1 ] || printf '%s\n' "$green" | sed -n 's/^merge-when-green\.sh: \(.*never got a runner (cancelled with no runner.*\)/\1/p'
+# products.<name>.require_check: checks this tool requires itself, on this head (step 3 in the header).
+require_check=$(pkey require_check "")
+if [ -n "$require_check" ]; then
+  printf '%s\n' "$require_check" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d' >"$T/require"
+  [ -s "$T/require" ] || no "products.$(product).require_check names no check: $require_check"
+  gh_read -e api "repos/$R/commits/$sha/check-runs?per_page=100&filter=latest" --paginate \
+    -q '.check_runs[] | [.head_sha, .status, (.conclusion // "-"), .name] | @tsv' >"$T/runs" || no "cannot read the check runs of $sha"
+  while IFS= read -r c; do
+    state=$(C=$c awk -F'\t' -v h="$sha" '$1 == h && $4 == ENVIRON["C"] { n++; if ($2 != "completed") bad = $2; else if ($3 != "success") bad = $3 }
+      END { print (bad != "" ? bad : n ? "success" : "missing") }' "$T/runs")
+    [ "$state" = success ] || no "the check $c (products.$(product).require_check) is $state on $sha, not success: it must run and pass on this head"
+  done <"$T/require"
+fi
 # One line per review: commit, state, time (none yet for a pending one: the newest), login, verdict line, "speaks"
 # when the text has the word verdict or "not ready" anywhere, the review id, and "skills" when a line of the text
 # starts with "Skills read:" and names something, and "gate" when one starts with "Local gate: passed on <this head>:" and
