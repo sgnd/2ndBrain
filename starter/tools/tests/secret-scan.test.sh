@@ -1,0 +1,77 @@
+#!/bin/sh
+# secret-scan.test.sh: secret-scan.sh against stand-ins for curl and gitleaks, written into a temporary folder. No
+# request leaves the machine and no real gitleaks runs; the real scan runs only in CI.
+# Usage: sh starter/tools/tests/secret-scan.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
+# Needs: jq, tar. Ends with "secret-scan: N cases as expected, M not". Exit 0 when every case went as expected.
+# shellcheck disable=SC2016  # the stand-ins hold their own $ in single quotes on purpose
+set -u
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-secret-scan-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1
+trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+ok=0; bad=0; OUT=
+fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
+# t <name> <want exit> <want text or -> <command ...>
+t() {
+  name=$1; want=$2; text=$3; shift 3
+  OUT=$("$@" 2>&1); rc=$?
+  has=0; case $OUT in *"$text"*) has=1 ;; esac
+  if [ "$rc" = "$want" ] && { [ "$text" = - ] || [ "$has" = 1 ]; }; then ok=$((ok + 1))
+  else fail "$name (exit $rc, wanted $want, text \"$text\")"; printf '%s\n' "$OUT" | sed 's/^/    /'; fi
+}
+absent() { case $OUT in *"$2"*) fail "$1 (the output holds \"$2\")" ;; *) ok=$((ok + 1)) ;; esac; }
+# check <name> <command ...>: the command succeeds.
+check() { name=$1; shift; if "$@"; then ok=$((ok + 1)); else fail "$name"; fi; }
+present() { case $OUT in *"$2"*) ok=$((ok + 1)) ;; *) fail "$1 (the output lacks \"$2\")" ;; esac; }
+
+# The fake secret has no known shape, so no scan flags this file.
+FAKE=obviously-fake-value-for-tests
+mkdir "$T/pkg" "$T/stub" || exit 1
+# A stand-in gitleaks: writes STUB_REPORT as its report, exits STUB_RC, and logs its arguments.
+cat >"$T/pkg/gitleaks" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$STUB_DIR/gitleaks.calls"
+while [ $# -gt 0 ]; do case $1 in --report-path) cat "$STUB_REPORT" >"$2"; shift 2 ;; *) shift ;; esac; done
+exit "$STUB_RC"
+EOF
+chmod +x "$T/pkg/gitleaks"
+tar -czf "$T/stub/release.tar.gz" -C "$T/pkg" gitleaks || exit 1
+# A stand-in curl: writes the stand-in release to -o, logs its arguments, never connects.
+cat >"$T/stub/curl" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$STUB_DIR/curl.calls"
+while [ $# -gt 0 ]; do case $1 in -o) cat "$STUB_DIR/release.tar.gz" >"$2"; shift 2 ;; *) shift ;; esac; done
+EOF
+chmod +x "$T/stub/curl"
+export STUB_DIR="$T/stub" KIT_CURL="$T/stub/curl"
+printf '[]\n' >"$T/clean.json"
+printf '[{"RuleID":"generic-api-key","File":"app/config.txt","StartLine":7,"Commit":"1111111111111111","Secret":"%s","Match":"key=%s"}]\n' "$FAKE" "$FAKE" >"$T/found.json"
+ss() { sh "$tools/secret-scan.sh" "$@"; }
+
+# ---------------------------------------------------------------- usage
+t "usage: one argument is refused" 2 "usage:" ss main
+t "usage: a base that starts with a dash is refused" 2 "usage:" ss --output=x HEAD
+t "usage: a range with two dots is refused" 2 "usage:" ss "a..b" HEAD
+t "usage: no range and no pull request" 2 "no range" env -u GITHUB_EVENT_PATH -u GITHUB_BASE_REF sh "$tools/secret-scan.sh"
+
+# ---------------------------------------------------------------- the download
+t "download: a release whose checksum is not the pinned one is refused" 3 "refused:" env -u KIT_GITLEAKS sh "$tools/secret-scan.sh" main HEAD
+check "download: the refused gitleaks never ran" [ ! -e "$STUB_DIR/gitleaks.calls" ]
+check "download: the pinned release address was asked" grep -q 'releases/download/v8.30.1/gitleaks_8.30.1_' "$STUB_DIR/curl.calls"
+check "download: curl runs with --fail" grep -q -- '--fail' "$STUB_DIR/curl.calls"
+
+# ---------------------------------------------------------------- the scan
+export KIT_GITLEAKS="$T/pkg/gitleaks"
+t "scan: a clean range passes" 0 "no finding" env STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh" main HEAD
+check "scan: gitleaks gets the range and --redact" grep -q -- '--log-opts=main..HEAD --redact' "$STUB_DIR/gitleaks.calls"
+t "scan: a finding fails" 1 "generic-api-key" env STUB_REPORT="$T/found.json" STUB_RC=1 sh "$tools/secret-scan.sh" main HEAD
+present "scan: the file and line of the finding are printed" "app/config.txt:7"
+absent "scan: the secret is never printed" "$FAKE"
+t "scan: a gitleaks error with no report fails" 3 "no report" env STUB_REPORT=/nonexistent STUB_RC=2 sh "$tools/secret-scan.sh" main HEAD
+t "scan: an error exit with an empty report fails" 3 "failed" env STUB_REPORT="$T/clean.json" STUB_RC=2 sh "$tools/secret-scan.sh" main HEAD
+printf '{"pull_request":{"base":{"sha":"%s"},"head":{"sha":"%s"}}}\n' aaaaaaa bbbbbbb >"$T/event.json"
+t "scan: the range comes from the pull request event" 0 "aaaaaaa..bbbbbbb" env GITHUB_EVENT_PATH="$T/event.json" STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh"
+t "scan: else from the base ref" 0 "origin/main..HEAD" env -u GITHUB_EVENT_PATH GITHUB_BASE_REF=main STUB_REPORT="$T/clean.json" STUB_RC=0 sh "$tools/secret-scan.sh"
+
+echo "secret-scan: $ok cases as expected, $bad not"
+[ "$bad" = 0 ]
