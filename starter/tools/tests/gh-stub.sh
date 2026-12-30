@@ -51,6 +51,8 @@
 # `api repos/<owner>/<repo>/vulnerability-alerts` answers alerts-status (default 204): 204 exits 0 with no body; another
 # number exits 1 with its JSON error and `gh: ... (HTTP <n>)` on standard error; offline answers nothing and exits 1. With
 # -i the answer starts with the status line `HTTP/2.0 <n> <text>` and a header, as gh prints it.
+# check-runs/<sha> (the JSON `api repos/<owner>/<repo>/commits/<sha>/check-runs` answers, {"check_runs": [...]}, run
+# through the tool's -q filter with jq; no file: no runs), check-runs-fail (any file: that read exits 1 with HTTP 502).
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
 # fails once and writes nothing; the file goes) and write-timeout/<write> (any file: that write takes place, then gh
 # fails once as on a time-out, with no answer; the file goes), and write-partial/release-create (a create that stores
@@ -263,6 +265,9 @@ case $cmd in
     git --git-dir="$G" for-each-ref --format='%(refname)' refs/tags/ ;;
   "api repos/"*/collaborators/*/permission) [ ! -e "$D/perm-fails" ] || { echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
     l=${cmd#*/collaborators/}; l=${l%/permission}; cat "$D/perm/$l" 2>/dev/null || echo read ;;
+  "api repos/"*/commits/*/check-runs*) c=${cmd#*/commits/}; c=${c%%/*}
+    [ ! -e "$D/check-runs-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+    { cat "$D/check-runs/$c" 2>/dev/null || echo '{"check_runs":[]}'; } | jq -r "$q" ;;
   "api repos/"*/rules/branches/*)
     [ ! -e "$D/rules-fails" ] || { cat "$D/rules-fails" >&2; [ -s "$D/rules-fails" ] || echo "gh: HTTP 502" >&2; exit 1; }
     { cat "$D/rules" 2>/dev/null || echo '[]'; } | { if [ "$pages" = all ]; then cat; else head -1; fi; } |

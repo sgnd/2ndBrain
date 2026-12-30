@@ -1010,6 +1010,17 @@ jobs:
 - To move to a newer gitleaks, change the version and both checksums in the script, taken from the release's own
   `gitleaks_<version>_checksums.txt`.
 
+### Required where GitHub cannot require it
+
+On a private repository on GitHub's Free plan no check can be made required. Set the organization row
+`products.<name>.require_check` to `secret-scan` (a comma list of check names) and `land.sh` refuses to merge unless
+each named check has a check run that completed with `success` on the exact head being landed.
+
+- A check that is missing, pending, skipped or failed, or that passed only on another commit, is a refusal. When
+  several runs on the head have the name, all must have passed. `--without-check` does not pass it.
+- The name is the check run's name: the job's `name`, or its key when it has none. A commit status does not count.
+- Only `land.sh` reads the row. A merge on GitHub, or `merge-when-green.sh` called by itself, is not held by it.
+
 ## Servers that always stop
 
 A dev, preview or test server started with `&` or `nohup` outlives the session or agent that started it. Its parent
