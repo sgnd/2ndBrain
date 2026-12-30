@@ -22,6 +22,8 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
+- `start-branch.sh` names the worktree `wt-<repository>-...` where several checkouts share one work folder.
+- `start-branch.sh` stops with one line at a key it cannot read; before, it could wait for input.
 - When the release entry of `release.sh` fails or stops half way, the commands it prints name a `checksums.txt` that still exists.
 - `land.sh` ends soon after the merge: it reads the runs of the default branch `KIT_MAIN_TRIES` times (default 4) and says which still run; `--wait-main` waits for them as before.
 - `land.sh` no longer calls the default branch red when the only jobs that are not green are not required and got no runner; it names them.

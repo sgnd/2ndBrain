@@ -662,7 +662,7 @@ columns() {
 # id_holds <list>: the folder of the IDs next-id.sh has reserved for that list, beside it.
 id_holds() { printf '%s/.%s.ids\n' "$(dirname "$1")" "$(basename "$1")"; }
 # rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
-rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
+rows() { _lf=${1:-$(list_file)} || exit 1; [ -n "$_lf" ] || exit 1; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
 
 # link_awk: the awk functions that read an issue link anywhere in a text, shared by body_issues, part_and_closed and
 # sync-check.sh, so all of them read the same. unmark drops the marks of Markdown (bold, italic, code, strike, brackets)

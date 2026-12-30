@@ -1,9 +1,11 @@
 #!/bin/sh
 # batch.test.sh: batches and stacks. One pull request that closes two issues marks both rows; a stack of two pull
 # requests lands in order, with the new default branch merged into the upper one in between, and stops while the new
-# head has no ready verdict; plan-batch.sh groups rows by the files they name and keeps a security row alone. Each case
+# head has no ready verdict; plan-batch.sh groups rows by the files they name and keeps a security row alone;
+# start-branch.sh names its worktree and stops at a key it cannot read. Each case
 # runs against a local fixture (a bare git repository as the remote, gh-stub.sh in place of gh).
 # Usage: sh starter/tools/tests/batch.test.sh [<tools folder>]
+# shellcheck disable=SC2016  # single quotes keep $1 for the inner shell
 # Needs: git, awk, sed, jq. Ends with "batch: N cases as expected, M not". Exit 0 when every case went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
@@ -126,6 +128,17 @@ present "plan-batch: a row that shares nothing is single" "single: XY04"
 absent "plan-batch: a done row is not planned" "XY05"
 t "plan-batch: no product is a usage error" 2 "usage:" sh "$tools/plan-batch.sh"
 t "plan-batch: it changed nothing" 0 "Open (2026-12-01) |" grep "XY02" "$F/notes/gaps.md"
+
+# ---------------------------------------------------------------- start-branch.sh
+fx branch
+t "start-branch: one checkout in the folder, the plain worktree name" 0 "branch/wt-XY01-one," sh "$tools/start-branch.sh" XY01 fix one
+git init -q "$F/cloud"
+t "start-branch: a folder of several checkouts puts the repository first" 0 "branch/wt-app-XY01-two," sh "$tools/start-branch.sh" XY01 fix two
+# A key that cannot be read stops the tool with one line, before anything waits for input.
+t "start-branch: a key that cannot be read stops it" 1 "the key products.gone.list is missing" env KIT_PRODUCT=gone sh "$tools/start-branch.sh" XY01 fix three </dev/null
+t "start-branch: and says it in one line" 0 "1" sh -c 'printf "%s\n" "$1" | grep -c .' sh "$OUT"
+printf '| `products.app_x.repo` |  |\n' >>"$KIT_ORG"
+t "start-branch: an underscore form with an empty repo cell is no slip" 1 "the key products.app-x.list is missing" env KIT_PRODUCT=app-x sh "$tools/start-branch.sh" XY01 fix four </dev/null
 
 echo "batch: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
