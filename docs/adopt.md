@@ -11,6 +11,7 @@ own plan-to-release chain for a product repository. About 30 minutes for the fir
 | `git`, `awk`, `sed`, `od`, a POSIX shell | the tools use nothing else (`iconv` too, to read UTF-16 files); the tests also need `jq` |
 | `gh`, logged in, for the repository you manage | issues, pull requests, reviews, merges and releases go through it |
 | One repository on GitHub per product | the tools find the product from the repository's `origin` address |
+| `org.merge_author` in the organization file: the GitHub login of the one account whose pull requests may be merged | `land.sh`, `land-stack.sh` and `merge-when-green.sh` refuse every other pull request before any other check, and every pull request while the row is not set ([Only your own pull requests merge](#only-your-own-pull-requests-merge)) |
 | CI on the product repository, with at least one check on pull requests | `land.sh` and `merge-when-green.sh` refuse a pull request with no check. A repository without CI sets `products.<name>.ci` to `none` and records its local gate in the review ([No CI: the local gate](#no-ci-the-local-gate)) |
 | The notes folder of the kit, or a copy | the list of planned work, plans, handovers, minutes: [notes are plain files](notes-are-plain-files.md) |
 
@@ -472,6 +473,32 @@ that describes a fault (`security`, `vulnerab*`, `exploit*`, `CVE-`, `inject*`, 
 (`reader: check the length of a header`) and put the detail in the private issue. A false positive, such as the CSS
 property `overflow`, passes for one run with `KIT_NEUTRAL_OK="<reason>" sh $KIT/tools/ship.sh ...`; the run prints
 the hits and the reason. The gate reads words only: it cannot see a fault described in other words.
+
+## Only your own pull requests merge
+
+`land.sh`, `land-stack.sh` and `merge-when-green.sh` merge a pull request only when the account named by
+`org.merge_author` opened it. They read the author (`gh pr view <n> --json author`) before every other check and
+refuse:
+
+| Author | Result |
+|---|---|
+| The login of `org.merge_author` (letter case ignored, as GitHub does) | The other checks run |
+| Any other login | Refused, with the author's login |
+| A bot, such as `dependabot[bot]` or `app/dependabot` | Refused: a bot can never be the row's value either |
+| Cannot be read | Refused: try again |
+| Any author, while the row is not set or is no GitHub login | Refused, and the row is named |
+
+There is no flag past it. The row is a login, such as `jane-example`, not a name or an address.
+
+What to do with a change you did not open:
+
+- A change from another person that you want: read it, then redo it on a branch of your own and ship it as your own
+  pull request (`start-branch.sh`, `ship.sh`, a review, `land.sh`). Close theirs with a link to yours.
+- A bot's pull request, Dependabot included, is a signal only: it says that a version moved or an alert is open. Read
+  what it changes and its release notes, then make the same change yourself in a pull request of your own.
+
+What it does not stop: a merge made outside the kit, with `gh pr merge` or the button on GitHub, and auto-merge turned
+on by hand. Turn auto-merge off in the repository settings and use branch protection for that.
 
 ## Take updates
 

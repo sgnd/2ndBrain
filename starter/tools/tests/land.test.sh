@@ -1,5 +1,6 @@
 #!/bin/sh
-# land.test.sh: land.sh with products.<name>.require_check, the checks it requires itself on the exact head. Each case
+# land.test.sh: land.sh with products.<name>.require_check, the checks it requires itself on the exact head, and the
+# gate on the author of a pull request (org.merge_author) in land.sh, merge-when-green.sh and land-stack.sh. Each case
 # runs against a local fixture (a bare git repository as the remote, gh-stub.sh in place of gh).
 # Usage: sh starter/tools/tests/land.test.sh [<tools folder>]
 # Needs: git, awk, sed, jq. Ends with "land: N cases as expected, M not". Exit 0 when every case went as expected.
@@ -29,6 +30,7 @@ org() {
 | Key | Value |
 |---|---|
 | \`org.author\` | Jane Example <jane@example.com> |
+| \`org.merge_author\` | maintainer |
 | \`products.app.repo\` | demo/app |
 | \`products.app.list\` | $T/gaps.md |
 | \`products.app.prefix\` | XY |
@@ -102,6 +104,39 @@ mkpr two
 : >"$STUB_DIR/calls"
 t "require_check: not set, it lands as before" 0 "LANDED $PR " land
 t "require_check: not set, the check runs are not read" 1 "0" grep -c check-runs "$STUB_DIR/calls"
+
+# The author: only a pull request opened by org.merge_author is merged, by each tool that merges, before any other read.
+mkpr three
+by() { echo "$1" >"$STUB_DIR/pr/$PR/author"; }
+green() { sh "$tools/merge-when-green.sh" "$PR" "$H" --dry-run; }
+stack() { sh "$tools/land-stack.sh" "$PR" --no-main-run; }
+# only_author <name>: the refusal came before any other read of GitHub and before any merge call.
+only_author() { t "$1: nothing but the author was read" 1 "" grep -v -e '--json author' "$STUB_DIR/calls"; }
+for tool in land green stack; do
+  case $tool in land) stop="NOT LANDED $PR: " ;; green) stop="merge-when-green.sh: " ;; stack) stop="STACK STOPPED at $PR: " ;; esac
+  org; by other-person; : >"$STUB_DIR/calls"
+  t "author ($tool): another person refuses" 1 "${stop}pull request $PR was opened by other-person, and only pull requests of maintainer (org.merge_author) are merged" $tool
+  only_author "author ($tool): another person"
+  by 'dependabot[bot]'; : >"$STUB_DIR/calls"
+  t "author ($tool): a bot refuses" 1 "${stop}pull request $PR was opened by the bot dependabot[bot]" $tool
+  only_author "author ($tool): a bot"
+  by app/dependabot
+  t "author ($tool): a bot named as an app refuses" 1 "${stop}pull request $PR was opened by the bot app/dependabot" $tool
+  by maintainer; grep -v merge_author "$KIT_ORG" >"$T/org.unset"; mv "${T:?}/org.unset" "${KIT_ORG:?}"
+  t "author ($tool): no org.merge_author row refuses and names the row" 1 "${stop}org.merge_author is not set in $KIT_ORG" $tool
+  # shellcheck disable=SC2016  # the backticks are the text of the row
+  printf '| `org.merge_author` | dependabot[bot] |\n' >>"$KIT_ORG"
+  t "author ($tool): a row that is no login of a person refuses" 1 "${stop}org.merge_author is \"dependabot[bot]\", which is no GitHub login" $tool
+  org; mkdir -p "$STUB_DIR/pr-view-fails"; : >"$STUB_DIR/pr-view-fails/author"
+  t "author ($tool): an author that cannot be read refuses" 1 "${stop}cannot read the author of the pull request $PR" $tool
+  rm "${STUB_DIR:?}/pr-view-fails/author"
+  t "author ($tool): no refusal merged it" 0 OPEN cat "$STUB_DIR/pr/$PR/state"
+done
+by Maintainer
+t "author (land): the login of the row passes, letter case ignored" 0 "dry-run: would squash-merge" land --dry-run
+by maintainer
+t "author (green): the login of the row passes" 0 "dry-run: would squash-merge" green
+t "author (stack): the login of the row lands" 0 "STACK LANDED $PR" stack
 
 echo "land: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

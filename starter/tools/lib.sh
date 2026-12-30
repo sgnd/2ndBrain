@@ -773,6 +773,27 @@ skills_check() {
   return 1
 }
 
+# merge_author <pr>: the gate before any merge of the kit (land.sh, land-stack.sh, merge-when-green.sh). Only a pull
+# request opened by the one account of org.merge_author may be merged: a change by anyone else, a bot included, is
+# redone as that account's own pull request after it was read. Prints the author's login and returns 0; else prints why
+# not and returns 1. It fails closed: no row, a row that is no GitHub login (a bot such as dependabot[bot] or
+# app/dependabot can never be one), an author that cannot be read, a bot or any other login is a refusal. Logins are
+# compared without letter case, as GitHub does. There is no flag that turns it off.
+merge_author() {
+  _mw=$(org org.merge_author "") || { echo "cannot read org.merge_author in the organization file: no merge"; return 1; }
+  [ -n "$_mw" ] || { echo "org.merge_author is not set in $(org_file): add a row with the GitHub login of the one account whose pull requests may be merged (ORGANIZATION.example.md). No merge"; return 1; }
+  printf '%s\n' "$_mw" | grep -qxE '[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?' ||
+    { echo "org.merge_author is \"$_mw\", which is no GitHub login of a person: write the login of the one account whose pull requests may be merged. No merge"; return 1; }
+  _ma=$(gh_read pr view "$1" -R "$R" --json author -q .author.login) || _ma=
+  [ -n "$_ma" ] || { echo "cannot read the author of the pull request $1: try again. No merge"; return 1; }
+  case $_ma in
+    *'[bot]'|app/*) echo "pull request $1 was opened by the bot $_ma, and only pull requests of $_mw (org.merge_author) are merged: take it as a signal, read it, and redo the change as a pull request of $_mw. No merge"; return 1 ;;
+  esac
+  [ "$(printf '%s' "$_ma" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$_mw" | tr '[:upper:]' '[:lower:]')" ] ||
+    { echo "pull request $1 was opened by $_ma, and only pull requests of $_mw (org.merge_author) are merged: read the change, then redo it as a pull request of $_mw. No merge"; return 1; }
+  printf '%s\n' "$_ma"
+}
+
 # ci_mode: products.<name>.ci, empty (the default: the product has CI checks) or none (no CI: a ready review records the
 # local gate instead). Another value prints the reason and returns 1, and the caller stops: a typing mistake never takes
 # a check away.

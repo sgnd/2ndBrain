@@ -18,6 +18,7 @@ cat >"$KIT_ORG" <<EOF
 | Key | Value |
 |---|---|
 | \`org.author\` | Jane Example <jane@example.com> |
+| \`org.merge_author\` | maintainer |
 | \`products.app.repo\` | demo/app |
 | \`products.app.list\` | $T/notes/gaps.md |
 | \`products.app.prefix\` | AB |
@@ -108,9 +109,10 @@ W2="$T/wt-AB02-readme-typo"
 (cd "$W2" && echo "# App" >README.md && git commit -q -am "docs: fix the title case")
 printf 'Fixes the title.\n\nRow: AB02\n' >"$T/body2"
 step 0 "$W2" sh "$tools/ship.sh" "docs: fix the title case" "$T/body2"
+P2=$(printf '%s\n' "$out" | sed -n 's/^SHIPPED [^#]*#\([0-9]*\) .*/\1/p')
 H2=$(sha "$W2"); echo "SUCCESS test" >"$STUB_DIR/checks/$H2"
 echo "CI:completed:failure" >"$STUB_DIR/main-run"
-step 1 "$T/app" sh "$tools/land.sh" 3 "$H2"
+step 1 "$T/app" sh "$tools/land.sh" "$P2" "$H2"
 
 echo "== 7. Sync check: a tag without a release entry"
 (cd "$T/app" && git pull -q origin main && git tag -a v0.1.1 -m v0.1.1 && git push -q origin v0.1.1)

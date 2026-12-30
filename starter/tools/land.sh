@@ -14,6 +14,10 @@
 #     touches decide, never a line in the text. A person who can write a comment as the logged-in user, or push to the
 #     repository, is still trusted: the kit does not protect against its own maintainer.
 # Steps, each one a refusal when it fails (an answer of GitHub that cannot be read is a refusal too):
+#   0. The author, before every other check: only a pull request opened by the account of org.merge_author is merged
+#      (merge_author in lib.sh). Another login, a bot (dependabot[bot], app/dependabot), a row that is not set or is no
+#      login, and an author that cannot be read are refusals, with no flag past them. A wanted change of anyone else is
+#      read and redone as that account's own pull request; a bot's pull request is a signal only.
 #   1. The ship record for this head, or a review on this head (a pull request opened by hand has no record: it
 #      lands only with a review, and then the plan is not updated). A record for an earlier head only (a commit
 #      pushed after ship) is a refusal that says to run ship.sh again on the branch: it posts a record for the new head.
@@ -42,8 +46,7 @@
 #      author is accepted with a note: the kit records the read but cannot prove it was independent.
 #      products.<name>.require_other_reviewer = yes
 #      accepts only a review by another login. With products.<name>.require_skills_line = yes the text (skills_check in
-#      lib.sh, the check ship.sh runs too) and every ready review need a line "Skills read: <names>"; a pull request of
-#      a bot (a login ending in [bot]) needs it in the review only.
+#      lib.sh, the check ship.sh runs too) and every ready review need a line "Skills read: <names>".
 #      With products.<name>.ci = none (a product without CI) every change needs a ready review, and that review needs
 #      the local gate it records on exactly this head, a line of its own "Local gate: passed on <full head sha>: <the
 #      commands run>". post-review.sh refuses to post a ready review without the lines this step asks for (review_check
@@ -125,6 +128,8 @@ need_number "$pr"
 no() { echo "NOT LANDED $pr: $*"; exit 1; }
 R=$(repo); b=$(branch)
 need_origin
+# 0. The author, before every other check: only a pull request of org.merge_author is merged (merge_author in lib.sh).
+author=$(merge_author "$pr") || no "$author"
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-land.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
 ci=$(ci_mode) || no "$ci"
 noci=; [ "$ci" != none ] || noci=--no-ci
@@ -170,8 +175,6 @@ nfiles=$(wc -l <"$T/files" | tr -d ' ')
 g=0; grep -E -e "$paths" "$T/files" >"$T/touched" || g=$?
 [ "$g" -lt 2 ] || no "products.$(product).review_paths is not a valid pattern (grep -E): $paths"
 touched=$(head -1 "$T/touched")
-author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || author=
-[ -n "$author" ] || no "cannot read the author of the pull request"
 # The wait for green comes first, so that a verdict posted during it is read.
 # Without --dry-run the wait runs again a check that never got a runner (--wait); a dry run runs nothing.
 wmode=--wait; [ "$dry" = 0 ] || wmode=--dry-run
@@ -210,9 +213,7 @@ awk -F'\t' 'NF != 10 || $7 !~ /^([0-9]+|-)$/ || $1 !~ /^([0-9a-f]+|-)$/ || $2 !~
 # the comments that are no word.
 skills_line=$(pkey require_skills_line no)
 case $skills_line in yes|no) ;; *) no "products.$(product).require_skills_line is yes or no, not $skills_line" ;; esac
-# A bot (a login ending in [bot]) writes its own text and may rewrite it on a rebase: its line comes from the
-# "Verdict: ready" review alone, which needs the line all the same.
-if [ "$skills_line" = yes ] && case $author in *'[bot]') false ;; *) true ;; esac; then
+if [ "$skills_line" = yes ]; then
   why=$(skills_check "$T/prbody") || no "$why"
 fi
 # A head that releases or deploys needs a recorded walk in every ready review (walk_needed in lib.sh, post-review.sh too).
