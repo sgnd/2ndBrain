@@ -284,6 +284,67 @@ printf 'tracked\n' >"$F/app/ORGANIZATION.md"; git add -f ORGANIZATION.md
 t "check-private: a tracked ORGANIZATION.md in a public repository" 1 "organization file (tracked or staged" sh "$tools/check-private.sh" --no-files
 git rm -q --cached ORGANIZATION.md; rm -f ORGANIZATION.md
 
+# ---- private.allow_path: listed names in listed files of one repository only
+X=$T/xy-site; mkdir -p "$X/content" "$X/src"
+git init -q "$X"; git -C "$X" remote add origin https://github.com/xy-org/xy-site.git
+cat >"$T/org-xy.md" <<'EOF'
+| Key | Value |
+|---|---|
+| `private.word.1` | `Secret Project Q` |
+| `private.competitor.1` | `\bglobex\b` |
+| `private.competitor.2` | `\binitech\b` |
+| `private.competitor.3` | `\bumbrella corp\b` |
+| `private.allow_path.1` | `xy-org/xy-site:content/compare.*.md \bglobex\b \bumbrella[[:space:]]corp\b` |
+EOF
+printf 'XY beats Globex and UMBRELLA CORP on speed.\n' >"$X/content/compare.en.md"
+printf 'XY lebih cepat dari globex.\n' >"$X/content/compare.id.md"
+printf 'All about XY.\n' >"$X/content/home.md"
+printf 'package x\n' >"$X/src/x.go"
+git -C "$X" add -A; git -C "$X" commit -q -m "docs: compare page"
+xy() { (cd "$X" && env KIT_ORG="$T/org-xy.md" "$@"); }
+t "allow_path: an allowed name in the allowed file and its translation passes" 0 "0 hits" xy sh "$tools/check-private.sh"
+printf 'See Globex too.\n' >>"$X/content/home.md"
+t "allow_path: the same name in another file is a hit" 1 "content/home.md:2: private word #2" xy sh "$tools/check-private.sh"
+git -C "$X" checkout -q -- content/home.md
+printf 'package x\n\n// faster than Globex\n' >"$X/src/x.go"
+t "allow_path: the name in a code comment is a hit" 1 "src/x.go:3: private word #2" xy sh "$tools/check-private.sh"
+git -C "$X" checkout -q -- src/x.go
+printf 'feat: compare\n\nXY now beats Globex.\n' >"$T/xy-body"
+t "allow_path: the name in a pull request body is a hit" 1 "xy-body:3: private word #2" xy sh "$tools/check-private.sh" --no-files --file "$T/xy-body"
+t "allow_path: the allowed file given as a text (no tracked path) is a hit" 1 "compare.en.md:1: private word #2" xy sh "$tools/check-private.sh" --no-files --file "$X/content/compare.en.md"
+t "allow_path: the name in a title or branch is a hit" 1 "name string #1: private word #2" xy sh "$tools/check-private.sh" --no-files --name "feat/globex-compare"
+git -C "$X" commit -q --allow-empty -m "docs: compare with Globex"
+t "allow_path: the name in a commit message is a hit" 1 "private word #2" xy sh "$tools/check-private.sh" --no-files --commits HEAD~1..HEAD
+printf 'Initech is slower.\n' >>"$X/content/compare.en.md"
+t "allow_path: a name not on the row is a hit in the allowed file" 1 "content/compare.en.md:2: private word #3" xy sh "$tools/check-private.sh"
+absent "allow_path: the allowed names on line 1 are still allowed" "compare.en.md:1:"
+git -C "$X" checkout -q -- content/compare.en.md
+printf 'reads Globex files\n' >"$X/content/compare.globex.md"
+t "allow_path: an allowed file may carry an allowed name in its own file name" 0 "0 hits" xy sh "$tools/check-private.sh"
+printf 'x\n' >"$X/src/globex.go"
+t "allow_path: the same name in another file name is a hit" 1 "file name #" xy sh "$tools/check-private.sh"
+case $(printf '%s\n' "$OUT" | grep -c '^file name #') in 1) ok=$((ok + 1)) ;; *) bad=$((bad + 1)); echo "FAIL: allow_path: only the other file name is a hit" ;; esac
+rm -f "${X:?}/src/globex.go"
+rm -f "${X:?}/content/compare.globex.md"
+git -C "$X" remote set-url origin https://github.com/xy-org/other.git
+t "allow_path: the row names another repository: a hit" 1 "content/compare.en.md:1: private word #2" xy sh "$tools/check-private.sh"
+git -C "$X" remote set-url origin https://github.com/XY-Org/xy-site
+t "allow_path: the repository is matched without regard to case" 0 "0 hits" xy sh "$tools/check-private.sh"
+cp "${T:?}/org-xy.md" "${T:?}/org-xy-good.md"
+printf '| `private.word.2` | `globex[[:space:]]+merger` |\n' >>"$T/org-xy.md"
+printf 'the Globex merger is secret\n' >>"$X/content/compare.en.md"
+t "allow_path: a longer private word that holds an allowed name is a hit in the allowed file" 1 "content/compare.en.md:2: private word #5" xy sh "$tools/check-private.sh"
+absent "allow_path: the competitor word on that line is still allowed" "compare.en.md:2: private word #2"
+git -C "$X" checkout -q -- content/compare.en.md
+for broad in '.*' '.+' '[a-z]+' 'a' 'x?'; do
+  cp "${T:?}/org-xy-good.md" "${T:?}/org-xy.md"
+  printf '| `private.allow_path.2` | `xy-org/xy-site:content/compare.*.md %s` |\n' "$broad" >>"$T/org-xy.md"
+  t "allow_path: the name pattern $broad, which names more than one thing, stops the gate" 1 "matches more than one name" xy sh "$tools/check-private.sh" --no-files --file "$T/xy-body"
+done
+printf '| Key | Value |\n|---|---|\n| `private.competitor.1` | `\\bglobex\\b` |\n| `private.allow_path.1` | `content/compare.en.md` |\n' >"$T/org-xy.md"
+t "allow_path: a row without repository and names stops the gate" 1 "private.allow_path.1 is not \"<owner/repo>" xy sh "$tools/check-private.sh"
+t "allow_path: a bad row stops the gate also when no file is read" 1 "private.allow_path.1 is not" xy sh "$tools/check-private.sh" --no-files --name x
+
 # ---- body_issues: every issue a text names, and with "closing" only those it closes
 cat >"$F/issues.sh" <<'EOS'
 set -eu

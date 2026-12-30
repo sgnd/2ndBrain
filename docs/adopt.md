@@ -28,7 +28,8 @@ You run the tools by path, from inside your product repository. The kit is never
    `~/.config/2ndbrain/ORGANIZATION.md` (or to the top of a repository you work in). Replace every sample value:
    the author, the repository of each product, `org.notes_dir`, `org.kit_dir`, `org.skills_dir`, and at least one `private.word` row.
    Put the names of clients and competitors in `private.client` and `private.competitor` rows: they are private words
-   too, in lists of their own.
+   too, in lists of their own. A name that one public file must hold (a competitor on a compare page) gets a
+   `private.allow_path` row for that file only; the example file shows the form.
    This is the only file with data about you. It is git-ignored in this repository; add the name `ORGANIZATION.md`
    to the `.gitignore` of every other repository too. Without it, and without `PRIVATE_WORDS_TEXT`, the privacy
    gate refuses to run: a missing file must not turn the word check off.

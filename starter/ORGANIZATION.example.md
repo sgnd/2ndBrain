@@ -77,7 +77,7 @@ Replace `app` with a short key for each product. A product is one repository and
 
 Text that must never reach a public page: a client name, an internal product name, a server name, a person's
 name. check-private.sh refuses a file or a commit message that holds one. A value is an extended regular
-expression (grep -E), matched with case. Add one row per word, numbered.
+expression (grep -E), case ignored. Add one row per word, numbered.
 
 | Key | Value | What reads it |
 |---|---|---|
@@ -85,8 +85,8 @@ expression (grep -E), matched with case. Add one row per word, numbered.
 | `private.word.2` | `project-nightingale` | check-private.sh |
 
 Client names and competitor names are private words too, kept in lists of their own so each stays easy to read.
-check-private.sh reads them as it reads `private.word` rows (an extended regular expression, matched with case), so
-every check of public text refuses them: in a pull request title, branch name and text, a review, a squash commit and
+check-private.sh and privacy-sweep.sh read them as they read `private.word` rows (an extended regular expression, case
+ignored), so every check of public text refuses them: in a pull request title, branch name and text, a review, a squash commit and
 release notes. Leave a value empty when you have none; an empty value is skipped.
 
 | Key | Value | What reads it |
@@ -102,6 +102,20 @@ Text that is fine although it looks private, such as the address of your own pub
 | `private.allow.1` | `github\.com/acme/app` | check-private.sh |
 | `private.allow.2` | `name@company\.com` | check-private.sh: a sample address in the skill texts of this repository; delete in your copy |
 | `private.allow.3` | `/home/rev/` | check-private.sh: a sample path in the skill texts of this repository; delete in your copy |
+
+A name that one public file must hold, such as a competitor on a compare page, goes in a `private.allow_path` row,
+one row per file or translation pair: `<owner/repo>:<path glob> <name> [<name> ...]`. In a tracked file of that
+repository whose path matches the glob (a shell pattern; `*` matches `/` too), and in that file's own name,
+check-private.sh and privacy-sweep.sh drop a private word's hit when each text it matches there is a whole match of a
+name pattern, case ignored. A longer private word that holds the name is still a hit. A name pattern names one thing
+and holds no space: write one as `[[:space:]]`. A pattern that matches empty text or a long plain string (`.*`,
+`[a-z]+`) is refused. Everywhere else the name is still refused: a pull request title, branch name or text, a commit
+message, a code comment, another file or file name, release notes. A new name on that page is a reviewed change to
+its row. Leave the value empty when you have none.
+
+| Key | Value | What reads it |
+|---|---|---|
+| `private.allow_path.1` |  | check-private.sh and privacy-sweep.sh: names one file may hold |
 
 ## Pushes to a public repository
 
