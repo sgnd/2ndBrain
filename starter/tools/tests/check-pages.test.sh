@@ -25,7 +25,7 @@ S=https://example.com
 cp_() { sh "$tools/check-pages.sh" "$@"; }
 dir() { printf '%s/site/%s' "$STUB_DIR" "$(printf '%s' "$1" | tr / _)"; }
 # put <path> <body>: that page or file, answered with 200.
-put() { d=$(dir "$1"); mkdir -p "$d"; printf '%s\n' "$2" >"$d/body"; : >"$d/headers"; rm -f "$d/status"; }
+put() { d=$(dir "$1"); mkdir -p "$d"; printf '%s\n' "$2" >"$d/body"; : >"$d/headers"; rm -f "${d:?}/status"; }
 move() { d=$(dir "$1"); mkdir -p "$d"; echo 308 >"$d/status"; echo "location: $2" >"$d/headers"; }
 doc() { printf '<!doctype html><html lang="%s"><head><title>App</title></head><body>%s</body></html>' "$1" "$2"; }
 ext='<a href="https://github.com/acme/app/issues" target="_blank" rel="noopener">Issues <svg></svg><span class="sr-only">(opens in a new tab)</span></a>'
