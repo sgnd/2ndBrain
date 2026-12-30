@@ -19,7 +19,7 @@ Make it before work starts, keep it where the team keeps plans, and update it as
 Rules:
 
 - **States are `in`, `done`, or `deferred`.** A deferred item names what it waits on. Do not delete a deferred item, because the reason and the waiting-on line are the only record: it stays on the list until it ships or the person drops it in so many words.
-- **Adding an item needs the person's yes** and a line saying why now. "While we are here" additions are the usual way a release slips.
+- **Adding an item is the release owner's decision,** recorded with a line saying why now. "While we are here" additions are the usual way a release slips.
 - **Not ready on release day means deferred**, not "ready enough". The release date holds; the item moves.
 - **Close the list before tagging.** Every line is `done` with proof, or `deferred`. Anything else blocks the tag (`SKILL.md`, section 4).
 - **Report what is still open** at the end of every release, by reading the list, not from memory.
@@ -170,7 +170,7 @@ After a week: remove expired flags; check that the fast-follow items from the pr
 
 ## 7. Red flags
 
-- A release with no written scope, or a scope that changed on the last day without the person's yes.
+- A release with no written scope, or a scope that changed on the last day without the release owner's recorded decision.
 - No rollback plan, or one nobody has read.
 - Release notes written before the code was final.
 - A "quick" release on a Friday evening with nobody watching.
