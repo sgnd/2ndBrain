@@ -22,6 +22,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
+- `privacy-sweep.sh` also reads comments and review texts, exits 3 when the archive refs or the files cannot be read, never asks for a password, and reads a path that holds a colon.
 - `now-page.sh` no longer copies a relative link into `work/now.md` from text after the date of a section, where it pointed nowhere.
 - A row whose status says `Folded into <ID>` needs no open issue of its own while that row is open; `sync-check.sh` reports `folded-row-missing` when it is not.
 - A row links the issues of its gap text and of its status cell together; before, the status cell was read only when the gap text named none.
