@@ -269,11 +269,11 @@ t "check-private: an email address" 1 "p-mail:1: email" sh "$tools/check-private
 absent "check-private: the address is not printed" "$mail"
 t "check-private: a macOS home path" 1 "p-home:1: home path" sh "$tools/check-private.sh" --no-files --file "$F/p-home"
 t "check-private: a Linux home path" 1 "p-hp:1: home path" sh "$tools/check-private.sh" --no-files --file "$F/p-hp"
-t "check-private: a private word from ORGANIZATION.md" 1 "p-word:1: private word #1" sh "$tools/check-private.sh" --no-files --file "$F/p-word"
+t "check-private: a private word from ORGANIZATION.md" 1 "p-word:1: private word private.word.1" sh "$tools/check-private.sh" --no-files --file "$F/p-word"
 absent "check-private: the word is not printed" "Secret Project"
 t "check-private: example domains, noreply, placeholder paths and git@github.com are fine" 0 "0 hits" sh "$tools/check-private.sh" --no-files --file "$F/p-ok"
-t "check-private: an allowed text is removed, a word beside it still hits" 1 "private word #1" sh "$tools/check-private.sh" --no-files --file "$F/p-allowed-then-word"
-t "check-private: a word from PRIVATE_WORDS_TEXT" 1 "private word #2" env PRIVATE_WORDS_TEXT="clean" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
+t "check-private: an allowed text is removed, a word beside it still hits" 1 "private word private.word.1" sh "$tools/check-private.sh" --no-files --file "$F/p-allowed-then-word"
+t "check-private: a word from PRIVATE_WORDS_TEXT" 1 "private word PRIVATE_WORDS_TEXT line 1" env PRIVATE_WORDS_TEXT="clean" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
 t "check-private: no organization file and no PRIVATE_WORDS_TEXT fails closed" 1 "no organization file" env KIT_ORG="$T/none.md" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
 t "check-private: --example-words checks the sample words and says so" 0 "EXAMPLE WORDS ONLY" env KIT_ORG="$T/none.md" sh "$tools/check-private.sh" --no-files --example-words --file "$F/p-clean"
 t "check-private: a file with no private.word row fails closed" 1 "has no private.word row" env KIT_ORG="$F/org-nowords.md" sh "$tools/check-private.sh" --no-files --file "$F/p-clean"
@@ -304,19 +304,22 @@ git -C "$X" add -A; git -C "$X" commit -q -m "docs: compare page"
 xy() { (cd "$X" && env KIT_ORG="$T/org-xy.md" "$@"); }
 t "allow_path: an allowed name in the allowed file and its translation passes" 0 "0 hits" xy sh "$tools/check-private.sh"
 printf 'See Globex too.\n' >>"$X/content/home.md"
-t "allow_path: the same name in another file is a hit" 1 "content/home.md:2: private word #2" xy sh "$tools/check-private.sh"
+t "allow_path: the same name in another file is a hit" 1 "content/home.md:2: private word private.competitor.1" xy sh "$tools/check-private.sh"
 git -C "$X" checkout -q -- content/home.md
 printf 'package x\n\n// faster than Globex\n' >"$X/src/x.go"
-t "allow_path: the name in a code comment is a hit" 1 "src/x.go:3: private word #2" xy sh "$tools/check-private.sh"
+t "allow_path: the name in a code comment is a hit" 1 "src/x.go:3: private word private.competitor.1" xy sh "$tools/check-private.sh"
 git -C "$X" checkout -q -- src/x.go
 printf 'feat: compare\n\nXY now beats Globex.\n' >"$T/xy-body"
-t "allow_path: the name in a pull request body is a hit" 1 "xy-body:3: private word #2" xy sh "$tools/check-private.sh" --no-files --file "$T/xy-body"
-t "allow_path: the allowed file given as a text (no tracked path) is a hit" 1 "compare.en.md:1: private word #2" xy sh "$tools/check-private.sh" --no-files --file "$X/content/compare.en.md"
-t "allow_path: the name in a title or branch is a hit" 1 "name string #1: private word #2" xy sh "$tools/check-private.sh" --no-files --name "feat/globex-compare"
+t "allow_path: the name in a pull request body is a hit" 1 "xy-body:3: private word private.competitor.1" xy sh "$tools/check-private.sh" --no-files --file "$T/xy-body"
+t "allow_path: the allowed file given as a text (no tracked path) is a hit" 1 "compare.en.md:1: private word private.competitor.1" xy sh "$tools/check-private.sh" --no-files --file "$X/content/compare.en.md"
+t "allow_path: a text given with the allowed path (--file-as) passes" 0 "0 hits" xy sh "$tools/check-private.sh" --no-files --file-as content/compare.en.md "$X/content/compare.en.md"
+t "allow_path: the same text given with another path is a hit" 1 "content/home.md:1: private word private.competitor.1" xy sh "$tools/check-private.sh" --no-files --file-as content/home.md "$X/content/compare.en.md"
+t "allow_path: --file-as needs a path and a file" 2 "usage" xy sh "$tools/check-private.sh" --no-files --file-as content/home.md
+t "allow_path: the name in a title or branch is a hit" 1 "name string #1: private word private.competitor.1" xy sh "$tools/check-private.sh" --no-files --name "feat/globex-compare"
 git -C "$X" commit -q --allow-empty -m "docs: compare with Globex"
-t "allow_path: the name in a commit message is a hit" 1 "private word #2" xy sh "$tools/check-private.sh" --no-files --commits HEAD~1..HEAD
+t "allow_path: the name in a commit message is a hit" 1 "private word private.competitor.1" xy sh "$tools/check-private.sh" --no-files --commits HEAD~1..HEAD
 printf 'Initech is slower.\n' >>"$X/content/compare.en.md"
-t "allow_path: a name not on the row is a hit in the allowed file" 1 "content/compare.en.md:2: private word #3" xy sh "$tools/check-private.sh"
+t "allow_path: a name not on the row is a hit in the allowed file" 1 "content/compare.en.md:2: private word private.competitor.2" xy sh "$tools/check-private.sh"
 absent "allow_path: the allowed names on line 1 are still allowed" "compare.en.md:1:"
 git -C "$X" checkout -q -- content/compare.en.md
 printf 'reads Globex files\n' >"$X/content/compare.globex.md"
@@ -327,14 +330,14 @@ case $(printf '%s\n' "$OUT" | grep -c '^file name #') in 1) ok=$((ok + 1)) ;; *)
 rm -f "${X:?}/src/globex.go"
 rm -f "${X:?}/content/compare.globex.md"
 git -C "$X" remote set-url origin https://github.com/xy-org/other.git
-t "allow_path: the row names another repository: a hit" 1 "content/compare.en.md:1: private word #2" xy sh "$tools/check-private.sh"
+t "allow_path: the row names another repository: a hit" 1 "content/compare.en.md:1: private word private.competitor.1" xy sh "$tools/check-private.sh"
 git -C "$X" remote set-url origin https://github.com/XY-Org/xy-site
 t "allow_path: the repository is matched without regard to case" 0 "0 hits" xy sh "$tools/check-private.sh"
 cp "${T:?}/org-xy.md" "${T:?}/org-xy-good.md"
 printf '| `private.word.2` | `globex[[:space:]]+merger` |\n' >>"$T/org-xy.md"
 printf 'the Globex merger is secret\n' >>"$X/content/compare.en.md"
-t "allow_path: a longer private word that holds an allowed name is a hit in the allowed file" 1 "content/compare.en.md:2: private word #5" xy sh "$tools/check-private.sh"
-absent "allow_path: the competitor word on that line is still allowed" "compare.en.md:2: private word #2"
+t "allow_path: a longer private word that holds an allowed name is a hit in the allowed file" 1 "content/compare.en.md:2: private word private.word.2" xy sh "$tools/check-private.sh"
+absent "allow_path: the competitor word on that line is still allowed" "compare.en.md:2: private word private.competitor.1"
 git -C "$X" checkout -q -- content/compare.en.md
 for broad in '.*' '.+' '[a-z]+' 'a' 'x?'; do
   cp "${T:?}/org-xy-good.md" "${T:?}/org-xy.md"
@@ -409,7 +412,7 @@ rm -f "${F:?}/p-night"
 printf 'hello\n' >hello.txt; git add hello.txt; git commit -q -m "docs: about Secret Project Q"
 t "check-private: a commit message is read" 1 "commit-" sh "$tools/check-private.sh" --no-files --commits HEAD~1..HEAD
 printf 'a file with Secret Project Q in it\n' >tracked-word.txt; git add tracked-word.txt
-t "check-private: the default run reads every tracked file" 1 "tracked-word.txt:1: private word #1" sh "$tools/check-private.sh"
+t "check-private: the default run reads every tracked file" 1 "tracked-word.txt:1: private word private.word.1" sh "$tools/check-private.sh"
 git rm -q -f --cached tracked-word.txt; rm -f tracked-word.txt
 
 # ---------------------------------------------------------------- check-commits
@@ -2227,7 +2230,7 @@ printf '| `private.word.2` | `nightjar` |\n' >>"$KIT_ORG"
 zw=$(printf '\342\200\213')
 for n in "$(printf 'plan-\303\251.md')" "a name with spaces.md" "$(printf 'tab\tname.md')" 'quote"name.md' "$(printf 'new\nline.md')"; do
   printf 'about Secret Project Q\n' >"$n"
-  t "gate: a file with an awkward name is still read" 1 "private word #1" sc
+  t "gate: a file with an awkward name is still read" 1 "private word private.word.1" sc
   absent "gate: the hit does not print the word" "Secret Project"
   rm -f "${n:?}"
 done
@@ -2235,43 +2238,43 @@ printf 'x\n' >nightjar-roadmap.md
 t "gate: a file name that holds a private word" 1 "file name" sc
 absent "gate: the name is not printed" "nightjar"
 rm -f nightjar-roadmap.md
-t "gate: a name string (a branch, a title) with a private word" 1 "private word #2" sc --no-files --name "feat/nightjar-x"
+t "gate: a name string (a branch, a title) with a private word" 1 "private word private.word.2" sc --no-files --name "feat/nightjar-x"
 absent "gate: the string is not printed" "nightjar"
 t "gate: a clean name string" 0 "0 hits" sc --no-files --name "feat/greet"
 printf 'about secret project q\n' >"$F/g-case"
-t "gate: a word in other case" 1 "private word #1" sc --no-files --file "$F/g-case"
+t "gate: a word in other case" 1 "private word private.word.1" sc --no-files --file "$F/g-case"
 printf 'about Sec%sret Project Q\n' "$zw" >"$F/g-zw"
-t "gate: a zero-width character inside a word" 1 "private word #1" sc --no-files --file "$F/g-zw"
+t "gate: a zero-width character inside a word" 1 "private word private.word.1" sc --no-files --file "$F/g-zw"
 printf 'about Secret Pro\nject Q\n' >"$F/g-nl"
 t "gate: a word split by a line break" 1 "across a line break" sc --no-files --file "$F/g-nl"
 printf 'about Secret Project\nQ\n' >"$F/g-nl2"
 t "gate: a word with spaces split at a space by a line break" 1 "across a line break" sc --no-files --file "$F/g-nl2"
 printf 'write to noreply@night''jar.com\n' >"$F/g-m1"
-t "gate: a private word in a noreply domain" 1 "private word #2" sc --no-files --file "$F/g-m1"
+t "gate: a private word in a noreply domain" 1 "private word private.word.2" sc --no-files --file "$F/g-m1"
 printf 'write to x@night''jar.example\n' >"$F/g-m2"
-t "gate: a private word in an .example domain" 1 "private word #2" sc --no-files --file "$F/g-m2"
+t "gate: a private word in an .example domain" 1 "private word private.word.2" sc --no-files --file "$F/g-m2"
 printf 'write to nightjar@example.com\n' >"$F/g-m3"
-t "gate: a private word in the local part of an example address" 1 "private word #2" sc --no-files --file "$F/g-m3"
+t "gate: a private word in the local part of an example address" 1 "private word private.word.2" sc --no-files --file "$F/g-m3"
 printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16 >"$F/g-16"
-t "gate: a UTF-16 file is read" 1 "private word #1" sc --no-files --file "$F/g-16"
+t "gate: a UTF-16 file is read" 1 "private word private.word.1" sc --no-files --file "$F/g-16"
 printf '\211PNG\r\n\032\n\0\0\0\rIHDR' >"$F/g-bin"
 t "gate: a binary file is counted as not checked" 0 "1 binary files not checked" sc --no-files --file "$F/g-bin"
 t "gate: --fail-on-binary fails on a binary file" 1 "not read as text" sc --no-files --fail-on-binary --file "$F/g-bin"
 printf 'about Secret\302\240Project Q\n' >"$F/g-nbsp"
-t "gate: a non-breaking space inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-nbsp"
+t "gate: a non-breaking space inside a listed word" 1 "private word private.word.1" sc --no-files --file "$F/g-nbsp"
 printf 'about Secret   Project \t Q\n' >"$F/g-runs"
-t "gate: a run of spaces and tabs inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-runs"
+t "gate: a run of spaces and tabs inside a listed word" 1 "private word private.word.1" sc --no-files --file "$F/g-runs"
 printf 'about Secret\343\200\200Project\342\200\203Q\n' >"$F/g-wide"
-t "gate: an ideographic or em space inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-wide"
+t "gate: an ideographic or em space inside a listed word" 1 "private word private.word.1" sc --no-files --file "$F/g-wide"
 for cp in '\342\201\243' '\342\200\256' '\302\255' '\341\240\216' '\342\201\244' '\363\240\201\201' '\357\273\277' '\330\234'; do
   # shellcheck disable=SC2059  # the code point is an octal escape in the format on purpose
   printf "about Sec${cp}ret Project Q\n" >"$F/g-fmt"
-  t "gate: an invisible format character inside a listed word" 1 "private word #1" sc --no-files --file "$F/g-fmt"
+  t "gate: an invisible format character inside a listed word" 1 "private word private.word.1" sc --no-files --file "$F/g-fmt"
 done
 printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16LE >"$F/g-16le"
-t "gate: UTF-16 little endian without a byte-order mark" 1 "private word #1" sc --no-files --file "$F/g-16le"
+t "gate: UTF-16 little endian without a byte-order mark" 1 "private word private.word.1" sc --no-files --file "$F/g-16le"
 printf 'about Secret Project Q\n' | iconv -f UTF-8 -t UTF-16BE >"$F/g-16be"
-t "gate: UTF-16 big endian without a byte-order mark" 1 "private word #1" sc --no-files --file "$F/g-16be"
+t "gate: UTF-16 big endian without a byte-order mark" 1 "private word private.word.1" sc --no-files --file "$F/g-16be"
 printf 'about Secret Project Q\n' | gzip >"$F/g-gz.gz"
 t "gate: a compressed file is counted as binary, not read" 0 "1 binary files not checked" sc --no-files --file "$F/g-gz.gz"
 t "gate: --fail-on-binary fails on a compressed file" 1 "not read as text" sc --no-files --fail-on-binary --file "$F/g-gz.gz"
@@ -2285,11 +2288,11 @@ fx gate3
 printf '| `private.word.2` | `nightjar` |\n' >>"$KIT_ORG"
 printf 'Row: AB01\n' >"$F/text"
 git checkout -q -b feat/s origin/main; echo s >s.txt; git add s.txt; git commit -q -m "scripts: add s"
-t "ship: a title that holds a private word is refused" 1 "private word #2" sh "$tools/ship.sh" "scripts: nightjar release" "$F/text"
+t "ship: a title that holds a private word is refused" 1 "private word private.word.2" sh "$tools/ship.sh" "scripts: nightjar release" "$F/text"
 git branch -q -m feat/nightjar-s
-t "ship: a branch name that holds a private word is refused" 1 "private word #2" sh "$tools/ship.sh" "scripts: add s" "$F/text"
+t "ship: a branch name that holds a private word is refused" 1 "private word private.word.2" sh "$tools/ship.sh" "scripts: add s" "$F/text"
 git checkout -q main
-t "start-branch: a slug that holds a private word is refused" 1 "private word #2" sh "$tools/start-branch.sh" AB01 feat nightjar-x
+t "start-branch: a slug that holds a private word is refused" 1 "private word private.word.2" sh "$tools/start-branch.sh" "$(grep -m1 -oE '^\| AB[0-9]+' "$F/notes/gaps.md" | cut -c3-)" feat nightjar-x
 
 # ---------------------------------------------------------------- unreadable visibility is treated as public
 fx vis ""
@@ -3100,7 +3103,7 @@ fx badword
 git checkout -q -b feat/w origin/main; echo a >a.txt; git add a.txt; git commit -q -m "scripts: add a"
 t "check-commits: passes with valid private words" 0 "1 commits pass" sh "$tools/check-commits.sh"
 printf '| `private.word.2` | `(unclosed` |\n' >>"$KIT_ORG"
-t "check-commits: a private word that is no valid pattern fails, it does not pass in silence" 1 "private word #2: not a valid regular expression" sh "$tools/check-commits.sh"
+t "check-commits: a private word that is no valid pattern fails, it does not pass in silence" 1 "private word private.word.2: not a valid regular expression" sh "$tools/check-commits.sh"
 present "check-commits: it says in a line of its own that the privacy gate does not pass" "the privacy gate does not pass on"
 mkdir -p "$F/kitdir"; printf '# a tool\n' >"$F/kitdir/x.sh"
 t "check-kit: a private word that is no valid pattern is a hit" 1 "private.word.2 is not a valid regular expression" sh "$tools/check-kit.sh" "$F/kitdir"
@@ -3138,14 +3141,14 @@ t "gate: no symbolic link, no word about them" 0 "0 hits" sc
 absent "gate: the count of links is not printed when there is none" "symbolic links"
 ln -s "/Us""ers/carol/Secret Project Q/x" dangling; git add dangling
 t "gate: the target text of a tracked link is read, also when it points to nothing" 1 "dangling (link target):1: home path" sc
-present "gate: a private word in the target text" "dangling (link target):1: private word #1"
+present "gate: a private word in the target text" "dangling (link target):1: private word private.word.1"
 present "gate: the links are counted" "1 of them symbolic links"
 absent "gate: the target is not printed" "Secret Project"
 git rm -q -f --cached dangling; rm -f dangling
 mkdir "$F/Secret Project Q"; echo clean >"$F/Secret Project Q/f"
 ln -s "../Secret Project Q/f" tofile; ln -s "../Secret Project Q" todir; git add tofile todir
-t "gate: the target text of a link to a clean file" 1 "tofile (link target):1: private word #1" sc
-present "gate: the target text of a link to a folder" "todir (link target):1: private word #1"
+t "gate: the target text of a link to a clean file" 1 "tofile (link target):1: private word private.word.1" sc
+present "gate: the target text of a link to a folder" "todir (link target):1: private word private.word.1"
 git rm -q -f --cached tofile todir; rm -f tofile todir
 ln -s README.md fine; git add fine
 t "gate: a link with a clean target passes" 0 "0 hits" sc

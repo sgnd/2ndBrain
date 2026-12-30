@@ -37,12 +37,14 @@ cat >"$KIT_ORG" <<EOF
 | \`products.app.prefix\` | XY |
 | \`products.app.public_ids\` | no |
 | \`private.word.1\` | Fabrikam |
+| \`private.allow_path.1\` | \`demo/app:docs/compare.*.md \\bfabrikam\\b\` |
 | \`private.repo.1\` | demo/secret |
 | \`archive.repo\` | demo/archive |
 EOF
 printf '| ID | Status |\n|---|---|\n| XY1 | open |\n' >"$F/notes/personal/alpha/planned-work/index.md"
 echo PUBLIC >"$S/visibility-of/demo/app"; echo PRIVATE >"$S/visibility-of/demo/archive"; echo PRIVATE >"$S/visibility-of/demo/secret"
 for r in app archive secret; do git init -q --bare "$H/$r.git" || exit 1; done
+git --git-dir="$H/app.git" symbolic-ref HEAD refs/heads/main
 W=$F/w; git init -q -b main "$W" || exit 1; cd "$W" || exit 1
 git remote add origin "$H/app.git"
 echo one >a.txt; git add a.txt; git commit -qm "docs: first"; git push -q origin main
@@ -131,6 +133,13 @@ commit t/idline docs/c.md "see XY1 for more" "docs: add c"
 t "content: a row ID in an added line is refused" 1 "row ID in an added line of docs/c.md" sh "$C" main..HEAD
 commit t/word docs/d.md "made for Fabrikam" "docs: add d"
 t "content: a private word in a changed file is refused" 1 "private text" sh "$C" main..HEAD
+commit t/allow docs/compare.xy.md "how we differ from Fabrikam" "docs: add a comparison"
+t "allow_path: an allowed name added in its allowed file passes" 0 - sh "$C" main..HEAD
+commit t/allowother docs/other.md "how we differ from Fabrikam" "docs: add a page"
+t "allow_path: the same name added in another file is refused" 1 "docs/other.md:1: private word private.word.1" sh "$C" main..HEAD
+commit t/allowmsg docs/compare.xy.md "how we differ" "docs: compare with Fabrikam"
+t "allow_path: the same name in a commit message is refused" 1 "private word private.word.1" sh "$C" main..HEAD
+case $OUT in *docs/compare*) fail "allow_path: the hit is in the commit message, not the allowed file" ;; *) ok=$((ok + 1)) ;; esac
 # Only what the branch adds counts: lines already on the base, and a merge of the base, add nothing.
 git checkout -q -B b/base main; mkdir -p docs; printf 'made for Fabrikam\nsee XY1\nplain\n' >docs/old.md; git add docs/old.md; git commit -qm "docs: old"
 git checkout -q -B t/touch b/base; printf 'made for Fabrikam\nsee XY1\nplain words\n' >docs/old.md; git commit -qam "docs: touch old"
@@ -138,7 +147,12 @@ t "scope: a line already on the base in a touched file is not a finding" 0 - sh 
 git checkout -q -B b/base2 b/base; printf 'Fabrikam and XY1 on the base\n' >docs/later.md; git add docs/later.md; git commit -qm "docs: later"
 git checkout -q -B t/merge b/base; echo fine >e.txt; git add e.txt; git commit -qm "docs: add e"; git merge -q --no-edit b/base2
 echo "a clean line" >>docs/later.md; git commit -qam "docs: extend later"
-t "scope: a merge of the base into the branch adds no finding, also in a file it brought" 0 - sh "$C" b/base2..HEAD
+# pub <commit>: origin/main, the default branch the check reads its line base from, stands at that commit.
+pub() { git update-ref refs/remotes/origin/main "$1"; }
+pub b/base2
+t "scope: a merge of the default branch into the branch adds no finding, also in a file it brought" 0 - sh "$C" b/base2..HEAD
+pub "$main"
+t "scope: a merge of another branch than the default one is read as new" 1 "row ID in an added line of docs/later.md" sh "$C" b/base2..HEAD
 git checkout -q -B t/new t/touch; printf 'made for Fabrikam\nsee XY1\nplain words\nnow for Fabrikam too\n' >docs/old.md; git commit -qam "docs: more"
 t "scope: a new line with a private word is refused" 1 "private text" sh "$C" b/base..HEAD
 git checkout -q -B t/newid t/touch; printf 'made for Fabrikam\nsee XY1\nplain words\nand XY1 here\n' >docs/old.md; git commit -qam "docs: more"
@@ -150,7 +164,9 @@ commit t/vattr lib/up.js "var a=XY1;" .gitattributes "lib/up.js linguist-vendore
 t "vendor: a vendored mark the branch adds for its own file does not skip the row-ID scan" 1 "row ID in an added line of lib/up.js" sh "$C" main..HEAD
 git checkout -q -B b/attr main; echo "lib/up.js linguist-vendored" >.gitattributes; git add .gitattributes; git commit -qm "docs: attributes"
 git checkout -q -B t/vattr2 b/attr; mkdir -p lib; echo "var a=XY1;" >lib/up.js; git add lib/up.js; git commit -qm "docs: add marked code"
+pub b/attr
 t "vendor: a file the base's .gitattributes marks linguist-vendored passes the row-ID scan" 0 - sh "$C" b/attr..HEAD
+pub "$main"
 # Every commit is read: a private word that a later commit takes back is still published with the first one.
 git checkout -q -B t/undo main; echo "made for Fabrikam" >u.md; git add u.md; git commit -qm "docs: add u"
 echo "plain" >u.md; git commit -qam "docs: tidy u"
@@ -185,6 +201,45 @@ echo '{"truncated": true, "tree": []}' >"$S/trees/demo/secret.cut"; cp "$S/trees
 t "content: a private tree GitHub cuts short refuses" 1 "cut the file list" sh "$C" main..HEAD
 cp "$S/trees/demo/secret.full" "${S:?}/trees/demo/secret"
 git checkout -q main
+
+# SVG path data looks like a row ID (a command letter and digits): .svg files and d="..." values are left out of the row-ID scan only.
+commit t/svg site/icon.svg "$(printf '<path d="M0 0\n  XY12 5 6 7"/>')" "docs: add an icon"
+t "svg: path data in an .svg file passes the row-ID scan" 0 - sh "$C" main..HEAD
+commit t/svghtml site/page.html '<p>x</p><svg><path class="i" d="M0 0 XY12 5 6 7"/></svg>' "docs: add a page"
+t "svg: inlined path data in a d attribute passes the row-ID scan" 0 - sh "$C" main..HEAD
+commit t/svgprose docs/p.md "row XY12 is open" "docs: add a page"
+t "svg: the same token in prose is refused" 1 "row ID in an added line of docs/p.md" sh "$C" main..HEAD
+commit t/svgword site/w.svg '<!-- made for Fabrikam -->' "docs: add an icon"
+t "svg: a private word in an .svg file is still refused" 1 "private text" sh "$C" main..HEAD
+# A path match counts only for a path the public repository does not have yet; a content match always counts.
+git checkout -q -B b/inner main; mkdir -p src lib; echo "package inner" >src/inner.go; echo "public body" >lib/kept.txt; git add src lib; git commit -qm "docs: base files"
+pub b/inner
+git checkout -q -B t/onbase b/inner; echo "package inner // two" >src/inner.go; git commit -qam "docs: change inner"
+t "foreign: a path match on a file already on the base passes" 0 - sh "$C" b/inner..HEAD
+git checkout -q -B t/oncontent b/inner; echo "private body" >lib/kept.txt; git commit -qam "docs: change kept"
+t "foreign: a content match is refused, also when the path is on the base" 1 "its content is a file of the private repository demo/secret" sh "$C" b/inner..HEAD
+pub "$main"
+git checkout -q t/path
+t "foreign: a new file whose path is in a private repository is still refused" 1 "a file of that path is in the private repository demo/secret" sh "$C" main..HEAD
+# Commits on the remote copy of the branch (--branch) are public already and are not read again.
+commit t/pushed docs/pw.md "made for Fabrikam" "docs: add pw"
+git update-ref refs/remotes/origin/t/pushed HEAD
+echo "clean" >docs/clean.md; git add docs/clean.md; git commit -qm "docs: add clean"
+t "pushed: a commit already on the remote branch is not read again" 0 - sh "$C" main..HEAD --branch t/pushed
+t "pushed: a first push (no remote branch) reads every commit" 1 "private text" sh "$C" main..HEAD --branch t/none
+echo "now for Fabrikam" >docs/x.md; git add docs/x.md; git commit -qm "docs: add x"; git rm -q docs/x.md; git commit -qm "docs: drop x"
+t "pushed: an unpushed word a later unpushed commit removes is still refused" 1 "private text" sh "$C" main..HEAD --branch t/pushed
+t "pushed: --branch needs a name" 2 usage sh "$C" main..HEAD --branch
+# The line base is the default branch, never the left side of the range.
+commit t/pm docs/pm.md "plain" "docs: add pm"
+git update-ref refs/remotes/origin/t/pm HEAD
+git checkout -q -B b/main2 main; mkdir -p docs; echo "see XY7" >docs/news.md; git add docs/news.md; git commit -qm "docs: news XY7"
+pub b/main2
+git checkout -q t/pm; git merge -q --no-edit b/main2
+t "base: main merged into a pushed branch adds nothing, read from origin/<branch>" 0 - sh "$C" origin/t/pm..HEAD --branch t/pm
+echo "and XY8" >>docs/pm.md; git commit -qam "docs: extend pm"
+t "base: a new unpushed commit with a row ID is still refused" 1 "row ID in an added line of docs/pm.md" sh "$C" origin/t/pm..HEAD --branch t/pm
+pub "$main"
 
 # ---- ship.sh runs the content check before its push.
 git checkout -q t/hash
