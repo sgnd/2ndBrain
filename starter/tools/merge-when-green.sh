@@ -38,6 +38,8 @@
 # refuses with the count, and so it does when GitHub refuses the rerun. A dry run says the rerun and runs nothing.
 # --wait does all of it but the merge: it waits for green, runs again what never got a runner, posts nothing and ends
 # "green: ..." (land.sh waits so before it reads the reviews).
+# Before every other check it refuses a pull request not opened by the account of org.merge_author (merge_author in
+# lib.sh): another login, a bot, a row that is not set or is no login, an author that cannot be read. No flag passes it.
 # It refuses: a short sha; a base that is not the default branch; a draft; a head that moved away from <sha>; no checks.
 # In a public repository the live title, branch name and text are checked as public text right before the merge
 # (public_text_check in lib.sh), also on --dry-run and --wait: the squash commit is made of them.
@@ -81,7 +83,10 @@ whole "--reruns is a whole number from 0 to 99" "$reruns" '^(0|[1-9][0-9]?)$'
 whole "--rerun-wait is a whole number of seconds from 0 to 99999" "$rerun_wait" '^(0|[1-9][0-9]{0,4})$'
 need_number "$pr"
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "give the full 40-character head sha, not $sha"
-R=$(repo); b=$(branch); min=$(pkey min_checks 1); neutral=$(pkey neutral_squash no)
+R=$(repo)
+# The author, before every other check: only a pull request of org.merge_author is merged (merge_author in lib.sh).
+author=$(merge_author "$pr") || die "$author"
+b=$(branch); min=$(pkey min_checks 1); neutral=$(pkey neutral_squash no)
 case $neutral in yes|no) ;; *) die "products.$(product).neutral_squash is \"$neutral\": write yes or no" ;; esac
 ci=$(ci_mode) || die "$ci"
 if [ "$ci" = none ] && [ "$noci" = 0 ]; then die "products.$(product).ci is none: no check can be green, so land.sh merges it after it has read the local gate of a ready review. No merge"; fi

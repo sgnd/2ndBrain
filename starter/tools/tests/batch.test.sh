@@ -35,6 +35,7 @@ fx() {
 | Key | Value |
 |---|---|
 | \`org.author\` | Jane Example <jane@example.com> |
+| \`org.merge_author\` | maintainer |
 | \`products.app.repo\` | demo/app |
 | \`products.app.list\` | $F/notes/gaps.md |
 | \`products.app.prefix\` | XY |

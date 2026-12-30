@@ -299,7 +299,7 @@ mutate land.sh '{ exit 1 }'"'"' "$T/reviews" ||' '{ exit 1 }'"'"' "$T/reviews" |
 mutate land.sh '*) no "cannot read the permission of' '*) continue; no "cannot read the permission of' "a reader whose permission cannot be read is dropped"
 mutate land.sh "case \$c in ''|*[!0-9]*) no" "case \$c in '') c=0 ;; x) no" "a size that cannot be read is zero"
 mutate land.sh '"$T/files" '"'"'[.filename] | @tsv'"'"') || no "$why"' '"$T/files" '"'"'[.filename] | @tsv'"'"') || true' "files that cannot be read are no files"
-mutate land.sh '[ -n "$author" ] || no' 'true || no' "an author that cannot be read passes"
+mutate lib.sh '[ -n "$_ma" ] || {' 'true || {' "an author that cannot be read passes"
 mutate land.sh '[ "$g" -lt 2 ] || no' 'true || no' "a review_paths that is no valid pattern asks for no review"
 mutate land.sh 'grep -E -e "$paths"' 'grep -E "$paths"' "a review_paths that starts with a hyphen is an option"
 mutate land.sh '[ "$marked" = 1 ] || echo' 'echo' "land says nothing to mark after it marked the row of the issue"
@@ -635,7 +635,7 @@ mutate lib.sh 'tolower($1) ~ /(^|\/)changelog\.md$/' '$1 ~ /(^|\/)CHANGELOG\.md$
 mutate merge-when-green.sh '[ -n "$reqs" ] || [ "$pass" -ge "$min" ]' '[ "$pass" -ge "$min" ]' "min_checks counts only the required checks and refuses a green head"
 mutate lib.sh 'api "$2" --paginate -q' 'api "$2" -q' "only the first page of the rules is read"
 mutate merge-when-green.sh '_v=$(gh_read pr view' '_v=$(kit_gh pr view' "a field of the pull request that answers empty once stops the merge"
-mutate land.sh 'author=$(gh_read pr view' 'author=$(kit_gh pr view' "an author that answers empty once stops the landing"
+mutate lib.sh '_ma=$(gh_read pr view' '_ma=$(kit_gh pr view' "an author that answers empty once stops the landing"
 mutate lib.sh '{ [ "$_ge" = 1 ] || [ -n "$_go" ]; }' '[ -n "$_go" ]' "an empty list (no review) is taken for a failed read"
 mutate mark-row.sh 'open) label=Open ;;' 'open) label="Part done" ;;' "a note on an open row calls it part done"
 

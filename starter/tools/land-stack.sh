@@ -17,6 +17,8 @@
 #      head (post-review.sh), then land-stack.sh runs again with the pull requests not landed yet.
 #   4. land.sh lands it at that head: it waits for green checks, reads every review gate again, merges, closes the
 #      issues and marks the rows of its ship record. An exit other than 0 or 3 stops the run.
+# Before the first step it reads the author of every pull request of the list: one not opened by the account of
+# org.merge_author (merge_author in lib.sh) stops the run before any branch is touched or any pull request lands.
 # Last line: "STACK LANDED <pr>..." or "STACK STOPPED at <pr>: <why>" (the pull requests before it have landed).
 # It never rebases, never force pushes and never uses --admin. Needs: git, gh.
 # Exit: 0 all landed, 1 stopped, 2 usage error, 3 all landed but an issue or a row could not be updated.
@@ -48,6 +50,7 @@ tree() {
 }
 # Temporary worktrees go at the end; their branches stay (land.sh removes the branch of a pull request that landed).
 cleanup() { [ ! -f "$T/added" ] || while read -r w; do [ ! -d "$w" ] || git worktree remove "$w" 2>/dev/null || echo "cleanup: left the worktree $w"; done <"$T/added"; rm -f "$T/added"; }
+for pr in $prs; do why=$(merge_author "$pr") || stop "$why"; done
 prev=; done_list=; rc=0
 for pr in $prs; do
   git fetch -q origin
