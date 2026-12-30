@@ -155,6 +155,13 @@ t "vendor: a file the base's .gitattributes marks linguist-vendored passes the r
 git checkout -q -B t/undo main; echo "made for Fabrikam" >u.md; git add u.md; git commit -qm "docs: add u"
 echo "plain" >u.md; git commit -qam "docs: tidy u"
 t "commits: a private word a later commit removes is refused" 1 "private text" sh "$C" main..HEAD
+# File names git would quote.
+commit t/cafe "café.md" "made for Fabrikam" "docs: add a page"
+t "names: a private word in café.md is refused" 1 "private text" sh "$C" main..HEAD
+commit t/space "a b's.md" "made for Fabrikam" "docs: add a page"
+t "names: a private word in a file whose name holds a space and a quote is refused" 1 "private text" sh "$C" main..HEAD
+commit t/dq 'say"x.md' "plain" "docs: add a page"
+t "names: a name git still quotes is refused" 1 "prints in quotes" sh "$C" main..HEAD
 # A -diff attribute hides nothing.
 commit t/nodiff .gitattributes "h.txt -diff" h.txt "made for Fabrikam" "docs: add h"
 t "binary: a text file marked -diff that holds a private word is refused" 1 "private text" sh "$C" main..HEAD

@@ -30,12 +30,15 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 [ $# = 1 ] && [ "${1#-}" = "$1" ] || { echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2; }
 range=$1
+# gq: git with file names printed as they are (core.quotePath off), so a name such as café.md is found by its lookups.
+# A name git still quotes (a tab, a line break or a double quote in it) is refused below.
+gq() { git -c core.quotePath=false "$@"; }
 case $range in *...*|..*|*..) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; *..*) ;; *) echo "usage: sh check-public-push.sh <base>..<head>" >&2; exit 2 ;; esac
 base=${range%%..*}; head=${range#*..}
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-pushcheck.XXXXXX") || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
-git rev-list "$range" >"$T/commits" || die "cannot read the commits of $range"
+gq rev-list "$range" >"$T/commits" || die "cannot read the commits of $range"
 [ -s "$T/commits" ] || exit 0
-mb=$(git merge-base "$base" "$head") || die "no merge base of $base and $head"
+mb=$(gq merge-base "$base" "$head") || die "no merge base of $base and $head"
 hits=0
 hit() { echo "$kit_name: $*" >&2; hits=$((hits + 1)); }
 
@@ -46,29 +49,30 @@ hit() { echo "$kit_name: $*" >&2; hits=$((hits + 1)); }
 # brings nothing. Diffs are read as text (--text), so a -diff or binary attribute hides nothing; a file git still
 # calls binary is handed whole, as it stands in that commit, to check-private.sh. Each other changed file is written
 # with only its new lines kept (the rest blank, so line numbers hold) for check-private.sh.
-git log --format=%B "$range" >"$T/msg"
-empty_tree=$(git hash-object -t tree /dev/null)
+gq log --format=%B "$range" >"$T/msg"
+empty_tree=$(gq hash-object -t tree /dev/null)
 : >"$T/blobs"; : >"$T/added"; : >"$T/files"; i=0
 while IFS= read -r c; do
-  par=$(git rev-parse -q --verify "$c^1" 2>/dev/null) || par=$empty_tree
-  git diff --raw --no-renames --no-abbrev "$par" "$c" |
+  par=$(gq rev-parse -q --verify "$c^1" 2>/dev/null) || par=$empty_tree
+  gq diff --raw --no-renames --no-abbrev "$par" "$c" |
     awk -F'\t' '/^:/ { split($1, m, " "); if (m[5] != "D" && m[2] != "160000") print m[4] "\t" $2 }' >"$T/cb"
-  git diff --numstat --no-renames "$par" "$c" | awk -F'\t' '$1 == "-" { print $3 }' >"$T/cbin"
+  gq diff --numstat --no-renames "$par" "$c" | awk -F'\t' '$1 == "-" { print $3 }' >"$T/cbin"
   while IFS="$tab" read -r sha p; do
-    [ "$(git rev-parse -q --verify "$mb:$p" 2>/dev/null)" != "$sha" ] || continue
-    [ "$(git rev-parse -q --verify "$base:$p" 2>/dev/null)" != "$sha" ] || continue
+    case $p in \"*) hit "a file name git prints in quotes (a tab, a line break or a double quote in it): refused, rename it"; continue ;; esac
+    [ "$(gq rev-parse -q --verify "$mb:$p" 2>/dev/null)" != "$sha" ] || continue
+    [ "$(gq rev-parse -q --verify "$base:$p" 2>/dev/null)" != "$sha" ] || continue
     printf '%s\t%s\n' "$sha" "$p" >>"$T/blobs"
     i=$((i + 1)); mkdir "$T/new.$i"; f="$T/new.$i/${p##*/}"
     if grep -qxF -- "$p" "$T/cbin"; then
-      git cat-file blob "$sha" >"$f"; printf '%s\n' "$f" >>"$T/files"; continue
+      gq cat-file blob "$sha" >"$f"; printf '%s\n' "$f" >>"$T/files"; continue
     fi
-    git diff --text --no-textconv --unified=0 --no-renames --no-color --no-ext-diff "$par" "$c" -- "$p" |
+    gq diff --text --no-textconv --unified=0 --no-renames --no-color --no-ext-diff "$par" "$c" -- "$p" |
       awk '/^@@ / { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; next } /^\+\+\+ / { next } /^\+/ { print n "\t" substr($0, 2); n++ }' >"$T/d"
-    { git show "$mb:$p" 2>/dev/null || true; git show "$base:$p" 2>/dev/null || true; } >"$T/old"
+    { gq show "$mb:$p" 2>/dev/null || true; gq show "$base:$p" 2>/dev/null || true; } >"$T/old"
     awk -F'\t' 'FILENAME == ARGV[1] { o[$0] = 1; next } { t = substr($0, length($1) + 2); if (!(t in o)) print }' "$T/old" "$T/d" >"$T/keep"
     [ -s "$T/keep" ] || continue
     awk -F'\t' -v p="$p" '{ print p "\t" substr($0, length($1) + 2) }' "$T/keep" >>"$T/added"
-    git cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"
+    gq cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"
     printf '%s\n' "$f" >>"$T/files"
   done <"$T/cb"
 done <"$T/commits"
@@ -110,7 +114,7 @@ if ! ids_public; then
   : >"$T/vendored"
   while IFS= read -r p; do
     case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
-    git check-attr --source="$mb" linguist-vendored linguist-generated -- "$p" | grep -qE ': (set|true)$' && printf '%s\n' "$p" >>"$T/vendored"
+    gq check-attr --source="$mb" linguist-vendored linguist-generated -- "$p" | grep -qE ': (set|true)$' && printf '%s\n' "$p" >>"$T/vendored"
   done <"$T/apaths"
   awk -F'\t' 'FILENAME == ARGV[1] { v[$0] = 1; next } !($1 in v)' "$T/vendored" "$T/added" >"$T/idadded"
   cut -f2 "$T/idadded" >"$T/idtext"
