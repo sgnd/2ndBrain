@@ -122,7 +122,7 @@ Two traps follow. First, a required job that is skipped because a job it `needs:
 - **Rollback workflow**: a manual, dispatchable workflow that deploys a named earlier version. Pass the version through `env:` and quote it in the script (the injection rule applies to inputs too).
 - **Environments with protection rules**: production deploys need an approval from named people.
 - **Secrets per environment**; CI testing credentials never work in production.
-- You never push, merge, tag or deploy on your own; an explicit request for exactly that action is the yes, and the pipeline does not change that. If the pipeline deploys automatically after a merge, the merge is also a deploy: say so in the one line before you merge, and ask if the request did not cover a deploy.
+- You never push, merge, tag or deploy on your own; an explicit request for exactly that action is the yes (for a tag only, a standing gate rule can be that request: `SKILL.md`, step 12), and the pipeline does not change that. If the pipeline deploys automatically after a merge, the merge is also a deploy: say so in the one line before you merge, and ask if the request did not cover a deploy.
 
 Plan the rollout and rollback in `pre-release-checklists.md`.
 
