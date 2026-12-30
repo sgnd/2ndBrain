@@ -511,6 +511,18 @@ ids_public() {
 # place for that list.
 id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521 $(for _pz in A B C; do for _pd in 0 1 2 3 4 5 6 7 8 9 10; do printf '%s ' "$_pz$_pd"; done; done)"
 
+# id_org_words: the words of the rows ids.word.<n> = <word> [<owner/repo>] of the organization file that are no row ID
+# here: a row with no repository counts everywhere, one with a repository only for the product of that repository (case
+# ignored). A row in another form stops the check.
+id_org_words() {
+  _ih=$(pkey repo "") || exit 1
+  org_all | KIT_HERE=$_ih awk -F'\t' '$1 ~ /^ids[.]word[.]/ && $2 != "" {
+    n = split($2, a, " ")
+    if (n > 2 || a[1] !~ /^[A-Za-z0-9-]+$/ || (n == 2 && a[2] !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)) { bad = $1; exit }
+    if (n == 1 || tolower(a[2]) == tolower(ENVIRON["KIT_HERE"])) printf "%s ", a[1] }
+    END { if (bad != "") { print bad " is not \"<word> [<owner/repo>]\": the row-ID check cannot run" > "/dev/stderr"; exit 1 } }'
+}
+
 # id_prefixes: the row-ID prefixes id_lines looks for, separated by spaces: products.<key>.prefix of every key in the
 # organization file and the prefix of every ID in this product's list. It stops on a prefix that is not one to three
 # capital letters, on a list that cannot be read, and when it finds none.
@@ -541,7 +553,8 @@ id_prefixes() {
 #   - a prefix of one to three letters (of products.<key>.prefix of every key in the organization file, or of an ID in
 #     this product's list, as rows.awk reads it), digits, and at most one lowercase letter (AB12, AB977 that no row has
 #     yet, ABC7b, A-MV1, W33);
-#   - but not a word of id_words (MD5, P1, A11y), unless this product's list holds that ID.
+#   - but not a word of id_words (MD5, P1, A11y) or of the rows ids.word.<n> (id_org_words), unless this product's
+#     list holds that ID.
 # On a line where a word "Row:", "Rows:" or "Part-of:" stands (with no letter, digit, "_" or "-" right before it, so
 # not the CSS grid-row: or row-gap:), where ship.sh reads the rows from, the check is stricter: the letter case does
 # not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
@@ -551,7 +564,8 @@ id_lines() {
   _pre=$(id_prefixes) || exit 1
   _lid=$(rows) || die "the list of planned work cannot be read: the row-ID check cannot run"
   _ids=$(printf '%s\n' "$_lid" | cut -f1 | sed '/^$/d' | tr '\n' ' ')
-  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre" -v ids="$_ids" -v words="$id_words" -v show="${_id_show:-0}" '
+  _ow=$(id_org_words) || exit 1
+  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre" -v ids="$_ids" -v words="$id_words $_ow" -v show="${_id_show:-0}" '
     function add(a, x) { return a (a == "" ? "" : "|") x }
     # blank(l, x): l with every whole word x put out of reach of the ID pattern.
     function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9])" x "([^A-Za-z0-9]|$)"

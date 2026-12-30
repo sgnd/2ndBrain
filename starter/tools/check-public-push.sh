@@ -14,7 +14,8 @@
 #   - workspace path: text that names a folder of your own workspace, in a commit message, an added line or a file
 #     path: a file under raw-archive/ (the bare folder name passes), org.notes_dir, the folder of each products.<name>.list (with notes/ or work/ in front, the
 #     planned-work folder left off), and the extended regular expressions of the rows private.path.*;
-#   - row ID: where ids_public says no, a row ID of any product in a commit message or an added line (id_lines).
+#   - row ID: where ids_public says no, a row ID of any product in a commit message, an added line or the name of a
+#     file the branch adds (id_lines).
 #     Not scanned for row IDs: vendored third-party files, that is a path under a folder vendor/ or third_party/, a
 #     name ending .min.js or .min.css, or a file the .gitattributes of the merge base marks linguist-vendored or
 #     linguist-generated (for example "site/lib/** linguist-vendored"; a mark the branch adds itself counts from the
@@ -50,6 +51,7 @@
 # What it cannot see: other branches of the private repositories, a file that was changed before it was copied, and
 # private facts that hold no word, path or ID it knows. An edited copy of a private file placed at a path the public
 # base already has is caught only by the private-text check.
+# It says how many commit messages it checked (the count check-private.sh prints is of its own --commits only).
 # Reads only. Needs: git, gh, awk, grep. Exit: 0 clean, 1 refused or a read failed, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -101,6 +103,7 @@ mkdir "$T/msgs"; : >"$T/msg"
 while IFS= read -r c; do
   gq log -1 --format=%B "$c" >"$T/msgs/commit-$c"; cat "$T/msgs/commit-$c" >>"$T/msg"
 done <"$T/commits"
+echo "$kit_name: $(grep -c . "$T/commits") commit messages checked" >&2
 empty_tree=$(gq hash-object -t tree /dev/null)
 # blank_d: standard input with the value of each d="..." or d='...' attribute of a <path or <glyph element emptied.
 # A value that is not closed on its line is emptied to the end of that line only; the line count stays the same.
@@ -191,6 +194,11 @@ while IFS= read -r c; do
 done <"$T/commits"
 sort -u "$T/blobs" -o "$T/blobs"
 cut -f2 "$T/blobs" | sort -u >"$T/paths"
+# The name of a file the branch adds (neither on the merge base nor on D) is read for row IDs too: it goes in with the
+# added lines, its commit field "name".
+while IFS= read -r p; do
+  gq cat-file -e "$mb:$p" 2>/dev/null || gq cat-file -e "$base:$p" 2>/dev/null || printf '%s\tname\t0\t%s\n' "$p" "$p" >>"$T/idsrc"
+done <"$T/paths"
 cut -f2 "$T/added" >"$T/addtext"
 
 # Workspace paths.
@@ -223,7 +231,7 @@ if ! ids_public; then
   l=$(id_lines "$T/msg") || exit 1
   [ -z "$l" ] || hit "row ID in a commit message (line $l of the messages): row IDs stay out of public text here"
   # Vendored third-party code (minified code is full of letter and digit tokens) is left out of this scan only.
-  cut -f1 "$T/added" | sort -u >"$T/apaths"
+  cut -f1 "$T/idsrc" | sort -u >"$T/apaths"
   : >"$T/vendored"
   while IFS= read -r p; do
     case /$p in */vendor/*|*/third_party/*|*.min.js|*.min.css) printf '%s\n' "$p" >>"$T/vendored"; continue ;; esac
@@ -239,8 +247,8 @@ if ! ids_public; then
     for pair in $KIT_ID_OK; do
       tok=${pair%%:*}; why=${pair#*:}
       case $tok in ''|*[!A-Za-z0-9_-]*) die "KIT_ID_OK: \"$pair\" is not <token>:<reason> (a token is letters, digits, - or _)" ;; esac
-      [ "$why" != "$pair" ] && [ -n "$why" ] || die "KIT_ID_OK: \"$pair\" has no reason: write <token>:<reason>"
-      awk -v t="$tok" '{ o = ""; while (match($0, t)) { b = substr($0, RSTART - 1, 1); a = substr($0, RSTART + RLENGTH, 1); if (b !~ /[A-Za-z0-9_]/ && a !~ /[A-Za-z0-9_]/) o = o substr($0, 1, RSTART - 1) " "; else o = o substr($0, 1, RSTART + RLENGTH - 1); $0 = substr($0, RSTART + RLENGTH) } print o $0 }' "$T/idtext" >"$T/idtext.ok" && mv "$T/idtext.ok" "$T/idtext"
+      [ "$why" != "$pair" ] && [ -n "$why" ] || die "KIT_ID_OK: \"$pair\" has no reason: write <token>:<reason> (a reason is one word, hyphens join words: path-data)"
+      awk -v t="$tok" '{ o = ""; while (match($0, t)) { b = (RSTART > 1) ? substr($0, RSTART - 1, 1) : substr(o, length(o), 1); a = substr($0, RSTART + RLENGTH, 1); if (b !~ /[A-Za-z0-9_]/ && a !~ /[A-Za-z0-9_]/) o = o substr($0, 1, RSTART - 1) " "; else o = o substr($0, 1, RSTART + RLENGTH - 1); $0 = substr($0, RSTART + RLENGTH) } print o $0 }' "$T/idtext" >"$T/idtext.ok" && mv "$T/idtext.ok" "$T/idtext"
       echo "$kit_name: row-ID token $tok passed in added lines: KIT_ID_OK reason: $why" >&2
     done
     set +f
@@ -251,7 +259,9 @@ if ! ids_public; then
   awk -F'\t' 'FILENAME == ARGV[1] { a[FNR] = $1 "\t" $2 "\t" $3; next }
     { if (!($1 in k)) { o[++n] = $1; t[$1] = $2 } else t[$1] = t[$1] " " $2; k[$1]++ }
     END { for (i = 1; i <= n; i++) print (k[o[i]] > 1 ? "row IDs" : "row ID") "\t" t[o[i]] "\t" a[o[i]] }' "$T/idadded" "$T/idhits" >"$T/idwhere"
-  while IFS="$tab" read -r w tok p c n; do hit "$w $tok in an added line of $p (commit $c, line $n)"; done <"$T/idwhere"
+  while IFS="$tab" read -r w tok p c n; do
+    if [ "$c" = name ]; then hit "$w $tok in the name of the new file $p"; else hit "$w $tok in an added line of $p (commit $c, line $n)"; fi
+  done <"$T/idwhere"
   [ ! -s "$T/idwhere" ] || echo "$kit_name: every pushed commit is public: a token a later commit removes still counts; fold unpushed commits into one" >&2
 fi
 

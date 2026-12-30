@@ -339,6 +339,28 @@ t "foreign: a CLAUDE.md whose content is a private file is refused" 1 "its conte
 git checkout -q main
 t "header: says what only the private-text check catches" 0 "caught only by the private-text check" grep -A 1 "already has is" "$C"
 
+commit t/count docs/count.md "plain" "docs: add count"
+t "content: it says how many commit messages it checked" 0 "1 commit messages checked" sh "$C" main..HEAD
+commit t/idname docs/XY7.md "plain" "docs: add a page"
+t "content: a row ID in the name of a new file is refused" 1 "row ID XY7 in the name of the new file docs/XY7.md" sh "$C" main..HEAD
+# KIT_ID_OK: a token at the start of a line is dropped, also by an awk that reads substr(s, 0, 1) as the first letter.
+commit t/idstart docs/start.md "XY12 opens the line" "docs: add start"
+t "id ok: a listed token at the start of a line passes" 0 - env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+t "id ok: a reason of two words says that a reason is one word" 1 "a reason is one word" env KIT_ID_OK="XY12:old art" sh "$C" main..HEAD
+# ids.word.<n>: words of the organization that are no row ID, everywhere or in one repository.
+words() { cp "$KIT_ORG" "${F:?}/org-words"; printf '| `ids.word.1` | %s |\n' "$1" >>"$F/org-words"; }
+commit t/vendorword docs/vendor.md "the VPN of XY5 here" "docs: add vendor"
+t "ids.word: without a row the word is read as a row ID" 1 "row ID XY5" sh "$C" main..HEAD
+words XY5; t "ids.word: a row for every repository passes the word" 0 - env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+words 'XY5 Demo/App'; t "ids.word: a row for this repository passes the word" 0 - env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+words 'XY5 demo/other'; t "ids.word: a row for another repository does not" 1 "row ID XY5" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+words 'XY5 demo'; t "ids.word: a row in another form stops the check" 1 "ids.word.1 is not" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+commit t/listword docs/list.md "see XY1" "docs: add list"
+# A list in the full form, so that its ID is read (rows.awk).
+printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n| XY1 | a gap | P1 | S | none | none | none | Open |\n' >"$F/notes/personal/alpha/planned-work/full.md"
+words XY1; sed 's#planned-work/index.md#planned-work/full.md#' "$F/org-words" >"$F/org-full"
+t "ids.word: a word the list holds as an ID still counts" 1 "row ID XY1" env KIT_ORG="$F/org-full" sh "$C" main..HEAD
+
 # ---- ship.sh runs the content check before its push.
 git checkout -q t/hash
 printf 'docs: add a copy\n\nRow: none, a test of the guard\n' >"$F/text"
