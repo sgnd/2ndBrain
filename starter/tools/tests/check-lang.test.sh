@@ -93,6 +93,8 @@ row "canonical: the row" "page /id" "none canonical" "$S/en" fault
 fresh; page en "" "$S/en"
 t "hreflang: x-default to /en fails" 1 - cl "$S"
 row "hreflang: the row" "page /en" "al-en hreflang x-default" "$S/en" fault
+fresh; page en "" "$S"; page id "" "$S"
+t "hreflang: x-default to the bare site without its last slash passes" 0 - cl "$S"
 fresh; echo "set-cookie: session=1; Path=/" >>"$(dir /en)/headers"
 t "set-cookie: another cookie on /en fails" 1 - cl "$S"
 row "set-cookie: the row" "page /en" "none set-cookie" "session=1; Path=/" fault

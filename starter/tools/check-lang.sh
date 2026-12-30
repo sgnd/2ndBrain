@@ -108,7 +108,7 @@ for lang in en id; do
     for h in en id x-default; do
       want=$site/$h; [ "$h" != x-default ] || want=$site/
       v=$(link_href hreflang "$h")
-      row "$s hreflang $h" "$want" "$v" "$(verdict "$v" "$want")"
+      row "$s hreflang $h" "$want" "$v" "$(verdict "$v" "$want" "${want%/}")"
     done
     ck=$(hdr set-cookie)
     if [ -z "$ck" ]; then row "$s set-cookie" none "" ok
