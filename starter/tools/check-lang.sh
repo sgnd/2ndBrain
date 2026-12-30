@@ -12,6 +12,7 @@
 #   Each case is read four times: with no extra header, with Accept-Language: en-US, with Accept-Language: id-ID and
 #   with cf-ipcountry: ID. The root is also read twice with the cookie lang (en, then id). --old names an old address
 #   to try, more than once (default /pricing and /docs); one that answers 404 under /en too is skipped.
+#   Pages deeper than /en and /id are not read.
 #   A host that a row lang_check.skip.<n> of the organization file names is skipped whole (exit 0): a docs site, say.
 # Output: one table per check: the header set, what was expected, what was seen, and ok, fault or note. A note is no
 #   fault: a page whose HTML does not hold languageCookie ("not seen": the script may set it another way). Last, once: "not seen:

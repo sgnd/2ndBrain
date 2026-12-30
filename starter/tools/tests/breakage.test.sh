@@ -666,7 +666,7 @@ mutate check-deploy.sh '[ -s "$file" ] || die' 'true || die' "an empty live file
 mutate check-deploy.sh "grep -qE '^[0-9a-f]{40}\$' || die \"the live commit" "grep -qE '^[0-9a-f]*\$' || die \"the live commit" "a short live sha is taken"
 mutate check-lang.sh 'set -- -q -sS' 'set -- -sS' "curl reads ~/.curlrc"
 mutate check-lang.sh '[ -z "$_h" ] || set --' 'true || set --' "no header set is sent"
-mutate check-lang.sh 'elif is '"'"'^lang='"'"' "$ck" &&' 'elif true &&' "any cookie on a page is a note"
+mutate check-lang.sh 'if [ -z "$ck" ]; then row' 'if true; then row' "a cookie on a language page passes"
 mutate check-lang.sh '*,private,*) case ,$cc, in *,no-store,*) r=ok' '*) case ,$cc, in *) r=ok' "a root a cache may keep passes"
 mutate check-lang.sh 'if [ "$code" = 404 ]; then row' 'if false; then row' "an old address /en does not serve is checked"
 mutate check-lang.sh 'if [ -n "$skip" ]; then' 'if false; then' "a host on the skip list is checked"
