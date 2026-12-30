@@ -14,9 +14,12 @@
 #                            minified files and SVG pictures (path data such as "M12" looks like a row ID).
 # A hit is:
 #   - a row ID of any product of the organization file (id_hits in lib.sh, the same rule ship.sh holds titles to);
-#   - a private word: a pattern of the rows private.word.* of the organization file and of PRIVATE_WORDS_TEXT (one
-#     pattern per line), as check-private.sh reads them; matched with case, as there. Client names, quotes of the owner
-#     and other private names are private words: add them there, not here.
+#   - a private word: a pattern of the rows private.word.*, private.client.* and private.competitor.* of the
+#     organization file and of PRIVATE_WORDS_TEXT (one pattern per line), as check-private.sh reads them; case
+#     ignored, as there. Quotes of the owner and other private names are private words: add them there, not here.
+#   A file line is no hit where a row private.allow_path.* allows it, as in check-private.sh: the row names this
+#   repository, the path matches its glob, and one of its name patterns matches the whole matched text. Titles,
+#   bodies, branches and release notes have no path, so a row never allows them.
 # Output: one line per hit, tab separated: <repo> <kind> <number, name or path:line> <rule> <matched text>.
 # The matched text is printed, so run it on your own machine only, never in a public CI log.
 # --unshipped: the backstop of the pre-push hook (install-hooks.sh), which `git push --no-verify` skips. It lists every
@@ -62,7 +65,8 @@ if [ "$unshipped" = 1 ]; then
   exit 0
 fi
 # The private words, as check-private.sh reads them.
-org_all | awk -F'\t' '$1 ~ /^private\.word\./ && $2 != "" { print $2 }' >"$T/words"
+org_all | awk -F'\t' '$1 ~ /^private\.(word|client|competitor)\./ && $2 != "" { print $2 }' >"$T/words"
+org_all | allow_path_rows >"$T/apath"
 [ -z "${PRIVATE_WORDS_TEXT:-}" ] || printf '%s\n' "$PRIVATE_WORDS_TEXT" | sed '/^#/d; /^[[:space:]]*$/d' >>"$T/words"
 [ -s "$T/words" ] || die "no private.word row and no PRIVATE_WORDS_TEXT: the sweep would look for no word"
 
@@ -114,10 +118,31 @@ awk -F'\t' -v r="$repo" 'NR == FNR { k[FNR] = $1; f[FNR] = $2; next } { print r 
 n=0
 while IFS= read -r w; do
   n=$((n + 1))
-  { grep -noE -e "$w" "$T/text" 2>/dev/null || true; } >"$T/w"
+  { grep -noiE -e "$w" "$T/text" 2>/dev/null || true; } >"$T/w"
   awk -v n="$n" -v r="$repo" 'NR == FNR { split($0, a, "\t"); k[FNR] = a[1]; f[FNR] = a[2]; next }
     { i = index($0, ":"); l = substr($0, 1, i - 1); print r "\t" k[l] "\t" f[l] "\tprivate word #" n "\t" substr($0, i + 1) }' "$T/all" "$T/w" >>"$T/hits"
 done <"$T/words"
+# allowed <path> <matched text>: a row private.allow_path.* (allow_path_rows in lib.sh) allows this text in this file.
+allowed() {
+  while IFS='	' read -r a_repo a_glob a_names; do
+    [ "$a_repo" = "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" ] || continue
+    # shellcheck disable=SC2254  # the glob of the row is a pattern on purpose
+    case $1 in $a_glob) ;; *) continue ;; esac
+    allow_whole "$2" "$a_names" && return 0
+  done <"$T/apath"
+  return 1
+}
+if [ -s "$T/apath" ]; then
+  set -f
+  : >"$T/kept"
+  while IFS= read -r h; do
+    case $h in *"	file	"*"	private word #"*) ;; *) printf '%s\n' "$h" >>"$T/kept"; continue ;; esac
+    ref=$(printf '%s\n' "$h" | cut -f3); txt=$(printf '%s\n' "$h" | cut -f5-)
+    allowed "${ref%:*}" "$txt" || printf '%s\n' "$h" >>"$T/kept"
+  done <"$T/hits"
+  set +f
+  mv "$T/kept" "$T/hits"
+fi
 sort -u "$T/hits"
 [ "$failed" = 0 ] || exit 3
 [ -s "$T/hits" ] && exit 1

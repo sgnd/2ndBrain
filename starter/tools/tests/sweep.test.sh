@@ -3,6 +3,7 @@
 # from JSON files, with jq, as gh does. Nothing is read from GitHub, and the real gh is never called.
 # Usage: sh starter/tools/tests/sweep.test.sh [<tools folder>]   (KIT_FAIL_FAST=1 stops at the first unexpected case)
 # Needs: jq, awk, sed. Ends with "sweep: N cases as expected, M not". Exit 0 when every case went as expected.
+# shellcheck disable=SC2016  # backticks in the sample rows are text, not command substitution
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
@@ -106,6 +107,38 @@ t "unshipped: with --no-files is a usage error" 2 usage sh "$S" demo/ship --unsh
 t "sweep: no repository is a usage error" 2 usage sh "$S"
 t "sweep: an unknown option is a usage error" 2 usage sh "$S" demo/app --what
 t "sweep: an address is a usage error" 2 usage sh "$S" "https://github.com/demo/app"
+
+rm -f "${C:?}/issues.json.fail"
+
+# Client and competitor rows, case ignored, and private.allow_path for file lines only. The files come from a local
+# repository that git reads in place of github.com (url.<base>.insteadOf), so nothing is cloned from GitHub.
+cat >>"$KIT_ORG" <<'EOF'
+| `private.client.1` | `\bcontoso\b` |
+| `private.competitor.1` | `\bglobex\b` |
+| `private.competitor.2` | `\binitech\b` |
+| `private.allow_path.1` | `demo/site:content/compare.*.md \bglobex\b` |
+EOF
+mkdir -p "$F/api/demo/site"; Sx=$F/api/demo/site
+echo '[{"number": 2, "title": "docs: compare", "body": "Now beats Globex."}]' >"$Sx/pulls.json"
+echo '[{"number": 3, "title": "reader for CONTOSO data", "body": ""}]' >"$Sx/issues.json"
+echo '[]' >"$Sx/releases.json"; echo '[{"name": "main"}, {"name": "content/compare.globex.md"}]' >"$Sx/branches.json"
+W=$F/work/site; mkdir -p "$W/content"; git init -q "$W"
+printf 'XY beats Globex.\n' >"$W/content/compare.en.md"; printf 'XY lebih cepat dari GLOBEX.\n' >"$W/content/compare.id.md"
+printf 'XY beats Initech.\n' >>"$W/content/compare.en.md"; printf 'See Globex.\n' >"$W/content/home.md"
+git -C "$W" add -A; git -C "$W" -c user.name=Jane -c user.email=jane@example.com commit -q -m docs
+mkdir -p "$F/git/demo"; git clone -q --bare "$W" "$F/git/demo/site.git"
+G="GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file://$F/git/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/"
+# shellcheck disable=SC2086  # $G is the three assignments for env
+t "sweep: a client name in mixed case is a hit" 1 "demo/site	issue-title	#3	private word #3	CONTOSO" env $G sh "$S" demo/site
+case $OUT in *"pr-body	#2	private word #4	Globex"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in a pull request body is still a hit"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac
+case $OUT in *"branch	content/compare.globex.md	private word #4"*) ok=$((ok + 1)) ;; *) fail "sweep: a branch named like the listed file is still a hit" ;; esac
+case $OUT in *"content/home.md:1	private word #4"*) ok=$((ok + 1)) ;; *) fail "sweep: a listed name in another file is a hit" ;; esac
+case $OUT in *"content/compare.en.md:2	private word #5	Initech"*) ok=$((ok + 1)) ;; *) fail "sweep: a name not on the row is a hit in the listed file" ;; esac
+case $OUT in *"compare.en.md:1	"*|*"compare.id.md:1	"*) fail "sweep: a listed name in the listed file and its translation is no hit"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; *) ok=$((ok + 1)) ;; esac
+printf '| `private.allow_path.2` | `demo/site:content/home.md [a-z]+` |\n' >>"$KIT_ORG"
+t "sweep: a name pattern that names more than one thing stops the sweep" 1 "matches more than one name" sh "$S" demo/site --no-files
+printf '| `private.allow_path.3` | `content/home.md` |\n' >"$F/bad-row.md"
+t "sweep: a bad row stops the sweep, with the same words as check-private" 1 "private.allow_path.3 is not" env KIT_ORG="$F/bad-row.md" PRIVATE_WORDS_TEXT=x sh "$S" demo/site --no-files
 
 echo "sweep: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
