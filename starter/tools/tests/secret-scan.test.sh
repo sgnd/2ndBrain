@@ -89,7 +89,7 @@ t "scan: else from the base ref" 0 "origin/main..HEAD" env -u GITHUB_EVENT_PATH 
 # A repository of three commits, the first one tagged in $T/tagged and no tag in $T/plain.
 git init -q "$T/plain" || exit 1
 for n in one two three; do
-  git -C "$T/plain" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m "$n" || exit 1
+  git -C "$T/plain" -c user.name=t -c user.email=t commit -q --allow-empty -m "$n" || exit 1
 done
 first=$(git -C "$T/plain" rev-parse HEAD~2) || exit 1
 second=$(git -C "$T/plain" rev-parse HEAD~1) || exit 1
