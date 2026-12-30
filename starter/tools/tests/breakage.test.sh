@@ -2,7 +2,7 @@
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
-# The mutations of update.*, now* and check-live.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
+# The mutations of update.*, now*, check-live.* and check-lang.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
 # minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
@@ -32,6 +32,7 @@ mutate() {
            update.*) KIT_FAIL_FAST=1 sh "$d/tests/update.test.sh" >/dev/null 2>&1 ;;
            now*) KIT_FAIL_FAST=1 sh "$d/tests/now-page.test.sh" >/dev/null 2>&1 ;;
            check-live.*) KIT_FAIL_FAST=1 sh "$d/tests/check-live.test.sh" >/dev/null 2>&1 ;;
+           check-lang.*) KIT_FAIL_FAST=1 sh "$d/tests/check-lang.test.sh" >/dev/null 2>&1 ;;
            bug-*) KIT_FAIL_FAST=1 sh "$d/tests/bug.test.sh" >/dev/null 2>&1 ;;
            check-neutral.*) KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 ;;
            check-public-push.*) KIT_FAIL_FAST=1 sh "$d/tests/push-guard.test.sh" >/dev/null 2>&1 ;;
@@ -663,6 +664,12 @@ mutate check-deploy.sh '[ -n "$rollback" ] || die' 'true || die' "a deploy goes 
 mutate check-deploy.sh '[ "${GITHUB_ACTIONS:-}" = true ] &&' 'false &&' "a run that a push started may roll back"
 mutate check-deploy.sh '[ -s "$file" ] || die' 'true || die' "an empty live file is not refused with its reason"
 mutate check-deploy.sh "grep -qE '^[0-9a-f]{40}\$' || die \"the live commit" "grep -qE '^[0-9a-f]*\$' || die \"the live commit" "a short live sha is taken"
+mutate check-lang.sh 'set -- -q -sS' 'set -- -sS' "curl reads ~/.curlrc"
+mutate check-lang.sh '[ -z "$_h" ] || set --' 'true || set --' "no header set is sent"
+mutate check-lang.sh 'elif is '"'"'^lang='"'"' "$ck" &&' 'elif true &&' "any cookie on a page is a note"
+mutate check-lang.sh '*,private,*) case ,$cc, in *,no-store,*) r=ok' '*) case ,$cc, in *) r=ok' "a root a cache may keep passes"
+mutate check-lang.sh 'if [ "$code" = 404 ]; then row' 'if false; then row' "an old address /en does not serve is checked"
+mutate check-lang.sh 'if [ -n "$skip" ]; then' 'if false; then' "a host on the skip list is checked"
 mutate check-live.sh '[ ${#sha} = 40 ]' 'true' "a short commit is taken"
 mutate check-live.sh "is '^https://[A-Za-z0-9.-]+" "is '^https?://[A-Za-z0-9.-]+" "a plain http site is read"
 mutate check-live.sh 'exit !(n == 1 && !bad)' 'exit !(!bad)' "a value on two lines passes the check of its first line"
