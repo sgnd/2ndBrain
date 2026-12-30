@@ -822,7 +822,7 @@ counts the runs in a log before it tags, when the product asks for a soak with t
 | `products.<name>.soak_kinds` | the kinds of run, separated by spaces or commas, such as `blue red` |
 | `products.<name>.soak_evidence` | the evidence log, a path relative to `org.notes_dir` (as `list`) |
 
-The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
+The file holds this table only: every table row in it is read as a run. The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
 the notes of a public product stay private. It is a Markdown table with these columns, in this order:
 
 ```markdown
@@ -836,10 +836,10 @@ the notes of a public product stay private. It is a Markdown table with these co
 - Kind: one of `soak_kinds`, in any letter case.
 - Commit: the commit the run tested, full or short (7 characters or more), in backticks or not.
 - Run: the run's id or address. It is not read; it is there so a person can check the row.
-- Verdict: `pass` or anything else; only `pass` counts.
+- Verdict: `pass` or anything else; only `pass` counts, in any letter case.
 
 A row counts when its verdict is `pass`, its commit is the one to tag, and its date lies in the window: the
-`soak_days` days that end today (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
+`soak_days` days that end today, the local date of the machine that tags (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
 date does not count, and two runs of one kind on one date are one day. Rows that are not of this form (the header, the
 line under it) are skipped. When any kind has fewer days, `release.sh` names each such kind and the dates it counted,
 and makes no tag:
