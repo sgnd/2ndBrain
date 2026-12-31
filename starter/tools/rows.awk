@@ -1,5 +1,6 @@
 # rows.awk: reads a list of planned work (docs/planned-work.md has the format) and prints one line per row,
-# tab separated: ID, state, issue cell, status cell, line number, gap, issue links.
+# tab separated: ID, state, issue cell, status cell, line number, gap, issue links, marking links (land.sh marks a row
+# only by these: those of the issue cell or the gap text, else, for an open row only, of the status cell).
 # An ID is read in the ID cell only: one to three capital letters (a hyphen and one to three more may follow), digits,
 # and at most one lowercase letter last (AB12, A-MV1, Q42b; the last form is a row split by hand).
 # The row is | ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |. A list with other cells sets
@@ -67,15 +68,17 @@ BEGIN { SOH = sprintf("%c", 1) }
   cell = (icol > 0) ? trim(f[icol + 1]) : ""
   iss = cell; links = ""
   if (cell == "" || cell == "none" || cell == "-") {
-    links = textlinks(gap)
+    links = textlinks(gap); mark = links
     links = both(links, textlinks(st))
+    # A link of the status cell marks only an open row (part done is open), and only when the gap text names none.
+    if (mark == "" && state(st) == "open") mark = textlinks(st)
     # A pipe in a cell that is not written \| splits the row into more cells than its table has, so the gap text
     # ends early and the cells after it are shifted: the address is then read from the whole row.
-    if (links == "" && width > 0 && cells > width) { all = line; gsub(SOH, "|", all); links = textlinks(all) }
+    if (links == "" && width > 0 && cells > width) { all = line; gsub(SOH, "|", all); links = textlinks(all); mark = links }
     if (links != "") iss = first(links)
-  } else links = celllinks(cell)
+  } else { links = celllinks(cell); mark = links }
   # The lines are printed at the end: the row a folded row names may come after it.
-  count++; ids[count] = id; states[count] = state(st); rest[count] = sprintf("%s\t%s\t%d\t%s\t%s", iss, st, NR, gap, links)
+  count++; ids[count] = id; states[count] = state(st); rest[count] = sprintf("%s\t%s\t%d\t%s\t%s\t%s", iss, st, NR, gap, links, mark)
   if (!(id in known)) known[id] = states[count]
   if (states[count] == "folded") {
     t = st; sub(/^[*_` ]*[A-Za-z]+[*_` ]+([Ii]nto[*_` ]+)?[\[]?/, "", t); sub(/[^A-Z0-9a-z-].*$/, "", t); into[count] = t

@@ -104,6 +104,12 @@ t "stack: with the reader's verdict on the new head the rest lands" 0 "STACK LAN
 present "stack: the upper row is done as it lands" "row XY02: done"
 present "stack: its issue is closed" "issue demo/app#2: closed by land"
 
+# ---------------------------------------------------------------- a stack and a default branch that still runs
+fx stackrun
+mkpr feat/one origin/main "feat: one" "$(printf 'Row: XY01\n\nCloses #1\n')"
+mark "$H"; ready "$PR"; echo "CI:in_progress:" >"$STUB_DIR/main-run"
+t "stack: a default branch not read to the end stops the run, and says it landed" 1 "STACK STOPPED at $PR: it landed, but the default branch is not read to the end" sh "$tools/land-stack.sh" "$PR"
+
 # ---------------------------------------------------------------- plan-batch.sh
 fx plan
 cat >"$F/notes/gaps.md" <<'EOF'

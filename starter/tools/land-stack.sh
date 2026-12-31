@@ -16,7 +16,8 @@
 #      None, or another verdict, stops the run and says so: the reader reads the delta and posts a verdict on the new
 #      head (post-review.sh), then land-stack.sh runs again with the pull requests not landed yet.
 #   4. land.sh lands it at that head: it waits for green checks, reads every review gate again, merges, closes the
-#      issues and marks the rows of its ship record. An exit other than 0 or 3 stops the run.
+#      issues and marks the rows of its ship record. An exit other than 0 or 3 stops the run; with 5 (it
+#      landed, but the default branch is not read to the end) the run says that it landed.
 # Before the first step it reads the author of every pull request of the list: one not opened by the account of
 # org.merge_author (merge_author in lib.sh) stops the run before any branch is touched or any pull request lands.
 # Last line: "STACK LANDED <pr>..." or "STACK STOPPED at <pr>: <why>" (the pull requests before it have landed).
@@ -85,7 +86,7 @@ for pr in $prs; do
   [ -n "$v" ] || stop "no verdict of the reader on the head $head: the reader reads the delta and posts it (post-review.sh $pr <file>), then run land-stack.sh again with the pull requests left"
   printf '%s\n' "$v" | grep -qiE '^verdict: *ready *$' || stop "the newest verdict on the head $head is \"$v\", not \"Verdict: ready\""
   lrc=0; sh "$kit_dir/land.sh" "$pr" "$head" "$@" || lrc=$?
-  case $lrc in 0) ;; 3) rc=3 ;; *) stop "land.sh did not land it (exit $lrc, above)" ;; esac
+  case $lrc in 0) ;; 3) rc=3 ;; 5) stop "it landed, but the default branch is not read to the end (above): read it, then run land-stack.sh again with the pull requests after it" ;; *) stop "land.sh did not land it (exit $lrc, above)" ;; esac
   prev=$br; done_list="$done_list $pr"
 done
 cleanup

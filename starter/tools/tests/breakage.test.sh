@@ -322,7 +322,7 @@ mutate sync-check.sh 'tolower(li[q]) in ist) ? ist[tolower(li[q])]' 'li[q] in is
 mutate ship.sh '[ "$(printf '"'"'%s'"'"' "${i%#*}" | tr' '[ "$(printf '"'"'%s'"'"' "${i%#*}" | cat' "ship.sh refuses an issue of this repository in another letter case"
 mutate land.sh 'if [ "$(printf '"'"'%s'"'"' "${i%#*}" | tr' 'if [ "$(printf '"'"'%s'"'"' "${i%#*}" | cat' "land.sh does not close an issue of this repository in another letter case"
 mutate land.sh 'if (l[k] == tolower(i))' 'if (l[k] == i)' "land.sh does not mark a row whose issue is in another letter case"
-mutate land.sh 'split(tolower($7), l, " ")' 'split(tolower($3), l, "\t")' "land.sh finds a row by its whole issue cell, so a cell with two issues is not found"
+mutate land.sh 'split(tolower($8), l, " ")' 'split(tolower($3), l, "\t")' "land.sh finds a row by its whole issue cell, so a cell with two issues is not found"
 mutate land.sh 'require=$(pkey require_review yes)' 'require=$(pkey require_review no)' "a change with no ready review lands when require_review is not set"
 mutate land.sh 'case $require in yes|no) ;;' 'case $require in *) ;;' "a require_review other than yes or no asks for no review"
 mutate land.sh 'grep -qixF -e "$i" "$T/closes" ||' 'true ||' "an issue the text no longer closes is closed"
