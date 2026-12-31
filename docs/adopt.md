@@ -933,6 +933,17 @@ it when the product sets these keys of the organization file; without them nothi
 - To tag although the command failed or a workflow has no such run, give the reason: `--without-gate "<reason>"`. The published notes then say
   `Not run: "release gate" (<reason>)`, and the RELEASED line names it.
 
+## Dates in content and the day of the merge
+
+A test that compares the date on a page with the date of the last commit passes on the pull request and can fail on the
+default branch. The squash commit GitHub makes has the moment of the merge as its author date and its committer date,
+not the date of the work. So a merge after midnight, or days after the page was written, moves the commit past the date
+on the page.
+
+Compare with something the merge cannot move. On the pull request: when the text of the page differs from
+`origin/<default branch>`, its date must differ from the date there too. That reads no clock and no commit date. On the
+default branch there is nothing left to compare, so the test passes there.
+
 ## A deploy never goes backwards
 
 A deploy that runs when a tag arrives can put an older release live: a tag made by hand on a stale commit, or a

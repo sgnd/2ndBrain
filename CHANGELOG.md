@@ -6,6 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Added
 
+- `docs/adopt.md`, "Dates in content and the day of the merge": a squash commit carries the moment of the merge as both of its dates, and a page-date test that a merge past midnight cannot turn red.
 - `start-branch.sh` warns, and goes on, when an open pull request of the product touches a file or folder the new branch is about: those named after the slug, else those the text of the row names. A fourth word used to replace the slug; it is a file or folder now.
 - `release.sh` ends the release of a product with `products.<name>.site` with a reminder that the site has to offer the new version.
 - `release.sh` warns, and goes on, when an install script in the release change names the new version before the release is out. The `ship-releases` skill has the rule: that pin moves after the release is read back.
