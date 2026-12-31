@@ -1,7 +1,7 @@
 #!/bin/sh
 # release.sh: tags the default branch and has its release entry written, then marks the released rows.
 # Usage: sh release.sh <version> <notes file> [<asset file> ...] [--dry-run] [--without-check "<name>=<reason>"]...
-#          [--without-alerts "<reason>"]
+#          [--without-alerts "<reason>"] [--without-gate "<reason>"]
 #        sh release.sh <version> [<notes file>] --finish   (the tag is on origin: reads its release back and marks the rows;
 #        with release_entry workflow and a notes file it also publishes a draft the workflow left, as the first run does)
 #   The version is vX.Y.Z for a release, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease (see "Prereleases" below).
@@ -65,6 +65,11 @@
 #   - a commit whose own pre-tag check fails: scripts/pre-tag-check.sh, when the commit has it, runs as
 #     "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit, also with --dry-run, and its output is said.
 #     No such file: one line says so, and the tool goes on.
+#   - with products.<name>.release_steps, notes that lack a line "<step>: <result>" for a step done by hand (steps_gate).
+#   - with products.<name>.release_gate, a repository whose own gate command exits other than 0 (own_gate; it runs in the
+#     top folder of this checkout, which must be at the commit to tag, also with --dry-run). --without-gate "<reason>"
+#     tags all the same: the notes written get '"release gate" (<reason>)' in their Not run line and the RELEASED line
+#     names it; when nothing failed it is said and left out. The --finish commands the tool prints carry it.
 # Right before the push the new tag is read back: when it does not name that commit it is deleted and nothing is pushed.
 # Who writes the release entry: products.<name>.release_entry, tool (the default) or workflow.
 #   tool: release.sh writes it, titled with the tag alone. With assets, it writes checksums.txt (SHA-256) and attaches it
@@ -140,24 +145,25 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
-v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=
+usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
+v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=; wgate=; wgused=
 # nott, nottl: how a stop of head_ci ends; wsk: the runs of the tag that passed only with --without-check while jobs of
 # them were skipped (run_passes).
 nott="No tag"; nottl="no tag"; wsk=
 for a in "$@"; do
   case $next in
     without) next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue ;;
-    walerts) next=
+    walerts|wgate)
       # One reason, said once, on one line: it goes into the notes.
       case $a in ''|*"$tab"*|*"
 "*) echo "$usage" >&2; exit 2 ;; esac
+      if [ "$next" = wgate ]; then [ -z "$wgate" ] || { echo "$usage" >&2; exit 2; }; wgate=$a; next=; continue; fi
       [ -z "$walerts" ] || { echo "$usage" >&2; exit 2; }
-      walerts=$a; continue ;;
+      walerts=$a; next=; continue ;;
     reruns) next=; reruns=$a; continue ;;
     rwait) next=; rerun_wait=$a; continue ;;
   esac
-  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --without-alerts) next=walerts ;;
+  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --without-alerts) next=walerts ;; --without-gate) next=wgate ;;
     --reruns) next=reruns; rset=1 ;; --rerun-wait) next=rwait; rset=1 ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
@@ -171,9 +177,9 @@ printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.(0|[1-9][0-9]*
 vbase=${v%%-*}; pre=; [ "$vbase" = "$v" ] || pre=1
 mode=$(pkey release_entry tool)
 case $mode in tool|workflow) ;; *) die "products.$(product).release_entry is tool or workflow, not $mode" ;; esac
-# --finish publishes nothing of its own with release_entry tool, so a --without-check or --without-alerts there would do
-# nothing.
-[ -z "$finish" ] || [ -z "$wo$walerts" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
+# --finish publishes nothing of its own with release_entry tool, so a --without-check, --without-alerts or --without-gate
+# there would do nothing.
+[ -z "$finish" ] || [ -z "$wo$walerts$wgate" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 # Only a workflow has runs of the tag to run again.
 [ -z "$rset" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-release.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
@@ -198,8 +204,8 @@ R=$(repo); b=$(branch)
 need_origin
 vis=$(visibility)
 [ -z "$notes" ] || public_text_check "" "" "$nf" "the notes" --no-neutral
-# The reasons of --without-check and --without-alerts go into the notes (notes_not_run): the same gate.
-if [ -n "$wo$walerts" ] && [ "$vis" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
+# The reasons of --without-check, --without-alerts and --without-gate go into the notes (notes_not_run): the same gate.
+if [ -n "$wo$walerts$wgate" ] && [ "$vis" = public ]; then printf '%s%s\n%s\n' "$wo" "$walerts" "$wgate" >"$T/without"; private_check "$T/without"; fi
 git fetch -q --tags origin
 # alltags: the release and prerelease tags on origin; tags: the release tags (vX.Y.Z), oldest version first.
 alltags=$(git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p')
@@ -248,7 +254,7 @@ shw() {
 }
 
 # finish_cmd [<notes>]: the command that finishes this release later: release.sh --finish with <notes> (a placeholder
-# such as "<notes file>", or nothing), every --without-check given, --without-alerts when given, and --reruns and
+# such as "<notes file>", or nothing), every --without-check given, --without-alerts and --without-gate when given, and --reruns and
 # --rerun-wait when given. Without the pairs --finish would publish the notes without their Not run line.
 finish_cmd() {
   printf 'sh %s/release.sh %s%s --finish' "$kit_dir" "$v" "${1:+ $1}"
@@ -256,6 +262,7 @@ finish_cmd() {
     printf ' --without-check %s' "$(shw "$_fn=$_fr")"
   done
   [ -z "$walerts" ] || printf ' --without-alerts %s' "$(shw "$walerts")"
+  [ -z "$wgate" ] || printf ' --without-gate %s' "$(shw "$wgate")"
   [ -z "$rset" ] || printf ' --reruns %s --rerun-wait %s' "$reruns" "$rerun_wait"
 }
 
@@ -559,6 +566,52 @@ alerts_without() {
 "
 }
 
+# gate_line: the notes written get '"release gate" (<reason>)' in their Not run line, and the RELEASED line names it.
+gate_line() {
+  wol="$wol\"release gate\" ($wgate)
+"
+}
+
+# gate_stops <what>: a step of the product's own gate (release_gate, release_workflows) did not pass. It stops the tag,
+# unless --without-gate gave a reason, which is then said and goes into the notes (gate_line).
+gate_stops() {
+  [ -n "$wgate" ] || die "$1. To tag without it, give the reason, which goes into the notes: --without-gate \"<reason>\". No tag"
+  say "$1. Tags without it: $wgate"
+  [ -n "$wgused" ] || gate_line
+  wgused=1
+}
+
+# steps_gate: with products.<name>.release_steps (names separated by commas), the notes hold a line "<name>: <result>"
+# for each step done by hand: letter case, a list mark, a check box and emphasis do not matter, and the result holds at
+# least one letter or digit.
+steps_gate() {
+  _sg=$(pkey release_steps ""); [ -n "$_sg" ] || return 0
+  _sm=$(KIT_STEPS=$_sg awk '
+    function plain(s) { gsub(/[*_`]/, "", s); gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return tolower(s) }
+    { l = $0; sub(/^[ \t]*[-*+][ \t]+/, "", l); sub(/^\[[ xX]\][ \t]*/, "", l); line[NR] = plain(l) }
+    END { n = split(ENVIRON["KIT_STEPS"], s, ",")
+      for (i = 1; i <= n; i++) { w = plain(s[i]); if (w == "") continue; f = 0
+        for (j = 1; j <= NR; j++) if (index(line[j], w ":") == 1 && substr(line[j], length(w) + 2) ~ /[a-z0-9]/) f = 1
+        if (!f) { sub(/^ +/, "", s[i]); sub(/ +$/, "", s[i]); printf "%s\"%s\"", (c++ ? ", " : ""), s[i] } } }' "$nf")
+  [ -z "$_sm" ] || die "the notes $shown have no result for the release steps $_sm (products.$(product).release_steps): do each step and write a line \"<step>: <result>\" for it; a step you leave out gets its reason as the result (\"<step>: not run, <reason>\"). No tag"
+  say "release steps: each has a result in the notes ($_sg)"
+}
+
+# own_gate: with products.<name>.release_gate, the repository's own gate runs in the top folder of this checkout before
+# the tag, also with --dry-run: the command of the organization file, with vX.Y.Z in it replaced by the version. Its
+# output is shown, and an exit other than 0 stops the tag (gate_stops). It reads the files here, so they must be those
+# of the commit to tag.
+own_gate() {
+  _og=$(pkey release_gate ""); [ -n "$_og" ] || return 0
+  _oc=$(printf '%s\n' "$_og" | sed "s/vX\.Y\.Z/$v/g"); _ot=$(git rev-parse --show-toplevel)
+  if [ "$(git rev-parse HEAD)" != "$target" ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    die "the release gate reads the files of $_ot, and they are not those of $target (another commit, or changes not committed): check out that commit there, then run again. No tag"
+  fi
+  say "release gate, in $_ot: $_oc"
+  _or=0; (cd "$_ot" && sh -c "$_oc" </dev/null) || _or=$?
+  if [ "$_or" = 0 ]; then say "the release gate passed for $v"; else gate_stops "the release gate failed (exit $_or): $_oc"; fi
+}
+
 # alert_list <stop|dev>: alerts read by alerts_gate, one "  - <package>: <severity>, <manifest>, open <days> days" a
 # line, critical (and a severity the kit does not know) first, then the oldest. stop: the alerts that stop the tag, those
 # of severity critical or high in a package that ships (every scope but development, an empty or a new one too) and
@@ -684,6 +737,7 @@ if [ -n "$finish" ]; then
   [ -z "$wo" ] || head_ci
   # No alerts are read once the tag is out: the reason of --without-alerts goes into a draft published here.
   [ -z "$walerts" ] || alerts_without
+  [ -z "$wgate" ] || gate_line
   need=no; [ "$mode" != workflow ] || need=yes
   pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish
   _n=0; [ "$mode" != workflow ] || wait_run
@@ -815,6 +869,7 @@ kind_gate() {
   say "kinds: 1 to $last covered on $target in $kf"
 }
 kind_gate
+steps_gate
 head_ci
 alerts_gate
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
@@ -874,6 +929,9 @@ Fix it on $b first. No tag"
 else
   say "no pre-tag check ($pc) in $target: none run"
 fi
+own_gate
+# A reason nobody needed goes into no notes and no --finish command.
+if [ -n "$wgate" ] && [ -z "$wgused" ]; then say "--without-gate was not needed: nothing of the release gate failed"; wgate=; fi
 if [ "$dry" = 1 ]; then
   [ -z "$wol" ] || echo "dry-run: the notes written get the line: Not run: $(joined "$wol")"
   if [ "$mode" = workflow ]; then echo "dry-run: would tag $v at $target and wait for the release entry the workflow writes"

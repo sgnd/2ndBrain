@@ -904,6 +904,24 @@ With `kind_evidence` not set, `release.sh` prints one line that the kind gate is
 `yes` or `no`, an unknown `part`, a path that leaves the repository or the notes, or a file that is in neither place
 (the refusal names both) stops the tool.
 
+## The repository's own release gate
+
+A repository may keep a gate of its own: a script that must pass, or steps a person does. `release.sh` holds the tag to
+it when the product sets these keys of the organization file; without them nothing changes:
+
+| Key | Value |
+|---|---|
+| `products.<name>.release_gate` | a command, such as `node scripts/release.mjs --check vX.Y.Z`; `vX.Y.Z` in it becomes the version |
+| `products.<name>.release_steps` | the names of the steps done by hand, separated by commas, such as `Release candidate, Screen reader walk` |
+
+- The command runs with `sh` in the top folder of the checkout, also with `--dry-run`, and its output is shown. The
+  checkout must be at the commit to tag with no change in a tracked file, as the gate reads the files there. An exit
+  other than 0 refuses the tag.
+- Each step needs a line `<step>: <result>` in the notes file (a list item or a check box is fine). A step you leave out
+  says so there: `Screen reader walk: not run, no device`. The notes are published with the release.
+- To tag although the gate failed, give the reason: `--without-gate "<reason>"`. The published notes then say
+  `Not run: "release gate" (<reason>)`, and the RELEASED line names it.
+
 ## A deploy never goes backwards
 
 A deploy that runs when a tag arrives can put an older release live: a tag made by hand on a stale commit, or a
