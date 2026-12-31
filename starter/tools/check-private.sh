@@ -319,7 +319,7 @@ fi
 echo "check-private: $nf files, $nc commit messages, $nw private patterns from the $source_kind: $hits hits" >&2
 # A text on its way out (files=0): how to word a hit that names a person or another private name.
 [ "$files" = 1 ] || [ "$wordhits" = 0 ] ||
-  echo "check-private: word a private name out of the text (a person by role: \"the holder in person\"); a name that a published file must hold (a licence, llms.txt, JSON-LD, legal text) is allowed there by a private.allow or private.allow_path row of the organization file" >&2
+  echo "check-private: word a private name out of the text (a person by role: \"the holder in person\"); a name that a published file must hold (a licence, llms.txt, JSON-LD, legal text) is allowed in that one file by a private.allow_path row of the organization file (a private.allow row allows its text everywhere)" >&2
 [ "$nlink" = 0 ] || echo "check-private: $nlink of them symbolic links, read as the text of their target" >&2
 [ "$nbin" = 0 ] || echo "check-private: $nbin binary files not checked (the gate reads text only; use --fail-on-binary to fail on them)" >&2
 [ "$hits" = 0 ]
