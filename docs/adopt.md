@@ -1006,8 +1006,8 @@ sh tools/check-lang.sh https://example.com [--old <path>]...
 
 ## The pages of a site
 
-`starter/tools/check-pages.sh` reads a site's pages as served (the home page, the pages you name and the sitemap, up
-to `--max`, one request a second) and reports what a newcomer would trip on:
+`starter/tools/check-pages.sh` reads a site's pages as served (the home page, the pages you name, then the sitemap
+while the requests are under `--max`, one a second) and reports what a newcomer would trip on:
 
 ```sh
 sh tools/check-pages.sh https://example.com --page /product \
@@ -1021,8 +1021,8 @@ sh tools/check-pages.sh https://example.com --page /product \
 | `features` | a feature that neither `/` nor a `--page` page names | `--features`: one a line (`name \| other name`), or a folder of feature pages |
 | `links` | a link that leaves the site without `target="_blank"`, `rel="noopener"`, a visible mark and a name that says it opens a new tab; a same-site link, mail, tel or download that opens one | |
 | `newcomer` | warnings only: two install commands for one installer, no contact link, no issues link, links to the branch `main` | `--readme` adds your README's commands |
-| `version` | the site offers an older version than `--newest` | `--newest` |
-| `docs` | a note when the site has no `/docs` | |
+| `version` | the site offers an older version than `--newest`; only a version beside the product's name or in its install or release address counts, else it is not known | `--newest`, `--name` (default: the first label of the host) |
+| `docs` | a note: present, missing (404 and no `/docs` in the sitemap) or not known | |
 
 The `--allow` file holds reasoned exceptions, one a line, such as `feature Dry run: ships next month` or
 `link https://my.example.com/sign-in: signing in stays in the same tab`.

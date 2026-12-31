@@ -2,10 +2,13 @@
 # check-pages.sh: checks of a product site's rendered pages (the HTML as served: what a script adds in the browser is
 # not seen). It only reads, with curl.
 # Usage: sh check-pages.sh <https://host> [--page <path>]... [--max <n>] [--words <file> [--lang <code>]]
-#        [--features <file or folder>] [--allow <file>] [--newest <vX.Y.Z>] [--readme <file>] [--only <check>[,<check>]]
-#   The pages: "/", every --page, then the addresses of /sitemap.xml on this host, up to --max in all (default 60; the
-#   line "note: pages:" says how many were not read). A redirect on this host is followed (three at most),
-#   and a read with no answer is tried once more.
+#        [--features <file or folder>] [--allow <file>] [--newest <vX.Y.Z> [--name <name>]] [--readme <file>]
+#        [--only <check>[,<check>]]
+#   The pages: "/" and every --page, then the addresses of /sitemap.xml on this host while the requests made for pages
+#   are under --max (default 60; a redirect or a second try of the last page may go over; the line "note: pages:" says
+#   how many were not read). A redirect on this host, with or without www, is followed (three at most), and a read
+#   with no answer is tried once more. A sitemap that could not be read and the addresses left out are said. When no
+#   page was read, words, features, links and newcomer do not run and the check "pages" fails.
 #   The checks (--only names some of them; words, features and version also need their option):
 #   words     No banned word form on the pages of one language (--lang, default id: <html lang>, else the path /id).
 #             --words is the product's file, one entry per line, "#" starts a comment: a word or phrase is banned;
@@ -19,32 +22,38 @@
 #   newcomer  One install command per installer across the code blocks of the pages (and --readme); a contact link and
 #             an issues link somewhere on the site; no link to a file on the branch main or master of a repository.
 #             These warn, they never fail.
-#   version   The highest vX.Y.Z that "/" and /download name (text, link addresses, softwareVersion) against --newest.
-#   docs      /docs answers 200, or the sitemap holds a /docs address. Missing is a note.
+#   version   The highest vX.Y.Z of the product on "/" and /download against --newest. A version counts only beside
+#             the product's name (--name, default the first label of the host: "name v1.2.3", "name version v1.2.3",
+#             "name@v1.2.3", "v1.2.3 of name"), in an address of its releases (/name/releases/...) or of a file that
+#             starts with its name, or as softwareVersion. None, or one above --newest, is "not known".
+#   docs      "present": /docs answers 200 with a page that is not the home page. "missing": it answers 404 or 410
+#             and the sitemap, read whole or not there, holds no /docs address. Anything else is "not known". Notes.
 #   --allow is the product's file of reasoned exceptions, "#" starts a comment: "feature <name>: <reason>" and
 #   "link <start of the address>: <reason>". A line without a reason stops the tool.
 # Output: one line per finding, starting "pass:", "note:", "warn:", "fail:" or "skip:". One link or word found on many
 # pages is one line. A page that does not answer 200 is a fail of the check "pages".
 # It makes only GET reads, one a second (KIT_PAGES_WAIT), each at most 20 seconds, with a generic User-Agent; it sends
 # no cookie and no token and ignores ~/.curlrc. KIT_CURL names another curl (the tests). It stands alone (no lib.sh).
-# Needs: curl, awk, sed, tr, sort. Exit: 0 nothing failed, 1 a fail, 2 usage error.
+# Needs: curl, awk, sed, tr, sort, cmp. Exit: 0 nothing failed, 1 a fail, 2 usage error.
 set -eu
-usage() { echo "usage: sh check-pages.sh <https://host> [--page <path>]... [--max <n>] [--words <file> [--lang <code>]] [--features <file or folder>] [--allow <file>] [--newest <vX.Y.Z>] [--readme <file>] [--only <check>[,<check>]]" >&2; exit 2; }
+# Bytes, not characters: a page with a byte that is no UTF-8 must not stop awk.
+export LC_ALL=C
+usage() { echo "usage: sh check-pages.sh <https://host> [--page <path>]... [--max <n>] [--words <file> [--lang <code>]] [--features <file or folder>] [--allow <file>] [--newest <vX.Y.Z> [--name <name>]] [--readme <file>] [--only <check>[,<check>]]" >&2; exit 2; }
 die() { echo "check-pages: $*" >&2; exit 2; }
 # is <regex> <value>: the value is one line and matches the extended regular expression.
 is() { printf '%s' "$2" | awk -v re="$1" '{ n++; if ($0 !~ re) bad = 1 } END { exit !(n == 1 && !bad) }'; }
 path_re='^/[A-Za-z0-9._~/%-]*$'
 curl=${KIT_CURL:-curl}
 pause=${KIT_PAGES_WAIT:-1}
-site=; more=; max=60; words=; lang=id; features=; allow=; newest=; readme=; only=
+site=; more=; max=60; words=; lang=id; features=; allow=; newest=; readme=; only=; name=
 while [ $# -gt 0 ]; do
   case $1 in
-    --page|--max|--words|--lang|--features|--allow|--newest|--readme|--only)
+    --page|--max|--words|--lang|--features|--allow|--newest|--name|--readme|--only)
       [ $# -ge 2 ] || usage
       case $1 in
         --page) is "$path_re" "$2" || usage; more="$more $2" ;;
         --max) max=$2 ;; --words) words=$2 ;; --lang) lang=$2 ;; --features) features=$2 ;;
-        --allow) allow=$2 ;; --newest) newest=$2 ;; --readme) readme=$2 ;; *) only=$2 ;;
+        --allow) allow=$2 ;; --newest) newest=$2 ;; --name) name=$2 ;; --readme) readme=$2 ;; *) only=$2 ;;
       esac
       shift 2 ;;
     -*) usage ;;
@@ -58,12 +67,18 @@ is '^https://[A-Za-z0-9.-]+(:[0-9]+)?$' "$site" || usage
 [ -z "$features" ] || [ -e "$features" ] || die "no file or folder of features at $features"
 [ -z "$allow" ] || [ -f "$allow" ] || die "no allow file at $allow"
 [ -z "$readme" ] || [ -f "$readme" ] || die "no README at $readme"
+[ -z "$name" ] || is '^[A-Za-z0-9._-]+$' "$name" || usage
+# A word file that bans nothing would pass every page.
+[ -z "$words" ] || awk '{ sub(/\r$/, "") } /^[ \t]*(#|!|$)/ { next } { if (tolower($0) !~ /[a-z]/) bad = 1; else n++ } END { exit !(n && !bad) }' "$words" ||
+  die "$words: it needs a banned word, and each needs a letter a to z"
 for c in $(printf '%s' "$only" | tr , ' '); do
   case $c in words) [ -n "$words" ] || usage ;; features) [ -n "$features" ] || usage ;; version) [ -n "$newest" ] || usage ;;
     links|newcomer|docs) ;; *) usage ;; esac
 done
 # on <check>: the check runs.
+none=0
 on() {
+  [ "$none" = 0 ] || case $1 in words|features|links|newcomer) return 1 ;; esac
   case $1 in words) [ -n "$words" ] || return 1 ;; features) [ -n "$features" ] || return 1 ;; version) [ -n "$newest" ] || return 1 ;; esac
   [ -z "$only" ] && return 0
   case ,$only, in *,"$1",*) return 0 ;; esac
@@ -82,7 +97,8 @@ if [ -n "$allow" ]; then
 fi
 
 failed=0; reads=0
-line() { printf '%s: %s\n' "$1" "$2"; [ "$1" != fail ] || failed=1; }
+# Text of a page goes to a terminal: no control character of it.
+line() { printf '%s: %s\n' "$1" "$(printf '%s' "$2" | tr -d '\000-\037\177')"; [ "$1" != fail ] || failed=1; }
 # report <file of "level<TAB>text" lines>
 report() { while IFS="$tab" read -r _l _t; do line "$_l" "$_t"; done <"$1"; }
 clean() { tr -cd '[:print:]' | cut -c1-200; }
@@ -104,7 +120,15 @@ get() {
     case $code in 30[12378]) ;; *) return 0 ;; esac
     _to=$(tr -d '\r' <"$T/raw" | awk 'tolower($0) ~ /^location:/ { sub(/^[^:]*:[ \t]*/, ""); print; exit }' | clean)
     _to=${_to%%#*}; _to=${_to%%\?*}
-    case $_to in https://*) [ "$(bare_host "$_to")" = "$host" ] || return 0; _to=${_to#https://}; case $_to in */*) _to=/${_to#*/} ;; *) _to=/ ;; esac ;; esac
+    case $_to in
+      https://*)
+        [ "$(bare_host "$_to")" = "$host" ] || return 0
+        # The same site with or without www: go on at the address that answers.
+        _to=${_to#https://}; _h=${_to%%/*}
+        is '^[A-Za-z0-9.-]+(:[0-9]+)?$' "$_h" || return 0
+        site=https://$_h
+        case $_to in */*) _to=/${_to#*/} ;; *) _to=/ ;; esac ;;
+    esac
     hop=$((hop + 1)); [ "$hop" -le 3 ] && is "$path_re" "$_to" && ! is '^//' "$_to" || return 0
     at=$_to
   done
@@ -168,22 +192,38 @@ END { shut(); if (code) print "C\t" flat(dec(block)); print "T\t" flat(dec(text)
 # 1. Which pages.
 full=0
 for c in words features links newcomer; do ! on "$c" || full=1; done
-: >"$T/all"; : >"$T/map"; : >"$T/named"; : >"$T/seen"; : >"$T/pages.out"; npage=0
-# The sitemap: the addresses of this host, an index of sitemaps followed (ten files at most).
+: >"$T/all"; : >"$T/map"; : >"$T/seen"; : >"$T/pages.out"; npage=0
+# The sitemap: the addresses of this host, an index of sitemaps followed (ten files at most). smap: ok, absent (no
+# /sitemap.xml at all) or unread (some of it could not be read).
+smap=ok; dropped=0
+unread() { smap=unread; printf 'warn\tsitemap %s: could not be read (%s)\n' "$1" "$2" >>"$T/pages.out"; }
 if [ $full = 1 ] || on docs; then
   echo /sitemap.xml >"$T/maps"; nmap=0
   while [ "$nmap" -lt 10 ]; do
     m=$(sed -n "$((nmap + 1))p" "$T/maps"); [ -n "$m" ] || break
     nmap=$((nmap + 1)); get "$m"
-    [ "$code" = 200 ] || continue
-    tr -d '\r\n' <"$T/body" | awk 'BEGIN { RS = "<" } /^loc>/ { v = substr($0, 5); gsub(/^[ \t]+|[ \t]+$/, "", v); print v }' >"$T/locs"
+    case $code in
+      200) ;;
+      404|410)
+        if [ "$nmap" = 1 ]; then smap=absent; printf 'note\tsitemap: none: only "/" and the named pages are read\n' >>"$T/pages.out"
+        else unread "$m" "answered $code"; fi
+        continue ;;
+      000) unread "$m" "no answer"; continue ;;
+      *) unread "$m" "answered $code"; continue ;;
+    esac
+    grep -qE '<(urlset|sitemapindex)' "$T/body" || { unread "$m" "it is no sitemap"; continue; }
+    tr -d '\r\n' <"$T/body" | awk '{ gsub(/<!\[CDATA\[/, ""); gsub(/\]\]>/, ""); print }' |
+      awk 'BEGIN { RS = "<" } /^loc>/ { v = substr($0, 5); gsub(/^[ \t]+|[ \t\n]+$/, "", v); print v }' >"$T/locs"
     while IFS= read -r u; do
-      case $u in https://*) [ "$(bare_host "$u")" = "$host" ] || continue ;; *) continue ;; esac
-      p=${u#https://}; case $p in */*) p=/${p#*/} ;; *) p=/ ;; esac
-      is "$path_re" "$p" || continue
-      case $p in *.xml) echo "$p" >>"$T/maps" ;; *) echo "$p" >>"$T/map" ;; esac
+      p=
+      case $u in https://*) [ "$(bare_host "$u")" != "$host" ] || { p=${u#https://}; case $p in */*) p=/${p#*/} ;; *) p=/ ;; esac; } ;; esac
+      { [ -n "$p" ] && is "$path_re" "$p"; } || { dropped=$((dropped + 1)); continue; }
+      case $p in *.xml) grep -qxF -e "$p" "$T/maps" || echo "$p" >>"$T/maps" ;; *) echo "$p" >>"$T/map" ;; esac
     done <"$T/locs"
   done
+  later=$(awk 'END { print NR - 10 }' "$T/maps")
+  [ "$later" -le 0 ] || { smap=unread; printf 'warn\tsitemap: %s sitemap(s) after the tenth were not read\n' "$later" >>"$T/pages.out"; }
+  [ "$dropped" = 0 ] || printf 'note\tsitemap: %s address(es) not read (another host, a query, or characters that are not taken)\n' "$dropped" >>"$T/pages.out"
 fi
 # page <path> <named 0/1>: read it once and add its records as "<path> <named> <record>".
 page() {
@@ -197,14 +237,18 @@ page() {
     else printf 'fail\tpages %s: answered %s\n' "$1" "$code" >>"$T/pages.out"; fi
     return 0
   fi
+  # To a file first: the status of a pipe would hide a parser that stopped, and half a page is not a page read.
+  awk "$parse" "$T/body" >"$T/rec" 2>/dev/null ||
+    { printf 'fail\tpages %s: could not be parsed, so it is not read\n' "$1" >>"$T/pages.out"; return 0; }
   npage=$((npage + 1))
-  awk "$parse" "$T/body" | awk -v p="$at" -v n="$2" '{ print p "\t" n "\t" $0 }' >>"$T/all"
+  awk -v p="$at" -v n="$2" '{ print p "\t" n "\t" $0 }' "$T/rec" >>"$T/all"
 }
 if [ $full = 1 ]; then
+  before=$reads
   for p in / $more; do page "$p" 1; done
   left=0
   while IFS= read -r p; do
-    if [ "$npage" -lt "$max" ]; then page "$p" 0; else grep -qxF -e "$p" "$T/seen" || left=$((left + 1)); fi
+    if [ $((reads - before)) -lt "$max" ]; then page "$p" 0; else grep -qxF -e "$p" "$T/seen" || left=$((left + 1)); fi
   done <"$T/map"
   [ "$left" = 0 ] || line note "pages: $left addresses of the sitemap were not read (--max $max)"
 fi
@@ -214,7 +258,9 @@ if on version; then
   page /download opt
 fi
 report "$T/pages.out"
-[ $full = 0 ] || line note "pages: $npage read"
+if [ $full = 1 ]; then
+  if [ "$npage" = 0 ]; then none=1; line fail "pages: none was read"; else line note "pages: $npage read"; fi
+fi
 
 # Lower case, every other character a blank: the form words and features are compared in.
 # shellcheck disable=SC2016  # an awk program
@@ -364,26 +410,57 @@ fi
 
 # 6. version
 if on version; then
-  offered=$(awk -F'\t' '($1 == "/" || $1 ~ /^\/([a-z][a-z]\/?)?$/ || $1 ~ /\/download\/?$/) && ($3 == "T" || $3 == "L" || $3 == "V") {
-      s = " " $4
-      while (match(s, /[^A-Za-z0-9.]v[0-9]+[.][0-9]+[.][0-9]+/)) {
-        v = substr(s, RSTART + 2, RLENGTH - 2); s = substr(s, RSTART + RLENGTH)
-        if (s !~ /^-(rc|alpha|beta)/) print v } }' "$T/all" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
-  if [ -z "$offered" ]; then line note "version: the site names no version (newest $newest)"
+  [ -n "$name" ] || name=${host%%.*}
+  lname=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+  # shellcheck disable=SC2016
+  offered=$(awk -F'\t' -v name="$(printf '%s' "$lname" | sed 's/[.]/[.]/g')" '
+    function ver(m) { match(m, /v[0-9]+[.][0-9]+[.][0-9]+/); return substr(m, RSTART + 1, RLENGTH - 1) }
+    # beside <text> <expression with one version in it>: print each version, release candidates not counted.
+    function beside(s, re,   m) {
+      while (match(s, re)) { m = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); if (s !~ /^-(rc|alpha|beta)/) print ver(m) }
+    }
+    # address <one address>: a release of the product, or a file that starts with its name.
+    function address(u,   f) {
+      sub(/[?#].*$/, "", u); f = u; sub(/.*\//, "", f)
+      beside(u, "/" name "/releases/(tag/|download/)?" V)
+      if (u ~ /\// && u !~ ("/" name "/releases/") && f ~ ("^" name "[._-]")) beside(u, "[/_-]" V)
+    }
+    BEGIN { V = "v[0-9]+[.][0-9]+[.][0-9]+" }
+    !($1 == "/" || $1 ~ /^\/([a-z][a-z]\/?)?$/ || $1 ~ /\/download\/?$/) { next }
+    $3 == "V" { print ver($4) }
+    $3 == "L" { address(tolower($4)) }
+    $3 == "T" {
+      s = " " tolower($4)
+      beside(s, "[^a-z0-9_-]" name "( cli| version)?[ :@]+" V)
+      beside(s, "[^a-z0-9.]" V " of " name)
+      n = split(s, w, " "); for (i = 1; i <= n; i++) if (w[i] ~ /\//) address(w[i])
+    }' "$T/all" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+  if [ -z "$offered" ]; then line note "version: not known (no version beside \"$name\" or in its install or release address; newest $newest)"
   else
-    older=$(awk -v a="$offered" -v b="${newest#v}" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) { print 1; exit } if (x[i] + 0 > y[i] + 0) break } print 0 }')
-    if [ "$older" = 1 ]; then line fail "version: site offers v$offered, newest $newest"
-    else line pass "version: site offers v$offered, newest $newest"; fi
+    is_to=$(awk -v a="$offered" -v b="${newest#v}" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) { print "older"; exit } if (x[i] + 0 > y[i] + 0) { print "above"; exit } } print "same" }')
+    case $is_to in
+      older) line fail "version: site offers v$offered, newest $newest" ;;
+      above) line note "version: not known (the site names v$offered for \"$name\", above the newest $newest)" ;;
+      *) line pass "version: site offers v$offered, newest $newest" ;;
+    esac
   fi
 fi
 
 # 7. docs
 if on docs; then
   n=$(awk '/^(\/[a-z][a-z])?\/docs(\/|$)/' "$T/map" | sort -u | awk 'END { print NR }')
+  get /; home=$at; cp "$T/body" "$T/home"
   get /docs
-  if [ "$code" = 200 ]; then line pass "docs: present (/docs answers 200; $n docs pages in the sitemap)"
-  elif [ "$n" != 0 ]; then line pass "docs: present ($n docs pages in the sitemap; /docs answers $code)"
-  elif [ "$code" = 000 ]; then line note "docs: unknown (/docs had no answer and the sitemap holds no docs page)"
-  else line note "docs: missing (/docs answers $code and the sitemap holds no /docs address)"; fi
+  case $code in
+    200)
+      if [ "$at" = "$home" ] || is '^/([a-z][a-z]/?)?$' "$at" || cmp -s "$T/body" "$T/home"; then
+        line note "docs: not known (/docs answers with the home page)"
+      else line pass "docs: present (/docs answers 200; $n docs pages in the sitemap)"; fi ;;
+    404|410)
+      if [ "$n" = 0 ] && [ "$smap" != unread ]; then line note "docs: missing (/docs answers $code and the sitemap holds no /docs address)"
+      else line note "docs: not known (/docs answers $code; sitemap: $smap, $n docs pages in it)"; fi ;;
+    000) line note "docs: not known (/docs had no answer)" ;;
+    *) line note "docs: not known (/docs answers $code)" ;;
+  esac
 fi
 [ "$failed" = 0 ]
