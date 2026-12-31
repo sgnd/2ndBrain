@@ -53,6 +53,7 @@ one_run_take() {
     [ ! -e "$one_run_lock" ] || [ -L "$one_run_lock" ] || return 1
     ln -sn "$one_run_mine" "$one_run_lock" 2>/dev/null && return 0
     one_run_held=$(readlink "$one_run_lock" 2>/dev/null) || one_run_held=
+    # shellcheck disable=SC2012  # only the owner is read, and find has no short form that prints it everywhere
     one_run_owner=$(ls -ldn "$one_run_lock" 2>/dev/null | awk '{ print $3 }')
     if [ -n "$one_run_owner" ] && [ "$one_run_owner" != "$one_run_uid" ]; then
       one_run_why="$one_run_lock belongs to another account"; return 1
