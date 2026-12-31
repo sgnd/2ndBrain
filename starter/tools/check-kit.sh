@@ -31,7 +31,7 @@
 # Bundle mode: for a folder of checkouts. A git bundle file (*.bundle) can hold the only copy of a branch. For each one
 # below the folder it reports every head that no remote is known to hold: no remote-tracking branch of a checkout below
 # the folder contains it (as last fetched), and no ref of origin or of the private archive repository (archive.repo)
-# is that commit (git ls-remote, asked only for a head the first test leaves open). A file that git cannot read as a
+# is that commit (git ls-remote, asked only for a head the first test leaves open and a checkout knows). A file that git cannot read as a
 # bundle is a hit too; one that is no git bundle is not read. Push such a head (archive-push.sh) or remove the bundle.
 #   Usage: sh check-kit.sh --bundles <folder>
 #
@@ -88,7 +88,7 @@ if [ "$bundle_mode" = 1 ]; then
   find "$1" \( -name node_modules -o -name .git \) -prune -o -type f -name '*.bundle' -print | sort >"$T/bundles"
   n=0
   while IFS= read -r p; do
-    case $(head -c 5 "$p" | tr -d '\0') in '# v2'|'# v3') ;; *) continue ;; esac
+    case $(head -c 4 "$p" | tr -d '\0') in '# v2'|'# v3') ;; *) continue ;; esac
     n=$((n + 1))
     git bundle list-heads "$p" >"$T/heads" 2>/dev/null </dev/null || { hit "$p" "git cannot read this bundle"; continue; }
     while read -r s ref; do
