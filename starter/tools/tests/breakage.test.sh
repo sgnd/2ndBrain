@@ -833,7 +833,7 @@ mutate lib.sh '    case $_vc in' '    case 204 in' "the list of alerts alone dec
 mutate lib.sh '"repos/$R/vulnerability-alerts" -i 2>' '"repos/$R/vulnerability-alerts" 2>' "whether alerts are on is read without its status line"
 mutate lib.sh '404) alerts_why="alerts are off, or the gh login' '444) alerts_why="alerts are off, or the gh login' "a 404 to whether alerts are on is not read as off"
 mutate lib.sh 'if [ "$_ak" -ge 3 ]; then alerts_why=' 'if [ "$_ak" -ge 1 ]; then alerts_why=' "a failed read of the alerts is not made again"
-mutate lib.sh 'for (i = 1; i <= 5; i++) gsub(/[[:cntrl:]]/' 'for (i = 1; i <= 0; i++) gsub(/[[:cntrl:]]/' "control characters of a package name reach the terminal"
+mutate lib.sh 'for (i = 1; i <= 6; i++) gsub(/[[:cntrl:]]/' 'for (i = 1; i <= 0; i++) gsub(/[[:cntrl:]]/' "control characters of a package name reach the terminal"
 mutate lib.sh '? day(today) - day($3) :' '? day(today) - day($3) + 1 :' "the age of an alert is a day off"
 mutate lib.sh 'c["critical"], c["high"], c["medium"], c["low"], (o ?' 'c["critical"], c["medium"], c["high"], c["low"], (o ?' "the counts stand under the wrong severity"
 mutate release.sh 'big = ($1 == "critical" || $1 == "high")' 'big = ($1 == "critical")' "a high alert in a package that ships does not stop the tag"
