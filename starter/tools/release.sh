@@ -57,10 +57,10 @@
 #     an empty or a new one), or of a severity other than low, medium, high and critical. The refusal lists each with its package, severity, manifest and age in days. Such an alert in a development
 #     package (scope development) is said. Every other open alert, whatever its severity and scope, stops the tag unless it
 #     is named with the row that holds it: --known-alert "<number>=<row>", once for each (known_alerts); the report then
-#     has a line with the numbers, and the rows only for a private repository. Alerts switched off, as a gh login with
-#     admin access sees it, are said and hold nothing. For another login alerts that are off (404 on the
-#     first read, which GitHub also answers to a gh login without admin access to the repository, or an answer to the
-#     second that says so) or cannot be read are unknown, never none, and stop the tag, unless
+#     has a line with the numbers, and the rows only for a private repository. Alerts that GitHub
+#     says are switched off (HTTP 403, "Dependabot alerts are disabled for this repository") hold nothing: the notes and
+#     the RELEASED line say '"Dependabot alerts" (switched off for this repository)'. After any other answer (a 404,
+#     which a login without the right to read them gets too, or a failed read) the alerts are unknown, never none, and stop the tag, unless
 #     --without-alerts "<reason>" is given: then the notes written get the reason in their Not run line, as
 #     '"Dependabot alerts" (<reason>)', and the RELEASED line names it. --without-alerts when the alerts could be read is
 #     refused (the check ran: leave it out). With release_entry workflow --finish takes it too, for the Not run line of a
@@ -689,19 +689,24 @@ Fix each or dismiss it in GitHub with its reason, or name the row that holds it:
   [ -z "$kreport" ] || { kreport="known Dependabot alerts: $kreport"; [ "$dry" != 1 ] || echo "dry-run: the report gets the line: $kreport"; }
 }
 
+# alerts_disabled: GitHub itself says that the alerts of $R are switched off: HTTP 403 with this one sentence, from the
+# list of alerts. A 404 does not say so: a login without the right to read them gets it too.
+alerts_disabled() {
+  _ad=$(kit_gh api "repos/$R/dependabot/alerts?state=open&per_page=1" 2>&1 >/dev/null </dev/null) || :
+  printf '%s\n' "$_ad" | grep -qE '^gh: Dependabot alerts are disabled for this repository[.]? [(]HTTP 403[)]'
+}
+
 # alerts_gate: the open Dependabot alerts of $R (alerts_read in lib.sh). A critical or high one in a package that ships
 # (every scope but development), and one of a severity the kit does not know, stop the tag with a list, also when it is named; one in a development package is said, and
-# every open one needs its row (known_alerts). Alerts that are switched off, read by a login with admin access, are said.
-# Alerts that are unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
+# every open one needs its row (known_alerts). Alerts that GitHub says
+# are switched off (alerts_disabled) are passed as with --without-alerts "switched off for this repository". Other alerts
+# that are unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
 # is refused.
 alerts_gate() {
   if ! alerts_read "$T/alerts"; then
-    # GitHub answers a login without admin access as if the alerts were off, so only a login with it can say they are.
-    case $alerts_why in "alerts are off"*)
-      if [ -z "$walerts" ] && [ "$(kit_gh api "repos/$R" -q .permissions.admin 2>/dev/null </dev/null)" = true ]; then
-        say "the Dependabot alerts of $R are switched off, so none is read before this tag: turn them on in its settings"; return 0
-      fi ;;
-    esac
+    if [ -z "$walerts" ] && alerts_disabled; then
+      walerts="switched off for this repository"; alerts_why="GitHub says that they are disabled for this repository"
+    fi
     [ -n "$walerts" ] || die "the Dependabot alerts of $R are unknown ($alerts_why), and unknown is not none. Turn them on for the repository, or run with a gh login that has admin access to it (without it GitHub answers 404 as for alerts that are off); only when they cannot be on, tag without them: --without-alerts \"<reason>\". No tag"
     say "tags without the Dependabot alerts of $R, which are unknown ($alerts_why): $walerts"
     alerts_without; return 0

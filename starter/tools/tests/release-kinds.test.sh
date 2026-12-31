@@ -224,9 +224,11 @@ printf '[%s]\n' "$(al 60 runtime high)" >"$STUB_DIR/alerts"
 t "release: a high alert in a package that ships stops the tag, named or not" 1 "stop the tag: critical or high in a package that ships" rel --known-alert 60=XY1
 rm "${STUB_DIR:?}/alerts"; echo 404 >"$STUB_DIR/alerts-status"
 t "release: a 404 to a login without admin access is unknown" 1 "unknown is not none" rel
-echo true >"$STUB_DIR/admin"
-t "release: alerts that are switched off are said, and the tag goes on" 0 "alerts of demo/app are switched off" rel
-rm "${STUB_DIR:?}/alerts-status" "${STUB_DIR:?}/admin"
+echo "Dependabot alerts are not available for archived repositories." >"$STUB_DIR/alerts-off"
+t "release: another 403 does not say they are switched off" 1 "unknown is not none" rel
+: >"$STUB_DIR/alerts-off"
+t "release: alerts GitHub says are switched off are written down, and the tag goes on" 0 'Not run: "Dependabot alerts" (switched off for this repository)' rel
+rm "${STUB_DIR:?}/alerts-status" "${STUB_DIR:?}/alerts-off"
 
 # A release entry that fails: the command that finishes it by hand names a checksum file that is still there.
 printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"

@@ -369,8 +369,8 @@ You run the tools by path, from inside your product repository. The kit is never
    | Critical or high, in a package that ships (every dependency scope but `development`: `runtime`, none, an empty or a new one) | Stops the tag and lists each: package, severity, manifest, age in days |
    | A severity other than low, medium, high and critical (none, or a new one), in any scope | Stops the tag and lists it |
    | Any other: critical or high in a development package (scope `development`), medium or low | Stops the tag and lists it by its number, unless it is named with the row that holds it: `--known-alert "<number>=<row>"`, once for each |
-   | Alerts are switched off, and the `gh` login has admin access | Says so, and tags |
-   | None can be read: alerts look off to a login without admin access (404 to whether they are on, or the list says they are disabled or not available), or another answer or a failed read three times | Unknown, never none: stops the tag |
+   | GitHub says they are switched off: HTTP 403, "Dependabot alerts are disabled for this repository" | Tags; the notes and the RELEASED line say `"Dependabot alerts" (switched off for this repository)` |
+   | None can be read: a 404, the list says they are not available, or another answer or a failed read three times | Unknown, never none: stops the tag |
 
    With named alerts the report has a line before RELEASED, `known Dependabot alerts: 58, 59`; the rows stand beside the
    numbers only when the repository is private. A row that is not in the list of planned work is refused, a number that
