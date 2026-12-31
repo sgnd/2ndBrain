@@ -213,6 +213,8 @@ printf '| XY1 | Alerts. | P2 | S | x | none | none | Open (2026-12-01) |\n' >>"$
 t "release: an open alert without a row stops the tag" 1 "  - alert 59: lib-59, low, go.sum" rel --known-alert 58=XY1
 absent "release: a named one is not in that list" "alert 58:"
 t "release: a row that is not in the list is refused" 1 "the row XY9 is not in the list" rel --known-alert 58=XY9 --known-alert 59=XY1
+printf '| XY2 | Old. | P2 | S | x | none | none | Done (2026-12-01) |\n' >>"$F/notes/gaps.md"
+t "release: a row that is done holds no alert" 1 "the row XY2 is done in the list" rel --known-alert 58=XY2 --known-alert 59=XY1
 t "release: a name of another form is a usage error" 2 "usage:" rel --known-alert 58
 t "release: each alert named lets the tag through, one not open is said" 0 "no open alert has the number 7," rel --known-alert 58=XY1 --known-alert 59=XY1 --known-alert 7=XY1
 present "release: a public report holds the numbers" "the report gets the line: known Dependabot alerts: 58, 59"
@@ -243,6 +245,7 @@ rm -r "${STUB_DIR:?}/write-fails"; git push -q origin :refs/tags/v0.1.0; git tag
 printf '| `products.app.site` | https://app.example.com |\n' >>"$KIT_ORG"
 t "release: a release of a tool with a site reminds of it" 0 "next, the site: https://app.example.com has to offer v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
 t "release: right before the RELEASED line" 0 "RELEASED v0.1.0" sh -c 'printf "%s\n" "$1" | grep -A1 "^next, the site:"' sh "$OUT"
+t "release: --finish prints the named alerts" 0 "known Dependabot alerts: 58" sh "$tools/release.sh" v0.1.0 --finish --known-alert 58=XY1
 
 echo "release-kinds: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

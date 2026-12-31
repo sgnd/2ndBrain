@@ -57,7 +57,7 @@
 #     an empty or a new one), or of a severity other than low, medium, high and critical. The refusal lists each with its package, severity, manifest and age in days. Such an alert in a development
 #     package (scope development) is said. Every other open alert, whatever its severity and scope, stops the tag unless it
 #     is named with the row that holds it: --known-alert "<number>=<row>", once for each (known_alerts); the report then
-#     has a line with the numbers, and the rows only for a private repository. Alerts that GitHub
+#     has a line with the numbers, and the rows only for a private repository. --finish takes the names for that line. Alerts that GitHub
 #     says are switched off (HTTP 403, "Dependabot alerts are disabled for this repository") hold nothing: the notes and
 #     the RELEASED line say '"Dependabot alerts" (switched off for this repository)'. After any other answer (a 404,
 #     which a login without the right to read them gets too, or a failed read) the alerts are unknown, never none, and stop the tag, unless
@@ -153,7 +153,7 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
+usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]... [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
 v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=; wgate=; wgused=; known=; kreport=
 # nott, nottl: how a stop of head_ci ends; wsk: the runs of the tag that passed only with --without-check while jobs of
 # them were skipped (run_passes).
@@ -183,7 +183,7 @@ done
 [ -z "$next" ] || { echo "$usage" >&2; exit 2; }
 whole "--reruns is a whole number from 0 to 99" "$reruns" '^(0|[1-9][0-9]?)$'
 whole "--rerun-wait is a whole number of seconds from 0 to 99999" "$rerun_wait" '^(0|[1-9][0-9]{0,4})$'
-if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets$known" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }
+if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }
 else [ -n "$notes" ] || { echo "$usage" >&2; exit 2; }; fi
 printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.(0|[1-9][0-9]*))?$' || die "the version is vX.Y.Z, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease, not $v"
 # pre: set for a prerelease; vbase: the release it leads to (vX.Y.Z).
@@ -276,6 +276,7 @@ finish_cmd() {
   done
   [ -z "$walerts" ] || printf ' --without-alerts %s' "$(shw "$walerts")"
   [ -z "$wgate" ] || printf ' --without-gate %s' "$(shw "$wgate")"
+  printf '%s\n' "$known" | while IFS= read -r _fk; do [ -z "$_fk" ] || printf ' --known-alert %s' "$_fk"; done
   [ -z "$rset" ] || printf ' --reruns %s --rerun-wait %s' "$reruns" "$rerun_wait"
 }
 
@@ -671,22 +672,29 @@ alert_list() {
 }
 
 # known_alerts: every open alert is named with the row that holds it (--known-alert "<number>=<row>"), or the tag stops
-# with a list. A row that is not in the list of planned work is refused; a number that is not open is said. kreport is
+# with a list. A row that is not in the list of planned work, or is done, dropped or folded, is refused; a number that is not open is said. kreport is
 # the line of the release report: the numbers, and with a repository known to be private the rows too.
 known_alerts() {
   rows >"$T/rows" || exit 1
   printf '%s' "$known" >"$T/known"
-  _kr=$(awk -F'\t' 'FILENAME == ARGV[1] { r[$1] = 1; next } { split($0, k, "="); if (!(k[2] in r)) { print k[2]; exit } }' "$T/rows" "$T/known")
-  [ -z "$_kr" ] || die "--known-alert: the row $_kr is not in the list of planned work: name the row that holds the alert. No tag"
+  _kr=$(awk -F'\t' 'FILENAME == ARGV[1] { r[$1] = $2; next }
+    { split($0, k, "="); s = r[k[2]]; if (s != "open" && s != "deferred") { print k[2] " is " (s == "" ? "not in the list of planned work" : s " in the list of planned work"); exit } }' "$T/rows" "$T/known")
+  [ -z "$_kr" ] || die "--known-alert: the row $_kr: name an open row that holds the alert. No tag"
   _kn=$(awk -F'\t' 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "="); if (!(k[1] in o)) printf "%s%s", (n++ ? ", " : ""), k[1] }' "$T/alerts" "$T/known")
   [ -z "$_kn" ] || say "--known-alert: no open alert has the number $_kn, so that name is left out"
   _ku=$(awk -F'\t' 'FILENAME == ARGV[1] { split($0, k, "="); f[k[1]] = 1; next } !($6 in f) { printf "  - alert %s: %s, %s, %s\n", $6, $4, $1, $5 }' "$T/known" "$T/alerts")
   [ -z "$_ku" ] || die "open Dependabot alerts of $R that nobody decided on:
 $_ku
 Fix each or dismiss it in GitHub with its reason, or name the row that holds it: --known-alert \"<number>=<row>\", once for each. No tag"
-  kreport=$(awk -F'\t' -v vis="$vis" 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "=")
-    if (k[1] in o && !s[k[1]]++) printf "%s%s", (n++ ? ", " : ""), k[1] (vis == "private" ? " (" k[2] ")" : "") }' "$T/alerts" "$T/known")
-  [ -z "$kreport" ] || { kreport="known Dependabot alerts: $kreport"; [ "$dry" != 1 ] || echo "dry-run: the report gets the line: $kreport"; }
+  # Only the names of open alerts go into the report and into the --finish commands.
+  known=$(awk -F'\t' 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "="); if (k[1] in o) print }' "$T/alerts" "$T/known")
+  known_line
+  [ -z "$kreport" ] || [ "$dry" != 1 ] || echo "dry-run: the report gets the line: $kreport"
+}
+# known_line: kreport, the line of the release report, from the names in $known.
+known_line() {
+  kreport=$(printf '%s\n' "$known" | awk -F= -v vis="$vis" 'NF == 2 && !s[$1]++ { printf "%s%s", (n++ ? ", " : ""), $1 (vis == "private" ? " (" $2 ")" : "") }')
+  [ -z "$kreport" ] || kreport="known Dependabot alerts: $kreport"
 }
 
 # alerts_disabled: GitHub itself says that the alerts of $R are switched off: HTTP 403 with this one sentence, from the
@@ -816,6 +824,7 @@ if [ -n "$finish" ]; then
   # No alerts are read once the tag is out: the reason of --without-alerts goes into a draft published here.
   [ -z "$walerts" ] || alerts_without
   [ -z "$wgate" ] || gate_line
+  known_line
   need=no; [ "$mode" != workflow ] || need=yes
   pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish
   _n=0; [ "$mode" != workflow ] || wait_run

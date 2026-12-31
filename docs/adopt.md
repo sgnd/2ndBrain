@@ -373,8 +373,9 @@ You run the tools by path, from inside your product repository. The kit is never
    | None can be read: a 404, the list says they are not available, or another answer or a failed read three times | Unknown, never none: stops the tag |
 
    With named alerts the report has a line before RELEASED, `known Dependabot alerts: 58, 59`; the rows stand beside the
-   numbers only when the repository is private. A row that is not in the list of planned work is refused, a number that
-   is not open is said, and a name never passes an alert of the first two kinds.
+   numbers only when the repository is private. A row that is not in the list of planned work, or is done, dropped
+   or folded, is refused, a number that is not open is said, and a name never passes an alert of the first two kinds. `--finish`
+   takes the names too, and every `--finish` command the tool prints carries them.
 
    Patch a stopping alert and release a head with the fix, or dismiss it in GitHub with its reason when it does not
    apply. Turn the alerts on for every product repository, and run `release.sh` with a `gh` login that has admin access
