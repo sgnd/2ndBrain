@@ -6,6 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Added
 
+- `release.sh` tags only when every open Dependabot alert is decided: each one needs its row, `--known-alert "<number>=<row>"`, or the tag is refused with a list. Before, medium, low and development-only alerts passed unseen. The report names the numbers, and the rows only for a private repository. A critical or high alert in a package that ships still stops the tag, named or not. Alerts that are switched off, read by a `gh` login with admin access, are said and no longer stop it.
 - `docs/adopt.md`, "Dates in content and the day of the merge": a squash commit carries the moment of the merge as both of its dates, and a page-date test that a merge past midnight cannot turn red.
 - `start-branch.sh` warns, and goes on, when an open pull request of the product touches a file or folder the new branch is about: those named after the slug, else those the text of the row names. A fourth word used to replace the slug; it is a file or folder now.
 - `release.sh` ends the release of a product with `products.<name>.site` with a reminder that the site has to offer the new version.

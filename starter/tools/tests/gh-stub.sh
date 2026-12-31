@@ -52,6 +52,7 @@
 # `api repos/<owner>/<repo>/vulnerability-alerts` answers alerts-status (default 204): 204 exits 0 with no body; another
 # number exits 1 with its JSON error and `gh: ... (HTTP <n>)` on standard error; offline answers nothing and exits 1. With
 # -i the answer starts with the status line `HTTP/2.0 <n> <text>` and a header, as gh prints it.
+# admin (true or false, default false): permissions.admin of `api repos/<owner>/<repo>`.
 # check-runs/<sha> (the JSON `api repos/<owner>/<repo>/commits/<sha>/check-runs` answers, {"check_runs": [...]}, run
 # through the tool's -q filter with jq; no file: no runs), check-runs-fail (any file: that read exits 1 with HTTP 502).
 # Writes: write-fails/<write> (any file: that write fails every time and writes nothing), write-fails-once/<write> (it
@@ -376,6 +377,7 @@ case $cmd in
     [ ! -e "$D/pr-get-fails-once" ] || { rm "${D:?}/pr-get-fails-once"; echo '{"message":"Bad Gateway","status":"502"}'; echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1; }
     c=$(cat "$D/changed-files" 2>/dev/null || git --git-dir="$G" diff --name-only "main...$(headsha "$n")" | wc -l | tr -d ' ')
     jq -nc --argjson c "$c" '{number: 0, changed_files: $c}' | jq -r "$q" ;;
+  "api repos/$STUB_REPO") jq -nc --argjson a "$(cat "$D/admin" 2>/dev/null || echo false)" '{permissions: {admin: $a}}' | jq -r "$q" ;;
   "run list")
     if [ -n "$br" ] && [ -f "$D/tagruns/$br" ]; then
       left=$(cat "$D/tagruns-reads/$br" 2>/dev/null || echo 0)

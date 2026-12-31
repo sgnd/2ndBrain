@@ -633,7 +633,7 @@ kit_login() { kit_gh api user -q .login; }
 # alerts_read <file>: the open Dependabot alerts of $R into <file>, one alert a line, tab separated: severity (critical,
 # high, medium, low, another value GitHub gives, or unknown when it gives none or an empty one), scope (runtime,
 # development, another value GitHub gives, or unknown when it gives none or an empty one), age in days (from its
-# created_at to today, UTC; unknown when GitHub gives no date), package, manifest. Two reads, as an empty list of alerts is no proof
+# created_at to today, UTC; unknown when GitHub gives no date), package, manifest, number. Two reads, as an empty list of alerts is no proof
 # that they are on:
 #   1. gh api repos/<repo>/vulnerability-alerts -i: the status line 204 means the alerts are on, 404 that they are off or
 #      that the gh login has no admin access to the repository (GitHub answers 404 to it either way);
@@ -650,7 +650,7 @@ alerts_read() {
     case $_vc in
       204) kit_gh api "repos/$R/dependabot/alerts?state=open&per_page=100" --paginate -q '.[] | [
           (.security_advisory.severity // .security_vulnerability.severity // "unknown"), (.dependency.scope // "unknown"),
-          ((.created_at // "") | .[0:10]), (.dependency.package.name // "unknown"), (.dependency.manifest_path // "unknown")
+          ((.created_at // "") | .[0:10]), (.dependency.package.name // "unknown"), (.dependency.manifest_path // "unknown"), .number
         ] | @tsv' >"$_af" 2>"$_af.err" </dev/null && break ;;
       404) alerts_why="alerts are off, or the gh login has no admin access to the repository: repos/$R/vulnerability-alerts answers HTTP 404"; rm -f "$_af.err"; : >"$_af"; return 1 ;;
     esac
@@ -670,10 +670,10 @@ alerts_read() {
       era = int(y / 400); yoe = y - era * 400; mp = (m + 9) % 12
       return era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + int((153 * mp + 2) / 5) + d - 1 }
     NF {
-      for (i = 1; i <= 5; i++) gsub(/[[:cntrl:]]/, "", $i)
+      for (i = 1; i <= 6; i++) gsub(/[[:cntrl:]]/, "", $i)
       $1 = tolower($1); $2 = tolower($2); if ($1 == "") $1 = "unknown"; if ($2 == "") $2 = "unknown"
       $3 = ($3 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) ? day(today) - day($3) : "unknown"
-      print $1, $2, $3, $4, $5 }' "$_af" >"$_af.new" && mv "$_af.new" "$_af"
+      print $1, $2, $3, $4, $5, $6 }' "$_af" >"$_af.new" && mv "$_af.new" "$_af"
 }
 
 # alerts_count <file>: the alerts of <file> (alerts_read) counted: "<n> open (critical=<n> high=<n> medium=<n> low=<n>)",

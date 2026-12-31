@@ -367,14 +367,18 @@ You run the tools by path, from inside your product repository. The kit is never
    |---|---|
    | Critical or high, in a package that ships (every dependency scope but `development`: `runtime`, none, an empty or a new one) | Stops the tag and lists each: package, severity, manifest, age in days |
    | A severity other than low, medium, high and critical (none, or a new one), in any scope | Stops the tag and lists it |
-   | Critical or high, in a development package (scope `development`) | Says it, and tags |
-   | Medium or low | Counts it, and tags |
-   | None can be read: alerts are off (404 to whether they are on, or the list says they are disabled or not available), or another answer or a failed read three times | Unknown, never none: stops the tag |
+   | Any other: critical or high in a development package (scope `development`), medium or low | Stops the tag and lists it by its number, unless it is named with the row that holds it: `--known-alert "<number>=<row>"`, once for each |
+   | Alerts are switched off, and the `gh` login has admin access | Says so, and tags |
+   | None can be read: alerts look off to a login without admin access (404 to whether they are on, or the list says they are disabled or not available), or another answer or a failed read three times | Unknown, never none: stops the tag |
+
+   With named alerts the report has a line before RELEASED, `known Dependabot alerts: 58, 59`; the rows stand beside the
+   numbers only when the repository is private. A row that is not in the list of planned work is refused, a number that
+   is not open is said, and a name never passes an alert of the first two kinds.
 
    Patch a stopping alert and release a head with the fix, or dismiss it in GitHub with its reason when it does not
    apply. Turn the alerts on for every product repository, and run `release.sh` with a `gh` login that has admin access
-   to it: GitHub answers 404 to any other login, and the tool cannot tell that from alerts that are off. Any answer but
-   204 stops the tag, so such a login is stopped, never passed; do not take its 404 as a reason for `--without-alerts`.
+   to it: GitHub answers 404 to any other login, and the tool cannot tell that from alerts that are off. Such a login
+   is stopped, never passed; do not take its 404 as a reason for `--without-alerts`.
    Where they cannot be on, `--without-alerts "<reason>"` tags without them: the notes it writes get `Not run: "Dependabot alerts"
    (<reason>)` before their `Rollback:` line, and the RELEASED line names it. It is refused while the alerts can be
    read, and in a public repository a reason that holds private text is refused. With `release_entry` `workflow` every

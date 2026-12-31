@@ -1,7 +1,7 @@
 #!/bin/sh
 # release.sh: tags the default branch and has its release entry written, then marks the released rows.
 # Usage: sh release.sh <version> <notes file> [<asset file> ...] [--dry-run] [--without-check "<name>=<reason>"]...
-#          [--without-alerts "<reason>"] [--without-gate "<reason>"]
+#          [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]...
 #        sh release.sh <version> [<notes file>] --finish   (the tag is on origin: reads its release back and marks the rows;
 #        with release_entry workflow and a notes file it also publishes a draft the workflow left, as the first run does)
 #   The version is vX.Y.Z for a release, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease (see "Prereleases" below).
@@ -55,7 +55,10 @@
 #     204 on and 404 off, as an empty list is no proof they are on; then repos/<repo>/dependabot/alerts?state=open, every
 #     page) of severity critical or high in a package that ships (every dependency scope but development: runtime, none,
 #     an empty or a new one), or of a severity other than low, medium, high and critical. The refusal lists each with its package, severity, manifest and age in days. Such an alert in a development
-#     package (scope development) is said and does not stop the tag; medium and low pass. Alerts that are off (404 on the
+#     package (scope development) is said. Every other open alert, whatever its severity and scope, stops the tag unless it
+#     is named with the row that holds it: --known-alert "<number>=<row>", once for each (known_alerts); the report then
+#     has a line with the numbers, and the rows only for a private repository. Alerts switched off, as a gh login with
+#     admin access sees it, are said and hold nothing. For another login alerts that are off (404 on the
 #     first read, which GitHub also answers to a gh login without admin access to the repository, or an answer to the
 #     second that says so) or cannot be read are unknown, never none, and stop the tag, unless
 #     --without-alerts "<reason>" is given: then the notes written get the reason in their Not run line, as
@@ -150,8 +153,8 @@
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
-v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=; wgate=; wgused=
+usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
+v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=; wgate=; wgused=; known=; kreport=
 # nott, nottl: how a stop of head_ci ends; wsk: the runs of the tag that passed only with --without-check while jobs of
 # them were skipped (run_passes).
 nott="No tag"; nottl="no tag"; wsk=
@@ -165,17 +168,22 @@ for a in "$@"; do
       if [ "$next" = wgate ]; then [ -z "$wgate" ] || { echo "$usage" >&2; exit 2; }; wgate=$a; next=; continue; fi
       [ -z "$walerts" ] || { echo "$usage" >&2; exit 2; }
       walerts=$a; next=; continue ;;
+    known) next=
+      printf '%s' "$a" | grep -qxE '[1-9][0-9]*=[A-Za-z][A-Za-z0-9-]*' || { echo "$usage" >&2; exit 2; }
+      known="$known$a
+"; continue ;;
     reruns) next=; reruns=$a; continue ;;
     rwait) next=; rerun_wait=$a; continue ;;
   esac
   case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --without-alerts) next=walerts ;; --without-gate) next=wgate ;;
+    --known-alert) next=known ;;
     --reruns) next=reruns; rset=1 ;; --rerun-wait) next=rwait; rset=1 ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
 [ -z "$next" ] || { echo "$usage" >&2; exit 2; }
 whole "--reruns is a whole number from 0 to 99" "$reruns" '^(0|[1-9][0-9]?)$'
 whole "--rerun-wait is a whole number of seconds from 0 to 99999" "$rerun_wait" '^(0|[1-9][0-9]{0,4})$'
-if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }
+if [ -n "$finish" ]; then { [ -n "$v" ] && [ -z "$assets$known" ] && [ "$dry" = 0 ]; } || { echo "$usage" >&2; exit 2; }
 else [ -n "$notes" ] || { echo "$usage" >&2; exit 2; }; fi
 printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.(0|[1-9][0-9]*))?$' || die "the version is vX.Y.Z, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease, not $v"
 # pre: set for a prerelease; vbase: the release it leads to (vX.Y.Z).
@@ -540,6 +548,7 @@ never_seen() {
 # so a second run changes nothing.
 mark_rows() {
   wol=$(joined "$wol$twol"); never_seen
+  [ -z "$kreport" ] || echo "$kreport"
   if [ -n "$pre" ]; then echo "RELEASED $v, a prerelease: no row is marked${wol:+; without: $wol}${nseen:+; named, never seen: $nseen}${rnote:+; $rnote}"; tag_said; return 0; fi
   git log --format='%H %s' "$target" >"$T/log"
   rows | awk -F'\t' -v R="$R" 'BEGIN { r = tolower(R); gsub(/[.]/, "[.]", r) }
@@ -661,12 +670,38 @@ alert_list() {
     sort -t "$tab" -k1,1n -k2,2nr | cut -f3
 }
 
+# known_alerts: every open alert is named with the row that holds it (--known-alert "<number>=<row>"), or the tag stops
+# with a list. A row that is not in the list of planned work is refused; a number that is not open is said. kreport is
+# the line of the release report: the numbers, and with a repository known to be private the rows too.
+known_alerts() {
+  rows >"$T/rows" || exit 1
+  printf '%s' "$known" >"$T/known"
+  _kr=$(awk -F'\t' 'FILENAME == ARGV[1] { r[$1] = 1; next } { split($0, k, "="); if (!(k[2] in r)) { print k[2]; exit } }' "$T/rows" "$T/known")
+  [ -z "$_kr" ] || die "--known-alert: the row $_kr is not in the list of planned work: name the row that holds the alert. No tag"
+  _kn=$(awk -F'\t' 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "="); if (!(k[1] in o)) printf "%s%s", (n++ ? ", " : ""), k[1] }' "$T/alerts" "$T/known")
+  [ -z "$_kn" ] || say "--known-alert: no open alert has the number $_kn, so that name is left out"
+  _ku=$(awk -F'\t' 'FILENAME == ARGV[1] { split($0, k, "="); f[k[1]] = 1; next } !($6 in f) { printf "  - alert %s: %s, %s, %s\n", $6, $4, $1, $5 }' "$T/known" "$T/alerts")
+  [ -z "$_ku" ] || die "open Dependabot alerts of $R that nobody decided on:
+$_ku
+Fix each or dismiss it in GitHub with its reason, or name the row that holds it: --known-alert \"<number>=<row>\", once for each. No tag"
+  kreport=$(awk -F'\t' -v vis="$vis" 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "=")
+    if (k[1] in o && !s[k[1]]++) printf "%s%s", (n++ ? ", " : ""), k[1] (vis == "private" ? " (" k[2] ")" : "") }' "$T/alerts" "$T/known")
+  [ -z "$kreport" ] || { kreport="known Dependabot alerts: $kreport"; [ "$dry" != 1 ] || echo "dry-run: the report gets the line: $kreport"; }
+}
+
 # alerts_gate: the open Dependabot alerts of $R (alerts_read in lib.sh). A critical or high one in a package that ships
-# (every scope but development), and one of a severity the kit does not know, stop the tag with a list; one in a development package is said. Alerts that are
-# unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
+# (every scope but development), and one of a severity the kit does not know, stop the tag with a list, also when it is named; one in a development package is said, and
+# every open one needs its row (known_alerts). Alerts that are switched off, read by a login with admin access, are said.
+# Alerts that are unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
 # is refused.
 alerts_gate() {
   if ! alerts_read "$T/alerts"; then
+    # GitHub answers a login without admin access as if the alerts were off, so only a login with it can say they are.
+    case $alerts_why in "alerts are off"*)
+      if [ -z "$walerts" ] && [ "$(kit_gh api "repos/$R" -q .permissions.admin 2>/dev/null </dev/null)" = true ]; then
+        say "the Dependabot alerts of $R are switched off, so none is read before this tag: turn them on in its settings"; return 0
+      fi ;;
+    esac
     [ -n "$walerts" ] || die "the Dependabot alerts of $R are unknown ($alerts_why), and unknown is not none. Turn them on for the repository, or run with a gh login that has admin access to it (without it GitHub answers 404 as for alerts that are off); only when they cannot be on, tag without them: --without-alerts \"<reason>\". No tag"
     say "tags without the Dependabot alerts of $R, which are unknown ($alerts_why): $walerts"
     alerts_without; return 0
@@ -678,6 +713,7 @@ $_dev"
   [ -z "$_stop" ] || die "open Dependabot alerts of $R stop the tag: critical or high in a package that ships (every scope but development), or a severity other than low, medium, high and critical:
 $_stop
 Patch them and release a head with the fix, or dismiss an alert in GitHub with its reason when it does not apply. No tag"
+  known_alerts
   say "Dependabot alerts of $R: $(alerts_count "$T/alerts"), none critical or high in a package that ships"
 }
 

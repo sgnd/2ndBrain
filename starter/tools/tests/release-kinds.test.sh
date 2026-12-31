@@ -206,6 +206,28 @@ pin "NEWEST=v0.1.01 # not v10.1.0"
 t "release: a longer version is another one" 0 "would tag v0.1.0" rel
 absent "release: and is no warning" "names v0.1.0 already"
 
+# Every open Dependabot alert is decided before a tag.
+al() { printf '{"number": %s, "dependency": {"package": {"name": "lib-%s"}, "manifest_path": "go.sum", "scope": "%s"}, "security_advisory": {"severity": "%s"}, "created_at": "2026-12-01T00:00:00Z"}' "$1" "$1" "$2" "$3"; }
+printf '[%s,%s]\n' "$(al 58 development high)" "$(al 59 runtime low)" >"$STUB_DIR/alerts"
+printf '| XY1 | Alerts. | P2 | S | x | none | none | Open (2026-12-01) |\n' >>"$F/notes/gaps.md"
+t "release: an open alert without a row stops the tag" 1 "  - alert 59: lib-59, low, go.sum" rel --known-alert 58=XY1
+absent "release: a named one is not in that list" "alert 58:"
+t "release: a row that is not in the list is refused" 1 "the row XY9 is not in the list" rel --known-alert 58=XY9 --known-alert 59=XY1
+t "release: a name of another form is a usage error" 2 "usage:" rel --known-alert 58
+t "release: each alert named lets the tag through, one not open is said" 0 "no open alert has the number 7," rel --known-alert 58=XY1 --known-alert 59=XY1 --known-alert 7=XY1
+present "release: a public report holds the numbers" "the report gets the line: known Dependabot alerts: 58, 59"
+absent "release: and no row" "XY1"
+printf '| `products.app.visibility` | private |\n' >>"$KIT_ORG"
+t "release: a private report holds the rows too" 0 "known Dependabot alerts: 58 (XY1), 59 (XY1)" rel --known-alert 58=XY1 --known-alert 59=XY1
+printf '| `products.app.visibility` | public |\n' >>"$KIT_ORG"
+printf '[%s]\n' "$(al 60 runtime high)" >"$STUB_DIR/alerts"
+t "release: a high alert in a package that ships stops the tag, named or not" 1 "stop the tag: critical or high in a package that ships" rel --known-alert 60=XY1
+rm "${STUB_DIR:?}/alerts"; echo 404 >"$STUB_DIR/alerts-status"
+t "release: a 404 to a login without admin access is unknown" 1 "unknown is not none" rel
+echo true >"$STUB_DIR/admin"
+t "release: alerts that are switched off are said, and the tag goes on" 0 "alerts of demo/app are switched off" rel
+rm "${STUB_DIR:?}/alerts-status" "${STUB_DIR:?}/admin"
+
 # A release entry that fails: the command that finishes it by hand names a checksum file that is still there.
 printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
 echo binary >"$T/app-linux"; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
