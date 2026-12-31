@@ -133,6 +133,13 @@ t "post-review: from a folder that is no checkout" 0 "would post" sh -c 'cd "$1"
 printf 'Verdict: not ready\n\nSlower than Quorvane.\n' >"$F/reviewc"
 t "public text: post-review refuses a competitor name in the review" 1 "private text" sh "$tools/post-review.sh" "$pr" "$F/reviewc"
 case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the review says nothing was posted" ;; esac
+# A private.allow row with ^ and $ allows that exact line, and no longer one.
+cp "$KIT_ORG" "${F:?}/org-line"
+# shellcheck disable=SC2016  # backticks are code marks of Markdown
+printf '| `private.allow.2` | `^Copyright 2026 Quorvane$` |\n' >>"$F/org-line"
+printf 'Copyright 2026 Quorvane\n' >"$F/line"; printf 'Copyright 2026 Quorvane and friends\n' >"$F/longer"
+t "private.allow: an anchored row passes its exact line" 0 - env KIT_ORG="$F/org-line" sh "$tools/check-private.sh" --no-files --file "$F/line"
+t "private.allow: and refuses a longer line" 1 "longer:1: private word" env KIT_ORG="$F/org-line" sh "$tools/check-private.sh" --no-files --file "$F/longer"
 t "public text: a refused name says how to word it" 1 "the holder in person" sh "$tools/check-private.sh" --no-files --file "$F/reviewc"
 # The comment of --without-check is public text: its names and reasons pass the same checks, before anything is posted.
 cp "$STUB_DIR/checks/$head" "${F:?}/checks.keep"; printf 'CANCELLED docs\n' >>"$STUB_DIR/checks/$head"

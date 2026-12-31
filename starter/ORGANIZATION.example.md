@@ -111,6 +111,10 @@ Text that is fine although it looks private, such as the address of your own pub
 | `private.allow.2` | `name@company\.com` | check-private.sh: a sample address in the skill texts of this repository; delete in your copy |
 | `private.allow.3` | `/home/rev/` | check-private.sh: a sample path in the skill texts of this repository; delete in your copy |
 
+A `private.allow` row applies to every text the gate reads and removes each match, also inside a longer line. To
+allow one exact line only, such as the copyright line of a licence, start the pattern with `^` and end it with `$`
+(`^Copyright \(c\) 2026 Jane Example$`): the same words in a longer line are then refused.
+
 A name that one public file must hold, such as a competitor on a compare page, goes in a `private.allow_path` row,
 one row per file or translation pair: `<owner/repo>:<path glob> <name> [<name> ...]`. In a tracked file of that
 repository whose path matches the glob (a shell pattern; `*` matches `/` too), and in that file's own name,
