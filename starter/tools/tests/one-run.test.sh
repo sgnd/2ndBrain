@@ -50,6 +50,7 @@ is "a second start is refused with a code of its own" 75 "$rc"
 is "a second start prints one line" 1 "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
 has "the line names the pid" "pid $h " "$out"
 has "the line names the file" "$P for " "$out"
+has "the line names the lock" "(lock $L)" "$out"
 has "the line says how to wait" "KIT_TEST_WAIT=<seconds>" "$out"
 is "a refused start leaves the lock" there "$(gone)"
 out=$(KIT_TEST_WAIT=1 sh "$P" 2>&1); rc=$?
@@ -60,8 +61,22 @@ out=$(KIT_TEST_RUN="$(readlink "$L")" sh "$P" 2>&1); rc=$?
 is "the variable of a run that is no ancestor does not count" 75 "$rc"
 out=$(CI=true sh "$P" 2>&1); rc=$?
 is "in CI a held lock stops nothing" "0 ran" "$rc $out"
+out=$(sh "$tools/check-kit.sh" 2>&1); rc=$?
+is "the full run of check-kit.sh is refused too" 75 "$rc"
 out=$(sh "$tools/check-kit.sh" --notes "$D" 2>&1); rc=$?
-is "check-kit.sh is refused too" 75 "$rc"
+is "check-kit.sh --notes needs no lock" 0 "$rc"
+out=$(sh "$tools/check-kit.sh" --layout "$T/none" 2>&1); rc=$?
+is "check-kit.sh --layout needs no lock" "1 there" "$rc $(gone)"
+
+# Stand-ins: a ps that fails for the holder, and an id that says this start is of another account than the lock.
+mkdir "$T/ps" "$T/id"; real=$(command -v ps)
+printf '#!/bin/sh\ncase "$*" in *"-p %s") exit 1 ;; esac\nexec "%s" "$@"\n' "$h" "$real" >"$T/ps/ps"
+printf '#!/bin/sh\necho 99999\n' >"$T/id/id"; chmod 755 "$T/ps/ps" "$T/id/id"
+out=$(PATH="$T/ps:$PATH" sh "$P" 2>&1); rc=$?
+is "a ps that fails does not make a live holder dead" "75 there" "$rc $(gone)"
+out=$(PATH="$T/id:$PATH" sh "$P" 2>&1); rc=$?
+is "a lock of another account stops nothing and stays" "0 ran there" "$rc $(printf '%s\n' "$out" | tail -n 1) $(gone)"
+has "a lock of another account: it says so" "$L belongs to another account" "$out"
 KIT_TEST_WAIT=60 sh "$P" >"$T/waited" 2>&1 & w=$!
 until_true grep -q waits "$T/waited"; drop; wait "$w"; rc=$?
 is "a waiting start runs when the holder ends" "0 ran" "$rc $(tail -n 1 "$T/waited")"
@@ -88,6 +103,17 @@ is "a dead holder blocks nobody" "0 ran gone" "$rc $out $(gone)"
 ln -s "$$ Thu-Jan-1-00-00-00-1970 1 /old/part.test.sh" "$L"
 go
 is "a pid that another process has now blocks nobody" "0 ran gone" "$rc $out $(gone)"
+
+# The text of the lock: one with a control character is no holder and is never printed; the rest is printed as it is.
+esc=$(printf '\033'); me=$(one_run_start $$)
+ln -s "$$ $me 1 /new/${esc}[31m.test.sh" "$L"
+go
+is "a text with a control character is no holder" "0 ran gone" "$rc $out $(gone)"
+ln -s "$$ $me 08 /new/\\033[31m.test.sh" "$L"
+go
+is "an age with a zero in front is read" 75 "$rc"
+has "a backslash in the text is printed as it is" 'has run /new/\033[31m.test.sh for 1' "$out"
+rm -f "${L:?}"
 
 # A dead holder's lock that another start replaces just before this one removes it: the stand-in for ln does that.
 mkdir "$T/ln"; real=$(command -v ln)
