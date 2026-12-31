@@ -1021,6 +1021,46 @@ sh tools/check-lang.sh https://example.com [--old <path>]...
   one language.
 - It makes only GET reads, one a second, with a generic User-Agent, follows no redirect and sends no token.
 
+## The pages of a site
+
+`starter/tools/check-pages.sh` reads a site's pages as served (the home page, the pages you name, then the sitemap
+while the requests are under `--max`, one a second) and reports what a newcomer would trip on:
+
+```sh
+sh tools/check-pages.sh https://example.com --page /product \
+  --words docs/words-id.txt --features docs/features --allow docs/site-allow.txt \
+  --newest v1.2.3 --readme README.md
+```
+
+| Check | Fails or warns on | Needs |
+|---|---|---|
+| `words` | a banned word form on the pages of one language (`--lang`, default `id`), affixed forms too | `--words`: one word or phrase a line, `!phrase` for an exception |
+| `features` | a feature that neither `/` nor a `--page` page names | `--features`: one a line (`name \| other name`), or a folder of feature pages |
+| `links` | a link that leaves the site without `target="_blank"`, `rel="noopener"`, a visible mark and a name that says it opens a new tab; a same-site link, mail, tel or download that opens one | |
+| `newcomer` | warnings only: two install commands for one installer, no contact link, no issues link, links to the branch `main` | `--readme` adds your README's commands |
+| `version` | the site offers an older version than `--newest`; only a version beside the product's name or in its install or release address counts, else it is not known | `--newest`, `--name` (default: the first label of the host) |
+| `docs` | a note: present, missing (404 and no `/docs` in the sitemap) or not known | |
+
+The `--allow` file holds reasoned exceptions, one a line, such as `feature Dry run: ships next month` or
+`link https://my.example.com/sign-in: signing in stays in the same tab`.
+
+With `products.<name>.site` in the organization file, `sync-check.sh` prints the docs and version lines of the site
+against the newest release, and `products.<name>.site_hold` (`YYYY-MM-DD <reason>`) says why a site is held back.
+Run the check after a release, once the site is deployed.
+
+What no tool here can judge, so a reviewer reads it at each release:
+
+- what the pages call "Coming soon" is not described as usable in the docs, and the other way round;
+- every button that promises an action (download, sign up, buy) does that action;
+- one way to get started, the same on the site and in the README;
+- one list of platforms and one list of prices, the same everywhere.
+
+## The speed of a page
+
+`starter/tools/check-speed.sh <address>...` measures with one Lighthouse version and one profile and prints both on
+each line, so numbers of two sites can be compared. It installs nothing: the version it names must be on the `PATH`
+or named by `KIT_LIGHTHOUSE`.
+
 ## Secret scan in CI
 
 `starter/tools/secret-scan.sh` scans the commits of a pull request or of a push for secrets with gitleaks 8.30.1. Copy it to
