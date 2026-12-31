@@ -57,10 +57,11 @@ You run the tools by path, from inside your product repository. The kit is never
    ```
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
    Outside CI one test run at a time starts for each user of the machine, whatever the checkout, the full
-   `check-kit.sh` included (not `--notes` or `--layout`): a second one names the run that holds the
+   `check-kit.sh` included (not `--notes`, `--layout` or `--bundles`): a second one names the run that holds the
    lock and exits 75, and with `KIT_TEST_WAIT=<seconds>` it waits up to that long first.
    To check your own notes for wikilinks and broken links: `sh $KIT/tools/check-kit.sh --notes <your notes folder>`.
    To check that a workspace has the shape of the skeleton: `sh $KIT/tools/check-kit.sh --layout <your workspace>`.
+   To find git bundle files that hold the only copy of a branch: `sh $KIT/tools/check-kit.sh --bundles <folder of your checkouts>`.
    It reports one hit, `AGENTS.md: required file missing`, until you have written your agent rules in step 5; run it
    again after that step and it ends with "0 hits". The same check on the untouched `$KIT/workspace` always reports that
    one hit, because the skeleton has no `AGENTS.md` (the tool in step 5 writes it).
@@ -644,7 +645,7 @@ public repository does not have yet (on the merge base or the default branch), a
 `KIT_FOREIGN_OK="<reason>"`; a match by content never does. The added lines of each file are checked with that
 file's path (`check-private.sh --file-as`), so a `private.allow_path` row allows its names there as in the tracked
 file; in a commit message, a title or a branch name the name is still refused. In a `.ts`, `.tsx`, `.js`, `.mjs`,
-`.py` or `.json` file a string that is wholly SVG path data (`"m19 6l45 2"`, also the escaped `d=\"...\"` of JSON)
+`.py`, `.json`, style or markup file (`.css`, `.html`, `.svg`, `.jsx`, `.vue` and the like) a string that is wholly SVG path data (`"m19 6l45 2"`, also the escaped `d=\"...\"` of JSON)
 is left out of the row-ID scan; a string with any other word in it, or with a row ID whose prefix has two or three
 letters (`SA12`), is scanned whole (a one-letter prefix is not checked inside pure path data). Paper sizes `A0` to `A10`, `B0`
 to `B10` and `C0` to `C10`, and the words of the `ids.word.<n>` rows of the organization file (one repository or all),
@@ -665,9 +666,9 @@ line already public, or a merge of the default branch into the branch, adds noth
 never moves this line base. A failed read of a private tree is made again, three reads in all; an
 empty private repository counts as one with no files.
 
-Vendored third-party files and `.svg` files are left out of the row-ID scan, because minified code and SVG path data
-(a command letter followed by digits) are full of letter and digit tokens. In other files the value of a `d="..."` attribute (SVG path data
-inlined in HTML) is left out of that scan.
+Vendored third-party files are left out of the row-ID scan, because minified code is full of letter and digit tokens.
+In a markup file, `.svg` included, the value of a `d="..."` attribute of a path (a command letter followed by digits)
+is left out of that scan; the rest of the file is read.
 A file counts as vendored when its path is under a folder `vendor/` or `third_party/`, when its name ends `.min.js` or
 `.min.css`, or when the `.gitattributes` of the default branch (at the merge base) marks it, so the mark lands before the files it covers; for example `site/lib/** linguist-vendored` (or `linguist-generated`
 for generated files). The private-text and foreign-file checks still read those files.
@@ -678,7 +679,8 @@ default one whose head has no such record on a pull request of that branch from 
 
 What the guard cannot do: `git push --no-verify` skips every hook, and anyone can write a marker file by hand. A record is
 a comment anyone who can comment may write. The hook stops a slip, not someone who means harm, so the daily sweep is
-the backstop. The content check compares only with the default branch of each private repository.
+the backstop. A branch name is checked for a row ID by `ship.sh` only: one pushed with `--no-verify`, or from a clone
+without the hook, is public before any check, and `privacy-sweep.sh` lists it. The content check compares only with the default branch of each private repository.
 
 ## Batches and stacks
 
@@ -773,6 +775,20 @@ which matches no file, so nothing is refused. Add the row before you update the 
 
 Without the setting nothing changes. Any other value than `none` stops the tools, so a typing mistake never removes a
 check.
+
+## A review of an interface change says what was looked at
+
+Set `products.<name>.interface_paths` to the paths that hold your interface, patterns for `grep -E` separated by
+commas (`^src/components/, \.css$, \.tsx$`). `post-review.sh` then refuses a `Verdict: ready` review of a pull request
+that changes such a file without a line of its own that ends in the full head sha:
+
+```
+Interface: home and pricing at 390 and 1440 px, light and dark, keyboard only; within 1 px of the approved picture on <head sha>
+```
+
+A change that shows nothing new says so in the same line, with the reason: `Interface: nothing visible changes, only
+names of props, on <head sha>`. The line stays in the posted review. A line on another head does not count. Without
+the row nothing is asked. `land.sh` does not ask for the line, so a review posted by hand on GitHub passes it.
 
 ## No release without a walk
 

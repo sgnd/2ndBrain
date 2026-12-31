@@ -6,6 +6,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Added
 
+- `check-kit.sh --bundles <folder>` reports each head of a git bundle file below the folder that no remote holds (#64).
+- The organization row `products.<name>.interface_paths` makes `post-review.sh` ask a ready review of an interface change for a line `Interface: <what was looked at and measured> on <head sha>` (#190). Without the row nothing changes. `docs/adopt.md`, "A review of an interface change says what was looked at".
+- `sync-check.sh` reads the minimum release age that yarn (`npmMinimalAgeGate` in `.yarnrc.yml`) and bun (`minimumReleaseAge` in `bunfig.toml`) hold themselves (#134). Where one is set, it decides before npm's setting.
+- `breakage.test.sh` takes `KIT_SHARD=<i>/<n>` to run one part of the mutations; the kit runs it once a week in 20 jobs (#242).
 - New: `check-pages.sh` reads a product site's rendered pages and reports banned word forms of a second language (#119), features that the home and product pages do not name (#205), links that leave the site without opening a marked new tab, same-site links that open one (#206), differing install commands, a missing contact or issues link, an older offered version and a missing docs section.
 - New: `check-speed.sh` measures pages with one pinned Lighthouse version and one profile and prints both with each result (#115).
 - New: with the organization row `products.<name>.site`, `sync-check.sh` says whether the site has docs (#140) and whether it offers the newest release (#144); `products.<name>.site_hold` records why a site is held back. No exit code changes.
@@ -27,6 +31,10 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Changed
 
+- `check-private.sh` reads a token that starts with `sk-` also after `\xXX` and in a removed line that is indented or quoted (#267), and counts an AVIF, HEIC or JPEG XL picture or a TrueType font as binary; before, it could refuse one as text it cannot read (#230).
+- `check-public-push.sh` leaves a string that is wholly SVG path data out of the row-ID scan in style and markup files too, and in backticks (#230).
+- `ship.sh` names the open pull request that another login has for the same branch and base, and stops; before, it asked GitHub for a second one, which GitHub refuses (#267). The refusal of a branch name with a row ID says the name `start-branch.sh` gives (#68).
+- `secret-scan.sh` tells the reader of a change to the extended file in each form TOML has on one line, and takes a `v*` tag with a plus sign (#267).
 - `privacy-sweep.sh` also reads comments and review texts, exits 3 when the archive refs or the files cannot be read, never asks for a password, and reads a path that holds a colon.
 - `now-page.sh` no longer copies a relative link into `work/now.md` from text after the date of a section, where it pointed nowhere.
 - A row whose status says `Folded into <ID>` needs no open issue of its own while that row is open; `sync-check.sh` reports `folded-row-missing` when it is not.
