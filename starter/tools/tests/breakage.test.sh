@@ -3,8 +3,10 @@
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
 # The mutations of update.*, now*, check-live.* and check-lang.* run only that tool's own test file; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
-# The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
-# minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
+# The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and a full run takes hours, so it
+# is not part of the checks workflow: breakage.yml runs it once a week and by hand, split over jobs. Run it with the
+# name of a file after you change that tool or a test.
+# KIT_SHARD=<i>/<n> runs only every n-th mutation, from the i-th on (1/20 to 20/20 together run each one once).
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
 # Needs: git, awk, sed, jq. Ends with "breakage: N mutations caught, M survived". Exit 0 when none survived.
 # shellcheck disable=SC2016  # the texts to break are shell code held in single quotes on purpose
@@ -14,14 +16,19 @@ here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
 . "$here/one-run.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 only=${1:-}
+shard=${KIT_SHARD:-1/1}; part=${shard%%/*}; parts=${shard#*/}
+case $shard in *[!0-9/]*|*/*/*|/*|*/|0*|*/0*) part=0 ;; */*) ;; *) part=0 ;; esac
+{ [ "$part" != 0 ] && [ "$part" -le "$parts" ]; } || { echo "breakage: KIT_SHARD is <i>/<n>, such as 1/20, not $shard" >&2; exit 2; }
 caught=0; survived=0
 
 # mutate <file> <old text> <new text> <what is broken>: runs in the background, at most KIT_JOBS (default 3) at a
 # time; each result goes to a file, and the results are printed in order at the end.
-n=0; jobs=${KIT_JOBS:-3}
+n=0; seen=0; jobs=${KIT_JOBS:-3}
 mutate() {
   f=$1
   case $f in *"$only"*) ;; *) return 0 ;; esac
+  seen=$((seen + 1))
+  [ $((seen % parts)) = $((part % parts)) ] || return 0
   n=$((n + 1))
   if [ $((n % jobs)) = 0 ]; then wait; fi
   (

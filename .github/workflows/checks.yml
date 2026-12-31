@@ -42,8 +42,8 @@ jobs:
           KIT_GITLEAKS: ${{ runner.temp }}/gitleaks/gitleaks
         run: sh starter/tools/tests/secret-scan.test.sh
 
-  # The tool tests alone take most of ten minutes, so they run in a job of their own. The required check is
-  # "starter": it waits for this job and fails unless it passed, so the tool tests stay required.
+  # The tool tests alone take most of ten minutes, so they run in a job of their own, beside "small-tests" with every
+  # other test file. The required check is "starter", the last job: it fails unless both passed, so both stay required.
   tool-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -54,18 +54,10 @@ jobs:
       - name: Tool tests, the refusals of every tool
         run: sh starter/tools/tests/tools.test.sh
 
-  starter:
-    needs: tool-tests
-    if: ${{ always() }}
+  small-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Tool tests passed in their own job
-        env:
-          RESULT: ${{ needs.tool-tests.result }}
-        run: |
-          echo "tool-tests: $RESULT"
-          [ "$RESULT" = success ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -121,3 +113,18 @@ jobs:
         run: sh starter/tools/tests/serve.test.sh
       - name: Release kind tests, the test kinds release.sh needs before a tag
         run: sh starter/tools/tests/release-kinds.test.sh
+
+  # always(): without it a failed, cancelled or skipped job skips this one, and GitHub counts a skipped check as passed.
+  starter:
+    needs: [tool-tests, small-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every test job passed
+        env:
+          TOOL_TESTS: ${{ needs.tool-tests.result }}
+          SMALL_TESTS: ${{ needs.small-tests.result }}
+        run: |
+          echo "tool-tests: $TOOL_TESTS, small-tests: $SMALL_TESTS"
+          [ "$TOOL_TESTS" = success ] && [ "$SMALL_TESTS" = success ]

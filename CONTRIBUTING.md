@@ -63,7 +63,16 @@ for t in walk tools links layout update guards one-run now-page check-live batch
 
 Each test ends with a line such as `walk: 27 steps as expected, 0 not`; any other result is a failure, except exit 75: another test run on this machine holds the lock and the test did not start. `export KIT_TEST_WAIT=600` before the commands makes each one wait up to 600 seconds for its turn. CI runs the same, with `shellcheck -x -s sh` over `starter/tools/*.sh` and `starter/tools/tests/*.sh`. `check-private.sh` needs your organization file or `--example-words` (it fails closed without a word list).
 
-A tool you add or change needs a test that fails when the tool is broken. `sh starter/tools/tests/breakage.test.sh <file name>` breaks the tool in a private copy and says whether a test noticed; add a line to it for a new rule. A full run takes about 2.5 hours, so it is not part of CI: run it before a release. Notes and docs under `starter/` and `docs/` use standard relative Markdown links, never `[[wikilinks]]`, and `check-kit.sh` fails on a link to no file. Never put a name, address, repository or private word in a tool or template: it belongs in `ORGANIZATION.md`, and `check-kit.sh` fails when it finds one.
+A tool you add or change needs a test that fails when the tool is broken. `sh starter/tools/tests/breakage.test.sh <file name>` breaks the tool in a private copy and says whether a test noticed; add a line to it for a new rule. A full run takes about 2.5 hours, too long for every pull request: the workflow `breakage.yml` runs it once a week and by hand (`gh workflow run breakage.yml`), split over 20 jobs with `KIT_SHARD`. Start it on the default branch before a release. Notes and docs under `starter/` and `docs/` use standard relative Markdown links, never `[[wikilinks]]`, and `check-kit.sh` fails on a link to no file. Never put a name, address, repository or private word in a tool or template: it belongs in `ORGANIZATION.md`, and `check-kit.sh` fails when it finds one.
+
+What CI runs, and what stays on your machine:
+
+| Check | Where |
+|---|---|
+| Every test file but `breakage.test.sh`, the privacy gate on tracked files, `check-kit.sh`, `shellcheck`, the secret scan | `checks.yml`, on every pull request |
+| `scripts/test-firewall-revert.sh` | `firewall-revert.yml`, on a pull request that changes the reference it reads or the test: nothing else can change its result |
+| `breakage.test.sh` | `breakage.yml`, once a week and by hand |
+| `check-commits.sh`, `check-neutral.sh`, `check-public-push.sh` on the commits of a branch | your machine only, in `ship.sh`: they must refuse before the push makes the text public, and the last one reads your organization file and private repositories, which CI of a public repository must not see |
 
 A second person or agent reads every new or changed skill against `skills/SPEC.md`, section 1, before it is merged.
 
