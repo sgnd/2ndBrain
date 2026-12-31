@@ -124,9 +124,13 @@ You run the tools by path, from inside your product repository. The kit is never
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
      `land.sh` finds no run after `KIT_MAIN_TRIES` reads (default 4) of `KIT_WAIT` seconds and exits 1. Runs that are
-     still running after those reads are named ("main: still running") and do not change the exit: read them before
-     the next merge, or use `--wait-main`, which waits up to `KIT_TRIES` reads and exits 1 when they do not finish. A
-     job that is not required and got no runner is named, and does not make the default branch red.
+     still running after those reads are named ("main: still running"), and a list of runs that cannot be read is said:
+     both exit 5, so read the default branch before the next merge (`land-stack.sh` stops there), or use `--wait-main`, which waits up to `KIT_TRIES` reads and exits 1 when they do not finish. Where
+     required checks are known, a job that is not required and got no runner is named and does not make the default
+     branch red; a required job skipped because it needs that job does. Rows are marked by the issues the pull request
+     closes, which `ship.sh` allows in its own repository only: in a list that several repositories share, each
+     repository's pull request marks the rows that link its issues, and a row that also links an issue of another
+     repository stays part done until that one is closed.
    - Every check on the head decides a merge, required or not: a check that failed, was cancelled, timed out, needs
      action, failed to start or ended in an error holds it, and one that still runs is waited for. The required
      checks must also be there and pass: those GitHub names for the default branch, in its rules (rulesets) and in
@@ -743,6 +747,9 @@ A repository without CI has no check that can be green, so `land.sh` refuses it 
 repository without code: a pull request that changes a source or build file is refused, so the pull request that brings
 the first code brings its CI workflow and removes the setting. `products.<name>.code_paths` (a `grep -E` pattern,
 letter case ignored) says what counts as code.
+
+A repository with code and no CI on purpose, landing on its local gate, sets `products.<name>.code_paths` to `^$`,
+which matches no file, so nothing is refused. Add the row before you update the kit, or every code change is refused.
 
 - Every change needs a `Verdict: ready` review on its head, whatever `require_review` says.
 - That review holds a line of its own, in this form, naming the commands run on exactly that head:
