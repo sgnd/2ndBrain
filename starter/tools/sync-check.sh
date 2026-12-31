@@ -51,7 +51,8 @@
 # Then one line with the minimum release age of new package versions, as the default branch of the repository holds it
 # (14 days). A pnpm repository (pnpm-workspace.yaml or pnpm-lock.yaml) passes only on pnpm's setting: minimumReleaseAge
 # in pnpm-workspace.yaml or minimum-release-age in .npmrc, in minutes; npm's setting there reads "set for npm, not for
-# pnpm". Another repository passes on min-release-age in .npmrc (days, the last line outside a [section]), on
+# pnpm". Where .yarnrc.yml sets npmMinimalAgeGate (yarn: minutes, or a number with a unit such as 14d) or bunfig.toml
+# sets minimumReleaseAge (bun: seconds), that setting decides. Another repository passes on min-release-age in .npmrc (days, the last line outside a [section]), on
 # npm_config_min_release_age as an env key of a workflow (days, CI only), or, with no package.json at the top of the
 # repository or one that has no dependencies, devDependencies, optionalDependencies, peerDependencies or workspaces
 # (absent or empty), on a README.md line "Minimum release age: 14 days" (by hand; another unit reads "unknown unit").
@@ -377,6 +378,13 @@ age_value() {
 }
 # age_ok <value> <least>: the value is a whole number of at least <least>.
 age_ok() { case $1 in ''|*[!0-9]*) return 1 ;; esac; awk -v v="$1" -v m="$2" 'BEGIN { exit !(v + 0 >= m + 0) }'; }
+# age_minutes <value>: a yarn duration in whole minutes: a number of minutes, or a number and ms, s, m, h, d or w. Any
+# other text gives nothing.
+age_minutes() {
+  printf '%s\n' "$1" | awk '/^[0-9]+(ms|s|m|h|d|w)?$/ { n = $0; sub(/[a-z]+$/, "", n); u = substr($0, length(n) + 1)
+    f["ms"] = 1; f["s"] = 1000; f["m"] = 60000; f[""] = 60000; f["h"] = 3600000; f["d"] = 86400000; f["w"] = 604800000
+    printf "%d\n", n * f[u] / 60000 }'
+}
 # age_npmrc <key>: the value of that key in .npmrc into $v. 0 set, 1 not set, 2 cannot be read (the line is printed).
 age_npmrc() {
   age_read .npmrc; _r=$?
@@ -415,6 +423,8 @@ age_deps='if type != "object" then error("package.json is no JSON object") else 
 # A pnpm repository (pnpm-workspace.yaml or pnpm-lock.yaml at the top): only pnpm's setting counts, minimumReleaseAge
 # in pnpm-workspace.yaml or minimum-release-age in .npmrc, both in minutes; npm's min-release-age and the
 # npm_config_min_release_age env are named as set for npm, not for pnpm.
+# Then yarn's npmMinimalAgeGate in .yarnrc.yml and bun's minimumReleaseAge in bunfig.toml, each where it is set: neither
+# reads npm's setting, so it decides before it.
 # Otherwise: min-release-age in .npmrc (days), then npm_config_min_release_age as an env key of a workflow (days, CI
 # only). Without package.json at the top of the repository, or with one that installs nothing (age_deps), a README.md
 # line "Minimum release age: <N> days" says the rule is kept by hand.
@@ -448,6 +458,16 @@ age_line() {
     else say "missing (a pnpm repository: no minimumReleaseAge in pnpm-workspace.yaml, no minimum-release-age in .npmrc)"; fi
     return
   fi
+  age_read .yarnrc.yml; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+  if [ $rc = 0 ] && v=$(age_value "$T/age" '^npmMinimalAgeGate[[:space:]]*:'); then
+    if age_ok "$(age_minutes "$v")" "$mins"; then say "$v in .yarnrc.yml (npmMinimalAgeGate; a number alone is minutes)"
+    else say "too low (.yarnrc.yml sets npmMinimalAgeGate to \"$v\"; the least is $mins minutes, ${age_days}d)"; fi; return
+  fi
+  age_read bunfig.toml; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }
+  if [ $rc = 0 ] && v=$(age_value "$T/age" '^[[:space:]]*(install[.])?minimumReleaseAge[[:space:]]*='); then
+    if age_ok "$v" $((mins * 60)); then say "$v seconds in bunfig.toml"
+    else say "too low (bunfig.toml sets minimumReleaseAge to \"$v\"; the least is $((mins * 60)) seconds, $age_days days)"; fi; return
+  fi
   age_npmrc min-release-age; rc=$?
   [ $rc != 2 ] || return
   if [ $rc = 0 ]; then
@@ -462,8 +482,7 @@ age_line() {
   if [ $rc = 0 ]; then
     case $(cat "$T/age") in
       none) pkg="package.json has no dependencies" ;;
-      some) say "missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)"; return ;;
-      *) say "unknown (package.json is no single JSON object)"; return ;;
+      *) say "missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml, no npmMinimalAgeGate in .yarnrc.yml, no minimumReleaseAge in bunfig.toml)"; return ;;
     esac
   fi
   age_read README.md; rc=$?; [ $rc != 2 ] || { say "unknown ($age_why)"; return; }

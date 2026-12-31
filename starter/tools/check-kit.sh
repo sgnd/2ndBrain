@@ -1,5 +1,5 @@
 #!/bin/sh
-# check-kit.sh: checks the kit itself, or a person's own notes. It has two modes.
+# check-kit.sh: checks the kit itself, or a person's own notes. It has four modes.
 #
 # Kit mode (the default): fails when
 #   - a file named ORGANIZATION.md is tracked or staged by git (the real organization file never ships), or
@@ -28,6 +28,13 @@
 # .layout-extra at its top, "<folder>: <reason>", and the folder and what is under it are no hit. It runs in seconds.
 #   Usage: sh check-kit.sh --layout <workspace folder>
 #
+# Bundle mode: for a folder of checkouts. A git bundle file (*.bundle) can hold the only copy of a branch. For each one
+# below the folder it reports every head that no remote is known to hold: no remote-tracking branch of a checkout below
+# the folder contains it (as last fetched), and no ref of origin or of the private archive repository (archive.repo)
+# is that commit (git ls-remote, asked only for a head the first test leaves open and a checkout knows). A file that git cannot read as a
+# bundle is a hit too; one that is no git bundle is not read. Push such a head (archive-push.sh) or remove the bundle.
+#   Usage: sh check-kit.sh --bundles <folder>
+#
 # A shell character class such as [[:alpha:]] outside a code span is not a wikilink.
 # Links: standard relative markdown links, inline ([text](path)) and reference style ([name]: path). Fenced code
 # and inline code are skipped; web links, mailto links and links to an anchor of the same page are not followed.
@@ -45,10 +52,13 @@ one_run_end() { :; }   # also for a copy of the tools without tests/
 # shellcheck source=tests/one-run.sh
 [ $# -gt 0 ] || [ ! -f "$kit_dir/tests/one-run.sh" ] || . "$kit_dir/tests/one-run.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-check.XXXXXX"); trap 'rm -rf "$T"; one_run_end' EXIT; trap 'exit 130' INT TERM
-notes_mode=0; layout_mode=0; f=
+notes_mode=0; layout_mode=0; bundle_mode=0; f=
 if [ "${1:-}" = --layout ]; then
   layout_mode=1; shift
   [ $# -eq 1 ] || { echo "usage: sh check-kit.sh --layout <workspace folder>" >&2; exit 2; }
+elif [ "${1:-}" = --bundles ]; then
+  bundle_mode=1; shift
+  [ $# -eq 1 ] || { echo "usage: sh check-kit.sh --bundles <folder>" >&2; exit 2; }
 elif [ "${1:-}" = --notes ]; then
   notes_mode=1; shift
   [ $# -gt 0 ] || { echo "usage: sh check-kit.sh --notes <folder> [<folder> ...]" >&2; exit 2; }
@@ -59,6 +69,48 @@ if [ $# -gt 0 ]; then for d in "$@"; do printf '%s\n' "$d" >>"$T/scan"; done
 else printf '%s\n' "$kit_dir" "$kit_dir/../AGENTS.example.md" "$kit_dir/../CLAUDE.example.md" "$kit_dir/../notes" "$kit_dir/../workspace" >"$T/scan"; fi
 hits=0
 hit() { echo "$1: $2"; hits=$((hits + 1)); }
+
+# Bundle mode: $T/gits holds the git folder of each checkout, once for all its worktrees.
+# on_origin <git folder> <sha>: a ref of origin, or of the archive repository at the same host, is that commit.
+on_origin() {
+  _o=$(git --git-dir="$1" remote get-url origin 2>/dev/null) || return 1
+  [ -z "$A" ] || _o="$_o
+$(printf '%s\n' "$_o" | sed -E "s#\\.git\$##; s#(github\\.com[:/]).*#\\1${A}.git#")"
+  printf '%s\n' "$_o" | while IFS= read -r _u; do GIT_TERMINAL_PROMPT=0 git ls-remote "$_u" 2>/dev/null </dev/null || :; done >"$T/refs"
+  grep -q "^$2" "$T/refs"
+}
+if [ "$bundle_mode" = 1 ]; then
+  [ -d "$1" ] || { hit "$1" "no such folder"; exit 1; }
+  A=$(org archive.repo "" 2>/dev/null) || A=
+  find "$1" -name node_modules -prune -o -name .git -prune -print | while IFS= read -r g; do
+    (cd "${g%/.git}" && git_here rev-parse --path-format=absolute --git-common-dir) 2>/dev/null || :
+  done | sort -u >"$T/gits"
+  find "$1" \( -name node_modules -o -name .git \) -prune -o -type f -name '*.bundle' -print | sort >"$T/bundles"
+  n=0
+  while IFS= read -r p; do
+    case $(head -c 4 "$p" | tr -d '\0') in '# v2'|'# v3') ;; *) continue ;; esac
+    n=$((n + 1))
+    git bundle list-heads "$p" >"$T/heads" 2>/dev/null </dev/null || { hit "$p" "git cannot read this bundle"; continue; }
+    while read -r s ref; do
+      held=; known=
+      while IFS= read -r g; do
+        c=$(git --git-dir="$g" rev-parse -q --verify "$s^{commit}" 2>/dev/null) || continue
+        known="$known$g
+"
+        [ -z "$(git --git-dir="$g" for-each-ref --count=1 --contains "$c" refs/remotes)" ] || { held=1; break; }
+      done <"$T/gits"
+      if [ -z "$held" ]; then
+        printf '%s' "$known" >"$T/known"
+        while IFS= read -r g; do if on_origin "$g" "$s"; then held=1; break; fi; done <"$T/known"
+      fi
+      if [ -n "$held" ]; then continue; fi
+      if [ -n "$known" ]; then hit "$p" "$ref ($(printf %.12s "$s")) is on no remote: push it (archive-push.sh), or remove the bundle"
+      else hit "$p" "$ref ($(printf %.12s "$s")) is in no checkout here: fetch the bundle into a clone of its repository, then push it (archive-push.sh)"; fi
+    done <"$T/heads"
+  done <"$T/bundles"
+  echo "check-kit: $n git bundles, $(grep -c . "$T/gits" || true) checkouts: $hits hits" >&2
+  [ "$hits" = 0 ]; exit
+fi
 
 # Layout mode: the shape of a workspace. The listing is "<type><TAB><path>" lines; layout.awk holds the rules.
 if [ "$layout_mode" = 1 ]; then

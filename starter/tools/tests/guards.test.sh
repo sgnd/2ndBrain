@@ -4,6 +4,7 @@
 #   1. by reading: in every file of tests/, a line that makes a temporary folder or a folder with "cd" at the top of
 #      the file ends in "|| exit", and every argument of rm, cp and mv that starts with a variable is "${name:?}"
 #      (a variable that is empty or unset stops the line) and never a bare $name;
+#   1a. every test file is run by a workflow of .github/workflows/ (skipped for a copy of the tools without one);
 #   1b. every mutation line of breakage.test.sh names a text that is in its tool exactly once, so no mutation is
 #      stale (a text that is gone mutates nothing) or lands on another line than the one meant;
 #   2. by running: each test file is started with a folder that does not exist (as its tools folder, and as TMPDIR),
@@ -61,6 +62,15 @@ n=$(grep -cE "$bare|$copyall|$unquoted" "$T/bad")
 if [ "$n" = 10 ]; then pass; else fail "the patterns refuse the ten bad rm, cp and mv forms (found $n)"; fi
 n=$(grep -E '=\$\(mktemp ' "$T/bad" | grep -vc '|| exit')
 if [ "$n" = 1 ]; then pass; else fail "the pattern refuses a mktemp with no guard"; fi
+
+# 1a. No test file is left out of CI.
+wf=$tools/../../.github/workflows
+if [ -d "$wf" ]; then
+  hits=$(for f in "$tools"/tests/*.test.sh; do cat "$wf"/*.yml | grep -qE "^[^#]*sh starter/tools/tests/${f##*/}( |$)" || echo "${f##*/}"; done)
+  if [ -z "$hits" ]; then pass; else fail "a test file that no workflow runs"; printf '%s\n' "$hits" | sed 's/^/    /'; fi
+fi
+out=$(KIT_SHARD=3/2 sh "$tools/tests/breakage.test.sh" none-such 2>&1); rc=$?
+case $rc:$out in 2:*"KIT_SHARD is <i>/<n>"*) pass ;; *) fail "breakage.test.sh refuses a KIT_SHARD that is no part (exit $rc: $out)" ;; esac
 
 # 1b. The mutation lines: each old text is in its tool exactly once. now.awk holds the leap day rule twice, the same
 # line in two functions; the mutation changes the first, as breakage.test.sh does.

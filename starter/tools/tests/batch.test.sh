@@ -124,7 +124,8 @@ t "ship: the fork's title stays" 0 "feat: again, reworded" cat "$STUB_DIR/pr/$PR
 t "ship: and a new pull request of ours is opened" 0 2 sh -c "ls -d '$STUB_DIR'/pr/* | grep -c ."
 # shellcheck disable=SC2012  # the stub names its pull requests with plain numbers
 ours=$(ls "$STUB_DIR/pr" | sort -n | tail -1); echo someone >"$STUB_DIR/pr/$ours/author"
-t "ship: another login's pull request is left alone too" 0 SHIPPED sh "$tools/ship.sh" "feat: mine" "$F/body2"
+t "ship: another login's pull request of the same branch and base is named, and none is opened" 1 "pull request #$ours of someone is open for it on main" sh "$tools/ship.sh" "feat: mine" "$F/body2"
+t "ship: no third pull request" 0 2 sh -c "ls -d '$STUB_DIR'/pr/* | grep -c ."
 t "ship: that one keeps its title" 0 "feat: ours" cat "$STUB_DIR/pr/$ours/title"
 t "subject: a release passes" 0 "would push" sh "$tools/ship.sh" "Release v1.2.0" "$F/body2" --dry-run
 t "subject: a scope passes" 0 "would push" sh "$tools/ship.sh" "feat(site): add a page" "$F/body2" --dry-run

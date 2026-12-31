@@ -1,0 +1,24 @@
+# The fw-try block of the firewall reference, run in throwaway containers. Only the files below can change its result.
+name: firewall-revert
+
+on:
+  pull_request:
+    paths:
+      - skills/run-servers/references/edge-firewall-tls-proxy.md
+      - scripts/test-firewall-revert.sh
+      - .github/workflows/firewall-revert.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firewall-revert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every failure case of the fw-try block
+        run: sh scripts/test-firewall-revert.sh

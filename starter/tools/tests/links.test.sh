@@ -124,5 +124,28 @@ t "check-kit --notes: a shell character class is not a wikilink" 0 "0 hits" sh "
 printf '# n\n\nA class [[:alpha:]] and [[real note]] here.\n' >"$T/ck/index.md"
 t "check-kit --notes: a wikilink beside a character class is found" 1 "index.md:3: a [[wikilink]]" sh "$ck" --notes "$T/ck"
 
+# check-kit --bundles: a bundle whose head no remote holds
+B=$T/work; mkdir -p "$B"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 KIT_ORG="$T/no-org"
+export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
+git init -q --bare -b main "$T/remote.git"; git init -q -b main "$B/app"
+git -C "$B/app" remote add origin "$T/remote.git"
+git -C "$B/app" commit -q --allow-empty -m one; git -C "$B/app" push -q origin main
+git -C "$B/app" bundle create -q "$B/pushed one.bundle" main 2>/dev/null
+printf 'a script\n' >"$B/site.bundle"
+t "check-kit --bundles: a bundle whose head is on the remote passes, another kind of file is not read" 0 "1 git bundles, 1 checkouts: 0 hits" sh "$ck" --bundles "$B"
+git -C "$B/app" checkout -q -b feat/x; git -C "$B/app" commit -q --allow-empty -m two
+git -C "$B/app" bundle create -q "$B/only.bundle" feat/x 2>/dev/null
+t "check-kit --bundles: a head that no remote holds is a hit" 1 "only.bundle: refs/heads/feat/x (" sh "$ck" --bundles "$B"
+present "check-kit --bundles: it says so" "is on no remote"
+absent "check-kit --bundles: the pushed one is no hit" "pushed one.bundle"
+git -C "$B/app" push -q "$T/remote.git" feat/x:refs/archive/x
+t "check-kit --bundles: a head under another ref of the remote passes" 0 "2 git bundles, 1 checkouts: 0 hits" sh "$ck" --bundles "$B"
+mkdir "$T/alone"; cp "$B/only.bundle" "${T:?}/alone/"
+t "check-kit --bundles: a head no checkout knows is a hit" 1 "is in no checkout here" sh "$ck" --bundles "$T/alone"
+printf '# v2 git bundle\nbroken\n' >"$T/alone/only.bundle"
+t "check-kit --bundles: a bundle git cannot read is a hit" 1 "git cannot read this bundle" sh "$ck" --bundles "$T/alone"
+t "check-kit --bundles: a folder is required" 2 "usage:" sh "$ck" --bundles
+
 echo "links: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
