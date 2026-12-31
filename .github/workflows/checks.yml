@@ -103,6 +103,8 @@ jobs:
         run: sh starter/tools/tests/check-live.test.sh
       - name: Language-check tests, the language addresses of a site against a curl stand-in
         run: sh starter/tools/tests/check-lang.test.sh
+      - name: Page-check tests, the pages and the speed of a site against stand-ins
+        run: sh starter/tools/tests/check-pages.test.sh
       - name: Bug tests, the bug label and the bug count
         run: sh starter/tools/tests/bug.test.sh
       - name: Neutral-word tests, no fault word in what a public repository shows
