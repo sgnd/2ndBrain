@@ -22,22 +22,27 @@ today() { printf '%s\n' "${KIT_DATE:-$(date +%Y-%m-%d)}"; }
 
 # The one function that talks to GitHub. Tests point KIT_GH at a stub.
 # A tool that loops over repositories or pull requests sets kit_pause=${KIT_GH_PAUSE:-1} after it sources this file: that
-# many seconds pass before each call. A call GitHub refuses for its secondary rate limit was not carried out, so it is
-# made again after the wait GitHub asks for (gh_limit_wait), twice at most; a wait of more than 900 seconds is said and
-# not waited. The answer goes through files, so what a refused call printed never mixes with the answer.
+# many seconds pass before each call. When GitHub refuses a call for its secondary rate limit, the wait it asks for
+# passes (gh_limit_wait). Then a read (api, view, list, checks, diff) is made again, twice at most. Any other command fails
+# after the wait: it may have made a part (gh release create makes a draft, then uploads), so write_sure reads that back
+# before it makes the write again. The waits of one read end within 900 seconds, those of read_again and alerts_read
+# together (gx_until, a time); a longer wait is said and not waited. The answer goes through files, so what a
+# refused call printed never mixes with the answer.
+gx_until=
 kit_gh() {
   [ "${kit_pause:-0}" = 0 ] || sleep "$kit_pause"
-  _gxn=0
+  _gxn=0; _gxu=$gx_until
+  case "$1 $2" in "api "*|*" view"|*" list"|*" checks"|*" diff") _gxt=1 ;; *) _gxt= ;; esac
   while :; do
     _gxd=$(mktemp -d "${TMPDIR:-/tmp}/kit-gh.XXXXXX") || return 1
     _gxr=0; "${KIT_GH:-gh}" "$@" >"$_gxd/out" 2>"$_gxd/err" || _gxr=$?
     if [ "$_gxr" != 0 ] && [ "$_gxn" -lt 2 ] && grep -qi 'secondary rate limit' "$_gxd/err"; then
-      _gxn=$((_gxn + 1)); _gxw=$(gh_limit_wait)
-      if [ "$_gxw" -le 900 ]; then
-        echo "$kit_name: GitHub's secondary rate limit: waits $_gxw seconds, then asks again" >&2
-        rm -rf "${_gxd:?}"; sleep "$_gxw"; continue
-      fi
-      echo "$kit_name: GitHub's secondary rate limit asks for a wait of $_gxw seconds: not waited, run this again after it" >&2
+      _gxn=$((_gxn + 1)); _gxw=$(gh_limit_wait); _gxc=$(date +%s); _gxu=${_gxu:-$((_gxc + 900))}
+      if [ $((_gxc + _gxw)) -le "$_gxu" ]; then
+        echo "$kit_name: GitHub's secondary rate limit: waits $_gxw seconds" >&2
+        sleep "$_gxw"
+        if [ -n "$_gxt" ]; then rm -rf "${_gxd:?}"; continue; fi
+      else echo "$kit_name: GitHub's secondary rate limit asks for a wait of $_gxw seconds: not waited, run this again after it" >&2; fi
     fi
     cat "$_gxd/out"; [ ! -s "$_gxd/err" ] || cat "$_gxd/err" >&2
     rm -rf "${_gxd:?}"; return "$_gxr"
@@ -52,12 +57,12 @@ gh_limit_wait() {
 
 # read_again <command ...>: a read that GitHub may not answer at once (right after a write, or a read that failed or
 # answered empty). It runs the command until it returns 0, three reads in all, KIT_READ_WAIT seconds apart (default 5),
-# and returns 1 when no read succeeded.
+# and returns 1 when no read succeeded. The waits for GitHub's secondary limit in the three share one end (kit_gh).
 read_again() {
-  _ra=0
+  _ra=0; gx_until=$(($(date +%s) + 900))
   while :; do
-    "$@" && return 0
-    _ra=$((_ra + 1)); [ "$_ra" -lt 3 ] || return 1
+    if "$@"; then gx_until=; return 0; fi
+    _ra=$((_ra + 1)); [ "$_ra" -lt 3 ] || { gx_until=; return 1; }
     sleep "${KIT_READ_WAIT:-5}"
   done
 }
@@ -643,6 +648,11 @@ kit_login() { kit_gh api user -q .login; }
 # or not available as for an archived repository) are not asked again; any other answer or failed read is made three
 # times in all, KIT_READ_WAIT seconds apart. Alerts that could not be read are never counted as none.
 alerts_read() {
+  gx_until=$(($(date +%s) + 900)); _ar=0
+  alerts_ask "$1" || _ar=$?
+  gx_until=; return "$_ar"
+}
+alerts_ask() {
   _af=$1; alerts_why=; _ak=0
   while :; do
     _vo=$(kit_gh api "repos/$R/vulnerability-alerts" -i 2>"$_af.err" </dev/null) || :

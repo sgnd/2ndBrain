@@ -45,6 +45,7 @@ here=$(dirname "$0")
 if [ "$1 $2" = "api user" ]; then
   printf 'HTTP/2.0 403 Forbidden\r\n'; [ ! -f "$here/limit-wait" ] || printf 'Retry-After: %s\r\n' "$(cat "$here/limit-wait")"; exit 1
 fi
+echo "$1 $2" >>"$here/asked"
 left=$(cat "$here/limit" 2>/dev/null || echo 0)
 if [ "$left" -gt 0 ]; then
   echo $((left - 1)) >"$here/limit"; echo '{"message":"half an answer"}'
@@ -183,10 +184,15 @@ chmod +x "$F/bin/git"
 t "sweep: files that cannot be read exit 3" 3 "cannot read its files (fatal: bad object)" env $G PATH="$F/bin:$PATH" sh "$S" demo/site
 t "sweep: the clone never asks for a password" 0 "prompt=0" cat "$F/prompt"
 
-# The pause between calls and GitHub's secondary rate limit (kit_gh in lib.sh). A stand-in for sleep writes each wait down.
-printf '#!/bin/sh\necho "$1" >>"%s/slept"\n' "$F" >"$F/bin/sleep"; chmod +x "$F/bin/sleep"; rm -f "${F:?}/bin/git"
+# The pause between calls and GitHub's secondary rate limit (kit_gh in lib.sh). A stand-in for sleep writes each wait down
+# and moves the clock that a stand-in for date reads.
+printf '#!/bin/sh\necho "$1" >>"%s/slept"; echo $(($(cat "%s/clock") + $1)) >"%s/clock.new"; mv "%s/clock.new" "%s/clock"\n' "$F" "$F" "$F" "$F" "$F" >"$F/bin/sleep"
+printf '#!/bin/sh\n[ "$1" = +%%s ] || exec /bin/date "$@"\ncat "%s/clock"\n' "$F" >"$F/bin/date"
+echo 1000 >"$F/clock"; chmod +x "$F/bin/sleep" "$F/bin/date"; rm -f "${F:?}/bin/git"
+# lib <text>: that shell text with lib.sh read.
+lib() { : >"$F/slept"; : >"$F/asked"; PATH="$F/bin:$PATH" sh -c '. "$1/lib.sh"; eval "$2"' sh "$tools" "$1"; }
 # one: one call through kit_gh; slept: the waits since the last one, on one line.
-one() { : >"$F/slept"; PATH="$F/bin:$PATH" sh -c '. "$1/lib.sh"; kit_gh api repos/demo/ship --paginate -q .default_branch' sh "$tools"; }
+one() { lib 'kit_gh api repos/demo/ship --paginate -q .default_branch'; }
 slept() { tr '\n' ' ' <"$F/slept"; }
 echo 1 >"$F/limit"; echo 7 >"$F/limit-wait"
 t "limit: a call refused for the secondary limit is made again" 0 "main" one
@@ -201,6 +207,17 @@ t "limit: after two waits" 0 "7 7 " slept
 echo 1 >"$F/limit"; echo 3600 >"$F/limit-wait"
 t "limit: a wait of an hour is said" 1 "asks for a wait of 3600 seconds: not waited" one
 if [ -s "$F/slept" ]; then fail "limit: and not waited"; else ok=$((ok + 1)); fi
+# A command that makes something is not made again by itself: write_sure reads back first.
+echo 1 >"$F/limit"; echo 7 >"$F/limit-wait"
+t "limit: a release create that is refused fails after the wait" 1 "waits 7 seconds" lib 'kit_gh release create v1.0.0 app-linux'
+t "limit: and was made once" 0 "1" grep -c "^release create" "$F/asked"
+echo 1 >"$F/limit"
+t "limit: with a read-back that finds it, it is not made again" 0 - lib 'made() { :; }; write_sure made kit_gh release create v1.0.0 app-linux'
+t "limit: made once there too" 0 "1" grep -c "^release create" "$F/asked"
+# The three reads of read_again share the 15 minutes: two waits of 400 seconds fit, a third does not.
+echo 99 >"$F/limit"; echo 400 >"$F/limit-wait"
+t "limit: a read made three times ends" 1 "asks for a wait of 400 seconds: not waited" lib 'read_again kit_gh api repos/demo/ship --paginate -q .default_branch'
+t "limit: within 15 minutes" 0 "400 400 0 0 " slept
 echo 0 >"$F/limit"; : >"$F/slept"
 t "pause: the sweep" 0 - env PATH="$F/bin:$PATH" KIT_GH_PAUSE=3 sh "$S" demo/clean --no-files
 t "pause: waits before each of its eight calls" 0 "3 3 3 3 3 3 3 3 " slept
