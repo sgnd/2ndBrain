@@ -221,7 +221,8 @@ vis=$(visibility)
 if [ -n "$wo$walerts$wgate" ] && [ "$vis" = public ]; then printf '%s%s\n%s\n' "$wo" "$walerts" "$wgate" >"$T/without"; private_check "$T/without"; fi
 git fetch -q --tags origin
 # alltags: the release and prerelease tags on origin; tags: the release tags (vX.Y.Z), oldest version first.
-alltags=$(git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p')
+origin_tags() { git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p'; }
+alltags=$(origin_tags)
 tags=$(printf '%s\n' "$alltags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1.2,1n -k2,2n -k3,3n || true)
 
 # vsort: the versions on standard input (vX.Y.Z, vX.Y.Z-beta.N, vX.Y.Z-rc.N), oldest first: beta before rc, rc before
@@ -633,7 +634,8 @@ workflows_gate() {
 # own_gate: with products.<name>.release_gate, the repository's own gate runs in the top folder of this checkout before
 # the tag, also with --dry-run: the command of the organization file, with vX.Y.Z in it replaced by the version. Its
 # output is shown, and an exit other than 0 stops the tag (gate_stops). It reads the files here, so they must be those
-# of the commit to tag.
+# of the commit to tag. A part of a pipe that fails counts where sh has pipefail. After it the tags and the head of $b on
+# origin are read once more.
 own_gate() {
   _og=$(pkey release_gate ""); [ -n "$_og" ] || return 0
   _oc=$(printf '%s\n' "$_og" | sed "s/vX\.Y\.Z/$v/g"); _ot=$(git rev-parse --show-toplevel)
@@ -641,8 +643,13 @@ own_gate() {
     die "the release gate reads the files of $_ot, and they are not those of $target (another commit, or changes not committed): check out that commit there, then run again. No tag"
   fi
   say "release gate, in $_ot: $_oc"
-  _or=0; (cd "$_ot" && sh -c "$_oc" </dev/null) || _or=$?
+  _or=0; (cd "$_ot" && sh -c "if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi
+$_oc" </dev/null) || _or=$?
   if [ "$_or" = 0 ]; then say "the release gate passed for $v"; else gate_stops "the release gate failed (exit $_or): $_oc"; fi
+  # The gate may have run for long: a tag or a commit that reached origin meanwhile is not passed over.
+  [ "$(origin_tags)" = "$alltags" ] || die "the tags on origin changed while the release gate ran: run again. No tag"
+  _on=$(git ls-remote origin "refs/heads/$b" | cut -f1) || _on=
+  [ "$_on" = "$target" ] || die "$b on origin is ${_on:-not readable} now, not $target: it moved while the release gate ran. Run again. No tag"
 }
 
 # pin_warn: a warning, never a stop, for each install script (install, install.sh, install-*.sh, *.ps1, in any folder)

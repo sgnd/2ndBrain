@@ -952,7 +952,9 @@ it when the product sets these keys of the organization file; without them nothi
 
 - The command runs with `sh` in the top folder of the checkout, also with `--dry-run`, and its output is shown. The
   checkout must be at the commit to tag with no change in a tracked file, as the gate reads the files there. An exit
-  other than 0 refuses the tag.
+  other than 0 refuses the tag. In a pipe (`node gate.mjs | tee gate.log`) a part that fails counts only where `sh` has
+  `pipefail` (macOS has it, older Linux systems do not): there let the command return the exit of the gate itself. After
+  the command the tags and the default branch on origin are read again, and a change there refuses the tag.
 - Each step needs a line `<step>: <result>` in the notes file (a list item or a check box is fine). A step you leave out
   says so there: `Screen reader walk: not run, no device`. The notes are published with the release.
 - Each workflow needs a completed, successful run on the commit to tag, whatever started it. Without this key a red or

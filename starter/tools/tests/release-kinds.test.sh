@@ -175,7 +175,18 @@ t "release: a reason nobody needed is said" 0 "--without-gate was not needed" re
 absent "release: and is not written down" "Not run:"
 echo changed >>README.md
 t "release: files that are not those of the commit are refused" 1 "they are not those of $S" rel
-git checkout -q README.md; rm gate-ok; printf '| `products.app.release_gate` |  |\n| `products.app.release_steps` | Release candidate, Screen reader walk |\n' >>"$KIT_ORG"
+git checkout -q README.md; rm gate-ok
+if (set -o pipefail) 2>/dev/null; then
+  printf '| `products.app.release_gate` | `false \\| cat` |\n' >>"$KIT_ORG"
+  t "release: a gate that fails before a pipe fails" 1 "the release gate failed" rel
+fi
+printf '| `products.app.release_gate` | `git push -q origin HEAD:refs/tags/v0.2.0` |\n' >>"$KIT_ORG"
+t "release: a tag that reached origin during the gate stops this one" 1 "the tags on origin changed while the release gate ran" rel
+git --git-dir="$STUB_BARE" tag -d v0.2.0 >/dev/null
+printf '| `products.app.release_gate` | `git push -q origin $(git commit-tree HEAD^{tree} -p HEAD -m x):refs/heads/main` |\n' >>"$KIT_ORG"
+t "release: so does a commit" 1 "it moved while the release gate ran" rel
+git push -q -f origin "$S:refs/heads/main"
+printf '| `products.app.release_gate` |  |\n| `products.app.release_steps` | Release candidate, Screen reader walk |\n' >>"$KIT_ORG"
 cp "$F/notes-ok" "${T:?}/notes-plain"
 t "release: a step with no result in the notes is refused, by name" 1 "no result for the release steps \"Release candidate\", \"Screen reader walk\"" rel
 printf -- '- [x] **Release candidate**: v0.1.0-rc.1 installed\n- Screen reader walk:\n' >>"$F/notes-ok"
