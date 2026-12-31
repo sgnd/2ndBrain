@@ -58,10 +58,10 @@ If you change the starter kit in `starter/`, run these too (shell tools, `git` a
 ```sh
 sh starter/tools/check-private.sh --fail-on-binary
 sh starter/tools/check-kit.sh
-for t in walk tools links layout update guards now-page check-live batch push-guard serve; do sh starter/tools/tests/$t.test.sh; done
+for t in walk tools links layout update guards one-run now-page check-live batch push-guard serve; do sh starter/tools/tests/$t.test.sh; done
 ```
 
-Each test ends with a line such as `walk: 27 steps as expected, 0 not`; any other result is a failure. CI runs the same, with `shellcheck -x -s sh` over `starter/tools/*.sh` and `starter/tools/tests/*.sh`. `check-private.sh` needs your organization file or `--example-words` (it fails closed without a word list).
+Each test ends with a line such as `walk: 27 steps as expected, 0 not`; any other result is a failure, except exit 75: another test run on this machine holds the lock and the test did not start. `export KIT_TEST_WAIT=600` before the commands makes each one wait up to 600 seconds for its turn. CI runs the same, with `shellcheck -x -s sh` over `starter/tools/*.sh` and `starter/tools/tests/*.sh`. `check-private.sh` needs your organization file or `--example-words` (it fails closed without a word list).
 
 A tool you add or change needs a test that fails when the tool is broken. `sh starter/tools/tests/breakage.test.sh <file name>` breaks the tool in a private copy and says whether a test noticed; add a line to it for a new rule. A full run takes about 2.5 hours, so it is not part of CI: run it before a release. Notes and docs under `starter/` and `docs/` use standard relative Markdown links, never `[[wikilinks]]`, and `check-kit.sh` fails on a link to no file. Never put a name, address, repository or private word in a tool or template: it belongs in `ORGANIZATION.md`, and `check-kit.sh` fails when it finds one.
 

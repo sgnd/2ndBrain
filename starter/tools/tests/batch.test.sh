@@ -9,8 +9,10 @@
 # Needs: git, awk, sed, jq. Ends with "batch: N cases as expected, M not". Exit 0 when every case went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-batch.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-batch.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 export KIT_GH="$here/gh-stub.sh" STUB_REPO=demo/app KIT_PRODUCT=app KIT_WAIT=0 KIT_READ_WAIT=0 KIT_WRITE_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
@@ -103,6 +105,37 @@ mark "$N2"; ready "$P2"
 t "stack: with the reader's verdict on the new head the rest lands" 0 "STACK LANDED $P2" sh "$tools/land-stack.sh" "$P2" --no-main-run
 present "stack: the upper row is done as it lands" "row XY02: done"
 present "stack: its issue is closed" "issue demo/app#2: closed by land"
+
+# ---------------------------------------------------------------- ship.sh again, and the forms of a subject
+fx again
+mkpr feat/again origin/main "feat: again" "$(printf 'Row: XY01\n\nThe first text.\n')"; git checkout -q feat/again
+printf 'Row: XY01\n\nThe second text.\n' >"$F/body2"
+t "ship: run again with another title and text" 0 "its title and text are the ones given" sh "$tools/ship.sh" "feat: again, reworded" "$F/body2"
+t "ship: the open pull request has the new title" 0 "feat: again, reworded" cat "$STUB_DIR/pr/$PR/title"
+t "ship: the open pull request has the new text" 0 "The second text." cat "$STUB_DIR/pr/$PR/body"
+mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/pr-edit"
+t "ship: nothing to change makes no edit" 0 SHIPPED sh "$tools/ship.sh" "feat: again, reworded" "$F/body2"
+t "ship: an update that fails every time names the way to finish" 1 "could not be updated" sh "$tools/ship.sh" "feat: third" "$F/body2"
+rm "${STUB_DIR:?}/write-fails/pr-edit"
+# A pull request of a fork, or of another login, on a branch of the same name is not ours: its text stays.
+: >"$STUB_DIR/pr/$PR/cross"
+t "ship: a fork's pull request of the same branch name is left alone" 0 SHIPPED sh "$tools/ship.sh" "feat: ours" "$F/body2"
+t "ship: the fork's title stays" 0 "feat: again, reworded" cat "$STUB_DIR/pr/$PR/title"
+t "ship: and a new pull request of ours is opened" 0 2 sh -c "ls -d '$STUB_DIR'/pr/* | grep -c ."
+# shellcheck disable=SC2012  # the stub names its pull requests with plain numbers
+ours=$(ls "$STUB_DIR/pr" | sort -n | tail -1); echo someone >"$STUB_DIR/pr/$ours/author"
+t "ship: another login's pull request is left alone too" 0 SHIPPED sh "$tools/ship.sh" "feat: mine" "$F/body2"
+t "ship: that one keeps its title" 0 "feat: ours" cat "$STUB_DIR/pr/$ours/title"
+t "subject: a release passes" 0 "would push" sh "$tools/ship.sh" "Release v1.2.0" "$F/body2" --dry-run
+t "subject: a scope passes" 0 "would push" sh "$tools/ship.sh" "feat(site): add a page" "$F/body2" --dry-run
+t "subject: another capital start is refused" 1 "does not match" sh "$tools/ship.sh" "Release notes" "$F/body2" --dry-run
+git commit -q --allow-empty -m "Release v1.2.0"; git commit -q --allow-empty -m "chore(site): tidy"
+t "subject: check-commits passes a release and a scope" 0 "commits pass" sh "$tools/check-commits.sh" origin/main..HEAD
+# shellcheck disable=SC2016  # backticks are code marks of Markdown
+printf '| `products.app.subject_pattern` | `^app: ` |\n' >>"$KIT_ORG"
+t "subject: the pattern of the product replaces the common one" 1 "does not match ^app: " sh "$tools/ship.sh" "feat: again" "$F/body2" --dry-run
+t "subject: and check-commits reads it too" 1 "the subject does not match ^app: " sh "$tools/check-commits.sh" origin/main..HEAD
+git checkout -q main
 
 # ---------------------------------------------------------------- a stack and a default branch that still runs
 fx stackrun

@@ -20,6 +20,8 @@
 # A post that fails or times out is read back first (your reviews on the head, counted before the post): one that took
 # place after all is not posted again; otherwise it is posted again, three times in all (write_sure in lib.sh), and then
 # the tool prints the command that posts it by hand.
+# The reads of the pull request (head, title, branch, text, author) are made again, three reads in all, KIT_READ_WAIT
+# seconds apart, so a review posted right after ship.sh waits for GitHub to give the new pull request.
 # The review is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh): GitHub may not show
 # it at once. Needs: gh. Exit: 0 posted, 1 refused or failed, 2 usage error.
 set -eu
@@ -40,14 +42,15 @@ vis=$(visibility)
 head -1 "$f" | grep -qiE '^Verdict: *(ready|ready after fixes|not ready)$' ||
   die "the first line of $f is not 'Verdict: ready', 'Verdict: ready after fixes' or 'Verdict: not ready'"
 R=$(repo)
-sha=$(kit_gh pr view "$pr" -R "$R" --json headRefOid -q .headRefOid)
+# Right after ship.sh GitHub may not give the new pull request yet: each read is made again (gh_read in lib.sh).
+sha=$(gh_read pr view "$pr" -R "$R" --json headRefOid -q .headRefOid) || sha=
 printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$' || die "could not read the head of pull request $pr: nothing posted"
 # The live title, branch and text of the pull request: an edit after ship.sh (gh pr edit, the web) is checked here.
 if [ "$vis" = public ]; then
   T=$(mktemp -d "${TMPDIR:-/tmp}/kit-review.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
-  live_title=$(kit_gh pr view "$pr" -R "$R" --json title -q .title) || die "could not read the title of pull request $pr: nothing posted"
-  live_branch=$(kit_gh pr view "$pr" -R "$R" --json headRefName -q .headRefName) || die "could not read the branch of pull request $pr: nothing posted"
-  kit_gh pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: nothing posted"
+  live_title=$(gh_read pr view "$pr" -R "$R" --json title -q .title) || die "could not read the title of pull request $pr: nothing posted"
+  live_branch=$(gh_read pr view "$pr" -R "$R" --json headRefName -q .headRefName) || die "could not read the branch of pull request $pr: nothing posted"
+  gh_read -e pr view "$pr" -R "$R" --json body -q .body >"$T/body" || die "could not read the text of pull request $pr: nothing posted"
   ( public_text_check "$live_title" "$live_branch" "$T/body" "the text of pull request $pr" ) ||
     die "the title, branch or text of pull request $pr fails the checks of public text above (edited after ship.sh?): reword it with gh pr edit: nothing posted"
 fi
@@ -60,7 +63,7 @@ if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
       die "land.sh counts a ready review of this head only with a recorded walk, because $walk, and $(walk_reason "$code" "$sha") Nothing posted"
   fi
 fi
-author=$(kit_gh pr view "$pr" -R "$R" --json author -q .author.login)
+author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || die "could not read the author of pull request $pr: nothing posted"
 me=$(kit_login)
 if [ "$me" = "$author" ]; then
   say "NOTE: you are the author of this pull request: this review records the read, but the kit cannot prove it is independent. GitHub does not let an author approve; with one account the same person wrote and read the change"

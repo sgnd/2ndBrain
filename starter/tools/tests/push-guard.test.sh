@@ -7,8 +7,10 @@
 # shellcheck disable=SC2016  # the sh -c scripts read their own arguments
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-push-guard.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-push-guard.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
 unset PRIVATE_WORDS_TEXT KIT_VISIBILITY KIT_PUSH KIT_FOREIGN_OK
@@ -338,6 +340,41 @@ commit t/claude CLAUDE.md "private agent text" "docs: add agent notes"
 t "foreign: a CLAUDE.md whose content is a private file is refused" 1 "its content is a file of the private repository demo/secret" sh "$C" main..HEAD
 git checkout -q main
 t "header: says what only the private-text check catches" 0 "caught only by the private-text check" grep -A 1 "already has is" "$C"
+
+commit t/count docs/count.md "plain" "docs: add count"
+t "content: it says how many commit messages it checked" 0 "1 commit messages checked" sh "$C" main..HEAD
+commit t/idname docs/XY7.md "plain" "docs: add a page"
+t "content: a row ID in the name of a new file is refused" 1 "row ID XY7 in the name of the new file docs/XY7.md" sh "$C" main..HEAD
+# KIT_ID_OK: a token at the start of a line is dropped, also by an awk that reads substr(s, 0, 1) as the first letter.
+commit t/idstart docs/start.md "XY12 opens the line" "docs: add start"
+t "id ok: a listed token at the start of a line passes" 0 - env KIT_ID_OK=XY12:path-data sh "$C" main..HEAD
+t "id ok: a reason of two words says that a reason is one word" 1 "a reason is one word" env KIT_ID_OK="XY12:old art" sh "$C" main..HEAD
+# ids.word.<n>: words of the organization that are no row ID, everywhere or in one repository.
+words() { cp "$KIT_ORG" "${F:?}/org-words"; printf '| `ids.word.1` | %s |\n' "$1" >>"$F/org-words"; }
+commit t/vendorword docs/vendor.md "the VPN of XY5 here" "docs: add vendor"
+t "ids.word: without a row the word is read as a row ID" 1 "row ID XY5" sh "$C" main..HEAD
+words XY5; t "ids.word: a row for every repository passes the word" 0 - env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+words 'XY5 Demo/App'; t "ids.word: a row for this repository passes the word" 0 - env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+words 'XY5 demo/other'; t "ids.word: a row for another repository does not" 1 "row ID XY5" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+words 'XY5 demo'; t "ids.word: a row in another form stops the check" 1 "ids.word.1 is not" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
+commit t/listword docs/list.md "see XY1" "docs: add list"
+# A list in the full form, so that its ID is read (rows.awk).
+printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n| XY1 | a gap | P1 | S | none | none | none | Open |\n| A-MV1 | a gap | P1 | S | none | none | none | Open |\n' >"$F/notes/personal/alpha/planned-work/full.md"
+words XY1; sed 's#planned-work/index.md#planned-work/full.md#' "$F/org-words" >"$F/org-full"
+t "ids.word: a word the list holds as an ID still counts" 1 "row ID XY1" env KIT_ORG="$F/org-full" sh "$C" main..HEAD
+
+# The "sk-" token shape needs a boundary in front. The made-up token is built here, so this file holds none.
+s=sk; made="$s-abcdefghijklmnopqrstuvwx"
+printf 'see docs/page.md#a%s-for-a-code-from-the-sign-in-page\n' "$s" >"$F/anchor"
+t "token: an anchor that holds the letters inside a word passes" 0 - sh "$tools/check-private.sh" --no-files --file "$F/anchor"
+for before in '' 'key ' 'key "' "key '" 'key=' 'key:' 'a\n' 'a\t' 'key%3D' 'a\u0022' '-'; do
+  printf '%s%s\n' "$before" "$made" >"$F/token"
+  t "token: refused after \"$before\"" 1 "token:1: token" sh "$tools/check-private.sh" --no-files --file "$F/token"
+done
+commit t/partword docs/part.md "see A-MV1" "docs: add part"
+words MV1; sed 's#planned-work/index.md#planned-work/full.md#' "$F/org-words" >"$F/org-full"
+t "ids.word: a word that is a part of a listed ID does not hide it" 1 "row ID A-MV1" env KIT_ORG="$F/org-full" sh "$C" main..HEAD
+words A; t "ids.word: a word that is no row ID in form stops the check" 1 "ids.word.1 is not" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
 
 # ---- ship.sh runs the content check before its push.
 git checkout -q t/hash

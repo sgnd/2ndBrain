@@ -7,7 +7,9 @@
 # Usage: sh starter/tools/tests/walk.test.sh   Needs: git, awk, sed, jq. Exit 0 when every step went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 export STUB_DIR="$T/gh" STUB_BARE="$T/remote.git" STUB_REPO=demo/app KIT_GH="$here/gh-stub.sh"
 export KIT_ORG="$T/ORGANIZATION.md" KIT_PRODUCT=app KIT_WAIT=0 KIT_TRIES=3 KIT_DATE=2026-12-07
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1

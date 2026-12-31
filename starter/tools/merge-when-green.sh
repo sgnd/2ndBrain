@@ -25,7 +25,8 @@
 # runner: it is cancelled, queued, or failed with no runner and no step, and its link is a GitHub Actions job of this
 # repository, for this head and this name, with no runner and no step (without_job in lib.sh). The name must be the check's name exactly; a name that is not a check on the head is
 # refused at the first read of the checks. The tool prints each such check, and before the merge call it posts a comment on
-# the pull request that names the head, each check and its reason (public on a public repository). Naming a required
+# the pull request that names the head, each check and its reason (public on a public repository, where the names and
+# reasons must pass the checks of public text as release notes do). Naming a required
 # check, a check that is not on the head or a check in any other state is a refusal.
 # Runs again: when every check that is not green (and not named with --without-check) is a job of GitHub Actions of this
 # repository, for this head and this name, that was cancelled with no runner and no step (without_job in lib.sh, the
@@ -276,6 +277,12 @@ if [ "$(visibility)" = public ]; then
   [ -n "$live_branch" ] || die "cannot read the branch of the pull request $pr for the checks of public text: try again. No merge"
   ( public_text_check "$live_title" "$live_branch" "$T/body" "the text of pull request $pr" ) ||
     die "the title, branch or text of pull request $pr fails the checks of public text above (edited after ship.sh?): reword it with gh pr edit, then land again. No merge"
+  # The comment posted below is public text too: the names of the checks and the reasons given.
+  if [ -n "$without" ]; then
+    printf '%s\n' "$without" >"$T/without"
+    ( public_text_check "" "" "$T/without" "the comment on the checks passed without" --no-neutral ) ||
+      die "the names and reasons of --without-check fail the checks of public text above: word the reasons again. No merge"
+  fi
 fi
 if [ "$dry" = 1 ]; then echo "dry-run: would squash-merge $R#$pr at $sha ($passed)"; exit 0; fi
 if [ "$wait_only" = 1 ]; then echo "green: $R#$pr at $sha ($passed)"; exit 0; fi

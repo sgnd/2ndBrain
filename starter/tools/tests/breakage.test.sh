@@ -10,7 +10,9 @@
 # shellcheck disable=SC2016  # the texts to break are shell code held in single quotes on purpose
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 only=${1:-}
 caught=0; survived=0
 
