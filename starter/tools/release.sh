@@ -66,6 +66,8 @@
 #     "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit, also with --dry-run, and its output is said.
 #     No such file: one line says so, and the tool goes on.
 #   - with products.<name>.release_steps, notes that lack a line "<step>: <result>" for a step done by hand (steps_gate).
+#   - with products.<name>.release_workflows, a workflow of that list with no completed, successful run on the commit to
+#     tag (workflows_gate); the refusal names it. --without-gate (below) passes it too.
 #   - with products.<name>.release_gate, a repository whose own gate command exits other than 0 (own_gate; it runs in the
 #     top folder of this checkout, which must be at the commit to tag, also with --dry-run). --without-gate "<reason>"
 #     tags all the same: the notes written get '"release gate" (<reason>)' in their Not run line and the RELEASED line
@@ -597,6 +599,22 @@ steps_gate() {
   say "release steps: each has a result in the notes ($_sg)"
 }
 
+# workflows_gate: each workflow of products.<name>.release_workflows (names as GitHub shows them, separated by commas)
+# has a completed, successful run on $b at $target, whatever started it. head_ci sees only the runs that are there, so a
+# workflow that never ran is found here, by its name.
+workflows_gate() {
+  _wg=$(pkey release_workflows ""); [ -n "$_wg" ] || return 0
+  gh_read -e run list -R "$R" --branch "$b" --commit "$target" --limit 100 --json workflowName,status,conclusion \
+    -q '.[] | [.workflowName, .status, .conclusion] | @tsv' >"$T/wfruns" || die "cannot read the workflow runs on $b at $target: try again. No tag"
+  _wm=$(KIT_WF=$_wg awk -F'\t' '
+    { if ($2 == "completed" && $3 == "success") ok[$1] = 1; else other[$1] = ($2 == "completed" ? $3 : $2) }
+    END { n = split(ENVIRON["KIT_WF"], w, ",")
+      for (i = 1; i <= n; i++) { sub(/^ +/, "", w[i]); sub(/ +$/, "", w[i]); if (w[i] == "" || w[i] in ok) continue
+        printf "%s\"%s\" (%s)", (c++ ? ", " : ""), w[i], (w[i] in other ? other[w[i]] : "no run") } }' "$T/wfruns")
+  if [ -z "$_wm" ]; then say "release workflows: each ran green on $target ($_wg)"
+  else gate_stops "no completed, successful run on $b at $target of the workflow $_wm (products.$(product).release_workflows): start it there (gh workflow run <name> -R $R --ref $b) and wait for it"; fi
+}
+
 # own_gate: with products.<name>.release_gate, the repository's own gate runs in the top folder of this checkout before
 # the tag, also with --dry-run: the command of the organization file, with vX.Y.Z in it replaced by the version. Its
 # output is shown, and an exit other than 0 stops the tag (gate_stops). It reads the files here, so they must be those
@@ -871,6 +889,7 @@ kind_gate() {
 kind_gate
 steps_gate
 head_ci
+workflows_gate
 alerts_gate
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
 for f in $assets; do [ -f "$f" ] || die "no asset $f"; done

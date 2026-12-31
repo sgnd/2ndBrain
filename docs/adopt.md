@@ -912,6 +912,7 @@ it when the product sets these keys of the organization file; without them nothi
 | Key | Value |
 |---|---|
 | `products.<name>.release_gate` | a command, such as `node scripts/release.mjs --check vX.Y.Z`; `vX.Y.Z` in it becomes the version |
+| `products.<name>.release_workflows` | the workflows that must have run on the commit, by the name GitHub shows, separated by commas, such as `CI, Apple tests` |
 | `products.<name>.release_steps` | the names of the steps done by hand, separated by commas, such as `Release candidate, Screen reader walk` |
 
 - The command runs with `sh` in the top folder of the checkout, also with `--dry-run`, and its output is shown. The
@@ -919,7 +920,9 @@ it when the product sets these keys of the organization file; without them nothi
   other than 0 refuses the tag.
 - Each step needs a line `<step>: <result>` in the notes file (a list item or a check box is fine). A step you leave out
   says so there: `Screen reader walk: not run, no device`. The notes are published with the release.
-- To tag although the gate failed, give the reason: `--without-gate "<reason>"`. The published notes then say
+- Each workflow needs a completed, successful run on the commit to tag, whatever started it. Without this key a red or
+  unfinished run refuses the tag, but a workflow that never ran is not noticed.
+- To tag although the command failed or a workflow has no such run, give the reason: `--without-gate "<reason>"`. The published notes then say
   `Not run: "release gate" (<reason>)`, and the RELEASED line names it.
 
 ## A deploy never goes backwards

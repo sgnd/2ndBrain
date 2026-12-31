@@ -180,6 +180,19 @@ printf 'screen reader walk: not run, no device\n' >>"$F/notes-ok"
 t "release: a result for each step passes" 0 "release steps: each has a result" rel
 cp "$T/notes-plain" "$F/notes-ok"; printf '| `products.app.release_steps` |  |\n' >>"$KIT_ORG"
 
+# The workflows that must have run on the commit: head_ci alone does not see one that never ran.
+runs=$STUB_DIR/runs/$S
+printf '| `products.app.release_workflows` | CI, Apple-tests |\n' >>"$KIT_ORG"
+t "release: a listed workflow with no run is refused, by name" 1 "of the workflow \"Apple-tests\" (no run)" rel
+printf 'CI:completed:success:1\nApple-tests:in_progress::2:workflow_dispatch\n' >"$runs"
+t "release: one that still runs is refused" 1 "of the workflow \"Apple-tests\" (in_progress)" rel
+printf 'CI:completed:success:1\nApple-tests:completed:skipped:2\n' >"$runs"
+t "release: one that was skipped did not run" 1 "of the workflow \"Apple-tests\" (skipped)" rel
+t "release: a missing workflow passed without is written down" 0 "Not run: \"release gate\" (no runner today)" rel --without-gate "no runner today"
+printf 'CI:completed:success:1\nApple-tests:completed:success:2:workflow_dispatch\n' >"$runs"
+t "release: a green run of each passes" 0 "release workflows: each ran green on $S" rel
+echo "CI:completed:success" >"$runs"; printf '| `products.app.release_workflows` |  |\n' >>"$KIT_ORG"
+
 # A release entry that fails: the command that finishes it by hand names a checksum file that is still there.
 printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
 echo binary >"$T/app-linux"; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
