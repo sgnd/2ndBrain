@@ -73,8 +73,8 @@ go sh -c 'PATH="$1:$PATH" sh "$2"; readlink "$3"' sh "$T/bin" "$P" "$L"
 is "a test started by a test runs" "0 2" "$rc $(printf '%s\n' "$out" | grep -c '^ran$')"
 has "the inner test leaves the lock of the outer one" "$P" "$out"
 is "the inner start removes and writes nothing" no "$(if [ -e "$T/calls" ]; then echo yes; else echo no; fi)"
-out=$(KIT_TEST_RUN="99999999 Thu-Jan-1" sh "$P" readlink "$L" 2>&1)
-has "the variable of a dead run does not count: the test takes the lock" "$P" "$out"
+out=$(KIT_TEST_RUN="$$ Thu-Jan-1" sh "$P" readlink "$L" 2>&1)
+has "the variable of a dead run does not count, also when an ancestor has its pid now" "$P" "$out"
 
 # Signals. perl sets INT back to its default: a shell cannot catch a signal that was ignored when it started.
 for s in INT TERM; do
@@ -88,6 +88,18 @@ is "a dead holder blocks nobody" "0 ran gone" "$rc $out $(gone)"
 ln -s "$$ Thu-Jan-1-00-00-00-1970 1 /old/part.test.sh" "$L"
 go
 is "a pid that another process has now blocks nobody" "0 ran gone" "$rc $out $(gone)"
+
+# A dead holder's lock that another start replaces just before this one removes it: the stand-in for ln does that.
+mkdir "$T/ln"; real=$(command -v ln)
+cat >"$T/ln/ln" <<END
+#!/bin/sh
+case "\$*" in *.sweep) rm -f "${L:?}"; "$real" -s "$$ $(one_run_start $$) 1 /new/part.test.sh" "$L" ;; esac
+exec "$real" "\$@"
+END
+chmod 755 "$T/ln/ln"; ln -s "99999999 Thu-Jan-1 1 /old/part.test.sh" "$L"
+out=$(PATH="$T/ln:$PATH" sh "$P" 2>&1); rc=$?
+is "a lock that is new by now is not removed as a dead one" "75 there" "$rc $(gone)"
+rm -f "${L:?}"
 
 # Six starts at the same moment, on a free lock and on the lock of a dead holder: the one that got it holds on until
 # the five others have ended.
