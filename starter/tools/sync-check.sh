@@ -61,7 +61,7 @@
 # code; unknown alerts are named in what the "in sync" line cannot see.
 # Then, when products.<name>.site holds the address of the product's site, what check-pages.sh reads there, one line
 # each, also with --summary: "Site <address>: docs: ..." (present, with the number of docs pages in the sitemap, or
-# missing) and "Site <address>: site offers vX, newest vY", the version the home and download page name against the
+# missing, or not known) and "Site <address>: site offers vX, newest vY", the version the home and download page name against the
 # newest published vX.Y.Z release of this repository (set site on the key whose repository releases the tool). A site
 # held back on purpose says why in products.<name>.site_hold, "YYYY-MM-DD <reason>", and reads "(held since ...)".
 # Like the alerts line these are no mismatch, change no exit code, and what could not be read is named in what the
@@ -516,23 +516,25 @@ case $alerts in *": unknown ("*) blind="$blind; the Dependabot alerts of $R are 
 # The product's site: the docs section and the version it offers (check-pages.sh holds the reading rules).
 site_lines() {
   siteurl=${siteurl%/}
+  listed=1
   kit_gh release list -R "$R" --limit 200 --json tagName,isDraft,isPrerelease \
-    -q '.[] | select((.isDraft or .isPrerelease) | not) | .tagName' >"$T/published" 2>/dev/null </dev/null || : >"$T/published"
+    -q '.[] | select((.isDraft or .isPrerelease) | not) | .tagName' >"$T/published" 2>/dev/null </dev/null || { listed=0; : >"$T/published"; }
   newest=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' "$T/published" | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1)
-  if [ -n "$newest" ]; then sh "$kit_dir/check-pages.sh" "$siteurl" --only docs,version --newest "$newest" >"$T/site" 2>"$T/site.err" </dev/null
+  if [ -n "$newest" ]; then sh "$kit_dir/check-pages.sh" "$siteurl" --only docs,version --newest "$newest" --name "${R#*/}" >"$T/site" 2>"$T/site.err" </dev/null
   else sh "$kit_dir/check-pages.sh" "$siteurl" --only docs >"$T/site" 2>"$T/site.err" </dev/null; fi
-  if [ $? = 2 ]; then
+  if [ $? = 2 ] || [ ! -s "$T/site" ]; then
     say "Site $siteurl: unknown ($(tail -n 1 "$T/site.err"))"; blind="$blind; the site $siteurl is unknown"; return 0
   fi
-  [ -n "$newest" ] || say "Site $siteurl: version not compared (no published vX.Y.Z release of $R)"
+  if [ $listed = 0 ]; then say "Site $siteurl: version not known (the releases of $R could not be read)"; blind="$blind; the version $siteurl offers is unknown"
+  elif [ -z "$newest" ]; then say "Site $siteurl: version not compared (no published vX.Y.Z release of $R)"; fi
   while IFS= read -r l; do
     rest=${l#*: }
     case $l in
       *": pages: "*) ;;
       *": pages "*) say "Site $siteurl: $rest"; blind="$blind; a page of $siteurl could not be read" ;;
-      *": docs: unknown"*) say "Site $siteurl: $rest"; blind="$blind; the docs of $siteurl are unknown" ;;
+      *": docs: not known"*) say "Site $siteurl: $rest"; blind="$blind; the docs of $siteurl are unknown" ;;
       *": docs: "*) say "Site $siteurl: $rest" ;;
-      *": version: the site names no version"*) say "Site $siteurl: $rest"; blind="$blind; the version $siteurl offers is unknown" ;;
+      *": version: not known"*) say "Site $siteurl: $rest"; blind="$blind; the version $siteurl offers is unknown" ;;
       "pass: version: "*) say "Site $siteurl: ${rest#version: }"
         [ -z "$sitehold" ] || say "Site $siteurl: products.<name>.site_hold is set and the site is not behind: remove the row" ;;
       "fail: version: "*)
