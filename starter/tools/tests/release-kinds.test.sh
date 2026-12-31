@@ -59,6 +59,7 @@ echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-pa
 cd "$F/app" || exit 1
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 S=$(git rev-parse origin/main); s7=$(printf '%s' "$S" | cut -c1-7); X=0123456789abcdef0123456789abcdef01234567
+# shellcheck disable=SC2120  # the extra options are given through t
 rel() { sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run "$@"; }
 # kinds <rows...>: the evidence file, with its header; a row is "kind|commit|evidence|exception".
 kinds() {
@@ -158,6 +159,7 @@ present "release: the file named is the one in the repository" "/kinds/app/docs/
 # The repository's own release gate and its steps by hand.
 absent "release: without the keys no gate is spoken of" "release gate"
 printf '| `products.app.release_gate` | `cat README.md; echo "gate of vX.Y.Z"; test -e gate-ok` |\n' >>"$KIT_ORG"
+# shellcheck disable=SC2119
 mkdir -p sub; subrel() { (cd sub && rel); }
 t "release: a gate that fails stops the tag" 1 "the release gate failed (exit 1)" subrel
 present "release: the gate got the version, and its output is shown" "gate of v0.1.0"
@@ -172,13 +174,13 @@ absent "release: and is not written down" "Not run:"
 echo changed >>README.md
 t "release: files that are not those of the commit are refused" 1 "they are not those of $S" rel
 git checkout -q README.md; rm gate-ok; printf '| `products.app.release_gate` |  |\n| `products.app.release_steps` | Release candidate, Screen reader walk |\n' >>"$KIT_ORG"
-cp "$F/notes-ok" "$T/notes-plain"
+cp "$F/notes-ok" "${T:?}/notes-plain"
 t "release: a step with no result in the notes is refused, by name" 1 "no result for the release steps \"Release candidate\", \"Screen reader walk\"" rel
 printf -- '- [x] **Release candidate**: v0.1.0-rc.1 installed\n- Screen reader walk:\n' >>"$F/notes-ok"
 t "release: an empty result is none" 1 "no result for the release steps \"Screen reader walk\" (" rel
 printf 'screen reader walk: not run, no device\n' >>"$F/notes-ok"
 t "release: a result for each step passes" 0 "release steps: each has a result" rel
-cp "$T/notes-plain" "$F/notes-ok"; printf '| `products.app.release_steps` |  |\n' >>"$KIT_ORG"
+cp "$T/notes-plain" "${F:?}/notes-ok"; printf '| `products.app.release_steps` |  |\n' >>"$KIT_ORG"
 
 # The workflows that must have run on the commit: head_ci alone does not see one that never ran.
 runs=$STUB_DIR/runs/$S

@@ -55,6 +55,7 @@ open_work_warn() {
     for (i = 1; i <= c; i++) { t = w[i]; gsub(/[`*"\047]/, "", t); sub(/[.:]+$/, "", t)
       if (t !~ /^https?:/ && (t ~ /\// || t ~ /\.[a-z][a-z0-9]*$/) && t ~ /^[A-Za-z0-9_.\/-]+$/ && t !~ /^[0-9.]+$/) print t } }')
   [ -n "$about" ] || return 0
+  # shellcheck disable=SC2016  # a jq filter, not a shell text
   _op=$(gh_read -e pr list -R "$(repo)" --state open --limit 100 --json number,title,files \
     -q '.[] | . as $p | .files[] | [$p.number, $p.title, .path] | @tsv') ||
     { echo "$kit_name: warning: the open pull requests cannot be read: look for one on the same files yourself" >&2; return 0; }
