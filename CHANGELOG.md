@@ -6,6 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Added
 
+- `start-branch.sh` warns, and goes on, when an open pull request of the product touches a file or folder the new branch is about: those named after the slug, else those the text of the row names. A fourth word used to replace the slug; it is a file or folder now.
 - `release.sh` ends the release of a product with `products.<name>.site` with a reminder that the site has to offer the new version.
 - `release.sh` warns, and goes on, when an install script in the release change names the new version before the release is out. The `ship-releases` skill has the rule: that pin moves after the release is read back.
 - New: the organization row `products.<name>.release_workflows` names the workflows that must have run on the commit `release.sh` tags. One with no completed, successful run there refuses the tag, by its name; before, a workflow that never ran was not noticed.

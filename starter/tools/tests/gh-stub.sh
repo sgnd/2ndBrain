@@ -186,6 +186,14 @@ case $cmd in
     fi
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     if [ -n "$head" ] && stale; then exit 0; fi
+    # With the field files the answer goes as JSON through the tool's -q filter, each open one with its changed files.
+    if [ "$json" = number,title,files ]; then
+      for d in "$D"/pr/*; do
+        [ -d "$d" ] && [ "$(cat "$d/state")" = OPEN ] || continue
+        git --git-dir="$G" diff --name-only "main...$(headsha "${d##*/}")" | jq -R '{path: .}' |
+          jq -sc --argjson n "${d##*/}" --arg t "$(cat "$d/title")" '{number: $n, title: $t, files: .}'
+      done | jq -s -r "$q"; exit 0
+    fi
     shown=0
     for d in "$D"/pr/*; do
       [ -d "$d" ] || continue; n=${d##*/}

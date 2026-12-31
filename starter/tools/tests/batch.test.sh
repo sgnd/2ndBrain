@@ -146,6 +146,19 @@ t "start-branch: and says it in one line" 0 "1" sh -c 'printf "%s\n" "$1" | grep
 printf '| `products.app_x.repo` |  |\n' >>"$KIT_ORG"
 t "start-branch: an underscore form with an empty repo cell is no slip" 1 "the key products.app-x.list is missing" env KIT_PRODUCT=app-x sh "$tools/start-branch.sh" XY01 fix four </dev/null
 
+# Open work on the same files: a warning, never a refusal.
+fx openwork
+mkpr feat/first origin/main "feat: first" "$(printf 'Row: XY02\n\nCloses #2\n')"
+t "start-branch: an open pull request on the file named is a warning" 0 "warning: open pull request #$PR (feat: first) touches file-first.txt: land it first" sh "$tools/start-branch.sh" XY01 fix five file-first.txt
+present "start-branch: and the branch is made" "branch fix/XY01-five"
+t "start-branch: another file is none" 0 "branch fix/XY01-six" sh "$tools/start-branch.sh" XY01 fix six first.txt docs/
+absent "start-branch: and says nothing" "warning: open pull request"
+sed 's#First gap[.]#First gap of `file-first.txt`.#' "$F/notes/gaps.md" >"$F/gaps.new"; mv "${F:?}/gaps.new" "${F:?}/notes/gaps.md"
+t "start-branch: without a name the files of the row count" 0 "touches file-first.txt" sh "$tools/start-branch.sh" XY01 fix seven
+: >"$STUB_DIR/open-pr-list-fails"
+t "start-branch: a list that cannot be read is said, and the branch is made" 0 "branch fix/XY01-eight" sh "$tools/start-branch.sh" XY01 fix eight
+present "start-branch: with a warning" "the open pull requests cannot be read"
+
 # ---------------------------------------------------------------- the issue links of a row
 fx links
 cat >"$F/notes/gaps.md" <<'EOF'
