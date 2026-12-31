@@ -24,9 +24,10 @@
 #     this scan, to the end of its line at most; the rest of the file is scanned. In an added line of a .css, .scss,
 #     .less, .json, .html, .htm, .svg, .xml, .jsx, .tsx, .vue, .js or .ts file a hex colour (#DBA582) is no ID unless
 #     the list of planned work holds it or it is a short form (#EB12) of a row ID of any product in the organization
-#     file. In a .ts, .tsx, .js, .mjs, .py or .json file a string literal ("...", '...' or the escaped \"...\" of
-#     JSON) that is wholly SVG path data (it starts with M or m and holds only path command letters, digits, signs,
-#     dots, commas and spaces) is left out of this scan (blank_s). Paper sizes A0 to A10, B0 to B10 and C0 to C10 are
+#     file. In a code, data, style or markup file (.ts, .tsx, .js, .mjs, .cjs, .jsx, .py, .json, .vue, .svelte,
+#     .astro, .css, .scss, .less, .html, .htm, .svg, .xml) a string literal ("...", '...', `...` or the escaped
+#     \"...\" of JSON) that is wholly SVG path data (it starts with M or m and holds only path command letters, digits,
+#     signs, dots, commas, semicolons and spaces) is left out of this scan (blank_s). Paper sizes A0 to A10, B0 to B10 and C0 to C10 are
 #     no row IDs unless the list of planned work holds that ID (id_words in lib.sh).
 #     A hit names every token of its line, the file, the short commit hash and the line number in that file in that
 #     commit; every pushed commit is public, so a token a later commit removes still counts.
@@ -117,9 +118,9 @@ blank_d() {
       while (match(l, /<(path|glyph)[[:space:]][^>]*/)) { a = RSTART; n = RLENGTH; o = o substr(l, 1, a - 1) bl(substr(l, a, n)); l = substr(l, a + n) }
       print o l }'
 }
-# blank_s: standard input with each string literal that is wholly SVG path data emptied: "...", '...' or the escaped
-# \"...\" of JSON, whose text starts with M or m, holds only path command letters (MmLlHhVvCcSsQqTtAaZz), digits,
-# signs, dots, commas and spaces, and has a space, a comma or a second command letter. Only these characters, so a
+# blank_s: standard input with each string literal that is wholly SVG path data emptied: "...", '...', `...` or the
+# escaped \"...\" of JSON, whose text starts with M or m, holds only path command letters (MmLlHhVvCcSsQqTtAaZz), digits,
+# signs, dots, commas, semicolons (the values of an animation) and spaces, and has a space, a comma or a second command letter. Only these characters, so a
 # string with any other word in it is scanned whole. A string that holds a whole word made of a row-ID prefix of two
 # or three letters ($idpre: id_prefixes and the list) and digits (SA12, CS12) is kept and scanned too. A one-letter
 # prefix (M, L) is path data's own form, so it does not keep a string. The line count stays the same.
@@ -127,7 +128,7 @@ blank_s() {
   awk -v pre="$idpre" 'BEGIN { n = split(pre, p, " "); all = ""
       for (i = 1; i <= n; i++) if (length(p[i]) > 1) all = all (all == "" ? "" : "|") p[i]
       idre = (all == "") ? "^$" : "(^|[^A-Za-z0-9])(" all ")[0-9]+([^A-Za-z0-9]|$)"
-      re = "(\\\\\"|\"|\047)[Mm][-+0-9MmLlHhVvCcSsQqTtAaZz., ]*(\\\\\"|\"|\047)" }
+      re = "(\\\\\"|\"|\047|\140)[Mm][-+0-9MmLlHhVvCcSsQqTtAaZz.,; ]*(\\\\\"|\"|\047|\140)" }
     { l = $0; o = ""
       while (match(l, re)) { m = substr(l, RSTART, RLENGTH); q = (substr(m, 1, 1) == "\\") ? 2 : 1
         b = substr(m, 1, q); e = substr(m, length(m) - q + 1); t = substr(m, q + 1, length(m) - 2 * q)
@@ -185,7 +186,7 @@ while IFS= read -r c; do
       *.css|*.scss|*.less|*.json|*.html|*.htm|*.svg|*.xml|*.jsx|*.tsx|*.vue|*.js|*.ts) unhex <"$T/idf" >"$T/idf2"; mv "$T/idf2" "$T/idf" ;;
     esac
     case $p in
-      *.ts|*.tsx|*.js|*.mjs|*.py|*.json) blank_s <"$T/idf" >"$T/idf2"; mv "$T/idf2" "$T/idf" ;;
+      *.ts|*.tsx|*.js|*.mjs|*.cjs|*.jsx|*.py|*.json|*.vue|*.svelte|*.astro|*.css|*.scss|*.less|*.html|*.htm|*.svg|*.xml) blank_s <"$T/idf" >"$T/idf2"; mv "$T/idf2" "$T/idf" ;;
     esac
     awk -F'\t' -v p="$p" -v c="$c" 'FILENAME == ARGV[1] { k[$1] = 1; next } FNR in k { print p "\t" substr(c, 1, 7) "\t" FNR "\t" $0 }' "$T/keep" "$T/idf" >>"$T/idsrc"
     gq cat-file blob "$sha" | awk -F'\t' 'FILENAME == ARGV[1] { k[$1] = 1; next } { print (FNR in k ? $0 : "") }' "$T/keep" - >"$f"

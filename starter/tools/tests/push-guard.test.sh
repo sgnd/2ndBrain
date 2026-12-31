@@ -184,6 +184,9 @@ t "names: a file named like a pathspec magic is still checked" 1 "private text" 
 # A known binary format whose header looks like UTF-16 (an icon starts 00 00 01 00) is binary, not unreadable text.
 git checkout -q -B t/ico main; printf '\000\000\001\000\001\000\000\330\101\000' >favicon.ico; git add favicon.ico; git commit -qm "docs: add an icon"
 t "binary: an icon whose header looks like UTF-16 passes" 0 - sh "$C" main..HEAD
+# The length an AVIF picture starts with looks like UTF-16 too; the two bytes after "avif" are half a character there.
+git checkout -q -B t/avif main; printf '\000\000\000\034ftypavif\330\000\000\101' >pic.avif; git add pic.avif; git commit -qm "docs: add a picture"
+t "binary: an AVIF picture whose header looks like UTF-16 passes" 0 - sh "$C" main..HEAD
 git checkout -q -B t/u16 main; printf 'm\000a\000d\000e\000 \000f\000o\000r\000 \000F\000a\000b\000r\000i\000k\000a\000m\000' >note.txt; git add note.txt; git commit -qm "docs: add a note"
 t "binary: a UTF-16 text file is still read and a private word in it refused" 1 "private" sh "$C" main..HEAD
 commit t/dq 'say"x.md' "plain" "docs: add a page"
@@ -307,6 +310,10 @@ commit t/pathts site/icon.ts "export const a = '${m}19 6L45 2'; export const b =
 t "path: path data in a .ts string passes" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
 commit t/pathpy site/icon.py "A = '${m}19 6L45 2'" "docs: add icon code"
 t "path: path data in a .py string passes" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+commit t/patharts site/art.svg '<animate attributeName="d" values="'"$m"'19 6L45 2;'"$m"'20 7L44 3"/>' site/art.css ".a { offset-path: path('${m}19 6L45 2'); }" site/art.jsx "const p = \`${m}19 6L45 2\`;" "docs: add art"
+t "path: path data outside a d attribute of generated art passes in .svg, .css and .jsx" 0 - env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
+commit t/patharts2 site/art2.svg '<text data-a="'"$m"'19 see XY12">x</text>' "docs: add art"
+t "path: another string of an .svg file is scanned whole" 1 "XY12 in an added line of site/art2.svg" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
 commit t/pathword site/icon2.json '{"d":"'"$m"'19 6 see XY12"}' "docs: add icon data"
 t "path: a string with any other word is scanned whole" 1 "row IDs ${m}19 XY12 in an added line of site/icon2.json" env KIT_ORG="$F/org-paths.md" sh "$C" main..HEAD
 # A row ID whose prefix is made of path command letters (a test prefix SA) keeps its string in the scan.
@@ -367,7 +374,7 @@ t "ids.word: a word the list holds as an ID still counts" 1 "row ID XY1" env KIT
 s=sk; made="$s-abcdefghijklmnopqrstuvwx"
 printf 'see docs/page.md#a%s-for-a-code-from-the-sign-in-page\n' "$s" >"$F/anchor"
 t "token: an anchor that holds the letters inside a word passes" 0 - sh "$tools/check-private.sh" --no-files --file "$F/anchor"
-for before in '' 'key ' 'key "' "key '" 'key=' 'key:' 'a\n' 'a\t' 'key%3D' 'a\u0022' '-'; do
+for before in '' 'key ' 'key "' "key '" 'key=' 'key:' 'a\n' 'a\t' 'key%3D' 'a\u0022' 'key\x3d' '-' '  -' '> -' '-"'; do
   printf '%s%s\n' "$before" "$made" >"$F/token"
   t "token: refused after \"$before\"" 1 "token:1: token" sh "$tools/check-private.sh" --no-files --file "$F/token"
 done
