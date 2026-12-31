@@ -35,7 +35,11 @@ jobs:
           fetch-tags: true
       - name: Secret scan of the new commits
         run: sh starter/tools/secret-scan.sh
-      - name: Secret-scan tests, against curl and gitleaks stand-ins
+      - name: The pinned gitleaks, for the tests
+        run: sh starter/tools/secret-scan.sh --get "$RUNNER_TEMP/gitleaks"
+      - name: Secret-scan tests, against stand-ins and the pinned gitleaks
+        env:
+          KIT_GITLEAKS: ${{ runner.temp }}/gitleaks/gitleaks
         run: sh starter/tools/tests/secret-scan.test.sh
 
   # The tool tests alone take most of ten minutes, so they run in a job of their own. The required check is
