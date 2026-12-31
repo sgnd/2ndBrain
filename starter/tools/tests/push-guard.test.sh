@@ -365,7 +365,7 @@ t "ids.word: a word the list holds as an ID still counts" 1 "row ID XY1" env KIT
 s=sk; made="$s-abcdefghijklmnopqrstuvwx"
 printf 'see docs/page.md#a%s-for-a-code-from-the-sign-in-page\n' "$s" >"$F/anchor"
 t "token: an anchor that holds the letters inside a word passes" 0 - sh "$tools/check-private.sh" --no-files --file "$F/anchor"
-for before in '' 'key ' 'key "' "key '" 'key=' 'key:'; do
+for before in '' 'key ' 'key "' "key '" 'key=' 'key:' 'a\n' 'a\t' 'key%3D' 'a\u0022' '-'; do
   printf '%s%s\n' "$before" "$made" >"$F/token"
   t "token: refused after \"$before\"" 1 "token:1: token" sh "$tools/check-private.sh" --no-files --file "$F/token"
 done
