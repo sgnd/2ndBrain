@@ -4,8 +4,8 @@
 # Usage: sh scripts/test-firewall-revert.sh [<case name> ...]   (no name: every case)
 #   FW_TRY_DOC=<file> reads the block from another copy of the reference, to prove that a broken script fails a case.
 # Needs: docker that runs Linux containers, and network for the first image build. Changes nothing outside the
-# containers; each case gets a new one, removed at the end. Not in the checks workflow (it fetches an image and
-# packages): run it by hand after a change of the fw-try block. Exit: 0 every case as expected, 1 a case failed, 2 setup.
+# containers; each case gets a new one, removed at the end. The workflow firewall-revert.yml runs it on a pull request
+# that changes the reference or this file; it is no part of checks.yml, as it fetches an image and packages. Exit: 0 every case as expected, 1 a case failed, 2 setup.
 set -eu
 cd "$(dirname "$0")/.."
 doc=${FW_TRY_DOC:-skills/run-servers/references/edge-firewall-tls-proxy.md}   # FW_TRY_DOC: a broken copy, to prove a case fails

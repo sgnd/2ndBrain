@@ -103,6 +103,7 @@ EOF
 printf 'Closes #9\n\nThe reader checks a header.\n\nSkills read: audit-security, secure-code\n' >"$F/pt"
 git checkout -q -b fix/XY12-reader origin/main; echo p >p.txt; git add p.txt; git commit -q -m "reader: check a header"
 t "public text: ship refuses a row ID in the branch name" 1 "the branch name holds a row ID" sh "$tools/ship.sh" "reader: check a header" "$F/pt" --dry-run
+case $OUT in *"start-branch.sh names it fix/reader"*) ok=$((ok + 1)) ;; *) fail "public text: the refusal of the branch name says the name start-branch.sh makes" ;; esac
 git checkout -q -b feat/plain-reader
 t "public text: ship passes a skill named for an area on the Skills read line" 0 "would push" sh "$tools/ship.sh" "reader: check a header" "$F/pt" --dry-run
 t "public text: ship refuses a row ID of another product in the title" 1 "the title holds a row ID" sh "$tools/ship.sh" "reader: XY12 header" "$F/pt" --dry-run
@@ -132,6 +133,25 @@ rm -f "${STUB_DIR:?}/pr-view-fails-once/headRefName"
 printf 'Verdict: ready\n\nRead by a second session. No findings.\n' >"$F/reviewr"; mkdir -p "$F/empty"
 # shellcheck disable=SC2016  # the sh -c script reads its own arguments
 t "post-review: from a folder that is no checkout" 0 "would post" sh -c 'cd "$1" && sh "$2/post-review.sh" "$3" "$4" --dry-run' _ "$F/empty" "$tools" "$pr" "$F/reviewr"
+# products.<name>.interface_paths: a ready review of a change to an interface file says what was looked at, on its head.
+# The branch of this pull request adds p.txt.
+cp "$KIT_ORG" "${F:?}/org-ui"
+# shellcheck disable=SC2016  # backticks are code marks of Markdown
+printf '| `products.app.interface_paths` | `\\.css$, ^p\\.txt$` |\n' >>"$F/org-ui"
+ui() { KIT_ORG="$F/org-ui" sh "$tools/post-review.sh" "$pr" "$1" --dry-run; }
+t "interface: a ready review with no evidence is refused, and says the file and the line" 1 "the change touches p.txt" ui "$F/reviewr"
+case $OUT in *"on $head"*"Nothing posted"*) ok=$((ok + 1)) ;; *) fail "interface: the refusal gives the line with the head" ;; esac
+printf 'Verdict: ready\n\nInterface: home at 390 and 1440 px, light and dark, within 1 px of the picture on %s\n' "$head" >"$F/reviewu"
+t "interface: the line on this head passes" 0 "would post" ui "$F/reviewu"
+printf 'Verdict: ready\n\nInterface: nothing visible changes, only names of props, on %s\n' "$head" >"$F/reviewu"
+t "interface: a reason in its place passes" 0 "would post" ui "$F/reviewu"
+printf 'Verdict: ready\n\nInterface: home at 390 px on %s\n' 1111111111111111111111111111111111111111 >"$F/reviewu"
+t "interface: the line on another head does not count" 1 "the change touches p.txt" ui "$F/reviewu"
+t "interface: a review that is not ready needs no line" 0 "would post" ui "$F/review"
+sed 's/, ^p/, ^none/' "$F/org-ui" >"$F/org-ui2"
+t "interface: a change of other files needs no line" 0 "would post" env KIT_ORG="$F/org-ui2" sh "$tools/post-review.sh" "$pr" "$F/reviewr" --dry-run
+sed 's/, ^p/, (^p/' "$F/org-ui" >"$F/org-ui3"
+t "interface: a pattern that cannot be read stops the tool" 1 "is not a valid pattern" env KIT_ORG="$F/org-ui3" sh "$tools/post-review.sh" "$pr" "$F/reviewr" --dry-run
 printf 'Verdict: not ready\n\nSlower than Quorvane.\n' >"$F/reviewc"
 t "public text: post-review refuses a competitor name in the review" 1 "private text" sh "$tools/post-review.sh" "$pr" "$F/reviewc"
 case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the review says nothing was posted" ;; esac

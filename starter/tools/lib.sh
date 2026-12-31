@@ -1013,7 +1013,7 @@ public_text_check() {
   if ! ids_public; then
     _why="row IDs stay out of public text here (products.$(product).public_ids is no, or the visibility cannot be read): name the work in words or by its issue"
     if [ -n "$_pt" ]; then _h=$(printf '%s\n' "$_pt" | id_lines) || exit 1; [ -z "$_h" ] || die "the title holds a row ID, and $_why"; fi
-    if [ -n "$_pb" ]; then _h=$(printf '%s\n' "$_pb" | id_lines) || exit 1; [ -z "$_h" ] || die "the branch name holds a row ID, and $_why"; fi
+    if [ -n "$_pb" ]; then _h=$(printf '%s\n' "$_pb" | id_lines) || exit 1; [ -z "$_h" ] || die "the branch name holds a row ID, and $_why; start-branch.sh names it $(printf '%s\n' "$_pb" | sed -E 's#(^|/)[A-Z]{1,3}(-[A-Z]{1,3})?[0-9]+[a-z]?[-_]#\1#')"; fi
     _h=$(id_lines "$_pf") || exit 1; [ -z "$_h" ] || die "$_pw holds a row ID (line $_h), and $_why"
   fi
   private_check "$_pf"

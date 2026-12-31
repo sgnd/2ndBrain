@@ -19,8 +19,8 @@
 #   made-up samples in a temporary repository, one per rule of $sample_rules, and a sample that no rule finds stops the
 #   run. It cannot see an allowlist for a path, a file type (such as \.txt$) or a value, nor a rule that has no sample: a
 #   person reads those in the pull request, so a range that changes .gitleaks.toml, .gitleaksignore or the file that
-#   path = "..." under [extend] names gets a line that says so. A file reached another way (a second extend, a symbolic
-#   link, extend written as an inline table) gets no line.
+#   path = "..." under [extend] names (also written as extend.path or extend = { path = "..." }) gets a line that says
+#   so. A file reached another way (a second extend, a symbolic link, an inline table over several lines) gets no line.
 #   KIT_CURL names another curl, KIT_GITLEAKS an already checked gitleaks binary to use instead of the download (the
 #   tests). A product copies this file: docs/adopt.md, "Secret scan in CI". It stands alone (no lib.sh).
 # Needs: curl, tar, jq, git, and sha256sum or shasum. Exit: 0 no finding, 1 a finding, 2 usage error,
@@ -35,7 +35,7 @@ version=8.30.1
 sample_rules='github-pat aws-access-token private-key'
 # The project's release address, in two parts so no line names an owner and a repository as one address.
 gh=https://github.com; project=gitleaks/gitleaks
-ref_re='^[A-Za-z0-9][A-Za-z0-9._/-]*$'
+ref_re='^[A-Za-z0-9][A-Za-z0-9._/+-]*$'
 is_ref() { printf '%s' "$1" | awk -v re="$ref_re" '{ n++; if ($0 !~ re || $0 ~ /\.\./) bad = 1 } END { exit !(n == 1 && !bad) }'; }
 is_sha() { case $1 in *[!0-9a-f]*) return 1 ;; esac; [ "${#1}" = 40 ] || [ "${#1}" = 64 ]; }
 no_range() { echo "secret-scan: no range: give <base> <head>, or run on a pull request, or on a push to the default branch or a tag" >&2; usage; }
@@ -167,9 +167,17 @@ echo "secret-scan: gitleaks $version on $range"
 # One config for both runs, always named, so gitleaks looks for none by itself (it would take a .gitleaks.json first).
 config=.gitleaks.toml; extended=
 if [ -f "$config" ]; then
-  extended=$(awk '/^[ \t]*\[/ { on = ($0 ~ /^[ \t]*\[[ \t]*extend[ \t]*\]/) }
-    on && /^[ \t]*path[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); q = substr($0, 1, 1); if (q != "\"" && q != "\047") exit
-      s = substr($0, 2); sub(q ".*", "", s); print s; exit }' "$config") || exit 3
+  # The path in each form TOML has on one line: under [extend], extend.path before any table, or an inline table; a key
+  # may be quoted, and a text may have three quotes.
+  extended=$(awk 'BEGIN { top = 1; e = "[\"\047]?extend[\"\047]?"; p = "[\"\047]?path[\"\047]?[ \t]*=[ \t]*" }
+    /^[ \t]*\[/ { on = ($0 ~ ("^[ \t]*\\[[ \t]*" e "[ \t]*\\]")); top = 0; next }
+    { if (on) r = "^[ \t]*" p
+      else if (!top) next
+      else if ($0 ~ ("^[ \t]*" e "[ \t]*=[ \t]*[{]")) r = "[{,][ \t]*" p
+      else r = "^[ \t]*" e "[ \t]*[.][ \t]*" p
+      if (!match($0, r)) next
+      s = substr($0, RSTART + RLENGTH); q = substr(s, 1, 1); if (q != "\"" && q != "\047") exit
+      s = substr(s, (substr(s, 1, 3) == q q q) ? 4 : 2); sub(q ".*", "", s); print s; exit }' "$config") || exit 3
 else config=$T/default.toml; printf '[extend]\nuseDefault = true\n' >"$config" || exit 3; fi
 changed=$(for f in .gitleaks.toml .gitleaksignore "$extended"; do
   [ -z "$f" ] || git --literal-pathspecs log --format= --name-only --diff-merges=first-parent "$range" -- "$f" 2>/dev/null || :

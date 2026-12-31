@@ -3,8 +3,10 @@
 # tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
 # The mutations of update.*, now*, check-live.* and check-lang.* run only that tool's own test file, those of check-pages.* and check-speed.* check-pages.test.sh; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
-# The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and still takes several
-# minutes, so it is not part of the checks workflow: run it by hand after you change a tool or a test.
+# The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and a full run takes hours, so it
+# is not part of the checks workflow: breakage.yml runs it once a week and by hand, split over jobs. Run it with the
+# name of a file after you change that tool or a test.
+# KIT_SHARD=<i>/<n> runs only every n-th mutation, from the i-th on (1/20 to 20/20 together run each one once).
 # Usage: sh starter/tools/tests/breakage.test.sh [<part of a file name>]   (only the mutations of matching files)
 # Needs: git, awk, sed, jq. Ends with "breakage: N mutations caught, M survived". Exit 0 when none survived.
 # shellcheck disable=SC2016  # the texts to break are shell code held in single quotes on purpose
@@ -14,14 +16,19 @@ here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
 . "$here/one-run.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 only=${1:-}
+shard=${KIT_SHARD:-1/1}; part=${shard%%/*}; parts=${shard#*/}
+case $shard in *[!0-9/]*|*/*/*|/*|*/|0*|*/0*) part=0 ;; */*) ;; *) part=0 ;; esac
+{ [ "$part" != 0 ] && [ "$part" -le "$parts" ]; } || { echo "breakage: KIT_SHARD is <i>/<n>, such as 1/20, not $shard" >&2; exit 2; }
 caught=0; survived=0
 
 # mutate <file> <old text> <new text> <what is broken>: runs in the background, at most KIT_JOBS (default 3) at a
 # time; each result goes to a file, and the results are printed in order at the end.
-n=0; jobs=${KIT_JOBS:-3}
+n=0; seen=0; jobs=${KIT_JOBS:-3}
 mutate() {
   f=$1
   case $f in *"$only"*) ;; *) return 0 ;; esac
+  seen=$((seen + 1))
+  [ $((seen % parts)) = $((part % parts)) ] || return 0
   n=$((n + 1))
   if [ $((n % jobs)) = 0 ]; then wait; fi
   (
@@ -361,6 +368,7 @@ mutate ship.sh 'if ! ids_public; then' 'if false; then' "a private row ID reache
 mutate ship.sh '[ -z "$hit" ] || die "the text holds a row ID' 'true || die "the text holds a row ID' "a private row ID in the text passes"
 mutate lib.sh '[ -z "$_h" ] || die "the title holds' 'true || die "the title holds' "a private row ID in the title passes"
 mutate lib.sh '[ -z "$_h" ] || die "the branch name holds' 'true || die "the branch name holds' "a private row ID in the branch name passes"
+mutate ship.sh '[ -z "$other" ] || die' 'true || die' "ship.sh opens a second pull request beside one of another login"
 mutate ship.sh 'public_text_check "$title" "$cur" "$body"' ':' "ship does not check the title, branch and text as public text"
 mutate post-review.sh 'public_text_check "$live_title"' ': "$live_title"' "a title edited after ship passes post-review"
 mutate merge-when-green.sh '( public_text_check "$live_title"' '( : "$live_title"' "a title edited after ship reaches the squash commit"
@@ -444,6 +452,10 @@ mutate lib.sh '[[:blank:]]on[[:blank:]]+$1' '[[:blank:]]on[[:blank:]]+[0-9a-f]*'
 mutate lib.sh 'walk[*_]*:[*_\`[:blank:]]*[^*_\`[:blank:]].*' 'walk[*_]*:.*' "a walk that names nothing counts"
 mutate land.sh '-v wk="$walk"' '-v wk=""' "a ready review without a walk opens the gate of a head that releases"
 mutate land.sh '$10 != "walk"' '$10 != "walked"' "a ready review with the walk line is held"
+mutate post-review.sh '[ -z "$ui" ] || grep -qiE' 'true || grep -qiE' "a ready review of an interface change without its evidence is posted"
+mutate post-review.sh '[[:blank:]]on[[:blank:]]+$sha" "$f" ||' '" "$f" ||' "the interface evidence of another head counts"
+mutate check-kit.sh '[ -z "$(git --git-dir="$g" for-each-ref --count=1 --contains "$c" refs/remotes)" ] ||' 'false ||' "a bundle head that no remote holds passes"
+mutate check-kit.sh 'grep -q "^$2" "$T/refs"' 'false' "a bundle head under another ref of the remote is a hit"
 mutate post-review.sh '[ "$code" = walk ] ||' 'true ||' "post-review.sh posts a ready review without the walk on a head that deploys"
 mutate land.sh '[ -z "$walk" ] || need=' 'true || need=' "with require_review no a release head lands with no review"
 mutate lib.sh '[-+]###?[[:blank:]]+' '[-+]##[[:blank:]]+' "a version heading of three hashes is no release"
@@ -876,7 +888,7 @@ mutate sync-check.sh 'pnpm=0; [ $rc != 0 ] || pnpm=1' 'pnpm=0' 'a pnpm-workspace
 mutate sync-check.sh '    [ $rc != 0 ] || pnpm=1' '    :' 'a pnpm-lock.yaml does not make a pnpm repository'
 mutate sync-check.sh 'npmonly=; [ $rc != 0 ] || npmonly=".npmrc sets min-release-age"' 'npmonly=' 'npm'"'"'s .npmrc key in a pnpm repository is not named'
 mutate sync-check.sh 'if [ -n "$wf_ok" ]; then npmonly=' 'if false; then npmonly=' 'npm'"'"'s workflow env in a pnpm repository is not named'
-mutate sync-check.sh 'some) say "missing (no min-release-age' 'some) ;; never) say "missing (no min-release-age' 'a README line counts beside a package.json with dependencies'
+mutate sync-check.sh '*) say "missing (no min-release-age' '*) ;; never) say "missing (no min-release-age' 'a README line counts beside a package.json with dependencies'
 mutate sync-check.sh 'age_read pnpm-workspace.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-workspace.yaml; rc=$?; true ||' 'an unreadable pnpm-workspace.yaml is not unknown'
 mutate sync-check.sh 'age_read pnpm-lock.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-lock.yaml; rc=$?; true ||' 'an unreadable pnpm-lock.yaml is not unknown'
 mutate sync-check.sh 'age_read package.json -q "$age_deps"; rc=$?; [ $rc != 2 ] ||' 'age_read package.json -q "$age_deps"; rc=$?; true ||' 'an unreadable package.json or an invalid one falls through to the README route'
@@ -893,7 +905,9 @@ mutate sync-check.sh ', "workspaces";' ';' "workspaces do not ask for the settin
 mutate sync-check.sh '($k == "workspaces" and $p[$k] == [])' 'false' "an empty workspaces list asks for the setting"
 mutate sync-check.sh '($p | has($k) | not)' '$p[$k] == null' "a dependency field set to null passes"
 mutate sync-check.sh 'type != "object"' 'false' "a package.json that is no object passes"
-mutate sync-check.sh '*) say "unknown (package.json is no single JSON object)"; return ;;' '*) ;;' "an empty or doubled package.json passes"
+mutate sync-check.sh '$k == "workspaces" and $p[$k] == []' '$p[$k] == []' "an empty array in a dependency field passes on the README line"
+mutate sync-check.sh 'f["d"] = 86400000' 'f["d"] = 864000000' "a yarn age in days counts ten times"
+mutate sync-check.sh 'age_ok "$v" $((mins * 60))' 'age_ok "$v" "$mins"' "a bun age is read in minutes"
 mutate sync-check.sh 'none) pkg="package.json has no dependencies" ;;' 'none) ;;' "the line says there is no package.json when there is one"
 mutate land.sh '[ -z "$_ts" ] || { kept' 'true || { kept' "land.sh removes a worktree with changes"
 mutate land.sh 'status --porcelain --untracked-files=all --ignore-submodules=none 2>' 'status --porcelain --ignore-submodules=none 2>' "land.sh lets status.showUntrackedFiles=no hide an untracked file"

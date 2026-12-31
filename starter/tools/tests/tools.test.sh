@@ -2106,7 +2106,7 @@ fx syncage
 t "sync-check: no package.json and no README line is a missing release age" 0 'Minimum release age of demo/app: missing (no package.json, and README.md has no line "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
 present "sync-check: a missing release age is no mismatch" "SUMMARY demo/app: in sync"
 put package.json '{"name": "app", "dependencies": {"left": "1.0.0"}}'
-t "sync-check: a package.json with no setting anywhere is a missing release age" 0 "Minimum release age of demo/app: missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml)" sh "$tools/sync-check.sh"
+t "sync-check: a package.json with no setting anywhere is a missing release age" 0 "Minimum release age of demo/app: missing (no min-release-age in .npmrc, no npm_config_min_release_age in a workflow, no pnpm-workspace.yaml, no npmMinimalAgeGate in .yarnrc.yml, no minimumReleaseAge in bunfig.toml)" sh "$tools/sync-check.sh"
 put README.md 'Minimum release age: 14 days'
 t "sync-check: with a dependency in package.json a README line does not count" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
 # pnpm
@@ -2152,6 +2152,21 @@ put .github/workflows/notes.txt 'npm_config_min_release_age: 30'
 t "sync-check: a file that is no workflow is not read" 0 "Minimum release age of demo/app: too low (.github/workflows/a.yml" sh "$tools/sync-check.sh"
 noage; put package.json '{"dependencies": {"left": "1.0.0"}}'; put .github/workflows/ci.yml "$(printf 'jobs:\n  t:\n    steps:\n      - run: echo "npm_config_min_release_age: 30"\n    env:\n      X_NPM_CONFIG_MIN_RELEASE_AGE: 30\n')"
 t "sync-check: the key inside a run line or in a longer name is no env key" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+# yarn and bun read their own file, never npm's setting
+noage; put package.json '{"dependencies": {"left": "1.0.0"}}'; put .npmrc 'min-release-age=30'; put .yarnrc.yml "$(printf 'nodeLinker: node-modules\nnpmMinimalAgeGate: 14d # two weeks\n')"
+t "sync-check: yarn's own setting with a unit passes" 0 "Minimum release age of demo/app: 14d in .yarnrc.yml (npmMinimalAgeGate" sh "$tools/sync-check.sh"
+put .yarnrc.yml 'npmMinimalAgeGate: 20159'
+t "sync-check: yarn's number is in minutes, and it decides before .npmrc" 0 'Minimum release age of demo/app: too low (.yarnrc.yml sets npmMinimalAgeGate to "20159"; the least is 20160 minutes, 14d)' sh "$tools/sync-check.sh"
+put .yarnrc.yml 'npmMinimalAgeGate: "99 years"'
+t "sync-check: a yarn value in another form is too low" 0 'Minimum release age of demo/app: too low (.yarnrc.yml sets npmMinimalAgeGate to "99"' sh "$tools/sync-check.sh"
+rm "${STUB_DIR:?}/contents/demo/app/.yarnrc.yml"; put bunfig.toml "$(printf '[install]\nminimumReleaseAge = 1209600\n')"
+t "sync-check: bun's own setting passes" 0 "Minimum release age of demo/app: 1209600 seconds in bunfig.toml" sh "$tools/sync-check.sh"
+put bunfig.toml "$(printf '[install]\nminimumReleaseAge = 20160\n')"
+t "sync-check: bun's number is in seconds" 0 'Minimum release age of demo/app: too low (bunfig.toml sets minimumReleaseAge to "20160"; the least is 1209600 seconds, 14 days)' sh "$tools/sync-check.sh"
+unread .yarnrc.yml
+t "sync-check: an unreadable .yarnrc.yml makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read .yarnrc.yml: HTTP 502)" sh "$tools/sync-check.sh"
+unread bunfig.toml
+t "sync-check: an unreadable bunfig.toml makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read bunfig.toml: HTTP 502)" sh "$tools/sync-check.sh"
 # README
 noage; put README.md "$(printf '# app\n\n- **Minimum release age:** 14 days, checked by hand.\n')"
 t "sync-check: no package.json and a README line passes by hand" 0 "Minimum release age of demo/app: 14 days by hand (no package.json; README.md says so)" sh "$tools/sync-check.sh"
@@ -2175,6 +2190,8 @@ for f in dependencies devDependencies optionalDependencies peerDependencies; do
 done
 put package.json '{"workspaces": ["packages/*"]}'
 t "sync-check: workspaces demand the real setting" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
+put package.json '{"dependencies": []}'
+t "sync-check: an empty array in a dependency field demands the real setting" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
 put package.json '{"devDependencies": null}'
 t "sync-check: a dependency field that is no empty object demands the real setting" 0 "Minimum release age of demo/app: missing (no min-release-age" sh "$tools/sync-check.sh"
 put package.json '{"name": "app",'
@@ -2183,11 +2200,11 @@ present "sync-check: and the in sync line names the invalid package.json case" "
 put package.json '[]'
 t "sync-check: a package.json that is no object makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: " sh "$tools/sync-check.sh"
 put package.json ''
-t "sync-check: an empty package.json makes the release age unknown" 0 "Minimum release age of demo/app: unknown (package.json is no single JSON object)" sh "$tools/sync-check.sh"
+t "sync-check: an empty package.json makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: unexpected end of JSON input)" sh "$tools/sync-check.sh"
 put package.json 'null'
 t "sync-check: a package.json that is only null makes the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: " sh "$tools/sync-check.sh"
 put package.json '{} {}'
-t "sync-check: two JSON values in package.json make the release age unknown" 0 "Minimum release age of demo/app: unknown (package.json is no single JSON object)" sh "$tools/sync-check.sh"
+t "sync-check: two JSON values in package.json make the release age unknown" 0 "Minimum release age of demo/app: unknown (cannot read package.json: invalid character" sh "$tools/sync-check.sh"
 put package.json '{}'; rm "${STUB_DIR:?}/contents/demo/app/README.md"
 t "sync-check: no dependencies and no README line is missing" 0 'Minimum release age of demo/app: missing (package.json has no dependencies, and README.md has no line "Minimum release age: 14 days")' sh "$tools/sync-check.sh"
 # unreadable files

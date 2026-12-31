@@ -39,6 +39,8 @@
 # pushes, opens no second pull request (the open one is the one of this repository opened by your login), sets the title and text of that pull request to the ones given when they differ
 # (gh pr edit), and posts a record for the new head, which land.sh needs. When it refuses that
 # head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
+# When another login has an open pull request of this branch on the same base, GitHub opens no second one: it says which
+# one, and stops.
 # Its push goes through push_marked (lib.sh), which names this one head and branch for the pre-push hook of
 # install-hooks.sh; the ship
 # record below is how a pushed branch is later known as the kit's (privacy-sweep.sh --unshipped reads it).
@@ -208,8 +210,13 @@ write_sure on_origin push_marked "$sha" "refs/heads/$cur" -q -u origin "$cur" ||
 # only one that is not cross-repository and was opened by the login in use counts.
 me=$(kit_login) && [ -n "$me" ] || die "pushed $cur, but could not read your GitHub login: run ship.sh again"
 own_pr() {
-  kit_gh pr list -R "$R" --head "$cur" --state open --json number,isCrossRepository,author \
+  kit_gh pr list -R "$R" --head "$cur" --state open --json number,isCrossRepository,author,baseRefName \
     -q 'map(select((.isCrossRepository | not) and .author.login == "'"$me"'")) | .[0].number // empty'
+}
+# other_pr: "#<n> of <login>", the open pull request of this branch and base that another login opened.
+other_pr() {
+  kit_gh pr list -R "$R" --head "$cur" --state open --json number,isCrossRepository,author,baseRefName \
+    -q 'map(select((.isCrossRepository | not) and .author.login != "'"$me"'" and .baseRefName == "'"$tb"'")) | .[0] // empty | "#\(.number) of \(.author.login)"'
 }
 new_pr() { pr=$(own_pr) || pr=; [ -n "$pr" ]; }
 pr=$(own_pr) ||
@@ -221,6 +228,8 @@ pr_same() {
   [ "$_t" = "$title" ] && [ "$(printf '%s' "$_b" | tr -d '\r')" = "$(printf '%s' "$(cat "$body")" | tr -d '\r')" ]
 }
 if [ -z "$pr" ]; then
+  other=$(other_pr) || die "pushed $cur, but could not list its open pull requests: run ship.sh again"
+  [ -z "$other" ] || die "pushed $cur, but pull request $other is open for it on $tb, and GitHub opens no second one for the same branch and base: rename your branch (git branch -m <new name>) and run ship.sh again, or run it again after that one is closed"
   # shellcheck disable=SC2086  # $draft is empty or one flag
   write_sure new_pr kit_gh pr create -R "$R" -H "$cur" -B "$tb" -t "$title" -F "$body" $draft >/dev/null ||
     die "could not open the pull request for $cur (three tries, each read back): open it by hand (gh pr create -R $R -H $cur -B $tb -t \"$title\" -F $body), then run ship.sh again for the ship record"

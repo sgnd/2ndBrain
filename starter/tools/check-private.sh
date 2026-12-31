@@ -22,7 +22,8 @@
 # Rules:
 #   token              the shape of a common API token or a private key ("sk-" not where a letter, digit, "_" or
 #                      "-" stands before it, so an anchor such as #ask-for-... is none; it counts after an escape
-#                      (\n, \t, \uXXXX, %XX) and after a "-" that starts a line, as in a removed line of a diff)
+#                      (\n, \t, \uXXXX, \xXX, %XX) and after a "-" that starts a line, as in a removed line of a diff,
+#                      also when that line is indented or quoted)
 #   home path          /Users/<name>/ or /home/<name>/, except placeholder names (you, user, runner, ...)
 #   email              an address outside example domains and noreply addresses
 #   private word <key> the row of that key (private.word.6) or "PRIVATE_WORDS_TEXT line <n>" (case does not matter; a zero-width character or a
@@ -151,10 +152,11 @@ ingest() {
   _s=$1
   [ -s "$_s" ] || { nf=$((nf + 1)); return 0; }
   enc=
-  # A known binary format (icon, PNG, GIF, JPEG, WebP/RIFF, PDF, zip, gzip) is binary, never UTF-16: an icon's
-  # header (00 00 01 00) looks like UTF-16 without a byte-order mark.
+  # A known binary format (icon, PNG, GIF, JPEG, WebP/RIFF, PDF, zip, gzip, a TrueType font) is binary, never UTF-16: an
+  # icon's header (00 00 01 00) looks like UTF-16 without a byte-order mark, and so does the length an AVIF, HEIC or
+  # JPEG XL picture starts with (00 00 00 1c): no text starts with a zero character.
   case $(od -An -tx1 -N4 "$_s" | tr -d ' \n') in
-    00000100|00000200|89504e47|47494638|ffd8ff*|52494646|25504446|504b0304|1f8b*) magic=1 ;;
+    000000*|00000100|00000200|00010000|89504e47|47494638|ffd8ff*|52494646|25504446|504b0304|1f8b*) magic=1 ;;
     *) magic=0 ;;
   esac
   if [ "$magic" = 0 ]; then
@@ -261,7 +263,7 @@ report() {
   case $1 in "private word "*) wordhits=$((wordhits + $(wc -l <"$T/pr"))) ;; esac
   hits=$((hits + $(wc -l <"$T/pr")))
 }
-report token '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|(^-?|[^A-Za-z0-9_-]|\\[nrtbf]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2})sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})' m ""
+report token '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|(^([^A-Za-z0-9_-]*-)?|[^A-Za-z0-9_-]|\\[nrtbf]|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|%[0-9A-Fa-f]{2})sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})' m ""
 report "home path" '/(Users|home)/[A-Za-z0-9._-]+/' e ""
 report email '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+' e ""
 while IFS= read -r k; do rm -f "$T/m/$k" "$T/e/$k" "$T/j/$k"; done <"$T/exkeys"

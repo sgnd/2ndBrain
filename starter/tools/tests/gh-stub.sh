@@ -197,11 +197,11 @@ case $cmd in
     fi
     # With the fields that tell whose it is, the answer goes through the tool's -q filter; a file cross in the folder
     # of a pull request makes it a fork's.
-    if [ "$json" = number,isCrossRepository,author ]; then
+    if [ "$json" = number,isCrossRepository,author,baseRefName ]; then
       for d in "$D"/pr/*; do
         [ -d "$d" ] && [ "$(cat "$d/state")" = OPEN ] && [ "$(cat "$d/head")" = "$head" ] || continue
         x=false; [ ! -e "$d/cross" ] || x=true
-        jq -nc --argjson n "${d##*/}" --argjson x "$x" --arg a "$(cat "$d/author")" '{number: $n, isCrossRepository: $x, author: {login: $a}}'
+        jq -nc --argjson n "${d##*/}" --argjson x "$x" --arg a "$(cat "$d/author")" --arg b "$(cat "$d/base")" '{number: $n, isCrossRepository: $x, author: {login: $a}, baseRefName: $b}'
       done | jq -s -r "$q"; exit 0
     fi
     shown=0
@@ -335,7 +335,13 @@ case $cmd in
         [ -e "$e" ] || continue; ty="file"; [ ! -d "$e" ] || ty="dir"; jq -nc --arg n "${e##*/}" --arg t "$ty" '{name: $n, type: $t}'
       done | jq -sr "${q:-.}"
     elif [ ! -f "$D/contents/$f" ]; then echo "gh: HTTP 404" >&2; exit 1
-    elif [ -n "$q" ]; then jq -r "$q" "$D/contents/$f"
+    elif [ -n "$q" ]; then
+      # gh decodes the whole answer as one JSON value before the filter runs.
+      case $(jq -s length "$D/contents/$f" 2>/dev/null) in
+        0) echo "unexpected end of JSON input" >&2; exit 1 ;;
+        1|'') jq -r "$q" "$D/contents/$f" ;;
+        *) echo "invalid character after top-level value" >&2; exit 1 ;;
+      esac
     else cat "$D/contents/$f"; fi ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }

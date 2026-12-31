@@ -17,6 +17,11 @@
 # <head sha>" too: the recorded walk of every real user flow and the edge-case list, with their results.
 # When the walk is missing the refusal says why the "Walk:" line does not count and the form that does (walk_reason in
 # lib.sh); "#", "##" or "###" and a blank may stand before "Walk:".
+# With products.<name>.interface_paths (patterns for grep -E, separated by commas) a ready review of a change to such a
+# file needs a line of its own "Interface: <what was looked at, at which widths and themes, and what was measured
+# against the design> on <head sha>". A change that shows nothing new says that there: "Interface: nothing visible
+# changes, only names of props, on <head sha>". The line stays in the posted review. Without the row nothing is asked.
+# land.sh does not ask for it.
 # A post that fails or times out is read back first (your reviews on the head, counted before the post): one that took
 # place after all is not posted again; otherwise it is posted again, three times in all (write_sure in lib.sh), and then
 # the tool prints the command that posts it by hand.
@@ -62,6 +67,26 @@ if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
     [ "$code" = walk ] ||
       die "land.sh counts a ready review of this head only with a recorded walk, because $walk, and $(walk_reason "$code" "$sha") Nothing posted"
   fi
+fi
+# interface_file: the first changed file that matches a pattern of products.<name>.interface_paths, or nothing. A read
+# that fails or a pattern grep cannot read says so and returns 1.
+interface_file() {
+  _ip=$(pkey interface_paths "") || return 1
+  [ -n "$_ip" ] || return 0
+  _it=$(mktemp -d "${TMPDIR:-/tmp}/kit-interface.XXXXXX") || return 1
+  # shellcheck disable=SC2016  # the backtick is a code mark of Markdown, not a command
+  printf '%s\n' "$_ip" | tr ',' '\n' | sed 's/^[[:blank:]`]*//; s/[[:blank:]`]*$//' | sed '/^$/d' >"$_it/patterns"
+  _ir=0
+  if _im=$(pr_files "$pr" "$_it/files" .filename); then
+    _ig=0; grep -E -f "$_it/patterns" "$_it/files" >"$_it/hit" || _ig=$?
+    if [ "$_ig" -ge 2 ]; then echo "products.$(product).interface_paths is not a valid pattern (grep -E): $_ip"; _ir=1; else head -n 1 "$_it/hit"; fi
+  else echo "$_im for the interface check"; _ir=1; fi
+  rm -rf "${_it:?}"; return "$_ir"
+}
+if head -n 1 "$f" | grep -qiE '^Verdict: *ready$'; then
+  ui=$(interface_file) || die "$ui: nothing posted"
+  [ -z "$ui" ] || grep -qiE "^[[:blank:]]*[*_]{0,2}interface[*_]*:[*_[:blank:]]*[[:alnum:]].*[[:blank:]]on[[:blank:]]+$sha" "$f" ||
+    die "the change touches $ui (products.$(product).interface_paths), and the review has no line of its own: Interface: <what was looked at, at which widths and themes, and what was measured against the design> on $sha (nothing visible changes: say that there, with the reason). Nothing posted"
 fi
 author=$(gh_read pr view "$pr" -R "$R" --json author -q .author.login) || die "could not read the author of pull request $pr: nothing posted"
 me=$(kit_login)

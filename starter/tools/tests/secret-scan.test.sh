@@ -143,6 +143,9 @@ t "push: with no tag and no before" 0 "no finding" push plain refs/heads/main "$
 scanned "push: a missing before scans the whole history" "$third"
 t "push: a before that a forced push left behind" 0 "no finding" push plain refs/heads/main "$third" 1111111111111111111111111111111111111111
 scanned "push: an absent before scans the whole history" "$third"
+git clone -q "$T/plain" "$T/plus" && git -C "$T/plus" tag v1.0.0+b1 "$first" || exit 1
+t "push: a tag with build metadata" 0 "no finding" push plus refs/heads/main "$third" "$zero"
+scanned "push: the range starts at the tag with a plus sign" "refs/tags/v1.0.0+b1..$third"
 git -C "$T/tagged" branch v1.0.0 "$third" || exit 1
 t "push: a branch with the name of the tag" 0 "no finding" push tagged refs/heads/main "$third" "$second"
 scanned "push: the tag is named in full" "refs/tags/v1.0.0..$third"
@@ -197,6 +200,14 @@ last=$(git -C "$T/config" rev-parse HEAD) || exit 1
 printf '[extend]\nuseDefault = true\n' >"$T/config/base.toml"; save five
 printf '[extend]\npath = "base.toml"\n' >"$T/config/.gitleaks.toml"
 t "config: a range that changes the extended file says so" 0 "skips: base.toml" conf "$T/all.json" "$last"
+for form in 'extend.path = "base.toml"' "extend = { useDefault = false, path = 'base.toml' }" '"extend"."path" = "base.toml"' \
+  '[ "extend" ]\n"path" = """base.toml"""'; do
+  printf '%b\n' "$form" >"$T/config/.gitleaks.toml"
+  t "config: the extended file is known from: $form" 0 "skips: base.toml" conf "$T/all.json" "$last"
+done
+printf '[[rules]]\npath = "base.toml"\n' >"$T/config/.gitleaks.toml"
+t "config: the path of a rule is no extended file" 0 "no finding" conf "$T/all.json" "$last"
+absent "config: so it gets no line for the reader" "for the reader"
 
 # ---------------------------------------------------------------- names chosen in the branch
 printf '%s\n' '[{"RuleID":"::warning::r","File":"a\n::error::x ##[error]y","StartLine":1,"Commit":"1111111111111111"}]' >"$T/names.json"
