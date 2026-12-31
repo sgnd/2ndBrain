@@ -1,6 +1,6 @@
 #!/bin/sh
 # curl-stub.sh: a small stand-in for curl, used by the kit's tests through KIT_CURL. It understands only the calls
-# check-live.sh and check-lang.sh make: -D <file> (the headers), -o <file> (the body), -w '%{http_code}' (the status on
+# check-live.sh, check-lang.sh and check-pages.sh make: -D <file> (the headers), -o <file> (the body), -w '%{http_code}' (the status on
 # standard output), -A <agent>, -H 'If-None-Match: <etag>', one other -H <header> and one address. It never opens a
 # connection. Every call is written as one line of its arguments to STUB_DIR/calls.
 # A site is a folder STUB_DIR/site/<path>/, where <path> is the path of the address with every "/" written as "_" ("/"
