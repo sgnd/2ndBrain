@@ -143,6 +143,8 @@
 # with the first vX.Y.Z tag that holds the squash merges of all of them: this tag, or an earlier one for work that shipped
 # before and was never marked. A row whose pull request is not in the tagged commit stays as it is. Each row is marked
 # once, and a second run changes nothing.
+# With products.<name>.site set, the line before RELEASED reminds of the site, which has to offer the new version; not for
+# a prerelease.
 # The release entry is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh).
 # Needs: git, gh, sha256sum or shasum. Exit: 0 released, 1 refused or failed, 2 usage error, 3 tag pushed, the release
 # not published yet.
@@ -558,6 +560,8 @@ mark_rows() {
     tag=$(first_tag "$T/cands")
     sh "$kit_dir/mark-row.sh" "$id" released "$tag." </dev/null >/dev/null && echo "row $id: released in $tag"
   done <"$T/done"
+  _site=$(pkey site "")
+  [ -z "$_site" ] || echo "next, the site: $_site has to offer $v (its home and download page): update it and deploy it"
   echo "RELEASED $v${wol:+; without: $wol}${nseen:+; named, never seen: $nseen}${rnote:+; $rnote}"
   tag_said
 }

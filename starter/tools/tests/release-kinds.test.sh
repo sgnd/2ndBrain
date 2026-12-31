@@ -210,5 +210,11 @@ sums=$(printf '%s\n' "$OUT" | sed -n 's/.* \([^ ]*checksums\.txt\), then .*/\1/p
 t "release: the checksum file the command names is still there" 0 "app-linux" cat "${sums:-$T/none}"
 [ -z "$sums" ] || { rm -f "${sums:?}"; rmdir "${sums%/*}"; }
 
+# The site of the tool: a reminder right before the RELEASED line.
+rm -r "${STUB_DIR:?}/write-fails"; git push -q origin :refs/tags/v0.1.0; git tag -d v0.1.0 >/dev/null
+printf '| `products.app.site` | https://app.example.com |\n' >>"$KIT_ORG"
+t "release: a release of a tool with a site reminds of it" 0 "next, the site: https://app.example.com has to offer v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: right before the RELEASED line" 0 "RELEASED v0.1.0" sh -c 'printf "%s\n" "$1" | grep -A1 "^next, the site:"' sh "$OUT"
+
 echo "release-kinds: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

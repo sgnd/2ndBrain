@@ -264,6 +264,8 @@ You run the tools by path, from inside your product repository. The kit is never
    bypass lets you through still prints the rule it bypassed (`remote: ... Cannot create ref due to creations being
    restricted`).
 
+   With `products.<name>.site` set, the line before `RELEASED` reminds you that the site has to offer the new version.
+
    Who writes the release entry is `products.<name>.release_entry`. With `tool` (the default) `release.sh` writes it.
    Assets come from your disk: build them from the tagged commit first. With `workflow` your repository's release
    workflow writes it when the tag arrives (it signs, attests and attaches the assets), and `release.sh` names no asset

@@ -6,6 +6,7 @@ What changed in this repository, newest first, one part per tagged version. An e
 
 ### Added
 
+- `release.sh` ends the release of a product with `products.<name>.site` with a reminder that the site has to offer the new version.
 - `release.sh` warns, and goes on, when an install script in the release change names the new version before the release is out. The `ship-releases` skill has the rule: that pin moves after the release is read back.
 - New: the organization row `products.<name>.release_workflows` names the workflows that must have run on the commit `release.sh` tags. One with no completed, successful run there refuses the tag, by its name; before, a workflow that never ran was not noticed.
 - New: `release.sh` runs the repository's own release gate before the tag. `products.<name>.release_gate` holds the command, and an exit other than 0 refuses; `products.<name>.release_steps` names the steps done by hand, and the notes file needs a line `<step>: <result>` for each. `--without-gate "<reason>"` tags without the command and writes the reason into the notes. Without the keys nothing changes. `docs/adopt.md`, "The repository's own release gate".
