@@ -193,11 +193,11 @@ You run the tools by path, from inside your product repository. The kit is never
      to `Refs #n` after ship leaves the issue open. A row is marked done only when every issue it links is closed,
      also one in another repository; while one is open, or cannot be read, the row is marked "Part done" and names it.
    - A commit pushed after `ship.sh` (a review fix) needs `ship.sh` again on the same branch: it checks the new head
-     and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
+     sets the pull request's title and text to the ones given, and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
      earlier head, and says so. When `ship.sh` refuses the new head: [When ship.sh refuses a new head](#when-shipsh-refuses-a-new-head).
    - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
      apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
-     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`.
+     request in `ship.sh`, the pull request and the posted review in `post-review.sh`, the release entry in `release.sh`.
    - A write that fails or times out may have taken place all the same. So every write of the tools (the push and the
      pull request and ship record of `ship.sh`, the review of `post-review.sh`, the comment and the merge call of
      `merge-when-green.sh`, the issue closes of `land.sh`, the issue of `issue-for-row.sh`, the tag push and the release
@@ -644,8 +644,9 @@ file's path (`check-private.sh --file-as`), so a `private.allow_path` row allows
 file; in a commit message, a title or a branch name the name is still refused. In a `.ts`, `.tsx`, `.js`, `.mjs`,
 `.py` or `.json` file a string that is wholly SVG path data (`"m19 6l45 2"`, also the escaped `d=\"...\"` of JSON)
 is left out of the row-ID scan; a string with any other word in it, or with a row ID whose prefix has two or three
-letters (`SA12`), is scanned whole. Paper sizes `A0` to `A10`, `B0`
-to `B10` and `C0` to `C10` are no row IDs unless the list holds that ID. A row-ID hit names every token of its line,
+letters (`SA12`), is scanned whole (a one-letter prefix is not checked inside pure path data). Paper sizes `A0` to `A10`, `B0`
+to `B10` and `C0` to `C10`, and the words of the `ids.word.<n>` rows of the organization file (one repository or all),
+are no row IDs unless the list holds that ID. The name of a file the branch adds is read for row IDs too. A row-ID hit names every token of its line,
 the file, the short commit hash and the line number in that file in that commit. Every pushed commit is public: a
 token a later commit removes still counts, so fold unpushed commits into one. A row ID that is a known false positive
 in the added lines passes for one run with `KIT_ID_OK="<token>:<reason>"` (several pairs separated by spaces; a
@@ -716,14 +717,14 @@ branch:
 | `uncommitted changes` | `git status`, then commit what belongs to the change and move the rest away; `sh $KIT/tools/ship.sh "<title>" body.md` |
 | `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main` (never a rebase or force push: a pushed branch moves its base by a merge; `check-commits.sh` passes git's own subject for a merge of the default branch, known by its parents, not its text; a merge of any other branch needs a subject in the form of `org.subject_pattern`; `land.sh` squash-merges, so the merge commit never reaches main), run your checks again, then `ship.sh` |
 | `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
-| `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
-| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
+| `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` or `products.<name>.subject_pattern` (by default `<area>: <text>` or `<area>(<scope>): <text>`; `Release v1.2.0` always passes), then `sh $KIT/tools/ship.sh "<title>" body.md`, which puts it on the open pull request |
+| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, then `ship.sh` again, which puts it on the open pull request |
 | `the branch name holds a row ID` | The branch name is public. Make a new branch without the ID (`start-branch.sh` leaves it out where `public_ids` is `no`) and ship that as a new pull request (below) |
 
 The same checks of public text (row IDs where `public_ids` is `no`, private text with the `private.word`,
 `private.client` and `private.competitor` rows, and words that describe a fault) also run in `post-review.sh` on the
 review and on the live title, branch name and text of the pull request, in `merge-when-green.sh` (and so `land.sh`) on
-the live title and text right before the squash commit is made of them, and in `release.sh` on the notes. A title or
+the live title and text right before the squash commit is made of them, in `merge-when-green.sh` also on the comment that names the checks passed without, and in `release.sh` on the notes. A title or
 text edited after `ship.sh` (`gh pr edit`, the web) is refused there: reword it with `gh pr edit`, then run the tool
 again. On a line `Skills read:` the names of skills that exist (a folder with a `SKILL.md` in the kit's `skills/` or in
 `org.skills_dir`) are not read for the fault words; every other word there is.

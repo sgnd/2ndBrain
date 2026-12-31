@@ -120,9 +120,37 @@ pr=$(ls "$STUB_DIR/pr" | sort -n | tail -1); P=$STUB_DIR/pr/$pr; head=$(git rev-
 echo "SUCCESS test" >"$STUB_DIR/checks/$head"
 printf 'Verdict: not ready\n\nRead by a second session. The header check needs one more case.\n' >"$F/review"
 t "public text: post-review posts a clean review" 0 REVIEWED sh "$tools/post-review.sh" "$pr" "$F/review"
+# Right after ship.sh GitHub may not give the new pull request at once: the reads are made again.
+mkdir -p "$STUB_DIR/pr-view-fails-once"; : >"$STUB_DIR/pr-view-fails-once/headRefOid"; : >"$STUB_DIR/pr-view-fails-once/title"
+t "post-review: a head and a title that are not readable at once are read again" 0 REVIEWED sh "$tools/post-review.sh" "$pr" "$F/review"
+# The walk check reads the branch of the pull request again too.
+: >"$STUB_DIR/pr-view-fails-once/headRefName"
+# shellcheck disable=SC2016  # the sh -c script reads its own arguments
+t "walk check: a branch that is not readable at once is read again" 0 - sh -c '. "$1/lib.sh"; walk_needed "$2" x' "$tools/walk" "$tools" "$pr"
+rm -f "${STUB_DIR:?}/pr-view-fails-once/headRefName"
+# Run from a folder that is no checkout, with KIT_PRODUCT set: the walk check reads the branch from the product's repository.
+printf 'Verdict: ready\n\nRead by a second session. No findings.\n' >"$F/reviewr"; mkdir -p "$F/empty"
+# shellcheck disable=SC2016  # the sh -c script reads its own arguments
+t "post-review: from a folder that is no checkout" 0 "would post" sh -c 'cd "$1" && sh "$2/post-review.sh" "$3" "$4" --dry-run' _ "$F/empty" "$tools" "$pr" "$F/reviewr"
 printf 'Verdict: not ready\n\nSlower than Quorvane.\n' >"$F/reviewc"
 t "public text: post-review refuses a competitor name in the review" 1 "private text" sh "$tools/post-review.sh" "$pr" "$F/reviewc"
 case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the review says nothing was posted" ;; esac
+# A private.allow row with ^ and $ allows that exact line, and no longer one.
+cp "$KIT_ORG" "${F:?}/org-line"
+# shellcheck disable=SC2016  # backticks are code marks of Markdown
+printf '| `private.allow.2` | `^Copyright 2026 Quorvane$` |\n' >>"$F/org-line"
+printf 'Copyright 2026 Quorvane\n' >"$F/line"; printf 'Copyright 2026 Quorvane and friends\n' >"$F/longer"
+t "private.allow: an anchored row passes its exact line" 0 - env KIT_ORG="$F/org-line" sh "$tools/check-private.sh" --no-files --file "$F/line"
+t "private.allow: and refuses a longer line" 1 "longer:1: private word" env KIT_ORG="$F/org-line" sh "$tools/check-private.sh" --no-files --file "$F/longer"
+t "public text: a refused name says how to word it" 1 "the holder in person" sh "$tools/check-private.sh" --no-files --file "$F/reviewc"
+# The comment of --without-check is public text: its names and reasons pass the same checks, before anything is posted.
+cp "$STUB_DIR/checks/$head" "${F:?}/checks.keep"; printf 'CANCELLED docs\n' >>"$STUB_DIR/checks/$head"
+mkdir -p "$STUB_DIR/jobs"; printf 'docs\thttps://github.com/demo/app/actions/runs/5/job/9\n' >"$STUB_DIR/links"
+printf '{"name":"docs","head_sha":"%s","status":"completed","conclusion":"cancelled","runner_id":0,"runner_name":"","steps":[]}\n' "$head" >"$STUB_DIR/jobs/9"
+t "without-check: a plain reason passes" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --without-check "docs=no runner today" --dry-run
+t "without-check: a private name in a reason is refused" 1 "No merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --without-check "docs=the Quorvane runner is away" --dry-run
+t "without-check: a row ID in a reason is refused" 1 "holds a row ID" sh "$tools/merge-when-green.sh" "$pr" "$head" --without-check "docs=waits for XY12" --dry-run
+cp "$F/checks.keep" "${STUB_DIR:?}/checks/$head"; rm "${STUB_DIR:?}/links"
 t "public text: merge-when-green passes the live text as shipped" 0 "would squash-merge" sh "$tools/merge-when-green.sh" "$pr" "$head" --dry-run
 # The title edited after ship.sh (gh pr edit or the web): every later tool reads the live one.
 printf 'reader: XY12 follow-up\n' >"$P/title"
