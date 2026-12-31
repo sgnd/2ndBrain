@@ -103,6 +103,7 @@ EOF
 printf 'Closes #9\n\nThe reader checks a header.\n\nSkills read: audit-security, secure-code\n' >"$F/pt"
 git checkout -q -b fix/XY12-reader origin/main; echo p >p.txt; git add p.txt; git commit -q -m "reader: check a header"
 t "public text: ship refuses a row ID in the branch name" 1 "the branch name holds a row ID" sh "$tools/ship.sh" "reader: check a header" "$F/pt" --dry-run
+case $OUT in *"start-branch.sh names it fix/reader"*) ok=$((ok + 1)) ;; *) fail "public text: the refusal of the branch name says the name start-branch.sh makes" ;; esac
 git checkout -q -b feat/plain-reader
 t "public text: ship passes a skill named for an area on the Skills read line" 0 "would push" sh "$tools/ship.sh" "reader: check a header" "$F/pt" --dry-run
 t "public text: ship refuses a row ID of another product in the title" 1 "the title holds a row ID" sh "$tools/ship.sh" "reader: XY12 header" "$F/pt" --dry-run

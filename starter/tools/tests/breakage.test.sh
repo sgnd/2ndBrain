@@ -367,6 +367,7 @@ mutate ship.sh 'if ! ids_public; then' 'if false; then' "a private row ID reache
 mutate ship.sh '[ -z "$hit" ] || die "the text holds a row ID' 'true || die "the text holds a row ID' "a private row ID in the text passes"
 mutate lib.sh '[ -z "$_h" ] || die "the title holds' 'true || die "the title holds' "a private row ID in the title passes"
 mutate lib.sh '[ -z "$_h" ] || die "the branch name holds' 'true || die "the branch name holds' "a private row ID in the branch name passes"
+mutate ship.sh '[ -z "$other" ] || die' 'true || die' "ship.sh opens a second pull request beside one of another login"
 mutate ship.sh 'public_text_check "$title" "$cur" "$body"' ':' "ship does not check the title, branch and text as public text"
 mutate post-review.sh 'public_text_check "$live_title"' ': "$live_title"' "a title edited after ship passes post-review"
 mutate merge-when-green.sh '( public_text_check "$live_title"' '( : "$live_title"' "a title edited after ship reaches the squash commit"
