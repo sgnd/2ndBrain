@@ -919,7 +919,7 @@ walk_needed() {
   _w=$(pkey require_walk yes) || return 1
   case $_w in no) return 0 ;; yes) ;; *) echo "products.$(product).require_walk is yes or no, not $_w"; return 1 ;; esac
   _r=$(repo) || return 1
-  _hb=$(kit_gh pr view "$1" -R "$_r" --json headRefName -q .headRefName 2>/dev/null) || _hb=
+  _hb=$(gh_read pr view "$1" -R "$_r" --json headRefName -q .headRefName 2>/dev/null) || _hb=
   [ -n "$_hb" ] || { echo "cannot read the branch of the pull request $1 for the walk check"; return 1; }
   case $_hb in release/*) echo "its branch $_hb is a release branch"; return 0 ;; esac
   _wt=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX") || return 1

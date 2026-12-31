@@ -121,6 +121,15 @@ t "public text: post-review posts a clean review" 0 REVIEWED sh "$tools/post-rev
 # Right after ship.sh GitHub may not give the new pull request at once: the reads are made again.
 mkdir -p "$STUB_DIR/pr-view-fails-once"; : >"$STUB_DIR/pr-view-fails-once/headRefOid"; : >"$STUB_DIR/pr-view-fails-once/title"
 t "post-review: a head and a title that are not readable at once are read again" 0 REVIEWED sh "$tools/post-review.sh" "$pr" "$F/review"
+# The walk check reads the branch of the pull request again too.
+: >"$STUB_DIR/pr-view-fails-once/headRefName"
+# shellcheck disable=SC2016  # the sh -c script reads its own arguments
+t "walk check: a branch that is not readable at once is read again" 0 - sh -c '. "$1/lib.sh"; walk_needed "$2" x' "$tools/walk" "$tools" "$pr"
+rm -f "${STUB_DIR:?}/pr-view-fails-once/headRefName"
+# Run from a folder that is no checkout, with KIT_PRODUCT set: the walk check reads the branch from the product's repository.
+printf 'Verdict: ready\n\nRead by a second session. No findings.\n' >"$F/reviewr"; mkdir -p "$F/empty"
+# shellcheck disable=SC2016  # the sh -c script reads its own arguments
+t "post-review: from a folder that is no checkout" 0 "would post" sh -c 'cd "$1" && sh "$2/post-review.sh" "$3" "$4" --dry-run' _ "$F/empty" "$tools" "$pr" "$F/reviewr"
 printf 'Verdict: not ready\n\nSlower than Quorvane.\n' >"$F/reviewc"
 t "public text: post-review refuses a competitor name in the review" 1 "private text" sh "$tools/post-review.sh" "$pr" "$F/reviewc"
 case $OUT in *"nothing posted"*) ok=$((ok + 1)) ;; *) fail "public text: a refusal of the review says nothing was posted" ;; esac
