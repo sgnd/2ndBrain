@@ -9,8 +9,10 @@
 # shellcheck disable=SC2016  # the stand-ins are written as text; their variables expand when they run
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-runner-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-runner-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 ok=0; bad=0; OUT=
 fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
 present() { case $OUT in *"$2"*) ok=$((ok + 1)) ;; *) fail "$1 (the output lacks \"$2\")"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac; }
