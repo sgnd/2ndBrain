@@ -36,7 +36,7 @@
 #     message of the branch (check-neutral.sh holds the words): GitHub keeps every old title in the public timeline,
 #     so the detail goes in the private issue. A false positive passes with KIT_NEUTRAL_OK=<reason>, printed.
 # Run it again on a branch whose pull request is open (after a commit pushed for a review fix): it checks the new head,
-# pushes, opens no second pull request, sets the title and text of that pull request to the ones given when they differ
+# pushes, opens no second pull request (the open one is the one of this repository opened by your login), sets the title and text of that pull request to the ones given when they differ
 # (gh pr edit), and posts a record for the new head, which land.sh needs. When it refuses that
 # head, docs/adopt.md, "When ship.sh refuses a new head", says the way past, with the commands.
 # Its push goes through push_marked (lib.sh), which names this one head and branch for the pre-push hook of
@@ -204,8 +204,15 @@ if [ "$dry" = 1 ]; then echo "dry-run: would push $cur ($sha) and open a pull re
 on_origin() { [ "$(git ls-remote origin "refs/heads/$cur" | awk -v r="refs/heads/$cur" '$2 == r { print $1 }')" = "$sha" ]; }
 write_sure on_origin push_marked "$sha" "refs/heads/$cur" -q -u origin "$cur" ||
   die "could not push $cur (three tries, each read back): push it by hand (git push -u origin $cur), then run ship.sh again"
-new_pr() { pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') || pr=; [ -n "$pr" ]; }
-pr=$(kit_gh pr list -R "$R" --head "$cur" --state open --json number -q '.[0].number') ||
+# own_pr: the open pull request of this branch that is ours: --head also lists a fork's branch of the same name, so
+# only one that is not cross-repository and was opened by the login in use counts.
+me=$(kit_login) && [ -n "$me" ] || die "pushed $cur, but could not read your GitHub login: run ship.sh again"
+own_pr() {
+  kit_gh pr list -R "$R" --head "$cur" --state open --json number,isCrossRepository,author \
+    -q 'map(select((.isCrossRepository | not) and .author.login == "'"$me"'")) | .[0].number // empty'
+}
+new_pr() { pr=$(own_pr) || pr=; [ -n "$pr" ]; }
+pr=$(own_pr) ||
   die "pushed $cur, but could not list its open pull request: run ship.sh again"
 # pr_same: the live title and text of pull request $pr are the ones given.
 pr_same() {

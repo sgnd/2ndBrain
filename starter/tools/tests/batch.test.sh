@@ -113,6 +113,15 @@ mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/pr-edit"
 t "ship: nothing to change makes no edit" 0 SHIPPED sh "$tools/ship.sh" "feat: again, reworded" "$F/body2"
 t "ship: an update that fails every time names the way to finish" 1 "could not be updated" sh "$tools/ship.sh" "feat: third" "$F/body2"
 rm "${STUB_DIR:?}/write-fails/pr-edit"
+# A pull request of a fork, or of another login, on a branch of the same name is not ours: its text stays.
+: >"$STUB_DIR/pr/$PR/cross"
+t "ship: a fork's pull request of the same branch name is left alone" 0 SHIPPED sh "$tools/ship.sh" "feat: ours" "$F/body2"
+t "ship: the fork's title stays" 0 "feat: again, reworded" cat "$STUB_DIR/pr/$PR/title"
+t "ship: and a new pull request of ours is opened" 0 2 sh -c "ls -d '$STUB_DIR'/pr/* | grep -c ."
+# shellcheck disable=SC2012  # the stub names its pull requests with plain numbers
+ours=$(ls "$STUB_DIR/pr" | sort -n | tail -1); echo someone >"$STUB_DIR/pr/$ours/author"
+t "ship: another login's pull request is left alone too" 0 SHIPPED sh "$tools/ship.sh" "feat: mine" "$F/body2"
+t "ship: that one keeps its title" 0 "feat: ours" cat "$STUB_DIR/pr/$ours/title"
 t "subject: a release passes" 0 "would push" sh "$tools/ship.sh" "Release v1.2.0" "$F/body2" --dry-run
 t "subject: a scope passes" 0 "would push" sh "$tools/ship.sh" "feat(site): add a page" "$F/body2" --dry-run
 t "subject: another capital start is refused" 1 "does not match" sh "$tools/ship.sh" "Release notes" "$F/body2" --dry-run

@@ -185,6 +185,15 @@ case $cmd in
     fi
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     if [ -n "$head" ] && stale; then exit 0; fi
+    # With the fields that tell whose it is, the answer goes through the tool's -q filter; a file cross in the folder
+    # of a pull request makes it a fork's.
+    if [ "$json" = number,isCrossRepository,author ]; then
+      for d in "$D"/pr/*; do
+        [ -d "$d" ] && [ "$(cat "$d/state")" = OPEN ] && [ "$(cat "$d/head")" = "$head" ] || continue
+        x=false; [ ! -e "$d/cross" ] || x=true
+        jq -nc --argjson n "${d##*/}" --argjson x "$x" --arg a "$(cat "$d/author")" '{number: $n, isCrossRepository: $x, author: {login: $a}}'
+      done | jq -s -r "$q"; exit 0
+    fi
     shown=0
     for d in "$D"/pr/*; do
       [ -d "$d" ] || continue; n=${d##*/}
