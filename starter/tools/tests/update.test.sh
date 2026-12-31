@@ -10,8 +10,10 @@
 # shellcheck disable=SC2016  # backticks in the sample organization rows are text, not command substitution
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-update-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-update-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
 export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com

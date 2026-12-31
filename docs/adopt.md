@@ -56,6 +56,9 @@ You run the tools by path, from inside your product repository. The kit is never
    sh $KIT/tools/check-kit.sh
    ```
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
+   Outside CI one test run at a time starts for each user of the machine, whatever the checkout, the full
+   `check-kit.sh` included (not `--notes` or `--layout`): a second one names the run that holds the
+   lock and exits 75, and with `KIT_TEST_WAIT=<seconds>` it waits up to that long first.
    To check your own notes for wikilinks and broken links: `sh $KIT/tools/check-kit.sh --notes <your notes folder>`.
    To check that a workspace has the shape of the skeleton: `sh $KIT/tools/check-kit.sh --layout <your workspace>`.
    It reports one hit, `AGENTS.md: required file missing`, until you have written your agent rules in step 5; run it
@@ -123,7 +126,14 @@ You run the tools by path, from inside your product repository. The kit is never
    Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. The title and text of the pull request and its reviews are public too, so `ship.sh` then refuses a row ID anywhere in the title, the text or a commit message of the branch, a `Row:` line included, and `post-review.sh` one anywhere in the review; each refusal names the line, not the ID. An ID of any product in the organization file counts, not only this one's. An ID there is a whole word: a prefix of one to three letters (of any `products.<key>.prefix` or of an ID in the list), digits, and at most one lowercase letter (`ABC1` and `CAB1` are other words). The words of `id_words` in `lib.sh`, such as `MD5`, `P1`, `K8s` or a paper size such as `A4`, pass unless the list holds that ID. The check stops when the list cannot be read, or when neither the prefix nor the list names a prefix. Write `Row: none, the public issue names the work` and `Closes #<n>`, name the work in words, and `land.sh` marks the row that links that issue. Things to know:
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
-     `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
+     `land.sh` finds no run after `KIT_MAIN_TRIES` reads (default 4) of `KIT_WAIT` seconds and exits 1. Runs that are
+     still running after those reads are named ("main: still running"), and a list of runs that cannot be read is said:
+     both exit 5, so read the default branch before the next merge (`land-stack.sh` stops there), or use `--wait-main`, which waits up to `KIT_TRIES` reads and exits 1 when they do not finish. Where
+     required checks are known, a job that is not required and got no runner is named and does not make the default
+     branch red; a required job skipped because it needs that job does. Rows are marked by the issues the pull request
+     closes, which `ship.sh` allows in its own repository only: in a list that several repositories share, each
+     repository's pull request marks the rows that link its issues, and a row that also links an issue of another
+     repository stays part done until that one is closed.
    - Every check on the head decides a merge, required or not: a check that failed, was cancelled, timed out, needs
      action, failed to start or ended in an error holds it, and one that still runs is waited for. The required
      checks must also be there and pass: those GitHub names for the default branch, in its rules (rulesets) and in
@@ -183,11 +193,11 @@ You run the tools by path, from inside your product repository. The kit is never
      to `Refs #n` after ship leaves the issue open. A row is marked done only when every issue it links is closed,
      also one in another repository; while one is open, or cannot be read, the row is marked "Part done" and names it.
    - A commit pushed after `ship.sh` (a review fix) needs `ship.sh` again on the same branch: it checks the new head
-     and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
+     sets the pull request's title and text to the ones given, and posts a record for it without a second pull request. `land.sh` refuses a head whose only record is for an
      earlier head, and says so. When `ship.sh` refuses the new head: [When ship.sh refuses a new head](#when-shipsh-refuses-a-new-head).
    - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
      apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
-     request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`.
+     request in `ship.sh`, the pull request and the posted review in `post-review.sh`, the release entry in `release.sh`.
    - A write that fails or times out may have taken place all the same. So every write of the tools (the push and the
      pull request and ship record of `ship.sh`, the review of `post-review.sh`, the comment and the merge call of
      `merge-when-green.sh`, the issue closes of `land.sh`, the issue of `issue-for-row.sh`, the tag push and the release
@@ -634,8 +644,9 @@ file's path (`check-private.sh --file-as`), so a `private.allow_path` row allows
 file; in a commit message, a title or a branch name the name is still refused. In a `.ts`, `.tsx`, `.js`, `.mjs`,
 `.py` or `.json` file a string that is wholly SVG path data (`"m19 6l45 2"`, also the escaped `d=\"...\"` of JSON)
 is left out of the row-ID scan; a string with any other word in it, or with a row ID whose prefix has two or three
-letters (`SA12`), is scanned whole. Paper sizes `A0` to `A10`, `B0`
-to `B10` and `C0` to `C10` are no row IDs unless the list holds that ID. A row-ID hit names every token of its line,
+letters (`SA12`), is scanned whole (a one-letter prefix is not checked inside pure path data). Paper sizes `A0` to `A10`, `B0`
+to `B10` and `C0` to `C10`, and the words of the `ids.word.<n>` rows of the organization file (one repository or all),
+are no row IDs unless the list holds that ID. The name of a file the branch adds is read for row IDs too. A row-ID hit names every token of its line,
 the file, the short commit hash and the line number in that file in that commit. Every pushed commit is public: a
 token a later commit removes still counts, so fold unpushed commits into one. A row ID that is a known false positive
 in the added lines passes for one run with `KIT_ID_OK="<token>:<reason>"` (several pairs separated by spaces; a
@@ -706,14 +717,14 @@ branch:
 | `uncommitted changes` | `git status`, then commit what belongs to the change and move the rest away; `sh $KIT/tools/ship.sh "<title>" body.md` |
 | `<branch> does not hold origin/main` | `git fetch origin && git merge origin/main` (never a rebase or force push: a pushed branch moves its base by a merge; `check-commits.sh` passes git's own subject for a merge of the default branch, known by its parents, not its text; a merge of any other branch needs a subject in the form of `org.subject_pattern`; `land.sh` squash-merges, so the merge commit never reaches main), run your checks again, then `ship.sh` |
 | `a commit fails the checks above` (author, subject, private text) | The commit is pushed and the kit never force pushes, so it stays in the branch. Make a new branch with one clean commit and ship that as a new pull request (below) |
-| `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` (`<area>: <text>`), put it on the pull request with `gh pr edit <PR> --title "<title>"`, then `sh $KIT/tools/ship.sh "<title>" body.md` |
-| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, put it on the pull request with `gh pr edit <PR> --body-file body.md`, then `ship.sh` again |
+| `the title does not match <pattern>` | Write a title in the form of `org.subject_pattern` or `products.<name>.subject_pattern` (by default `<area>: <text>` or `<area>(<scope>): <text>`; `Release v1.2.0` always passes), then `sh $KIT/tools/ship.sh "<title>" body.md`, which puts it on the open pull request |
+| A refusal of the text (`Row:` line, an issue of another repository, `Skills read:`, private text, a word that describes a fault) | Fix the text file you pass to `ship.sh`, then `ship.sh` again, which puts it on the open pull request |
 | `the branch name holds a row ID` | The branch name is public. Make a new branch without the ID (`start-branch.sh` leaves it out where `public_ids` is `no`) and ship that as a new pull request (below) |
 
 The same checks of public text (row IDs where `public_ids` is `no`, private text with the `private.word`,
 `private.client` and `private.competitor` rows, and words that describe a fault) also run in `post-review.sh` on the
 review and on the live title, branch name and text of the pull request, in `merge-when-green.sh` (and so `land.sh`) on
-the live title and text right before the squash commit is made of them, and in `release.sh` on the notes. A title or
+the live title and text right before the squash commit is made of them, in `merge-when-green.sh` also on the comment that names the checks passed without, and in `release.sh` on the notes. A title or
 text edited after `ship.sh` (`gh pr edit`, the web) is refused there: reword it with `gh pr edit`, then run the tool
 again. On a line `Skills read:` the names of skills that exist (a folder with a `SKILL.md` in the kit's `skills/` or in
 `org.skills_dir`) are not read for the fault words; every other word there is.
@@ -736,7 +747,13 @@ Do not merge the old pull request by hand to get past `land.sh`: the plan would 
 ## No CI: the local gate
 
 A repository without CI has no check that can be green, so `land.sh` refuses it with "no checks". Set
-`products.<name>.ci` to `none` in your organization file, and the gate moves into the review:
+`products.<name>.ci` to `none` in your organization file, and the gate moves into the review. The setting is for a
+repository without code: a pull request that changes a source or build file is refused, so the pull request that brings
+the first code brings its CI workflow and removes the setting. `products.<name>.code_paths` (a `grep -E` pattern,
+letter case ignored) says what counts as code.
+
+A repository with code and no CI on purpose, landing on its local gate, sets `products.<name>.code_paths` to `^$`,
+which matches no file, so nothing is refused. Add the row before you update the kit, or every code change is refused.
 
 - Every change needs a `Verdict: ready` review on its head, whatever `require_review` says.
 - That review holds a line of its own, in this form, naming the commands run on exactly that head:
@@ -816,7 +833,7 @@ counts the runs in a log before it tags, when the product asks for a soak with t
 | `products.<name>.soak_kinds` | the kinds of run, separated by spaces or commas, such as `blue red` |
 | `products.<name>.soak_evidence` | the evidence log, a path relative to `org.notes_dir` (as `list`) |
 
-The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
+The file holds this table only: every table row in it is read as a run. The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
 the notes of a public product stay private. It is a Markdown table with these columns, in this order:
 
 ```markdown
@@ -830,10 +847,10 @@ the notes of a public product stay private. It is a Markdown table with these co
 - Kind: one of `soak_kinds`, in any letter case.
 - Commit: the commit the run tested, full or short (7 characters or more), in backticks or not.
 - Run: the run's id or address. It is not read; it is there so a person can check the row.
-- Verdict: `pass` or anything else; only `pass` counts.
+- Verdict: `pass` or anything else; only `pass` counts, in any letter case.
 
 A row counts when its verdict is `pass`, its commit is the one to tag, and its date lies in the window: the
-`soak_days` days that end today (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
+`soak_days` days that end today, the local date of the machine that tags (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
 date does not count, and two runs of one kind on one date are one day. Rows that are not of this form (the header, the
 line under it) are skipped. When any kind has fewer days, `release.sh` names each such kind and the dates it counted,
 and makes no tag:
@@ -1075,20 +1092,47 @@ jobs:
 
 - It downloads the gitleaks release from GitHub with curl and refuses it unless its sha256 equals the one pinned in
   the script. It uses no third-party Action and no licence key, and sends nothing out.
-- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch it scans from the push's
-  `before` to the pushed commit; when `before` is all zeros, missing or no longer in the checkout, from the newest `v*`
-  tag before the commit. On a tag push it starts at that earlier `v*` tag, else at `before`. Other tags do not count,
-  as their push starts no run. With neither, it scans the whole history of the commit. So the checkout needs
-  `fetch-depth: 0` and the tags. Locally: `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- On a pull request it scans `<base sha>..<head sha>`. On a push to the default branch it scans from the newest `v*` tag
+  at or behind the push's `before` to the pushed commit, and from `before` itself when there is no such tag; when
+  `before` is all zeros, missing or no longer in the checkout, from the newest `v*` tag before the commit. On a tag push
+  it starts at that earlier `v*` tag, else at `before`. Other tags do not count, as their push starts no run. With
+  neither, it scans the whole history of the commit. So the checkout needs `fetch-depth: 0` and the tags. Locally:
+  `sh tools/secret-scan.sh origin/main HEAD` (Linux x64 or macOS arm64).
+- Give the job no `concurrency` group on a push, or one of its own per commit (`secret-scan-${{ github.sha }}`). In a
+  group per branch GitHub keeps only the newest waiting run and drops the others. The start at the last `v*` tag makes
+  the next push read those commits too, but a repository with no `v*` tag yet has only `before` to start from.
 - The whole-history scan is bounded only by the job's `timeout-minutes`. On a big repository it can run out and turn
   the job red, which is safe: nothing passes unread. Raise the timeout for that run.
 - A merge commit is diffed against its first parent, so text added while resolving a merge is scanned too. An error
   from git, such as a range that does not resolve, fails the job.
+- Files that git treats as binary are read too, so a range with many images or archives takes longer (about three times
+  as long on a diff of 236 MB). Raise `timeout-minutes` for such a repository.
 - The run on the release head is the kind 7 secret-scan evidence: a squash merge makes a new commit, which the pull
   request's run never saw.
 - A finding fails the job. The log shows the rule, the file, the line and the commit of each finding, never the
   secret: gitleaks runs with `--redact` and the script prints only those fields.
-- A false find gets a `gitleaks:allow` comment on its line, or a path in a `.gitleaks.toml` allowlist.
+- The scan reads each commit, so removing a secret in a later commit does not clear the finding: rotate the secret. A
+  finding on the default branch comes back on every push until a `v*` tag is past it or it is allowed by name.
+- A false find gets a `gitleaks:allow` comment on its line in the same commit. When that commit can no longer change, it
+  gets its fingerprint (`<commit>:<file>:<rule>:<line>`) in `.gitleaksignore`, or a narrow entry in `.gitleaks.toml`.
+- A `.gitleaks.toml` replaces the default rules unless it extends them, so start it like this. It is the only config file the
+  script reads: a `.gitleaks.json` is ignored, and so are `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML`.
+
+  ```toml
+  [extend]
+  useDefault = true
+
+  [[allowlists]]
+  description = "made-up tokens of the parser tests"
+  paths = ['''^tests/fixtures/tokens\.txt$''']
+  ```
+
+- When the repository has a `.gitleaks.toml`, the script first runs gitleaks with it on three made-up samples (a GitHub
+  token, an AWS access key ID and a private key block) and exits 3 when no rule finds one, with the names of the
+  default rules. A wider rule of your own may take the place of a default one in `disabledRules`. This check cannot see
+  an allowlist for a path, for a file type (`\.txt$` passes it and skips every text file) or for a value, nor a rule that
+  has no sample. When the range changes `.gitleaks.toml`, `.gitleaksignore` or the file that `path` under `[extend]`
+  names, the log has a line that says so: read that change in the pull request.
 - What it does not catch: a password or token with no known shape, such as a plain word, and secrets in history that
   is older than the scanned range. The scan runs only after the push, so the secret is already
   on GitHub when the job fails: rotate it.

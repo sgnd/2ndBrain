@@ -13,9 +13,11 @@
 # Needs: awk, grep. Ends with "guards: N cases as expected, M not". Exit 0 when every case went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-guards-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1
-trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 ok=0; bad=0
 fail() { bad=$((bad + 1)); echo "FAIL: $1"; [ -z "${KIT_FAIL_FAST:-}" ] || exit 1; }
 pass() { ok=$((ok + 1)); }
@@ -96,7 +98,7 @@ for f in "$tools"/tests/*.test.sh; do
   [ "$n" = guards.test.sh ] && continue
   run "$n: an unusable TMPDIR stops it" env TMPDIR="$T/none" sh "$f"
   case $n in
-    bug.test.sh|check-lang.test.sh|check-live.test.sh|check-pages.test.sh|land.test.sh|layout.test.sh|links.test.sh|neutral.test.sh|now-page.test.sh|push-guard.test.sh|runner-install.test.sh|serve.test.sh|sweep.test.sh|tools.test.sh|update.test.sh)
+    bug.test.sh|check-lang.test.sh|check-live.test.sh|check-pages.test.sh|land.test.sh|layout.test.sh|links.test.sh|neutral.test.sh|now-page.test.sh|one-run.test.sh|push-guard.test.sh|runner-install.test.sh|serve.test.sh|sweep.test.sh|tools.test.sh|update.test.sh)
       run "$n: a tools folder that does not exist stops it" sh "$f" "$T/none" ;;
   esac
 done

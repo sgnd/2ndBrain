@@ -35,11 +35,16 @@
 # given (notes mode); the check only tests that the target exists, it never reads it.
 # File and folder names may hold spaces; a name with a line break is not supported.
 # Each hit is printed as "<file>:<line>: <rule>", never with the matched text. Reads only.
-# Needs: git, grep, awk, sed. Exit: 0 clean, 1 a hit, 2 usage error.
+# Needs: git, grep, awk, sed. Exit: 0 clean, 1 a hit, 2 usage error, 75 (full run, no arguments) another test
+# run holds the lock of tests/one-run.sh.
 # shellcheck disable=SC2013  # the loops read line numbers, which hold no spaces
 set -eu
 . "$(dirname "$0")/lib.sh"
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-check.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
+# The full run takes the lock of one test run at a time. A check of named folders is light and other tools call it.
+one_run_end() { :; }   # also for a copy of the tools without tests/
+# shellcheck source=tests/one-run.sh
+[ $# -gt 0 ] || [ ! -f "$kit_dir/tests/one-run.sh" ] || . "$kit_dir/tests/one-run.sh"
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-check.XXXXXX"); trap 'rm -rf "$T"; one_run_end' EXIT; trap 'exit 130' INT TERM
 notes_mode=0; layout_mode=0; f=
 if [ "${1:-}" = --layout ]; then
   layout_mode=1; shift

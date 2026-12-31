@@ -31,7 +31,8 @@ is ignored. The sample values below are made up; none of them is a real name, ad
 | `org.skills_dir` | ~/.claude/skills | update.sh: the folder that holds your copies of the skills (in a workspace made from `starter/workspace/`, its `work/machine/skills/`); it also holds the record `.kit-version`. Required by update.sh, which never creates the folder |
 | `org.skills_skip` | `write-swift, write-go` | update.sh: kit skills to leave out of your folder, separated by commas (default: none); a skill that left the kit and is named here is no longer reported. Sample values: delete the row to take every skill |
 | `org.min_free_gb` | 15 | start-branch.sh: below this many GB free on the disk of the checkout it warns and goes on (default 15; `0` never warns) |
-| `org.subject_pattern` | `^[a-z][a-z0-9/-]*: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title |
+| `org.subject_pattern` | `^[a-z][a-z0-9/-]*([(][a-z0-9._/-]+[)])?: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title. `Release v1.2.0` passes beside any pattern |
+| `ids.word.1` |  | the row-ID checks: a word in the form of a row ID that is none, such as a vendor's product name: `XY5` for every repository, or `XY5 acme/app` for one. A word the list of planned work holds as an ID still counts (default none) |
 | `lang_check.skip.1` | docs.example.com | check-lang.sh: a host whose language addresses are not checked, such as a docs site in one language; the run says so and exits 0. One row per host, numbered `.1`, `.2`, and so on, case ignored. Not set: every host is checked |
 
 ## One block per product
@@ -48,6 +49,7 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.branch` | main | the default branch (default main) |
 | `products.app.visibility` | public | public or private (default: asked from GitHub) |
 | `products.app.public_ids` | no | public repositories only: may row IDs appear in public text (default yes). With no, ship.sh refuses a pull request title, text or commit message with a row ID of any product on any line, a `Row:` line included, and post-review.sh a review with one: write `Row: none, the public issue names the work` and name the work in words |
+| `products.app.subject_pattern` |  | check-commits.sh and ship.sh: the subject form of this product, in place of `org.subject_pattern` (default: not set) |
 | `products.app.review_lines` | 40 | land.sh, with require_review no: more changed lines than this need a posted review (default 40) |
 | `products.app.review_paths` | `^(\.github/\|scripts/)` | land.sh, with require_review no: a change to a path that matches needs a posted review (default `^\.github/`). A value `grep -E` cannot read stops the tool |
 | `products.app.row_required_from` | 2027-01-01 | ship.sh: from this day (YYYY-MM-DD) a pull request text without a `Row:` line is refused (`Row: AB12`, `Row: AB12 part` or `Row: none, <reason>`; `Part-of: AB12` counts as one); before it, a warning. An issue alone does not do. Default: not set, a row or an issue is enough |
@@ -56,6 +58,7 @@ Replace `app` with a short key for each product. A product is one repository and
 | `products.app.required_checks` | lint,test | merge-when-green.sh: names of checks that must be there and pass, separated by commas, used only when GitHub names no required check for the base (also when it answers the 403 of a private repository on a plan without rules). Every other check must pass too (default none: min_checks applies) |
 | `products.app.require_check` | secret-scan | land.sh: names of checks, separated by commas, that must each have a check run completed with success on the exact head to land, for a repository whose plan cannot make a check required (docs/adopt.md, "Secret scan in CI"). Missing, pending, skipped or failed: no merge, also with ci none or `--without-check`. merge-when-green.sh and merges on GitHub do not read it (default none) |
 | `products.app-cloud.ci` | none | land.sh, merge-when-green.sh and post-review.sh: none means the repository has no CI. land.sh then reads no check and no run on main; every change needs a "Verdict: ready" review with a line of its own `Local gate: passed on <full head sha>: <commands>`, the local gate run on that exact head. Another value stops the tools (default: not set, CI checks are required) |
+| `products.app-cloud.code_paths` |  | land.sh, with ci none: a `grep -E` pattern (letter case ignored) of the paths that count as code; a pull request that changes one is refused until it brings CI and the ci setting goes (default: source and build files). `^$` matches no file: for code that lands on its local gate on purpose |
 | `products.app.require_review` | yes | land.sh: yes means every change needs a posted review that says `Verdict: ready` on its head; no means only a change larger than review_lines, one on review_paths or one of 100 or more files does. Another value stops the tool (default yes) |
 | `products.app.require_skills_line` | no | ship.sh and land.sh: yes means the pull request text and every "Verdict: ready" review need a line `Skills read: <names>`, the skills the work and the read loaded (default no) |
 | `products.app.require_walk` | yes | land.sh, post-review.sh and release.sh: yes means a head that releases or deploys (a branch `release/...`, a change of a version heading of a `CHANGELOG.md`, a path of deploy_paths) needs a "Verdict: ready" review, also with require_review no, and every ready review of it a line of its own `Walk: <the flows walked and the edge cases> on <full head sha>`; release.sh tags only a squash merge of a pull request whose head has such a review; no turns the check off. Another value stops the tools (default yes) |
@@ -110,6 +113,10 @@ Text that is fine although it looks private, such as the address of your own pub
 | `private.allow.1` | `github\.com/acme/app` | check-private.sh |
 | `private.allow.2` | `name@company\.com` | check-private.sh: a sample address in the skill texts of this repository; delete in your copy |
 | `private.allow.3` | `/home/rev/` | check-private.sh: a sample path in the skill texts of this repository; delete in your copy |
+
+A `private.allow` row applies to every text the gate reads and removes each match, also inside a longer line. To
+allow one exact line only, such as the copyright line of a licence, start the pattern with `^` and end it with `$`
+(`^Copyright \(c\) 2026 Jane Example$`): the same words in a longer line are then refused.
 
 A name that one public file must hold, such as a competitor on a compare page, goes in a `private.allow_path` row,
 one row per file or translation pair: `<owner/repo>:<path glob> <name> [<name> ...]`. In a tracked file of that

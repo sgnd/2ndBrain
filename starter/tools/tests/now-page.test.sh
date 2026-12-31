@@ -8,9 +8,11 @@
 # shellcheck disable=SC2015  # in "A && ok=... || fail", the count of ok cannot fail, so fail runs only when A did
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
 skel=$(cd "$tools/../workspace" 2>/dev/null && pwd) || skel=   # empty in the copy that breakage.test.sh makes: no skeleton
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-now-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-now-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 TZ=UTC
 export GIT_AUTHOR_NAME="Jane Example" GIT_AUTHOR_EMAIL=jane@example.com
 export GIT_COMMITTER_NAME="Jane Example" GIT_COMMITTER_EMAIL=jane@example.com
@@ -179,6 +181,9 @@ fresh; { printf '# T\n\n## Now\n\n- Updated: 2026-03-10\n- State: s\n'
 t "a link and pipes in a field" 0 "current Now section" now "$W"
 grep -F '| [alpha](../notes/personal/alpha/index.md) | see the plan and a/b, then a/b/c | 2026-03-10 |' "$W/work/now.md" >/dev/null && ok=$((ok + 1)) || { fail "links lose their target and pipes become slashes"; page | sed 's/^/    /'; }
 grep -F '| [alpha](../notes/personal/alpha/index.md) | Pick the word / or not |' "$W/work/now.md" >/dev/null && ok=$((ok + 1)) || fail "the waits row is whole"
+fresh; swap "$W/notes/personal/alpha/index.md" "- Updated: 2026-03-10" "- Updated: 2026-03-10, see [the note](../handover/x.md)"; commit 2026-03-10 x
+rewrite
+grep -F '| [alpha](../notes/personal/alpha/index.md) | do the thing | 2026-03-10, see the note |' "$W/work/now.md" >/dev/null && ok=$((ok + 1)) || { fail "a link after the date loses its target"; page | sed 's/^/    /'; }
 page | awk -F'|' '/^\| \[/ { if (NF != 5 && NF != 4) bad = 1 } END { exit bad }' && ok=$((ok + 1)) || fail "every row has its own cells"
 fresh; { printf '# T\n\n## Now\n\n- Updated: 2026-03-10\n- State: s\n- Next: first line\n  wrapped line\n- second continuation\n\n  after a blank\n- Waits for the owner: nothing\n'
   printf '\n## About\n'; } >"$W/notes/personal/alpha/index.md"; commit 2026-03-10 x

@@ -4,7 +4,8 @@
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
 # KIT_WAIT (seconds between two reads of a check, or of a release a workflow writes, default 30), KIT_TRIES (reads
-# before giving up, default 120), KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
+# before giving up, default 120), KIT_MAIN_TRIES (reads of the runs of main after a merge of land.sh, default 4),
+# KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
 # read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
@@ -511,6 +512,19 @@ ids_public() {
 # place for that list.
 id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521 $(for _pz in A B C; do for _pd in 0 1 2 3 4 5 6 7 8 9 10; do printf '%s ' "$_pz$_pd"; done; done)"
 
+# id_org_words: the words of the rows ids.word.<n> = <word> [<owner/repo>] of the organization file that are no row ID
+# here: a row with no repository counts everywhere, one with a repository only for the product of that repository (case
+# ignored). The word has the form of a row ID and is matched whole: not as the part after a "-" of a longer ID. A row
+# in another form stops the check.
+id_org_words() {
+  _ih=$(pkey repo "") || exit 1
+  org_all | KIT_HERE=$_ih awk -F'\t' '$1 ~ /^ids[.]word[.]/ && $2 != "" {
+    n = split($2, a, " ")
+    if (n > 2 || a[1] !~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/ || (n == 2 && a[2] !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)) { bad = $1; exit }
+    if (n == 1 || tolower(a[2]) == tolower(ENVIRON["KIT_HERE"])) printf "%s ", a[1] }
+    END { if (bad != "") { print bad " is not \"<word> [<owner/repo>]\" with a word in the form of a row ID (XY5): the row-ID check cannot run" > "/dev/stderr"; exit 1 } }'
+}
+
 # id_prefixes: the row-ID prefixes id_lines looks for, separated by spaces: products.<key>.prefix of every key in the
 # organization file and the prefix of every ID in this product's list. It stops on a prefix that is not one to three
 # capital letters, on a list that cannot be read, and when it finds none.
@@ -541,7 +555,8 @@ id_prefixes() {
 #   - a prefix of one to three letters (of products.<key>.prefix of every key in the organization file, or of an ID in
 #     this product's list, as rows.awk reads it), digits, and at most one lowercase letter (AB12, AB977 that no row has
 #     yet, ABC7b, A-MV1, W33);
-#   - but not a word of id_words (MD5, P1, A11y), unless this product's list holds that ID.
+#   - but not a word of id_words (MD5, P1, A11y) or of the rows ids.word.<n> (id_org_words), unless this product's
+#     list holds that ID.
 # On a line where a word "Row:", "Rows:" or "Part-of:" stands (with no letter, digit, "_" or "-" right before it, so
 # not the CSS grid-row: or row-gap:), where ship.sh reads the rows from, the check is stricter: the letter case does
 # not matter (ab12), and anything but a digit after the number ends the ID (AB12x9, AB12-x).
@@ -551,10 +566,11 @@ id_lines() {
   _pre=$(id_prefixes) || exit 1
   _lid=$(rows) || die "the list of planned work cannot be read: the row-ID check cannot run"
   _ids=$(printf '%s\n' "$_lid" | cut -f1 | sed '/^$/d' | tr '\n' ' ')
-  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre" -v ids="$_ids" -v words="$id_words" -v show="${_id_show:-0}" '
+  _ow=$(id_org_words) || exit 1
+  { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre" -v ids="$_ids" -v words="$id_words $_ow" -v show="${_id_show:-0}" '
     function add(a, x) { return a (a == "" ? "" : "|") x }
     # blank(l, x): l with every whole word x put out of reach of the ID pattern.
-    function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9])" x "([^A-Za-z0-9]|$)"
+    function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9-])" x "([^A-Za-z0-9]|$)"
       while (match(l, r)) { s = (substr(l, RSTART, length(x)) == x) ? RSTART : RSTART + 1; l = substr(l, 1, s - 1) "#" substr(l, s + length(x)) }
       return l }
     BEGIN { n = split(pre, p, " "); all = ""
@@ -660,8 +676,9 @@ columns() {
 
 # id_holds <list>: the folder of the IDs next-id.sh has reserved for that list, beside it.
 id_holds() { printf '%s/.%s.ids\n' "$(dirname "$1")" "$(basename "$1")"; }
-# rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
-rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
+# rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap, issue links, marking links
+# (tab separated; rows.awk).
+rows() { _lf=${1:-$(list_file)} || exit 1; [ -n "$_lf" ] || exit 1; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
 
 # link_awk: the awk functions that read an issue link anywhere in a text, shared by body_issues, part_and_closed and
 # sync-check.sh, so all of them read the same. unmark drops the marks of Markdown (bold, italic, code, strike, brackets)
@@ -904,7 +921,7 @@ walk_needed() {
   _w=$(pkey require_walk yes) || return 1
   case $_w in no) return 0 ;; yes) ;; *) echo "products.$(product).require_walk is yes or no, not $_w"; return 1 ;; esac
   _r=$(repo) || return 1
-  _hb=$(kit_gh pr view "$1" -R "$_r" --json headRefName -q .headRefName 2>/dev/null) || _hb=
+  _hb=$(gh_read pr view "$1" -R "$_r" --json headRefName -q .headRefName 2>/dev/null) || _hb=
   [ -n "$_hb" ] || { echo "cannot read the branch of the pull request $1 for the walk check"; return 1; }
   case $_hb in release/*) echo "its branch $_hb is a release branch"; return 0 ;; esac
   _wt=$(mktemp -d "${TMPDIR:-/tmp}/kit-walk.XXXXXX") || return 1

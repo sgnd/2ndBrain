@@ -10,7 +10,9 @@
 # shellcheck disable=SC2016  # the texts to break are shell code held in single quotes on purpose
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1; tools=$(dirname "$here")
-T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"' EXIT; trap 'exit 130' INT TERM
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
+T=$(mktemp -d "${TMPDIR:-/tmp}/kit-break.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1; trap 'rm -rf "${T:?}"; one_run_end' EXIT; trap 'exit 130' INT TERM
 only=${1:-}
 caught=0; survived=0
 
@@ -68,7 +70,7 @@ mutate bug-bar.awk '!ar && sev == "low"' '!ar' "a cloud medium bug with no area 
 mutate bug-count.sh '$2 == "open" || $2 == "deferred"' '$2 != ""' "done private rows are counted"
 mutate next-id.sh '*,*) die "this list has several prefixes' '*,*) : "this list has several prefixes' "a list with several prefixes gives an ID with no prefix named"
 mutate next-id.sh 'case ",$configured," in *",$prefix,"*) ;;' 'case ",$configured," in *"$prefix"*) ;;' "a prefix that is part of another one passes (P in PQ)"
-mutate rows.awk 'links = textlinks(st)' 'links = ""' "an issue named in the status cell is not read"
+mutate rows.awk 'links = both(links, textlinks(st))' 'links = links' "an issue named in the status cell is not read"
 mutate rows.awk '(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/) next' '[0-9]+[a-z]?$/) next' "an ID with a hyphen is not read as a row"
 mutate rows.awk '[0-9]+[a-z]?$/) next' '[0-9]+$/) next' "an ID with a lowercase letter after the number is not read as a row"
 mutate rows.awk '[0-9]+[a-z]?$/) next' '[0-9]+[a-z]*$/) next' "two lowercase letters after the number are read as a row ID"
@@ -323,7 +325,7 @@ mutate sync-check.sh 'tolower(li[q]) in ist) ? ist[tolower(li[q])]' 'li[q] in is
 mutate ship.sh '[ "$(printf '"'"'%s'"'"' "${i%#*}" | tr' '[ "$(printf '"'"'%s'"'"' "${i%#*}" | cat' "ship.sh refuses an issue of this repository in another letter case"
 mutate land.sh 'if [ "$(printf '"'"'%s'"'"' "${i%#*}" | tr' 'if [ "$(printf '"'"'%s'"'"' "${i%#*}" | cat' "land.sh does not close an issue of this repository in another letter case"
 mutate land.sh 'if (l[k] == tolower(i))' 'if (l[k] == i)' "land.sh does not mark a row whose issue is in another letter case"
-mutate land.sh 'split(tolower($7), l, " ")' 'split(tolower($3), l, "\t")' "land.sh finds a row by its whole issue cell, so a cell with two issues is not found"
+mutate land.sh 'split(tolower($8), l, " ")' 'split(tolower($3), l, "\t")' "land.sh finds a row by its whole issue cell, so a cell with two issues is not found"
 mutate land.sh 'require=$(pkey require_review yes)' 'require=$(pkey require_review no)' "a change with no ready review lands when require_review is not set"
 mutate land.sh 'case $require in yes|no) ;;' 'case $require in *) ;;' "a require_review other than yes or no asks for no review"
 mutate land.sh 'grep -qixF -e "$i" "$T/closes" ||' 'true ||' "an issue the text no longer closes is closed"
