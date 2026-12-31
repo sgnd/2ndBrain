@@ -884,7 +884,7 @@ mutate sync-check.sh 'pnpm=0; [ $rc != 0 ] || pnpm=1' 'pnpm=0' 'a pnpm-workspace
 mutate sync-check.sh '    [ $rc != 0 ] || pnpm=1' '    :' 'a pnpm-lock.yaml does not make a pnpm repository'
 mutate sync-check.sh 'npmonly=; [ $rc != 0 ] || npmonly=".npmrc sets min-release-age"' 'npmonly=' 'npm'"'"'s .npmrc key in a pnpm repository is not named'
 mutate sync-check.sh 'if [ -n "$wf_ok" ]; then npmonly=' 'if false; then npmonly=' 'npm'"'"'s workflow env in a pnpm repository is not named'
-mutate sync-check.sh 'some) say "missing (no min-release-age' 'some) ;; never) say "missing (no min-release-age' 'a README line counts beside a package.json with dependencies'
+mutate sync-check.sh '*) say "missing (no min-release-age' '*) ;; never) say "missing (no min-release-age' 'a README line counts beside a package.json with dependencies'
 mutate sync-check.sh 'age_read pnpm-workspace.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-workspace.yaml; rc=$?; true ||' 'an unreadable pnpm-workspace.yaml is not unknown'
 mutate sync-check.sh 'age_read pnpm-lock.yaml; rc=$?; [ $rc != 2 ] ||' 'age_read pnpm-lock.yaml; rc=$?; true ||' 'an unreadable pnpm-lock.yaml is not unknown'
 mutate sync-check.sh 'age_read package.json -q "$age_deps"; rc=$?; [ $rc != 2 ] ||' 'age_read package.json -q "$age_deps"; rc=$?; true ||' 'an unreadable package.json or an invalid one falls through to the README route'
@@ -901,7 +901,9 @@ mutate sync-check.sh ', "workspaces";' ';' "workspaces do not ask for the settin
 mutate sync-check.sh '($k == "workspaces" and $p[$k] == [])' 'false' "an empty workspaces list asks for the setting"
 mutate sync-check.sh '($p | has($k) | not)' '$p[$k] == null' "a dependency field set to null passes"
 mutate sync-check.sh 'type != "object"' 'false' "a package.json that is no object passes"
-mutate sync-check.sh '*) say "unknown (package.json is no single JSON object)"; return ;;' '*) ;;' "an empty or doubled package.json passes"
+mutate sync-check.sh '$k == "workspaces" and $p[$k] == []' '$p[$k] == []' "an empty array in a dependency field passes on the README line"
+mutate sync-check.sh 'f["d"] = 86400000' 'f["d"] = 864000000' "a yarn age in days counts ten times"
+mutate sync-check.sh 'age_ok "$v" $((mins * 60))' 'age_ok "$v" "$mins"' "a bun age is read in minutes"
 mutate sync-check.sh 'none) pkg="package.json has no dependencies" ;;' 'none) ;;' "the line says there is no package.json when there is one"
 mutate land.sh '[ -z "$_ts" ] || { kept' 'true || { kept' "land.sh removes a worktree with changes"
 mutate land.sh 'status --porcelain --untracked-files=all --ignore-submodules=none 2>' 'status --porcelain --ignore-submodules=none 2>' "land.sh lets status.showUntrackedFiles=no hide an untracked file"

@@ -325,7 +325,13 @@ case $cmd in
         [ -e "$e" ] || continue; ty="file"; [ ! -d "$e" ] || ty="dir"; jq -nc --arg n "${e##*/}" --arg t "$ty" '{name: $n, type: $t}'
       done | jq -sr "${q:-.}"
     elif [ ! -f "$D/contents/$f" ]; then echo "gh: HTTP 404" >&2; exit 1
-    elif [ -n "$q" ]; then jq -r "$q" "$D/contents/$f"
+    elif [ -n "$q" ]; then
+      # gh decodes the whole answer as one JSON value before the filter runs.
+      case $(jq -s length "$D/contents/$f" 2>/dev/null) in
+        0) echo "unexpected end of JSON input" >&2; exit 1 ;;
+        1|'') jq -r "$q" "$D/contents/$f" ;;
+        *) echo "invalid character after top-level value" >&2; exit 1 ;;
+      esac
     else cat "$D/contents/$f"; fi ;;
   "api repos/"*/pulls/*/files*) n=${cmd#*/pulls/}; n=${n%%/*}
     [ ! -e "$D/pr-files-fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }

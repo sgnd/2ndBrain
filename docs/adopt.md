@@ -419,10 +419,12 @@ You run the tools by path, from inside your product repository. The kit is never
    | pnpm | `.npmrc` | `minimum-release-age=20160` | 20160 minutes or more | `20160 minutes in .npmrc (minimum-release-age)` |
    | npm | `.npmrc` (npm 11) | `min-release-age=14` | 14 days or more | `14 days in .npmrc` |
    | npm | a workflow under `.github/workflows/` | `npm_config_min_release_age: 14` as an env key | 14 days or more | `14 days in .github/workflows/<file>, CI only` |
+   | yarn 4 | `.yarnrc.yml` | `npmMinimalAgeGate: 14d` (a number alone is minutes) | 14 days or more | `14d in .yarnrc.yml` |
+   | bun | `bunfig.toml` | `minimumReleaseAge = 1209600` under `[install]` | 1209600 seconds or more | `1209600 seconds in bunfig.toml` |
    | no `package.json` at the top, or one without dependencies | `README.md` | a line `Minimum release age: 14 days` (the label may be bold) | 14 days or more | `14 days by hand` |
 
    In a pnpm repository npm's settings do not hold pnpm back: `min-release-age` in `.npmrc` or the workflow env there
-   reads `set for npm, not for pnpm`. Our own packages go under `minimumReleaseAgeExclude` (pnpm) or
+   reads `set for npm, not for pnpm`. A setting of yarn or bun decides before npm's. Our own packages go under `minimumReleaseAgeExclude` (pnpm) or
    `min-release-age-exclude[]` (npm). The workflow form is for a repository that keeps `.npmrc` out of the tree; the
    line says `CI only` because a local install does not read it, and only `<key>:` at the start of a YAML line counts
    (not the name inside a `run:` line). In `.npmrc` the last line that sets the key wins, as npm reads it, and a key
