@@ -1,6 +1,6 @@
 #!/bin/sh
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
-# tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
+# tools folder (a mutation), runs links, walk, tools, neutral, batch, release-kinds and sweep.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
 # The mutations of update.*, now*, check-live.* and check-lang.* run only that tool's own test file, those of check-pages.* and check-speed.* check-pages.test.sh; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and a full run takes hours, so it
@@ -49,7 +49,8 @@ mutate() {
            land-stack.*|plan-batch.*) sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
               && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 \
-              && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
+              && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/release-kinds.test.sh" >/dev/null 2>&1 \
+              && KIT_FAIL_FAST=1 sh "$d/tests/sweep.test.sh" >/dev/null 2>&1 ;;
          esac; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
@@ -937,6 +938,21 @@ mutate start-branch.sh '[ "$_fg" -gt 0 ] || return 0' ':' "start-branch.sh warns
 mutate start-branch.sh 'free_warn "$(dirname "$top")"' ':' "start-branch.sh never warns about free space"
 mutate start-branch.sh 'echo "$kit_name: warning: the free space on the disk of $1 cannot be read (df -k)" >&2; return 0' 'return 0' "start-branch.sh says nothing when df cannot be read"
 mutate start-branch.sh 'echo "$kit_name: warning: org.min_free_gb is a whole number of GB, not $_fg: 15 is used" >&2; _fg=15' 'return 0' "start-branch.sh skips the check on a bad limit"
+mutate release.sh '[ -z "$_sm" ] || die' 'true || die' "a release step with no result in the notes passes"
+mutate release.sh '$2 == "completed" && $3 == "success") ok' '$2 == "completed") ok' "a listed workflow that did not succeed passes"
+mutate release.sh '! by_hand "$_wn" ||' 'false ||' "a workflow that cannot be started by hand gets a command to start it"
+mutate release.sh 'if [ "$_or" = 0 ]; then' 'if true; then' "a release gate that fails passes"
+mutate release.sh '[ -n "$wgused" ] || gate_line' ':' "a release gate passed without is not written down"
+mutate release.sh '[ "$(origin_tags)" = "$alltags" ] || die' 'true || die' "a tag made during the release gate is not seen"
+mutate release.sh '[ "$_on" = "$target" ] || die' 'true || die' "a commit that reached origin during the release gate is not seen"
+mutate release.sh 'l ~ p && !s[f]++' '0 && !s[f]++' "an install script that names the new version is not said"
+mutate release.sh '[ -z "$_ku" ] || die' 'true || die' "an open alert without a row passes"
+mutate release.sh 's != "open" && s != "deferred"' 's == ""' "a done row holds an alert"
+mutate release.sh '(vis == "private" ?' '(1 ?' "a public report holds the row of an alert"
+mutate release.sh '[ -z "$walerts" ] && alerts_disabled' '[ -z "$walerts" ]' "alerts that cannot be read count as switched off"
+mutate release.sh '[ -z "$_site" ] || echo' 'true || echo' "the site is not named at the end of a release"
+mutate lib.sh '*) _gxt= ;; esac' '*) _gxt=1 ;; esac' "a write refused for the rate limit is made again unread"
+mutate lib.sh '_gxu=$gx_until' '_gxu=' "each read of read_again waits 15 minutes of its own"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do
