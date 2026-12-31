@@ -881,6 +881,13 @@ if [ "$dry" = 1 ]; then
   exit 0
 fi
 
+# keep_checksums: a recovery text names checksums.txt, and $T goes with this run: a copy that stays, in $sums.
+sums=
+keep_checksums() {
+  [ -s "$T/checksums.txt" ] || return 0
+  _kd=$(mktemp -d "${TMPDIR:-/tmp}/kit-release-sums.XXXXXX") && cp "$T/checksums.txt" "$_kd/checksums.txt" && sums=$_kd/checksums.txt
+}
+
 files=
 if [ -n "$assets" ]; then
   for f in $assets; do
@@ -913,7 +920,7 @@ else
   wol=$(joined "$wol"); notes_not_run "$wol"
   # shellcheck disable=SC2086  # the asset list is words on purpose
   write_sure entry kit_gh release create "$v" -R "$R" --title "$v" --notes-file "$nf" --verify-tag ${pre:+--prerelease} $files >/dev/null ||
-    die "the release entry failed (three tries, each read back). Write the entry by hand${wol:+ (add the line \"Not run: $wol\" before the Rollback line of the notes first)}: gh release create $v -R $R --title $v --notes-file $shown --verify-tag${pre:+ --prerelease}$assets$( [ -z "$assets" ] || echo " <checksums.txt>"), then sh $kit_dir/release.sh $v --finish to mark the rows. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"
+    { keep_checksums; die "the release entry failed (three tries, each read back). Write the entry by hand${wol:+ (add the line \"Not run: $wol\" before the Rollback line of the notes first)}: gh release create $v -R $R --title $v --notes-file $shown --verify-tag${pre:+ --prerelease}$assets${sums:+ $sums}, then sh $kit_dir/release.sh $v --finish to mark the rows. Or, with the person's yes, take the tag back: git push origin :refs/tags/$v and git tag -d $v"; }
   read_again entry || die "the release entry of $v cannot be read back"
   # The entry may exist and still be half written (a create that stopped during the uploads leaves a draft): it is read
   # back published, titled with the tag, with every named file and checksums.txt. One that is not is not made again.
@@ -924,8 +931,10 @@ else
   for f in $assets; do grep -qxF "$(basename "$f")" "$T/have" || missing="$missing $f"; done
   [ -z "$assets" ] || grep -qxF checksums.txt "$T/have" || missing="$missing checksums.txt"
   if [ "$isd" != false ] || [ "$ttl" != "$v" ] || [ -n "$missing" ]; then
-    [ ! -s "$T/checksums.txt" ] || { echo "checksums.txt of this release:" >&2; cat "$T/checksums.txt" >&2; }
-    die "the release entry of $v is not complete (draft: ${isd:-not readable}, title: ${ttl:-not readable}, missing:${missing:- nothing}): it is not written again. Finish it by hand:${missing:+ gh release upload $v -R $R$missing --clobber (checksums.txt holds the lines above);} gh release edit $v -R $R --title $v --draft=false; then sh $kit_dir/release.sh $v --finish"
+    keep_checksums
+    # The files to upload: the checksum file at the place it was kept (it is the last one missing).
+    up=$missing; case $up in *" checksums.txt") up="${up% checksums.txt} ${sums:-checksums.txt}" ;; esac
+    die "the release entry of $v is not complete (draft: ${isd:-not readable}, title: ${ttl:-not readable}, missing:${missing:- nothing}): it is not written again. Finish it by hand:${missing:+ gh release upload $v -R $R$up --clobber;} gh release edit $v -R $R --title $v --draft=false; then sh $kit_dir/release.sh $v --finish"
   fi
   check_kind
   echo "tag $v at $target, release entry written$( [ -z "$assets" ] || echo ", with checksums.txt")"

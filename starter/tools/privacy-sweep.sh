@@ -9,6 +9,8 @@
 #   issue-title, issue-body  every issue, all states (pull requests left out)
 #   branch                   every branch name; archive-ref: every ref under refs/archive/, when GitHub shows them
 #   release-title, release-body
+#   comment, review-comment, review   every comment of an issue or pull request (but the ship records), every comment
+#                            on a changed line, and the text of every review (one read per pull request)
 #   file                     every line of every tracked text file at the default branch, from a shallow clone
 #                            (--no-files skips it). Left out, and counted on standard error: binary files, lock files,
 #                            minified files and SVG pictures (path data such as "M12" looks like a row ID).
@@ -88,24 +90,42 @@ fetch issue "repos/$repo/issues?state=all&per_page=100" \
 fetch release "repos/$repo/releases?per_page=100" \
   ".[] | . as \$p | ([.tag_name, \"t:\" + (.name // \"\")], ($lines | [\$p.tag_name, \"b:\" + .]))"
 fetch branch "repos/$repo/branches?per_page=100" '.[] | [.name, "t:" + .name]'
-# refs/archive/ is often absent: GitHub answers 404 then, which is no failure.
-kit_gh api "repos/$repo/git/matching-refs/archive" --paginate -q '.[] | [.ref, "t:" + .ref] | @tsv' 2>/dev/null </dev/null |
-  awk '{ print "archive-ref\t" $0 }' >>"$T/lines" || true
+# Comments, but the ship records that ship.sh posts, and the texts of reviews.
+words='(.body // "") | split("\n")[] | select(startswith("kit-ship: head=") | not)'
+fetch comment "repos/$repo/issues/comments?per_page=100" \
+  ".[] | (.issue_url | split(\"/\") | last) as \$n | $words | [\"#\" + \$n, \"b:\" + .]"
+fetch review-comment "repos/$repo/pulls/comments?per_page=100" \
+  ".[] | (.pull_request_url | split(\"/\") | last) as \$n | $words | [\"#\" + \$n, \"b:\" + .]"
+# shellcheck disable=SC2013  # numbers, one word each
+for n in $(awk -F'\t' '$1 == "pr" { sub(/^#/, "", $2); print $2 }' "$T/lines" | sort -u); do
+  fetch review "repos/$repo/pulls/$n/reviews?per_page=100" ".[] | $words | [\"#$n\", \"b:\" + .]"
+done
+# refs/archive/ is often absent: GitHub answers 404 then, which is no failure; any other failed read is.
+# shellcheck disable=SC2329  # called through read_again
+archive_once() {
+  fetch_once "repos/$repo/git/matching-refs/archive" '.[] | [.ref, "t:" + .ref]' && return 0
+  grep -q 'HTTP 404' "$T/err" && : >"$T/got"
+}
+if read_again archive_once; then awk '{ print "archive-ref\t" $0 }' "$T/got" >>"$T/lines"
+else echo "$kit_name: $repo: cannot read archive-ref ($(head -1 "$T/err"))" >&2; failed=1; fi
 # Kinds: pr + "t:" is pr-title, "h:" pr-branch, "b:" pr-body; a branch or ref is one kind.
 awk -F'\t' 'BEGIN { OFS = "\t" } { k = $1; x = substr($3, 1, 2); t = substr($3, 3)
   if (k == "pr" || k == "issue" || k == "release") k = k (x == "t:" ? "-title" : x == "h:" ? "-branch" : "-body")
   print k, $2, t }' "$T/lines" >"$T/all"
 
 if [ "$files" = 1 ]; then
-  if git clone -q --depth 1 --no-tags "https://github.com/$repo.git" "$T/src" 2>"$T/err" </dev/null; then
+  if GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --no-tags "https://github.com/$repo.git" "$T/src" 2>"$T/err" </dev/null; then
     skip='(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|[^/]*\.lock|Package\.resolved)$|\.min\.(js|css)$|\.svg$'
     git -C "$T/src" ls-files | grep -cE "$skip" | awk -v r="$repo" -v k="$kit_name" '$1 > 0 { print k ": " r ": " $1 " lock, minified or SVG files left out" }' >&2 || true
-    # -I leaves binary files out; every text line, as "<path>:<line>:<text>".
-    git -C "$T/src" grep -I -n -e '' -- . ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' \
+    # -I leaves binary files out; every text line. -z ends the path and the line number with a NUL, as a path may hold
+    # a colon; the NULs become tabs. grep exits 1 when it matches no line, more when it could not read.
+    g=0; git -C "$T/src" grep -z -I -n -e '' -- . ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' \
       ':(exclude,glob)**/yarn.lock' ':(exclude,glob)**/go.sum' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/Package.resolved' \
-      ':(exclude,glob)**/*.min.js' ':(exclude,glob)**/*.min.css' ':(exclude,glob)**/*.svg' 2>/dev/null |
-      awk '{ i = index($0, ":"); p = substr($0, 1, i - 1); r = substr($0, i + 1); j = index(r, ":")
-        printf "file\t%s:%s\t%s\n", p, substr(r, 1, j - 1), substr(r, j + 1) }' >>"$T/all" || true
+      ':(exclude,glob)**/*.min.js' ':(exclude,glob)**/*.min.css' ':(exclude,glob)**/*.svg' >"$T/grep" 2>"$T/err" || g=$?
+    { [ "$g" -le 1 ] && [ ! -s "$T/err" ]; } || { echo "$kit_name: $repo: cannot read its files ($(head -1 "$T/err"))" >&2; failed=1; }
+    LC_ALL=C tr '\000' '\t' <"$T/grep" |
+      LC_ALL=C awk '{ i = index($0, "\t"); p = substr($0, 1, i - 1); r = substr($0, i + 1); j = index(r, "\t")
+        printf "file\t%s:%s\t%s\n", p, substr(r, 1, j - 1), substr(r, j + 1) }' >>"$T/all"
   else echo "$kit_name: $repo: cannot clone it ($(head -1 "$T/err"))" >&2; failed=1; fi
 fi
 

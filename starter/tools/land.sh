@@ -1,6 +1,6 @@
 #!/bin/sh
 # land.sh: lands one pull request and keeps the plan in step with it.
-# Usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]...
+# Usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run | --wait-main] [--without-check "<name>=<reason>"]...
 #          [--reruns <n>] [--rerun-wait <seconds>]
 #   Run it in any checkout of the repository (it refuses when origin is another GitHub repository than the product's).
 #   The pull request is given by its number, never by an address.
@@ -47,7 +47,9 @@
 #      products.<name>.require_other_reviewer = yes
 #      accepts only a review by another login. With products.<name>.require_skills_line = yes the text (skills_check in
 #      lib.sh, the check ship.sh runs too) and every ready review need a line "Skills read: <names>".
-#      With products.<name>.ci = none (a product without CI) every change needs a ready review, and that review needs
+#      With products.<name>.ci = none (a product without CI) a pull request that changes code (a path matching
+#      products.<name>.code_paths, grep -E without letter case; default: source and build files) is refused: it brings
+#      CI and removes the setting. Every other change needs a ready review, and that review needs
 #      the local gate it records on exactly this head, a line of its own "Local gate: passed on <full head sha>: <the
 #      commands run>". post-review.sh refuses to post a ready review without the lines this step asks for (review_check
 #      in lib.sh). Another value of ci than none stops the tool.
@@ -89,6 +91,8 @@
 #      rows that link those issues (by any of the issues in their links), are marked done with the pull request
 #      address (mark-row.sh; the list is changed, not committed) when every issue they link is closed, also those of
 #      other repositories; while one is open or its state cannot be read the row is marked part done and names it.
+#      The rows of an issue in another repository of the list are marked too. A closed issue that no row links, with a
+#      record that names no row, is said ("mark its row by hand") and exit 3.
 #      The rows the record names as "part" ("Row: AB12 part" or "Part-of: AB12") are marked part done with the pull
 #      request address and stay open, and so do the rows that link an issue on a "Part-of: #<n>" or "Part of #<n>" line
 #      (for a Part-of: row ship.sh refuses a text that closes one of its issues).
@@ -96,20 +100,27 @@
 #      merge-when-green.sh, in the wait and again right before the merge, with a ship record or without one.
 #   After the merge it prints one line with the open Dependabot alerts of the repository by severity, or "unknown" when
 #   they are off or cannot be read (alerts_line in lib.sh). It only reports: it never holds a merge or changes the exit.
-#   6. The default branch's own CI runs on the merge commit are read. A red main is reported (exit 1).
-#      --no-main-run skips this, for a repository whose CI does not run on the default branch; with ci = none it is
-#      skipped too ("main: no CI"). Without either, a repository with no CI run on the default branch makes land.sh
-#      wait KIT_TRIES reads of KIT_WAIT seconds.
+#   6. The default branch's own CI runs on the merge commit are read, KIT_MAIN_TRIES times (default 4), KIT_WAIT
+#      seconds apart (default 30), so land.sh ends soon after the merge. A red main is reported (exit 1). Runs that are
+#      not finished then are said ("main: still running: ..."): read them before the next
+#      merge; exit 5. A list of runs that cannot be read is read again, and after the last read said (exit 5).
+#      --wait-main waits for them, KIT_TRIES reads (default 120); unfinished then is exit 1. No run at all is
+#      exit 1. A run that is not green only because jobs that are not required got no runner (cancelled, no runner, no
+#      step) is no red main, where required checks are known and each one in that run succeeded: the line names them ("not-required job cancelled (no runner): ..."). --no-main-run skips
+#      this step, for a repository whose CI does not run on the default branch; with ci = none it is skipped too
+#      ("main: no CI").
 # Last line: "LANDED <pr> <merge commit> main: <runs>", "NOT LANDED <pr>: <why>" or "NOT KNOWN <pr>: <why>" (the merge
 # call ran but its result could not be read: check the pull request, then run land.sh again to update the plan).
-# It never uses --admin and never force pushes. Exit: 0 landed and main green, 1 not landed or main red,
-# 2 usage error, 3 landed but an issue or a row could not be updated, 4 not known whether it merged.
+# It never uses --admin and never force pushes. Exit: 0 landed and main green (or not read by choice: --no-main-run,
+# ci = none; or red only for want of a runner), 1 not landed or main red, 2 usage error, 3 landed but an issue or a row
+# could not be updated, 4 not known whether it merged, 5 landed but main is not read to the end (runs still running, or
+# a list of runs that cannot be read).
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>]'
+usage='usage: sh land.sh <pr number> <full head sha> [--dry-run] [--no-main-run | --wait-main] [--without-check "<name>=<reason>"]... [--reruns <n>] [--rerun-wait <seconds>]'
 # After the loop "$@" holds only the --without-check pairs and --reruns and --rerun-wait, which go to merge-when-green.sh
 # as given (it checks them); wol is what the LANDED line says of the checks passed without.
-pr=; sha=; main_run=1; next=; wol=
+pr=; sha=; main_run=1; wait_main=0; next=; wol=
 for a in "$@"; do
   shift
   case $next in
@@ -117,7 +128,7 @@ for a in "$@"; do
     reruns) next=; set -- "$@" --reruns "$a"; continue ;;
     rwait) next=; set -- "$@" --rerun-wait "$a"; continue ;;
   esac
-  case $a in --dry-run) dry=1 ;; --no-main-run) main_run=0 ;; --without-check) next=without ;;
+  case $a in --dry-run) dry=1 ;; --no-main-run) main_run=0 ;; --wait-main) wait_main=1 ;; --without-check) next=without ;;
     --reruns) next=reruns ;; --rerun-wait) next=rwait ;;
     -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$pr" ]; then pr=$a; else sha=$a; fi ;; esac
@@ -175,6 +186,13 @@ nfiles=$(wc -l <"$T/files" | tr -d ' ')
 g=0; grep -E -e "$paths" "$T/files" >"$T/touched" || g=$?
 [ "$g" -lt 2 ] || no "products.$(product).review_paths is not a valid pattern (grep -E): $paths"
 touched=$(head -1 "$T/touched")
+# A product with ci = none is one without code: a pull request that brings code brings its CI and removes the setting.
+if [ "$ci" = none ]; then
+  code=$(pkey code_paths '\.(go|rs|py|js|jsx|ts|tsx|mjs|cjs|sh|bash|swift|kt|java|c|h|cc|cpp|rb|php|cs|sql)$|(^|/)(Makefile|Dockerfile|package\.json|go\.mod|Cargo\.toml)$')
+  cg=0; grep -iE -e "$code" "$T/files" >"$T/code" || cg=$?
+  [ "$cg" -lt 2 ] || no "products.$(product).code_paths is not a valid pattern (grep -E): $code"
+  [ ! -s "$T/code" ] || no "products.$(product).ci is none and the pull request changes code ($(head -1 "$T/code")): the pull request that brings code brings its CI workflow and removes the ci setting (products.$(product).code_paths says what counts as code)"
+fi
 # The wait for green comes first, so that a verdict posted during it is read.
 # Without --dry-run the wait runs again a check that never got a runner (--wait); a dry run runs nothing.
 wmode=--wait; [ "$dry" = 0 ] || wmode=--dry-run
@@ -349,17 +367,21 @@ if [ -z "$rec" ]; then
 fi
 # The issues the text closes now: the record bounds what is closed, the text can only take an issue out.
 body_issues "$T/prbody" "$R" closing >"$T/closes"
-: >"$T/rows"
-if [ -n "$rec_issues$rec_rows$rec_pi" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; : >"$T/rows"; }; fi
+: >"$T/rows"; listread=1
+if [ -n "$rec_issues$rec_rows$rec_pi" ]; then ( rows ) >"$T/rows" || { echo "the list cannot be read: no row is marked"; rc=3; listread=0; : >"$T/rows"; }; fi
 # "Part-of: #<n>" and "Part of #<n>": the rows that link a part issue of the record are part rows; the issue is not closed.
 for i in $rec_pi; do
-  rec_part="$rec_part $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), p, " "); for (k = 1; k <= n; k++) if (p[k] == tolower(i)) { print $1; break } }' "$T/rows" | tr '\n' ' ')"
+  rec_part="$rec_part $(awk -F'\t' -v i="$i" '{ n = split(tolower($8), p, " "); for (k = 1; k <= n; k++) if (p[k] == tolower(i)) { print $1; break } }' "$T/rows" | tr '\n' ' ')"
 done
 # closed: the issue $i is closed, the read back of a close that failed (write_sure in lib.sh).
 # shellcheck disable=SC2329  # write_sure calls it
 closed() { [ "$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null)" = CLOSED ]; }
 for i in $rec_issues; do
-  if [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ]; then echo "issue $i: in another repository, not closed"; rc=3; continue; fi
+  # the rows that link the issue, among all the issues of their links (rows.awk prints them in its last field), also
+  # for an issue of another repository that shares the list: the state of each link decides done or part done.
+  # $8: the links that may mark a row (rows.awk).
+  found=$(awk -F'\t' -v i="$i" '{ n = split(tolower($8), l, " "); for (k = 1; k <= n; k++) if (l[k] == tolower(i)) { print $1; break } }' "$T/rows")
+  if [ "$(printf '%s' "${i%#*}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$R" | tr '[:upper:]' '[:lower:]')" ]; then echo "issue $i: in another repository, not closed"; rc=3; ! grep -qxiF -e "$i" "$T/closes" || ids="$ids $found"; continue; fi
   grep -qixF -e "$i" "$T/closes" || { echo "issue $i: the text no longer closes it, not closed"; continue; }
   st=$(kit_gh issue view "${i#*#}" -R "$R" --json state -q .state 2>/dev/null || echo UNKNOWN)
   case $st in
@@ -368,17 +390,17 @@ for i in $rec_issues; do
       else echo "issue $i: NOT closed (three tries, each read back): close it by hand: gh issue close ${i#*#} -R $R -c \"Closed by $url ($short).\""; rc=3; fi ;;
     *) echo "issue $i: cannot be read"; rc=3 ;;
   esac
-  # the rows that link the issue, among all the issues of their links (rows.awk prints them in its last field)
-  ids="$ids $(awk -F'\t' -v i="$i" '{ n = split(tolower($7), l, " "); for (k = 1; k <= n; k++) if (l[k] == tolower(i)) { print $1; break } }' "$T/rows")"
+  if [ "$listread" = 1 ] && [ -z "$found$rec_rows$rec_part" ]; then echo "issue $i: no row of the list links it: mark its row by hand"; rc=3; fi
+  ids="$ids $found"
 done
 # a row the record names as part stays part, even when a closed issue links it; a row is done only when every issue
 # it links is closed, in this repository or another one
 marked=0
 for id in $(printf '%s\n' "$ids" | tr ' ' '\n' | sed '/^$/d' | sort -u | grep -vxF "$(printf '%s\n' "$rec_part" | tr ' ' '\n' | sed '/^$/d')" || true); do
   marked=1; open=; unknown=
-  links=$(awk -F'\t' -v id="$id" '$1 == id { print $7; exit }' "$T/rows")
+  links=$(awk -F'\t' -v id="$id" '$1 == id { print ($8 != "" ? $8 : $7); exit }' "$T/rows")
   for l in $links; do
-    case $(kit_gh issue view "${l#*#}" -R "${l%#*}" --json state -q .state 2>/dev/null || true) in
+    case $(gh_read issue view "${l#*#}" -R "${l%#*}" --json state -q .state 2>/dev/null || true) in
       CLOSED) ;;
       OPEN) open="$open${open:+, }$l" ;;
       *) unknown="$unknown${unknown:+, }$l"; rc=3 ;;
@@ -411,18 +433,60 @@ alerts_line "$T/alerts"
 # 6. The default branch's own runs.
 if [ "$main_run" = 0 ]; then echo "LANDED $pr $m main: not read$wol"; exit $rc; fi
 if [ "$ci" = none ]; then echo "LANDED $pr $m main: no CI (products.$(product).ci is none)$wol"; exit $rc; fi
-tries=0
+# A short wait by default, so that land.sh ends soon after the merge; --wait-main waits for the runs to finish.
+most=${KIT_MAIN_TRIES:-4}; [ "$wait_main" = 0 ] || most=${KIT_TRIES:-120}
+bad=':(failure|cancelled|timed_out|startup_failure|action_required)( |$)'
+# no_runner: every run of main that is not green holds only jobs that no runner took (unacquired_run), none of them a
+# required check: prints those jobs. A required job of such a run that did not succeed (skipped, as it needs one of them)
+# is no pass: prints it and returns 2. Else, and where no required check is known, returns 1.
+no_runner() {
+  _req=$(required_checks "$b" >/dev/null 2>&1; printf '%s\n' "$reqs") || return 1
+  [ -n "$_req" ] || return 1
+  _nr=; _ns=
+  for _id in $(printf '%s\n' "$all" | awk -F: '$3 ~ /^(failure|cancelled|timed_out|startup_failure|action_required)$/ { print ($4 == "" ? "none" : $4) }'); do
+    _n=$(unacquired_run "$_id" "$m") || return 1
+    _nr="$_nr${_nr:+, }$_n"
+  done
+  [ -n "$_nr" ] || return 1
+  while IFS= read -r _r; do
+    [ -n "$_r" ] || continue
+    case $_nr in *"\"$_r\""*) return 1 ;; esac
+    # The jobs of those runs, as unacquired_run read them: id, name, head, status, conclusion.
+    ! cat "$T"/runjobs.* | awk -F'\t' -v r="$_r" '$2 == r && $5 != "success" { f = 1 } END { exit !f }' || _ns="$_ns${_ns:+, }\"$_r\""
+  done <<EOF
+$_req
+EOF
+  [ -z "$_ns" ] || { printf 'required job did not run: %s\n' "$_ns"; return 2; }
+  printf '%s\n' "$_nr"
+}
+tries=0; late=
 while :; do
-  runs=$(kit_gh run list -R "$R" --branch "$b" --commit "$m" --json name,status,conclusion \
-    -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion)"' | tr '\n' ' ')
+  # A read that fails is made again like a run not there yet: the merge is done, so nothing here may end the tool.
+  listed=1
+  all=$(kit_gh run list -R "$R" --branch "$b" --commit "$m" --json name,status,conclusion,databaseId \
+    -q '.[] | "\(.name | gsub("[ :]"; "-")):\(.status):\(.conclusion):\(.databaseId)"') || { all=; listed=0; }
+  runs=$(printf '%s\n' "$all" | awk -F: 'NF { printf "%s:%s:%s ", $1, $2, $3 }')
   if [ -n "$runs" ] && ! printf '%s\n' "$runs" | grep -qE ':(queued|in_progress|pending|waiting|requested):'; then break; fi
   tries=$((tries + 1))
-  [ "$tries" -lt "${KIT_TRIES:-120}" ] || { echo "LANDED $pr $m main: NO FINISHED RUN after $tries reads: ${runs:-none}$wol"; exit 1; }
+  if [ "$tries" -ge "$most" ]; then
+    [ "$listed" = 1 ] || { echo "LANDED $pr $m main: merged; the runs of the default branch could not be read after $tries reads: read them before the next merge (gh run list -R $R --commit $m)$wol"; exit 5; }
+    { [ "$wait_main" = 0 ] && [ -n "$runs" ]; } || { echo "LANDED $pr $m main: NO FINISHED RUN after $tries reads: ${runs:-none}$wol"; exit 1; }
+    late=1; break
+  fi
   sleep "${KIT_WAIT:-30}"
 done
 res=$(printf '%s\n' "$runs" | tr ' ' '\n' | awk -F: 'NF { print $1 ":" $3 }' | tr '\n' ' ')
-if printf '%s\n' "$runs" | grep -qE ':(failure|cancelled|timed_out|startup_failure|action_required)( |$)'; then
-  echo "LANDED $pr $m main: RED: $res: fix main before the next merge$wol"; exit 1
+still=
+[ -z "$late" ] || still="still running: $runs: not read to the end; read it before the next merge (gh run list -R $R --commit $m), or land with --wait-main"
+if printf '%s\n' "$runs" | grep -qE "$bad"; then
+  nr=0; skipped=$(no_runner) || nr=$?
+  if [ "$nr" = 0 ]; then
+    echo "LANDED $pr $m main: $res: not-required job cancelled (no runner): $skipped${still:+; $still}$wol"
+    [ -z "$still" ] || exit 5
+    exit $rc
+  fi
+  echo "LANDED $pr $m main: RED: $res: ${skipped:+$skipped: }fix main before the next merge$wol"; exit 1
 fi
+if [ -n "$still" ]; then echo "LANDED $pr $m main: $still$wol"; exit 5; fi
 echo "LANDED $pr $m main: $res$wol"
 exit $rc

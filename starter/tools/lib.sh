@@ -4,7 +4,8 @@
 # Settings for tests and for one run: KIT_ORG (the organization file), KIT_PRODUCT (the product key),
 # KIT_GH (the command that stands in for gh), KIT_VISIBILITY (public or private), KIT_DATE (YYYY-MM-DD),
 # KIT_WAIT (seconds between two reads of a check, or of a release a workflow writes, default 30), KIT_TRIES (reads
-# before giving up, default 120), KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
+# before giving up, default 120), KIT_MAIN_TRIES (reads of the runs of main after a merge of land.sh, default 4),
+# KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
 # read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
 # KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
 # shellcheck shell=sh
@@ -660,8 +661,9 @@ columns() {
 
 # id_holds <list>: the folder of the IDs next-id.sh has reserved for that list, beside it.
 id_holds() { printf '%s/.%s.ids\n' "$(dirname "$1")" "$(basename "$1")"; }
-# rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap (tab separated).
-rows() { _lf=${1:-$(list_file)}; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
+# rows: one line per row of the list: ID, state, issue cell, status cell, line number, gap, issue links, marking links
+# (tab separated; rows.awk).
+rows() { _lf=${1:-$(list_file)} || exit 1; [ -n "$_lf" ] || exit 1; _cols=$(columns) || exit 1; awk -v icol="${_cols% *}" -v scol="${_cols#* }" -f "$kit_dir/rows.awk" "$_lf"; }
 
 # link_awk: the awk functions that read an issue link anywhere in a text, shared by body_issues, part_and_closed and
 # sync-check.sh, so all of them read the same. unmark drops the marks of Markdown (bold, italic, code, strike, brackets)

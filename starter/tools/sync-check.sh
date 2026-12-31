@@ -7,6 +7,7 @@
 #   duplicate-id            one ID on two rows
 #   bare-issue-address      an issue address right after an "Issue: <address>" of a row's text, with only blanks,
 #                           commas or semicolons between, and no "Issue:" word of its own: the row does not link it
+#   folded-row-missing      a row "Folded into <ID>" whose named row is not in the list, or is not open or deferred
 #   done-row-open-issue     the row is done or dropped, an issue it links is still open (one line for each; a row may
 #                           link several issues, see docs/planned-work.md)
 #   open-row-closed-issue   the row is open, every issue it links is closed
@@ -305,7 +306,8 @@ awk -F'\t' -v MAIN="$R" -v sinces="$(tr '\n' ' ' <"$T/sinces")" -v needpr="$need
         if (s == "CLOSED") nclosed++
         names = names (q > 1 ? ", " : "") li[q]
       }
-      if (st[id] != "done" && st[id] != "dropped" && cnt > 0 && nclosed == cnt) print "open-row-closed-issue\t" id "\t" names (cnt > 1 ? " are closed" : " is closed") >> OUT
+      if (st[id] == "folded-lost") print "folded-row-missing\t" id "\tits status says Folded into a row that is not in the list, or is not open" >> OUT
+      if (st[id] != "done" && st[id] != "dropped" && st[id] != "folded" && cnt > 0 && nclosed == cnt) print "open-row-closed-issue\t" id "\t" names (cnt > 1 ? " are closed" : " is closed") >> OUT
       if (needpr == "yes" && st[id] == "done" && stat[id] !~ /\/pull\/[0-9]/ && tolower(stat[id]) !~ /no pull request/) print "done-row-without-pr\t" id "\tthe row names no pull request" >> OUT
     }
     for (k in ist) {
@@ -317,7 +319,7 @@ awk -F'\t' -v MAIN="$R" -v sinces="$(tr '\n' ' ' <"$T/sinces")" -v needpr="$need
   }' "$T/rows" "$T/issues" "$T/merged"
 
 total=0; line="SUMMARY $R:"
-for g in duplicate-id bare-issue-address done-row-open-issue open-row-closed-issue issue-without-row open-row-merged-pr merged-pr-without-row done-row-without-pr tag-without-release release-without-rollback stale-pr release-not-known; do
+for g in duplicate-id bare-issue-address folded-row-missing done-row-open-issue open-row-closed-issue issue-without-row open-row-merged-pr merged-pr-without-row done-row-without-pr tag-without-release release-without-rollback stale-pr release-not-known; do
   c=$(awk -F'\t' -v g="$g" '$1 == g' "$T/out" | wc -l | tr -d ' ')
   total=$((total + c)); [ "$c" = 0 ] || line="$line $g=$c"
   [ "$summary" = 1 ] || awk -F'\t' -v g="$g" '$1 == g { print g " " $2 ": " $3 }' "$T/out" | sort

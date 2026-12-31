@@ -123,7 +123,14 @@ You run the tools by path, from inside your product repository. The kit is never
    Add `--dry-run` to any step that changes something to see what it would do. With the example's `public_ids no`, the branch and the worktree are named without the row ID (`feat/my-change`, `wt-my-change`), because branch names are public. The title and text of the pull request and its reviews are public too, so `ship.sh` then refuses a row ID anywhere in the title, the text or a commit message of the branch, a `Row:` line included, and `post-review.sh` one anywhere in the review; each refusal names the line, not the ID. An ID of any product in the organization file counts, not only this one's. An ID there is a whole word: a prefix of one to three letters (of any `products.<key>.prefix` or of an ID in the list), digits, and at most one lowercase letter (`ABC1` and `CAB1` are other words). The words of `id_words` in `lib.sh`, such as `MD5`, `P1`, `K8s` or a paper size such as `A4`, pass unless the list holds that ID. The check stops when the list cannot be read, or when neither the prefix nor the list names a prefix. Write `Row: none, the public issue names the work` and `Closes #<n>`, name the work in words, and `land.sh` marks the row that links that issue. Things to know:
    - `land.sh` needs at least one CI check on the pull request, and by default it then reads the CI runs of your
      default branch. If CI does not run on the default branch, use `land.sh <PR> <sha> --no-main-run`; without it,
-     `land.sh` waits up to 60 minutes (`KIT_TRIES` reads of `KIT_WAIT` seconds) and exits 1.
+     `land.sh` finds no run after `KIT_MAIN_TRIES` reads (default 4) of `KIT_WAIT` seconds and exits 1. Runs that are
+     still running after those reads are named ("main: still running"), and a list of runs that cannot be read is said:
+     both exit 5, so read the default branch before the next merge (`land-stack.sh` stops there), or use `--wait-main`, which waits up to `KIT_TRIES` reads and exits 1 when they do not finish. Where
+     required checks are known, a job that is not required and got no runner is named and does not make the default
+     branch red; a required job skipped because it needs that job does. Rows are marked by the issues the pull request
+     closes, which `ship.sh` allows in its own repository only: in a list that several repositories share, each
+     repository's pull request marks the rows that link its issues, and a row that also links an issue of another
+     repository stays part done until that one is closed.
    - Every check on the head decides a merge, required or not: a check that failed, was cancelled, timed out, needs
      action, failed to start or ended in an error holds it, and one that still runs is waited for. The required
      checks must also be there and pass: those GitHub names for the default branch, in its rules (rulesets) and in
@@ -736,7 +743,13 @@ Do not merge the old pull request by hand to get past `land.sh`: the plan would 
 ## No CI: the local gate
 
 A repository without CI has no check that can be green, so `land.sh` refuses it with "no checks". Set
-`products.<name>.ci` to `none` in your organization file, and the gate moves into the review:
+`products.<name>.ci` to `none` in your organization file, and the gate moves into the review. The setting is for a
+repository without code: a pull request that changes a source or build file is refused, so the pull request that brings
+the first code brings its CI workflow and removes the setting. `products.<name>.code_paths` (a `grep -E` pattern,
+letter case ignored) says what counts as code.
+
+A repository with code and no CI on purpose, landing on its local gate, sets `products.<name>.code_paths` to `^$`,
+which matches no file, so nothing is refused. Add the row before you update the kit, or every code change is refused.
 
 - Every change needs a `Verdict: ready` review on its head, whatever `require_review` says.
 - That review holds a line of its own, in this form, naming the commands run on exactly that head:
@@ -816,7 +829,7 @@ counts the runs in a log before it tags, when the product asks for a soak with t
 | `products.<name>.soak_kinds` | the kinds of run, separated by spaces or commas, such as `blue red` |
 | `products.<name>.soak_evidence` | the evidence log, a path relative to `org.notes_dir` (as `list`) |
 
-The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
+The file holds this table only: every table row in it is read as a run. The log lives in the notes, not in the repository: a run on the commit to tag cannot be written into that commit, and
 the notes of a public product stay private. It is a Markdown table with these columns, in this order:
 
 ```markdown
@@ -830,10 +843,10 @@ the notes of a public product stay private. It is a Markdown table with these co
 - Kind: one of `soak_kinds`, in any letter case.
 - Commit: the commit the run tested, full or short (7 characters or more), in backticks or not.
 - Run: the run's id or address. It is not read; it is there so a person can check the row.
-- Verdict: `pass` or anything else; only `pass` counts.
+- Verdict: `pass` or anything else; only `pass` counts, in any letter case.
 
 A row counts when its verdict is `pass`, its commit is the one to tag, and its date lies in the window: the
-`soak_days` days that end today (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
+`soak_days` days that end today, the local date of the machine that tags (`KIT_DATE` sets today in tests). A date in the future, before the window or not a real
 date does not count, and two runs of one kind on one date are one day. Rows that are not of this form (the header, the
 line under it) are skipped. When any kind has fewer days, `release.sh` names each such kind and the dates it counted,
 and makes no tag:
