@@ -65,6 +65,7 @@ cat >"$T/notes/app.md" <<'EOF'
 | AB01 | A finding | P0 | S | not assigned | none | private | Open (2026-12-01) |
 | AB02 | Another finding, issue: private | P1 | S | not assigned | none | none | Deferred (2026-12-01) |
 | AB03 | A fixed finding | P1 | S | not assigned | none | private | Done (2026-12-02) |
+| XY05 | Work folded into a missing row | P1 | S | not assigned | none | private | Folded into XY03 |
 | AB04 | A feature | P2 | S | not assigned | none | demo/app#3 | Open (2026-12-01) |
 EOF
 cat >"$T/notes/web.md" <<'EOF'
@@ -141,7 +142,7 @@ present "count: a sibling repository counts under the key that holds the list" "
 present "count: the product total adds its repositories" "| app | total | 3 | 3 | 1 | 4 | 3 |"
 present "count: a product of one repository has no total line" "| web | demo/web | 0 | 0 | 0 | 0 | 0 |"
 absent "count: no total for a single repository" "| web | total"
-present "count: open and deferred private rows are counted, done ones are not" "app: 2 open rows with issue: private; the list has no kind cell"
+present "count: open and deferred private rows are counted, done ones are not" "app: 3 open rows with issue: private; the list has no kind cell"
 present "count: a list with no private row says 0" "web: 0 open rows with issue: private"
 present "count: the private rows are named as unseen" "Cannot see: the bugs among the rows with issue: private; pull requests"
 t "count: --repo reads no list" 0 "| - | demo/app | 2 |" bc --repo demo/app

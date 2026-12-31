@@ -181,6 +181,9 @@ fresh; { printf '# T\n\n## Now\n\n- Updated: 2026-03-10\n- State: s\n'
 t "a link and pipes in a field" 0 "current Now section" now "$W"
 grep -F '| [alpha](../notes/personal/alpha/index.md) | see the plan and a/b, then a/b/c | 2026-03-10 |' "$W/work/now.md" >/dev/null && ok=$((ok + 1)) || { fail "links lose their target and pipes become slashes"; page | sed 's/^/    /'; }
 grep -F '| [alpha](../notes/personal/alpha/index.md) | Pick the word / or not |' "$W/work/now.md" >/dev/null && ok=$((ok + 1)) || fail "the waits row is whole"
+fresh; swap "$W/notes/personal/alpha/index.md" "- Updated: 2026-03-10" "- Updated: 2026-03-10, see [the note](../handover/x.md)"; commit 2026-03-10 x
+rewrite
+grep -F '| [alpha](../notes/personal/alpha/index.md) | do the thing | 2026-03-10, see the note |' "$W/work/now.md" >/dev/null && ok=$((ok + 1)) || { fail "a link after the date loses its target"; page | sed 's/^/    /'; }
 page | awk -F'|' '/^\| \[/ { if (NF != 5 && NF != 4) bad = 1 } END { exit bad }' && ok=$((ok + 1)) || fail "every row has its own cells"
 fresh; { printf '# T\n\n## Now\n\n- Updated: 2026-03-10\n- State: s\n- Next: first line\n  wrapped line\n- second continuation\n\n  after a blank\n- Waits for the owner: nothing\n'
   printf '\n## About\n'; } >"$W/notes/personal/alpha/index.md"; commit 2026-03-10 x

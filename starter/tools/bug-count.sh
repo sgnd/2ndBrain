@@ -144,7 +144,7 @@ private=0
 printf '%s\n' "$targets" | awk -F'\t' '$1 != "-" && !s[$1]++ { print $1 "\t" $3 }' >"$T/lists"
 while IFS=$tab read -r h lf; do
   if ! out=$(as_product "$h" rows ${lf:+"$lf"} 2>"$T/err"); then note "the list of $h could not be read ($(head -1 "$T/err"))"; continue; fi
-  c=$(printf '%s\n' "$out" | awk -F'\t' '$2 == "open" || $2 == "deferred" {
+  c=$(printf '%s\n' "$out" | awk -F'\t' '$2 == "open" || $2 == "deferred" || $2 == "folded-lost" {
         i = tolower($3); s = tolower($4); g = tolower($6)
         if (i ~ /^ *private *$/ || s ~ /issue: *private/ || g ~ /issue: *private/) c++ }
       END { print c + 0 }')

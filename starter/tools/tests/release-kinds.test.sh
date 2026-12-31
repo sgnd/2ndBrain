@@ -1,7 +1,7 @@
 #!/bin/sh
 # release-kinds.test.sh: the kind gate of release.sh, alone. With products.<name>.kind_evidence set, release.sh tags
 # only a commit that the evidence file covers: each test kind 1 to 8 (and 9 with kind9 yes) on the full commit, with
-# its evidence or an allowed exception. Runs against a local fixture (a bare git repository as the remote, gh-stub.sh
+# its evidence or an allowed exception; and the recovery command of an entry that fails. Runs against a local fixture (a bare git repository as the remote, gh-stub.sh
 # in place of gh); nothing is published.
 # Usage: sh starter/tools/tests/release-kinds.test.sh   Needs: git, awk, sed, jq. Ends with "release-kinds: N cases
 # as expected, M not". Exit 0 when every case went as expected.
@@ -156,6 +156,14 @@ printf '| `products.app.kind9` | no |\n| `products.app.kind_evidence` | docs/kin
 mkdir -p docs; all 8 | awk -F'|' 'BEGIN { print "| Kind | Commit | Evidence | Exception |\n|---|---|---|---|" } { printf "| %s | %s | %s | |\n", $1, $2, $3 }' >docs/kinds.md
 t "release: a path in the repository is read there" 0 "kinds: 1 to 8 covered on $S in " rel
 present "release: the file named is the one in the repository" "/kinds/app/docs/kinds.md"
+
+# A release entry that fails: the command that finishes it by hand names a checksum file that is still there.
+printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
+echo binary >"$T/app-linux"; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
+t "release: an entry that fails every time names the command" 1 "the release entry failed" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" "$T/app-linux"
+sums=$(printf '%s\n' "$OUT" | sed -n 's/.* \([^ ]*checksums\.txt\), then .*/\1/p')
+t "release: the checksum file the command names is still there" 0 "app-linux" cat "${sums:-$T/none}"
+[ -z "$sums" ] || { rm -f "${sums:?}"; rmdir "${sums%/*}"; }
 
 echo "release-kinds: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

@@ -1,9 +1,11 @@
 #!/bin/sh
 # batch.test.sh: batches and stacks. One pull request that closes two issues marks both rows; a stack of two pull
 # requests lands in order, with the new default branch merged into the upper one in between, and stops while the new
-# head has no ready verdict; plan-batch.sh groups rows by the files they name and keeps a security row alone. Each case
+# head has no ready verdict; plan-batch.sh groups rows by the files they name and keeps a security row alone;
+# start-branch.sh names its worktree and stops at a key it cannot read. Each case
 # runs against a local fixture (a bare git repository as the remote, gh-stub.sh in place of gh).
 # Usage: sh starter/tools/tests/batch.test.sh [<tools folder>]
+# shellcheck disable=SC2016  # single quotes keep $1 for the inner shell
 # Needs: git, awk, sed, jq. Ends with "batch: N cases as expected, M not". Exit 0 when every case went as expected.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
@@ -104,6 +106,12 @@ t "stack: with the reader's verdict on the new head the rest lands" 0 "STACK LAN
 present "stack: the upper row is done as it lands" "row XY02: done"
 present "stack: its issue is closed" "issue demo/app#2: closed by land"
 
+# ---------------------------------------------------------------- a stack and a default branch that still runs
+fx stackrun
+mkpr feat/one origin/main "feat: one" "$(printf 'Row: XY01\n\nCloses #1\n')"
+mark "$H"; ready "$PR"; echo "CI:in_progress:" >"$STUB_DIR/main-run"
+t "stack: a default branch not read to the end stops the run, and says it landed" 1 "STACK STOPPED at $PR: it landed, but the default branch is not read to the end" sh "$tools/land-stack.sh" "$PR"
+
 # ---------------------------------------------------------------- plan-batch.sh
 fx plan
 cat >"$F/notes/gaps.md" <<'EOF'
@@ -128,6 +136,42 @@ present "plan-batch: a row that shares nothing is single" "single: XY04"
 absent "plan-batch: a done row is not planned" "XY05"
 t "plan-batch: no product is a usage error" 2 "usage:" sh "$tools/plan-batch.sh"
 t "plan-batch: it changed nothing" 0 "Open (2026-12-01) |" grep "XY02" "$F/notes/gaps.md"
+
+# ---------------------------------------------------------------- start-branch.sh
+fx branch
+t "start-branch: one checkout in the folder, the plain worktree name" 0 "branch/wt-XY01-one," sh "$tools/start-branch.sh" XY01 fix one
+git init -q "$F/cloud"
+t "start-branch: a folder of several checkouts puts the repository first" 0 "branch/wt-app-XY01-two," sh "$tools/start-branch.sh" XY01 fix two
+# A key that cannot be read stops the tool with one line, before anything waits for input.
+t "start-branch: a key that cannot be read stops it" 1 "the key products.gone.list is missing" env KIT_PRODUCT=gone sh "$tools/start-branch.sh" XY01 fix three </dev/null
+t "start-branch: and says it in one line" 0 "1" sh -c 'printf "%s\n" "$1" | grep -c .' sh "$OUT"
+printf '| `products.app_x.repo` |  |\n' >>"$KIT_ORG"
+t "start-branch: an underscore form with an empty repo cell is no slip" 1 "the key products.app-x.list is missing" env KIT_PRODUCT=app-x sh "$tools/start-branch.sh" XY01 fix four </dev/null
+
+# ---------------------------------------------------------------- the issue links of a row
+fx links
+cat >"$F/notes/gaps.md" <<'EOF'
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| XY01 | One. Issue: https://github.com/demo/app/issues/1 | P1 | S | x | none | none | Open. Issue: https://github.com/demo/web/issues/7 Issue: https://github.com/demo/app/issues/1 |
+EOF
+t "rows: the links of the gap text and of the status cell together, each once" 0 "demo/app#1 demo/web#7" awk -f "$tools/rows.awk" "$F/notes/gaps.md"
+absent "rows: a link named twice is listed once" "demo/web#7 demo/app#1"
+
+# A row whose work lives on in another row.
+cat >"$F/notes/gaps.md" <<'EOF'
+| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |
+|---|---|---|---|---|---|---|---|
+| XY01 | One. | P1 | S | x | none | demo/app#1 | Folded into XY02 (2026-12-07) |
+| XY02 | Two. | P1 | S | x | none | demo/app#2 | Open (2026-12-01) |
+| XY03 | Three. | P1 | S | x | none | demo/app#3 | Folded into XY09 |
+EOF
+t "rows: a row folded into an open row is folded" 0 "XY01	folded	" awk -f "$tools/rows.awk" "$F/notes/gaps.md"
+present "rows: a row folded into a row that is not there is folded-lost" "XY03	folded-lost	"
+for i in 1 2 3; do "$KIT_GH" issue create -R demo/app -t "i$i" >/dev/null; done
+"$KIT_GH" issue close 1 -R demo/app >/dev/null
+t "sync-check: a folded row whose named row is not there is reported" 1 "folded-row-missing XY03" sh "$tools/sync-check.sh"
+absent "sync-check: a folded row needs no open issue of its own" "open-row-closed-issue XY01"
 
 echo "batch: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

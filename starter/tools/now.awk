@@ -45,7 +45,8 @@ END {
   else if (today != "" && (day "") > (nextday(today) "")) print "X\tFUTURE DAY: " folder "/index.md says " day ", today is " today
   else if (changed != "" && (changed "") > (day "")) print "X\tSTALE: " folder "/index.md says " day ", its notes changed on " changed
   for (i = 1; i <= 3; i++) if (f[need[i]] == "") print "X\tNO '" need[i] "' in the Now section: " folder "/index.md"
-  shownday = day; gsub(/\|/, "/", shownday)
+  # The day cell as the others: text after the date may hold links, whose targets would break on this page.
+  shownday = day == "" ? "" : cell(day, 220)
   print "R\t| " target " | " cell(f["Next"], 220) " | " shownday " |"
   w = f["Waits for the owner"]
   if (w != "" && tolower(w) !~ /^nothing([.]|$| *[(])/) print "W\t| " target " | " cell(w, 400) " |"

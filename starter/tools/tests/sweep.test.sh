@@ -40,16 +40,18 @@ printf '| ID | Status |\n|---|---|\n| XY1 | open |\n' >"$F/notes/gaps.md"
 cat >"$F/gh" <<'EOF'
 #!/bin/sh
 [ "$1" = api ] || exit 9
+case " $* " in *" --paginate "*) ;; *) echo "gh: the read asked for one page only" >&2; exit 9 ;; esac
 p=${2%%\?*}; q=
 while [ $# -gt 0 ]; do [ "$1" = -q ] && q=$2; shift; done
 case $p in
-  repos/*/*/pulls|repos/*/*/issues|repos/*/*/releases|repos/*/*/branches|repos/*/*/git/matching-refs/archive|repos/*/*/issues/comments) ;;
+  repos/*/*/pulls/comments|repos/*/*/pulls/*/reviews|repos/*/*/pulls|repos/*/*/issues|repos/*/*/releases|repos/*/*/branches|repos/*/*/git/matching-refs/archive|repos/*/*/issues/comments) ;;
   repos/*/*) p=$p/repo ;;
   *) exit 9 ;;
 esac
 r=${p#repos/}; o=${r%%/*}; r=${r#*/}; n=${r%%/*}; k=${r#*/}; k=$(printf '%s' "$k" | tr / -)
 f=$(dirname "$0")/api/$o/$n/$k.json
 [ -f "$f.fail" ] && { echo "gh: HTTP 502" >&2; exit 1; }
+case $k in pulls-*|issues-comments) [ -f "$f" ] || { echo '[]' | jq -r "$q"; exit 0; } ;; esac
 [ -f "$f" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
 jq -r "$q" "$f"
 EOF
@@ -141,6 +143,35 @@ printf '| `private.allow_path.2` | `demo/site:content/home.md [a-z]+` |\n' >>"$K
 t "sweep: a name pattern that names more than one thing stops the sweep" 1 "matches more than one name" sh "$S" demo/site --no-files
 printf '| `private.allow_path.3` | `content/home.md` |\n' >"$F/bad-row.md"
 t "sweep: a bad row stops the sweep, with the same words as check-private" 1 "private.allow_path.3 is not" env KIT_ORG="$F/bad-row.md" PRIVATE_WORDS_TEXT=x sh "$S" demo/site --no-files
+
+# Comments and review texts are public text too; a ship record is not listed. A path may hold a colon.
+grep -v 'allow_path.2' "$KIT_ORG" >"$F/org" && cat "$F/org" >"$KIT_ORG"
+printf '%s\n' '[{"issue_url": "https://api.github.com/repos/demo/site/issues/3", "body": "ask Contoso\nkit-ship: head=abc rows=XY1"}]' >"$Sx/issues-comments.json"
+echo '[{"pull_request_url": "https://api.github.com/repos/demo/site/pulls/2", "body": "see QZ8"}]' >"$Sx/pulls-comments.json"
+echo '[{"body": "Initech does this."}]' >"$Sx/pulls-2-reviews.json"
+printf 'See Initech.\n' >"$W/content/a:b.md"; git -C "$W" add -A; git -C "$W" -c user.name=Jane -c user.email=jane@example.com commit -q -m docs
+git -C "$W" push -q "$F/git/demo/site.git" HEAD 2>/dev/null
+# shellcheck disable=SC2086
+t "sweep: a comment is read" 1 "demo/site	comment	#3	private word private.client.1	Contoso" env $G sh "$S" demo/site
+for want in "review-comment	#2	row ID	QZ8" "review	#2	private word private.competitor.2	Initech" "file	content/a:b.md:1	private word private.competitor.2	Initech"; do
+  case $OUT in *"$want"*) ok=$((ok + 1)) ;; *) fail "sweep: the line \"$want\" is listed"; printf '%s\n' "$OUT" | sed 's/^/    /' ;; esac
+done
+case $OUT in *"comment	#3	row ID"*) fail "sweep: a ship record is not listed" ;; *) ok=$((ok + 1)) ;; esac
+: >"$Sx/git-matching-refs-archive.json.fail"
+# shellcheck disable=SC2086
+t "sweep: archive refs that cannot be read exit 3" 3 "cannot read archive-ref" env $G sh "$S" demo/site --no-files
+rm -f "${Sx:?}/git-matching-refs-archive.json.fail"
+# git stand-in: it says whether a clone may ask for a password, and fails the read of the files.
+mkdir -p "$F/bin"; real=$(command -v git)
+cat >"$F/bin/git" <<EOF
+#!/bin/sh
+case " \$* " in *" clone "*) echo "prompt=\${GIT_TERMINAL_PROMPT:-unset}" >"$F/prompt" ;; *" grep "*) echo "fatal: bad object" >&2; exit 128 ;; esac
+exec "$real" "\$@"
+EOF
+chmod +x "$F/bin/git"
+# shellcheck disable=SC2086
+t "sweep: files that cannot be read exit 3" 3 "cannot read its files (fatal: bad object)" env $G PATH="$F/bin:$PATH" sh "$S" demo/site
+t "sweep: the clone never asks for a password" 0 "prompt=0" cat "$F/prompt"
 
 echo "sweep: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]
