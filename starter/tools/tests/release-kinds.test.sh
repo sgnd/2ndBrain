@@ -217,6 +217,17 @@ pin "NEWEST=v0.1.01 # not v10.1.0"
 t "release: a longer version is another one" 0 "would tag v0.1.0" rel
 absent "release: and is no warning" "names v0.1.0 already"
 
+# How to get a missing workflow: the command only for one that can be started by hand, and a word on a file name.
+mkdir -p .github/workflows
+printf 'name: "Apple-tests"\non:\n  push:\n  workflow_dispatch:\n' >.github/workflows/apple.yml
+printf 'name: Audit\non: [push]\n# no workflow_dispatch\n' >.github/workflows/audit.yml
+git add .github; pin "NEWEST=v0.0.2"
+printf '| `products.app.release_workflows` | CI, Apple-tests, Audit, audit.yml |\n' >>"$KIT_ORG"
+t "release: a workflow with workflow_dispatch gets its command" 1 "start it: gh workflow run Apple-tests -R demo/app --ref main" rel
+absent "release: one without gets none" "gh workflow run Audit"
+present "release: a file name is said to be one" "\"audit.yml\" (no run; a file name: write the name GitHub shows)"
+printf '| `products.app.release_workflows` |  |\n' >>"$KIT_ORG"
+
 # Every open Dependabot alert is decided before a tag.
 al() { printf '{"number": %s, "dependency": {"package": {"name": "lib-%s"}, "manifest_path": "go.sum", "scope": "%s"}, "security_advisory": {"severity": "%s"}, "created_at": "2026-12-01T00:00:00Z"}' "$1" "$1" "$2" "$3"; }
 printf '[%s,%s]\n' "$(al 58 development high)" "$(al 59 runtime low)" >"$STUB_DIR/alerts"

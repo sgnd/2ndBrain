@@ -958,7 +958,8 @@ it when the product sets these keys of the organization file; without them nothi
   the command the tags and the default branch on origin are read again, and a change there refuses the tag.
 - Each step needs a line `<step>: <result>` in the notes file (a list item or a check box is fine). A step you leave out
   says so there: `Screen reader walk: not run, no device`. The notes are published with the release.
-- Each workflow needs a completed, successful run on the commit to tag, whatever started it. Without this key a red or
+- Each workflow needs a completed, successful run on the commit to tag, whatever started it. Write its name, not its file
+  (`CI`, not `ci.yml`). The refusal gives the command that starts it when it has `workflow_dispatch`. Without this key a red or
   unfinished run refuses the tag, but a workflow that never ran is not noticed.
 - To tag although the command failed or a workflow has no such run, give the reason: `--without-gate "<reason>"`. The published notes then say
   `Not run: "release gate" (<reason>)`, and the RELEASED line names it.

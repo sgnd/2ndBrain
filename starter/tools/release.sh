@@ -615,6 +615,13 @@ steps_gate() {
   say "release steps: each has a result in the notes ($_sg)"
 }
 
+# by_hand <workflow>: the workflow of that name in the commit to tag has the trigger workflow_dispatch.
+by_hand() {
+  git grep -lE '^(on:|[[:space:]]*-)?[[:space:]]*([[].*)?workflow_dispatch' "$target" -- .github/workflows 2>/dev/null | while IFS= read -r _bf; do
+    git show "$_bf" | sed -n "s/^name:[[:space:]]*//p" | sed "1!d; s/[[:space:]]*\$//; s/^[\"']//; s/[\"']\$//"
+  done | grep -qxF -- "$1"
+}
+
 # workflows_gate: each workflow of products.<name>.release_workflows (names as GitHub shows them, separated by commas)
 # has a completed, successful run on $b at $target, whatever started it. head_ci sees only the runs that are there, so a
 # workflow that never ran is found here, by its name.
@@ -622,13 +629,19 @@ workflows_gate() {
   _wg=$(pkey release_workflows ""); [ -n "$_wg" ] || return 0
   gh_read -e run list -R "$R" --branch "$b" --commit "$target" --limit 100 --json workflowName,status,conclusion \
     -q '.[] | [.workflowName, .status, .conclusion] | @tsv' >"$T/wfruns" || die "cannot read the workflow runs on $b at $target: try again. No tag"
-  _wm=$(KIT_WF=$_wg awk -F'\t' '
-    { if ($2 == "completed" && $3 == "success") ok[$1] = 1; else other[$1] = ($2 == "completed" ? $3 : $2) }
+  KIT_WF=$_wg awk -F'\t' '
+    { if ($2 == "completed" && $3 == "success") ok[$1] = 1; else if (!($1 in other)) other[$1] = ($2 == "completed" ? $3 : $2) }
     END { n = split(ENVIRON["KIT_WF"], w, ",")
       for (i = 1; i <= n; i++) { sub(/^ +/, "", w[i]); sub(/ +$/, "", w[i]); if (w[i] == "" || w[i] in ok) continue
-        printf "%s\"%s\" (%s)", (c++ ? ", " : ""), w[i], (w[i] in other ? other[w[i]] : "no run") } }' "$T/wfruns")
+        print w[i] "\t" (w[i] in other ? other[w[i]] : "no run") } }' "$T/wfruns" >"$T/wfmiss"
+  _wm=$(awk -F'\t' '{ h = ($2 == "no run" && $1 ~ /[.]ya?ml$/) ? "; a file name: write the name GitHub shows" : ""
+    printf "%s\"%s\" (%s%s)", (n++ ? ", " : ""), $1, $2, h }' "$T/wfmiss")
+  # How to get a run: only a workflow with workflow_dispatch in the commit can be started by hand.
+  _wh=$(cut -f1 "$T/wfmiss" | while IFS= read -r _wn; do
+    ! by_hand "$_wn" || printf '%sgh workflow run %s -R %s --ref %s' "; start it: " "$(shw "$_wn")" "$R" "$b"
+  done)
   if [ -z "$_wm" ]; then say "release workflows: each ran green on $target ($_wg)"
-  else gate_stops "no completed, successful run on $b at $target of the workflow $_wm (products.$(product).release_workflows): start it there (gh workflow run <name> -R $R --ref $b) and wait for it"; fi
+  else gate_stops "no completed, successful run on $b at $target of the workflow $_wm (products.$(product).release_workflows)$_wh"; fi
 }
 
 # own_gate: with products.<name>.release_gate, the repository's own gate runs in the top folder of this checkout before
