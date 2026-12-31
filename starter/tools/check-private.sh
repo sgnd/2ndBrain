@@ -20,7 +20,9 @@
 # Each hit is printed as "<where>:<line>: <rule>", never with the matched text, so a hit in a public CI log does
 # not repeat the private word. A file name that holds a private word is printed as "file name #N", not by name.
 # Rules:
-#   token              the shape of a common API token or a private key
+#   token              the shape of a common API token or a private key ("sk-" not where a letter, digit, "_" or
+#                      "-" stands before it, so an anchor such as #ask-for-... is none; it counts after an escape
+#                      (\n, \t, \uXXXX, %XX) and after a "-" that starts a line, as in a removed line of a diff)
 #   home path          /Users/<name>/ or /home/<name>/, except placeholder names (you, user, runner, ...)
 #   email              an address outside example domains and noreply addresses
 #   private word <key> the row of that key (private.word.6) or "PRIVATE_WORDS_TEXT line <n>" (case does not matter; a zero-width character or a
@@ -142,7 +144,7 @@ mirror() {
     END { print j0 > OJ; print j1 > OJ; close(OM); close(OE); close(OJ) }' "$1"
 }
 
-nf=0; nc=0; nbin=0; nlink=0; hits=0
+nf=0; nc=0; nbin=0; nlink=0; hits=0; wordhits=0
 hit() { printf '%s\n' "$1"; hits=$((hits + 1)); }
 # ingest <source> <key> <display>: reads one file as text, or counts it as not readable as text.
 ingest() {
@@ -256,9 +258,10 @@ report() {
       else if (k == "@str") print "name string #" ln ": " RULE
       else print ((k in d) ? d[k] : k) ":" ln ": " RULE }' "$T/hits" >"$T/pr"
   cat "$T/pr"
+  case $1 in "private word "*) wordhits=$((wordhits + $(wc -l <"$T/pr"))) ;; esac
   hits=$((hits + $(wc -l <"$T/pr")))
 }
-report token '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})' m ""
+report token '(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|(^-?|[^A-Za-z0-9_-]|\\[nrtbf]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2})sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})' m ""
 report "home path" '/(Users|home)/[A-Za-z0-9._-]+/' e ""
 report email '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+' e ""
 while IFS= read -r k; do rm -f "$T/m/$k" "$T/e/$k" "$T/j/$k"; done <"$T/exkeys"
@@ -314,6 +317,9 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 echo "check-private: $nf files, $nc commit messages, $nw private patterns from the $source_kind: $hits hits" >&2
+# A text on its way out (files=0): how to word a hit that names a person or another private name.
+[ "$files" = 1 ] || [ "$wordhits" = 0 ] ||
+  echo "check-private: word a private name out of the text (a person by role: \"the holder in person\"); a name that a published file must hold (a licence, llms.txt, JSON-LD, legal text) is allowed in that one file by a private.allow_path row of the organization file (a private.allow row allows its text everywhere)" >&2
 [ "$nlink" = 0 ] || echo "check-private: $nlink of them symbolic links, read as the text of their target" >&2
 [ "$nbin" = 0 ] || echo "check-private: $nbin binary files not checked (the gate reads text only; use --fail-on-binary to fail on them)" >&2
 [ "$hits" = 0 ]
