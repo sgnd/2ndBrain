@@ -7,7 +7,8 @@
 # before giving up, default 120), KIT_MAIN_TRIES (reads of the runs of main after a merge of land.sh, default 4),
 # KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
 # read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
-# KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
+# KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000), KIT_GH_PAUSE (seconds before each call to
+# GitHub in a tool that loops over repositories or pull requests, default 1; see kit_gh).
 # shellcheck shell=sh
 
 kit_name=${0##*/}
@@ -20,7 +21,34 @@ say() { echo "$kit_name: $*"; }
 today() { printf '%s\n' "${KIT_DATE:-$(date +%Y-%m-%d)}"; }
 
 # The one function that talks to GitHub. Tests point KIT_GH at a stub.
-kit_gh() { "${KIT_GH:-gh}" "$@"; }
+# A tool that loops over repositories or pull requests sets kit_pause=${KIT_GH_PAUSE:-1} after it sources this file: that
+# many seconds pass before each call. A call GitHub refuses for its secondary rate limit was not carried out, so it is
+# made again after the wait GitHub asks for (gh_limit_wait), twice at most; a wait of more than 900 seconds is said and
+# not waited. The answer goes through files, so what a refused call printed never mixes with the answer.
+kit_gh() {
+  [ "${kit_pause:-0}" = 0 ] || sleep "$kit_pause"
+  _gxn=0
+  while :; do
+    _gxd=$(mktemp -d "${TMPDIR:-/tmp}/kit-gh.XXXXXX") || return 1
+    _gxr=0; "${KIT_GH:-gh}" "$@" >"$_gxd/out" 2>"$_gxd/err" || _gxr=$?
+    if [ "$_gxr" != 0 ] && [ "$_gxn" -lt 2 ] && grep -qi 'secondary rate limit' "$_gxd/err"; then
+      _gxn=$((_gxn + 1)); _gxw=$(gh_limit_wait)
+      if [ "$_gxw" -le 900 ]; then
+        echo "$kit_name: GitHub's secondary rate limit: waits $_gxw seconds, then asks again" >&2
+        rm -rf "${_gxd:?}"; sleep "$_gxw"; continue
+      fi
+      echo "$kit_name: GitHub's secondary rate limit asks for a wait of $_gxw seconds: not waited, run this again after it" >&2
+    fi
+    cat "$_gxd/out"; [ ! -s "$_gxd/err" ] || cat "$_gxd/err" >&2
+    rm -rf "${_gxd:?}"; return "$_gxr"
+  done
+}
+# gh_limit_wait: the seconds of GitHub's retry-after header, or 60 without one (what GitHub's docs ask for then). gh does
+# not print the headers of a refused call, so one small read with its headers (gh api user -i) asks for it.
+gh_limit_wait() {
+  { "${KIT_GH:-gh}" api user -i 2>/dev/null </dev/null || :; } | tr -d '\r' |
+    awk 'tolower($1) == "retry-after:" && $2 ~ /^[0-9]+$/ && length($2) < 8 && w == "" { w = $2 + 0 } END { print (w == "" ? 60 : w) }'
+}
 
 # read_again <command ...>: a read that GitHub may not answer at once (right after a write, or a read that failed or
 # answered empty). It runs the command until it returns 0, three reads in all, KIT_READ_WAIT seconds apart (default 5),

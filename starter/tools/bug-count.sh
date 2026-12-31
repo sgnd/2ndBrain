@@ -51,6 +51,7 @@
 # Needs: gh. Exit: 0 every repository and list was read, 2 usage error or something could not be read.
 set -eu
 . "$(dirname "$0")/lib.sh"
+kit_pause=${KIT_GH_PAUSE:-1}
 usage() { echo "usage: sh bug-count.sh [--product <key> | --repo <owner/name>]" >&2; exit 2; }
 # as_product <key> <command ...>: runs a lib.sh helper for that product (call it in $(...), so the key stays there).
 as_product() { KIT_PRODUCT=$1; export KIT_PRODUCT; shift; "$@"; }

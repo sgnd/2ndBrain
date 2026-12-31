@@ -195,6 +195,10 @@ You run the tools by path, from inside your product repository. The kit is never
    - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
      apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
      request in `ship.sh`, the posted review in `post-review.sh`, the release entry in `release.sh`.
+   - GitHub's secondary rate limit: every tool waits as the `retry-after` header says (a minute without one) and makes
+     the call again, twice at most; a wait of more than 15 minutes is said and not waited. The tools that loop over
+     repositories or pull requests (`privacy-sweep.sh`, `bug-count.sh`, `bug-label.sh`) pause `KIT_GH_PAUSE` seconds
+     (default 1) before each call. A script of your own that loops over them runs one tool at a time.
    - A write that fails or times out may have taken place all the same. So every write of the tools (the push and the
      pull request and ship record of `ship.sh`, the review of `post-review.sh`, the comment and the merge call of
      `merge-when-green.sh`, the issue closes of `land.sh`, the issue of `issue-for-row.sh`, the tag push and the release
