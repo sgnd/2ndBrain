@@ -513,14 +513,15 @@ id_words="A11y K8s MD5 P0 P1 P2 P3 P256 P384 P521 $(for _pz in A B C; do for _pd
 
 # id_org_words: the words of the rows ids.word.<n> = <word> [<owner/repo>] of the organization file that are no row ID
 # here: a row with no repository counts everywhere, one with a repository only for the product of that repository (case
-# ignored). A row in another form stops the check.
+# ignored). The word has the form of a row ID and is matched whole: not as the part after a "-" of a longer ID. A row
+# in another form stops the check.
 id_org_words() {
   _ih=$(pkey repo "") || exit 1
   org_all | KIT_HERE=$_ih awk -F'\t' '$1 ~ /^ids[.]word[.]/ && $2 != "" {
     n = split($2, a, " ")
-    if (n > 2 || a[1] !~ /^[A-Za-z0-9-]+$/ || (n == 2 && a[2] !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)) { bad = $1; exit }
+    if (n > 2 || a[1] !~ /^[A-Z][A-Z]?[A-Z]?(-[A-Z][A-Z]?[A-Z]?)?[0-9]+[a-z]?$/ || (n == 2 && a[2] !~ /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)) { bad = $1; exit }
     if (n == 1 || tolower(a[2]) == tolower(ENVIRON["KIT_HERE"])) printf "%s ", a[1] }
-    END { if (bad != "") { print bad " is not \"<word> [<owner/repo>]\": the row-ID check cannot run" > "/dev/stderr"; exit 1 } }'
+    END { if (bad != "") { print bad " is not \"<word> [<owner/repo>]\" with a word in the form of a row ID (XY5): the row-ID check cannot run" > "/dev/stderr"; exit 1 } }'
 }
 
 # id_prefixes: the row-ID prefixes id_lines looks for, separated by spaces: products.<key>.prefix of every key in the
@@ -568,7 +569,7 @@ id_lines() {
   { if [ -n "${1:-}" ]; then cat "$1"; else cat; fi; } | tr -d '\r' | awk -v pre="$_pre" -v ids="$_ids" -v words="$id_words $_ow" -v show="${_id_show:-0}" '
     function add(a, x) { return a (a == "" ? "" : "|") x }
     # blank(l, x): l with every whole word x put out of reach of the ID pattern.
-    function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9])" x "([^A-Za-z0-9]|$)"
+    function blank(l, x,   r, s) { r = "(^|[^A-Za-z0-9-])" x "([^A-Za-z0-9]|$)"
       while (match(l, r)) { s = (substr(l, RSTART, length(x)) == x) ? RSTART : RSTART + 1; l = substr(l, 1, s - 1) "#" substr(l, s + length(x)) }
       return l }
     BEGIN { n = split(pre, p, " "); all = ""

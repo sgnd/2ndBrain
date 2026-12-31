@@ -32,7 +32,7 @@ is ignored. The sample values below are made up; none of them is a real name, ad
 | `org.skills_skip` | `write-swift, write-go` | update.sh: kit skills to leave out of your folder, separated by commas (default: none); a skill that left the kit and is named here is no longer reported. Sample values: delete the row to take every skill |
 | `org.min_free_gb` | 15 | start-branch.sh: below this many GB free on the disk of the checkout it warns and goes on (default 15; `0` never warns) |
 | `org.subject_pattern` | `^[a-z][a-z0-9/-]*([(][a-z0-9._/-]+[)])?: [^ ]` | check-commits.sh and ship.sh: the form of a commit subject and a pull request title. `Release v1.2.0` passes beside any pattern |
-| `ids.word.1` |  | the row-ID checks: a word that looks like a row ID but is none, such as a vendor's product name: `XY5` for every repository, or `XY5 acme/app` for one. A word the list of planned work holds as an ID still counts (default none) |
+| `ids.word.1` |  | the row-ID checks: a word in the form of a row ID that is none, such as a vendor's product name: `XY5` for every repository, or `XY5 acme/app` for one. A word the list of planned work holds as an ID still counts (default none) |
 | `lang_check.skip.1` | docs.example.com | check-lang.sh: a host whose language addresses are not checked, such as a docs site in one language; the run says so and exits 0. One row per host, numbered `.1`, `.2`, and so on, case ignored. Not set: every host is checked |
 
 ## One block per product

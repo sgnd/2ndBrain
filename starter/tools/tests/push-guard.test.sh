@@ -357,7 +357,7 @@ words 'XY5 demo/other'; t "ids.word: a row for another repository does not" 1 "r
 words 'XY5 demo'; t "ids.word: a row in another form stops the check" 1 "ids.word.1 is not" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
 commit t/listword docs/list.md "see XY1" "docs: add list"
 # A list in the full form, so that its ID is read (rows.awk).
-printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n| XY1 | a gap | P1 | S | none | none | none | Open |\n' >"$F/notes/personal/alpha/planned-work/full.md"
+printf '| ID | Gap | Priority | Size | Owner | Depends on | Issue | Status |\n|---|---|---|---|---|---|---|---|\n| XY1 | a gap | P1 | S | none | none | none | Open |\n| A-MV1 | a gap | P1 | S | none | none | none | Open |\n' >"$F/notes/personal/alpha/planned-work/full.md"
 words XY1; sed 's#planned-work/index.md#planned-work/full.md#' "$F/org-words" >"$F/org-full"
 t "ids.word: a word the list holds as an ID still counts" 1 "row ID XY1" env KIT_ORG="$F/org-full" sh "$C" main..HEAD
 
@@ -369,6 +369,10 @@ for before in '' 'key ' 'key "' "key '" 'key=' 'key:' 'a\n' 'a\t' 'key%3D' 'a\u0
   printf '%s%s\n' "$before" "$made" >"$F/token"
   t "token: refused after \"$before\"" 1 "token:1: token" sh "$tools/check-private.sh" --no-files --file "$F/token"
 done
+commit t/partword docs/part.md "see A-MV1" "docs: add part"
+words MV1; sed 's#planned-work/index.md#planned-work/full.md#' "$F/org-words" >"$F/org-full"
+t "ids.word: a word that is a part of a listed ID does not hide it" 1 "row ID A-MV1" env KIT_ORG="$F/org-full" sh "$C" main..HEAD
+words A; t "ids.word: a word that is no row ID in form stops the check" 1 "ids.word.1 is not" env KIT_ORG="$F/org-words" sh "$C" main..HEAD
 
 # ---- ship.sh runs the content check before its push.
 git checkout -q t/hash
