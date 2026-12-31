@@ -193,6 +193,15 @@ printf 'CI:completed:success:1\nApple-tests:completed:success:2:workflow_dispatc
 t "release: a green run of each passes" 0 "release workflows: each ran green on $S" rel
 echo "CI:completed:success" >"$runs"; printf '| `products.app.release_workflows` |  |\n' >>"$KIT_ORG"
 
+# An install script whose version pin moved before the release is out: a warning, no refusal.
+pin() { printf '%s\n' "$1" >install.sh; git add install.sh; git commit -q -m "chore: install"; git push -q origin HEAD:main; echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"; }
+printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
+pin "NEWEST=v0.1.0"
+t "release: an install script that names the new version is a warning" 0 "warning: install.sh names v0.1.0 already" rel
+pin "NEWEST=v0.1.01 # not v10.1.0"
+t "release: a longer version is another one" 0 "would tag v0.1.0" rel
+absent "release: and is no warning" "names v0.1.0 already"
+
 # A release entry that fails: the command that finishes it by hand names a checksum file that is still there.
 printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
 echo binary >"$T/app-linux"; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"

@@ -251,9 +251,12 @@ You run the tools by path, from inside your product repository. The kit is never
    - no tag of that name made by hand in your checkout;
    - the repository's own pre-tag check passes, when it has one: `scripts/pre-tag-check.sh` in the commit to tag,
      run as `sh scripts/pre-tag-check.sh v0.1.0` in a checkout of that commit, also with `--dry-run`. Put there what
-     only your repository knows and what its release workflow would refuse later, such as an install script that must
+     only your repository knows and what its release workflow would refuse later, such as a version file that must
      name the new version: a pushed tag cannot be taken back once a module proxy has it. A check that exits non-zero
      stops the tag, with its output. Without the file one line says so, and the tool goes on;
+   - an install script (`install.sh`, `install*.ps1`) that names the new version already is a warning, not a refusal:
+     until the release is out, a default install asks for a version that is not there. Move that pin in a pull request
+     after the release is read back;
    - and right before the push the new tag is read back: a tag that names another commit is deleted, nothing is pushed.
 
    After the push, and as the last line of the run, it says what origin shows, read back: `tag v0.1.0 exists on origin

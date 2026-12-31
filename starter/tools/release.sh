@@ -72,6 +72,7 @@
 #     top folder of this checkout, which must be at the commit to tag, also with --dry-run). --without-gate "<reason>"
 #     tags all the same: the notes written get '"release gate" (<reason>)' in their Not run line and the RELEASED line
 #     names it; when nothing failed it is said and left out. The --finish commands the tool prints carry it.
+# It warns, and goes on, when an install script names the new version already (pin_warn).
 # Right before the push the new tag is read back: when it does not name that commit it is deleted and nothing is pushed.
 # Who writes the release entry: products.<name>.release_entry, tool (the default) or workflow.
 #   tool: release.sh writes it, titled with the tag alone. With assets, it writes checksums.txt (SHA-256) and attaches it
@@ -630,6 +631,20 @@ own_gate() {
   if [ "$_or" = 0 ]; then say "the release gate passed for $v"; else gate_stops "the release gate failed (exit $_or): $_oc"; fi
 }
 
+# pin_warn: a warning, never a stop, for each install script (install, install.sh, install-*.sh, *.ps1, in any folder)
+# in which a line added since the newest release names this version: until the release is out, a default install asks
+# for a version that is not there.
+pin_warn() {
+  _pb=${prev:-$(git hash-object -t tree /dev/null)}
+  git diff --no-ext-diff --no-color --unified=0 --src-prefix=a/ --dst-prefix=b/ "$_pb" "$target" -- \
+    ':(glob)**/install' ':(glob)**/install*.sh' ':(glob)**/install*.ps1' >"$T/pins" 2>/dev/null || return 0
+  KIT_V=${v#v} awk 'BEGIN { p = ENVIRON["KIT_V"]; gsub(/[.]/, "[.]", p); p = "(^|[^0-9.])" p "([^0-9]|$)" }
+    /^\+\+\+ b\// { f = substr($0, 7); next }
+    /^\+/ { l = substr($0, 2); if (l !~ /^[ \t]*#/ && l ~ p && !s[f]++) print f }' "$T/pins" | while IFS= read -r _pf; do
+    echo "$kit_name: warning: $_pf names $v already: until the release is out, a default install asks for a version that is not there. Move the pin in a pull request after the release is read back" >&2
+  done
+}
+
 # alert_list <stop|dev>: alerts read by alerts_gate, one "  - <package>: <severity>, <manifest>, open <days> days" a
 # line, critical (and a severity the kit does not know) first, then the oldest. stop: the alerts that stop the tag, those
 # of severity critical or high in a package that ships (every scope but development, an empty or a new one too) and
@@ -887,6 +902,7 @@ kind_gate() {
   say "kinds: 1 to $last covered on $target in $kf"
 }
 kind_gate
+pin_warn
 steps_gate
 head_ci
 workflows_gate
