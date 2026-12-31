@@ -1023,7 +1023,7 @@ EOF
 fi
 # The pre-tag check of the repository: scripts/pre-tag-check.sh in the commit to tag, run as
 # "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit (a detached worktree, removed after). It holds
-# what only the repository knows, such as an install script that must name the new version: a tag that its own release
+# what only the repository knows, such as a version file that must name the new version: a tag that its own release
 # workflow refuses later cannot be taken back (a module proxy keeps it). A check that fails stops the tag, with its
 # output; a repository without one is said in one line.
 pc=scripts/pre-tag-check.sh
