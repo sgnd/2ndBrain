@@ -56,6 +56,9 @@ You run the tools by path, from inside your product repository. The kit is never
    sh $KIT/tools/check-kit.sh
    ```
    The first two end with "as expected, 0 not". The third ends with "0 hits". None of them calls the real GitHub.
+   Outside CI one test run at a time starts for each user of the machine, whatever the checkout, the full
+   `check-kit.sh` included (not `--notes` or `--layout`): a second one names the run that holds the
+   lock and exits 75, and with `KIT_TEST_WAIT=<seconds>` it waits up to that long first.
    To check your own notes for wikilinks and broken links: `sh $KIT/tools/check-kit.sh --notes <your notes folder>`.
    To check that a workspace has the shape of the skeleton: `sh $KIT/tools/check-kit.sh --layout <your workspace>`.
    It reports one hit, `AGENTS.md: required file missing`, until you have written your agent rules in step 5; run it

@@ -7,6 +7,8 @@
 # M not". Exit 0 when every case went as expected. Every server it starts is stopped by its recorded group at the end.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=tests/one-run.sh
+. "$here/one-run.sh"
 tools=$(cd "${1:-$(dirname "$here")}" && pwd) || exit 1
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-serve-test.XXXXXX") || exit 1; [ -n "$T" ] && [ -d "$T" ] || exit 1
 cleanup() {
@@ -14,7 +16,7 @@ cleanup() {
   for f in "$T"/*/child.pid; do [ -f "$f" ] && kill -KILL "$(cat "$f")" 2>/dev/null; done
   rm -rf "${T:?}"
 }
-trap cleanup EXIT; trap 'exit 130' INT TERM
+trap 'cleanup; one_run_end' EXIT; trap 'exit 130' INT TERM
 for c in python3 curl; do
   command -v "$c" >/dev/null 2>&1 || { echo "serve: skip, $c is not installed"; exit 0; }
 done
