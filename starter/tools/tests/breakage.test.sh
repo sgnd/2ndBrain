@@ -357,7 +357,7 @@ mutate land.sh '[ -z "$prev" ] || no' 'true || no' "a head pushed after ship lan
 mutate ship.sh 'say "pull request #$pr is open already' ': "pull request #$pr is open already' "ship.sh run again does not say it posted a record for the new head"
 mutate merge-when-green.sh '[ -n "$state" ] || {' 'true || {' "a state that cannot be read after the merge says not merged"
 mutate merge-when-green.sh '[ -n "$mc" ] || {' 'true || {' "a merge commit that cannot be read prints an empty MERGED"
-mutate lib.sh '[ "$_ra" -lt 3 ] || return 1' 'return 1' "a read right after a write (a merge, a pull request, a review, a release entry) is not read again"
+mutate lib.sh '[ "$_ra" -lt 3 ] || { gx_until=; return 1; }' '{ gx_until=; return 1; }' "a read right after a write (a merge, a pull request, a review, a release entry) is not read again"
 mutate land.sh 'if [ "$mrc" = 3 ]; then' 'if false; then' "land.sh says NOT LANDED when it cannot tell whether the change merged"
 mutate lib.sh 'tolower($2) == tolower(want)' '$2 == want' "an origin in another letter case finds no product"
 mutate check-private.sh 'if [ -L "$top/$p" ]; then' 'if false; then' "the target text of a symbolic link is not read"
