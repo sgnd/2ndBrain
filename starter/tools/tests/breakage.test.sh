@@ -949,7 +949,7 @@ mutate release.sh 'l ~ p && !s[f]++' '0 && !s[f]++' "an install script that name
 mutate release.sh '[ -z "$_ku" ] || die' 'true || die' "an open alert without a row passes"
 mutate release.sh 's != "open" && s != "deferred"' 's == ""' "a done row holds an alert"
 mutate release.sh '(vis == "private" ?' '(1 ?' "a public report holds the row of an alert"
-mutate release.sh '[ -z "$walerts" ] && alerts_disabled' '[ -z "$walerts" ]' "alerts that cannot be read count as switched off"
+mutate release.sh 'if alerts_disabled; then' 'if true; then' "alerts that cannot be read count as switched off"
 mutate release.sh '[ -z "$_site" ] || echo' 'true || echo' "the site is not named at the end of a release"
 mutate lib.sh '*) _gxt= ;; esac' '*) _gxt=1 ;; esac' "a write refused for the rate limit is made again unread"
 mutate lib.sh '_gxu=$gx_until' '_gxu=' "each read of read_again waits 15 minutes of its own"

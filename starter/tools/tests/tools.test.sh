@@ -1542,7 +1542,7 @@ t "release: --without-alerts while the alerts can be read is refused" 1 "--witho
 rm "${STUB_DIR:?}/alerts"; echo 404 >"$STUB_DIR/alerts-status"; : >"$STUB_DIR/calls"
 t "release: alerts that are off (404) are unknown and stop the tag, though the list of alerts answers empty" 1 "the Dependabot alerts of demo/app are unknown (alerts are off, or the gh login has no admin access to the repository: repos/demo/app/vulnerability-alerts answers HTTP 404), and unknown is not none" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: alerts that are off are asked once" 0 "1" grep -c vulnerability-alerts "$STUB_DIR/calls"
-t "release: and their list is not read" 0 "0" sh -c "grep -c dependabot '$STUB_DIR/calls' || true"
+t "release: and their list is asked once, for GitHub's own word that they are off" 0 "1" sh -c "grep -c dependabot '$STUB_DIR/calls' || true"
 echo 403 >"$STUB_DIR/alerts-status"; : >"$STUB_DIR/calls"
 t "release: another answer to whether alerts are on is unknown and stops the tag" 1 "the Dependabot alerts of demo/app are unknown (they cannot be read: Error (HTTP 403))" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: such an answer is asked three times" 0 "3" grep -c vulnerability-alerts "$STUB_DIR/calls"

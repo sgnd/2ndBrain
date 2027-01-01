@@ -732,9 +732,13 @@ alerts_disabled() {
 # is refused.
 alerts_gate() {
   if ! alerts_read "$T/alerts"; then
-    if [ -z "$walerts" ] && alerts_disabled; then
-      walerts="switched off for this repository"; alerts_why="GitHub says that they are disabled for this repository"
-    fi
+    # Only an answer that may mean "off" is asked about once more: a read that failed is not.
+    case $walerts:$alerts_why in
+      ":alerts are off"*)
+        if alerts_disabled; then
+          walerts="switched off for this repository"; alerts_why="GitHub says that they are disabled for this repository"
+        fi ;;
+    esac
     [ -n "$walerts" ] || die "the Dependabot alerts of $R are unknown ($alerts_why), and unknown is not none. Turn them on for the repository, or run with a gh login that has admin access to it (without it GitHub answers 404 as for alerts that are off); only when they cannot be on, tag without them: --without-alerts \"<reason>\". No tag"
     say "tags without the Dependabot alerts of $R, which are unknown ($alerts_why): $walerts"
     alerts_without; return 0
