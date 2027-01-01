@@ -1,7 +1,7 @@
 #!/bin/sh
 # release-kinds.test.sh: the kind gate of release.sh, alone. With products.<name>.kind_evidence set, release.sh tags
 # only a commit that the evidence file covers: each test kind 1 to 8 (and 9 with kind9 yes) on the full commit, with
-# its evidence or an allowed exception; and the recovery command of an entry that fails. Runs against a local fixture (a bare git repository as the remote, gh-stub.sh
+# its evidence or an allowed exception; the repository's own gate; and the recovery command of an entry that fails. Runs against a local fixture (a bare git repository as the remote, gh-stub.sh
 # in place of gh); nothing is published.
 # Usage: sh starter/tools/tests/release-kinds.test.sh   Needs: git, awk, sed, jq. Ends with "release-kinds: N cases
 # as expected, M not". Exit 0 when every case went as expected.
@@ -61,7 +61,8 @@ echo "CI:completed:success" >"$STUB_DIR/runs/$(git --git-dir="$STUB_BARE" rev-pa
 cd "$F/app" || exit 1
 printf '## v0.1.0\n\n- A thing.\n\nRollback: install v0.0.0 again.\n' >"$F/notes-ok"
 S=$(git rev-parse origin/main); s7=$(printf '%s' "$S" | cut -c1-7); X=0123456789abcdef0123456789abcdef01234567
-rel() { sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run; }
+# shellcheck disable=SC2120  # the extra options are given through t
+rel() { sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run "$@"; }
 # kinds <rows...>: the evidence file, with its header; a row is "kind|commit|evidence|exception".
 kinds() {
   { printf '| Kind | Commit | Evidence | Exception |\n|---|---|---|---|\n'
@@ -157,6 +158,103 @@ mkdir -p docs; all 8 | awk -F'|' 'BEGIN { print "| Kind | Commit | Evidence | Ex
 t "release: a path in the repository is read there" 0 "kinds: 1 to 8 covered on $S in " rel
 present "release: the file named is the one in the repository" "/kinds/app/docs/kinds.md"
 
+# The repository's own release gate and its steps by hand.
+absent "release: without the keys no gate is spoken of" "release gate"
+printf '| `products.app.release_gate` | `cat README.md; echo "gate of vX.Y.Z"; test -e gate-ok` |\n' >>"$KIT_ORG"
+# shellcheck disable=SC2119
+mkdir -p sub; subrel() { (cd sub && rel); }
+t "release: a gate that fails stops the tag" 1 "the release gate failed (exit 1)" subrel
+present "release: the gate got the version, and its output is shown" "gate of v0.1.0"
+present "release: it ran in the top folder" "# app"
+present "release: the refusal says the way through" "--without-gate \"<reason>\""
+t "release: a gate passed without is written down" 0 "Not run: \"release gate\" (its registry is down)" rel --without-gate "its registry is down"
+t "release: a private reason is refused" 1 "private" rel --without-gate "Secret Project Q is down"
+: >gate-ok
+t "release: a gate that passes lets the tag through" 0 "the release gate passed for v0.1.0" rel
+t "release: a reason nobody needed is said" 0 "--without-gate was not needed" rel --without-gate "x"
+absent "release: and is not written down" "Not run:"
+echo changed >>README.md
+t "release: files that are not those of the commit are refused" 1 "they are not those of $S" rel
+git checkout -q README.md; rm gate-ok
+# shellcheck disable=SC3040  # a probe: the cases below run only where the shell has it
+if (set -o pipefail) 2>/dev/null; then
+  printf '| `products.app.release_gate` | `false \\| cat` |\n' >>"$KIT_ORG"
+  t "release: a gate that fails before a pipe fails" 1 "the release gate failed" rel
+fi
+printf '| `products.app.release_gate` | `git push -q origin HEAD:refs/tags/v0.2.0` |\n' >>"$KIT_ORG"
+t "release: a tag that reached origin during the gate stops this one" 1 "the tags on origin changed while the release gate ran" rel
+git --git-dir="$STUB_BARE" tag -d v0.2.0 >/dev/null
+printf '| `products.app.release_gate` | `git push -q origin $(git commit-tree HEAD^{tree} -p HEAD -m x):refs/heads/main` |\n' >>"$KIT_ORG"
+t "release: so does a commit" 1 "it moved while the release gate ran" rel
+git push -q -f origin "$S:refs/heads/main"
+printf '| `products.app.release_gate` |  |\n| `products.app.release_steps` | Release candidate, Screen reader walk |\n' >>"$KIT_ORG"
+cp "$F/notes-ok" "${T:?}/notes-plain"
+t "release: a step with no result in the notes is refused, by name" 1 "no result for the release steps \"Release candidate\", \"Screen reader walk\"" rel
+printf -- '- [x] **Release candidate**: v0.1.0-rc.1 installed\n- Screen reader walk:\n' >>"$F/notes-ok"
+t "release: an empty result is none" 1 "no result for the release steps \"Screen reader walk\" (" rel
+printf 'screen reader walk: not run, no device\n' >>"$F/notes-ok"
+t "release: a result for each step passes" 0 "release steps: each has a result" rel
+cp "$T/notes-plain" "${F:?}/notes-ok"; printf '| `products.app.release_steps` |  |\n' >>"$KIT_ORG"
+
+# The workflows that must have run on the commit: head_ci alone does not see one that never ran.
+runs=$STUB_DIR/runs/$S
+printf '| `products.app.release_workflows` | CI, Apple-tests |\n' >>"$KIT_ORG"
+t "release: a listed workflow with no run is refused, by name" 1 "of the workflow \"Apple-tests\" (no run)" rel
+printf 'CI:completed:success:1\nApple-tests:in_progress::2:workflow_dispatch\n' >"$runs"
+t "release: one that still runs is refused" 1 "of the workflow \"Apple-tests\" (in_progress)" rel
+printf 'CI:completed:success:1\nApple-tests:completed:skipped:2\n' >"$runs"
+t "release: one that was skipped did not run" 1 "of the workflow \"Apple-tests\" (skipped)" rel
+t "release: a missing workflow passed without is written down" 0 "Not run: \"release gate\" (no runner today)" rel --without-gate "no runner today"
+printf 'CI:completed:success:1\nApple-tests:completed:success:2:workflow_dispatch\n' >"$runs"
+t "release: a green run of each passes" 0 "release workflows: each ran green on $S" rel
+echo "CI:completed:success" >"$runs"; printf '| `products.app.release_workflows` |  |\n' >>"$KIT_ORG"
+
+# An install script whose version pin moved before the release is out: a warning, no refusal.
+pin() { printf '%s\n' "$1" >install.sh; git add install.sh; git commit -q -m "chore: install"; git push -q origin HEAD:main; echo "CI:completed:success" >"$STUB_DIR/runs/$(git rev-parse HEAD)"; }
+printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
+pin "NEWEST=v0.1.0"
+t "release: an install script that names the new version is a warning" 0 "warning: install.sh names v0.1.0 already" rel
+pin "NEWEST=v0.1.01 # not v10.1.0"
+t "release: a longer version is another one" 0 "would tag v0.1.0" rel
+absent "release: and is no warning" "names v0.1.0 already"
+
+# How to get a missing workflow: the command only for one that can be started by hand, and a word on a file name.
+mkdir -p .github/workflows
+printf 'name: "Apple-tests"\non:\n  push:\n  workflow_dispatch:\n' >.github/workflows/apple.yml
+printf 'name: Audit\non: [push]\n# no workflow_dispatch\n' >.github/workflows/audit.yml
+git add .github; pin "NEWEST=v0.0.2"
+printf '| `products.app.release_workflows` | CI, Apple-tests, Audit, audit.yml |\n' >>"$KIT_ORG"
+t "release: a workflow with workflow_dispatch gets its command" 1 "start it: gh workflow run Apple-tests -R demo/app --ref main" rel
+absent "release: one without gets none" "gh workflow run Audit"
+present "release: a file name is said to be one" "\"audit.yml\" (no run; a file name: write the name GitHub shows)"
+printf '| `products.app.release_workflows` |  |\n' >>"$KIT_ORG"
+
+# Every open Dependabot alert is decided before a tag.
+al() { printf '{"number": %s, "dependency": {"package": {"name": "lib-%s"}, "manifest_path": "go.sum", "scope": "%s"}, "security_advisory": {"severity": "%s"}, "created_at": "2026-12-01T00:00:00Z"}' "$1" "$1" "$2" "$3"; }
+printf '[%s,%s]\n' "$(al 58 development high)" "$(al 59 runtime low)" >"$STUB_DIR/alerts"
+printf '| XY1 | Alerts. | P2 | S | x | none | none | Open (2026-12-01) |\n' >>"$F/notes/gaps.md"
+t "release: an open alert without a row stops the tag" 1 "  - alert 59: lib-59, low, go.sum" rel --known-alert 58=XY1
+absent "release: a named one is not in that list" "alert 58:"
+t "release: a row that is not in the list is refused" 1 "the row XY9 is not in the list" rel --known-alert 58=XY9 --known-alert 59=XY1
+printf '| XY2 | Old. | P2 | S | x | none | none | Done (2026-12-01) |\n' >>"$F/notes/gaps.md"
+t "release: a row that is done holds no alert" 1 "the row XY2 is done in the list" rel --known-alert 58=XY2 --known-alert 59=XY1
+t "release: a name of another form is a usage error" 2 "usage:" rel --known-alert 58
+t "release: each alert named lets the tag through, one not open is said" 0 "no open alert has the number 7," rel --known-alert 58=XY1 --known-alert 59=XY1 --known-alert 7=XY1
+present "release: a public report holds the numbers" "the report gets the line: known Dependabot alerts: 58, 59"
+absent "release: and no row" "XY1"
+printf '| `products.app.visibility` | private |\n' >>"$KIT_ORG"
+t "release: a private report holds the rows too" 0 "known Dependabot alerts: 58 (XY1), 59 (XY1)" rel --known-alert 58=XY1 --known-alert 59=XY1
+printf '| `products.app.visibility` | public |\n' >>"$KIT_ORG"
+printf '[%s]\n' "$(al 60 runtime high)" >"$STUB_DIR/alerts"
+t "release: a high alert in a package that ships stops the tag, named or not" 1 "stop the tag: critical or high in a package that ships" rel --known-alert 60=XY1
+rm "${STUB_DIR:?}/alerts"; echo 404 >"$STUB_DIR/alerts-status"
+t "release: a 404 to a login without admin access is unknown" 1 "unknown is not none" rel
+echo "Dependabot alerts are not available for archived repositories." >"$STUB_DIR/alerts-off"
+t "release: another 403 does not say they are switched off" 1 "unknown is not none" rel
+: >"$STUB_DIR/alerts-off"
+t "release: alerts GitHub says are switched off are written down, and the tag goes on" 0 'Not run: "Dependabot alerts" (switched off for this repository)' rel
+rm "${STUB_DIR:?}/alerts-status" "${STUB_DIR:?}/alerts-off"
+
 # A release entry that fails: the command that finishes it by hand names a checksum file that is still there.
 printf '| `products.app.kind_evidence` |  |\n' >>"$KIT_ORG"
 echo binary >"$T/app-linux"; mkdir -p "$STUB_DIR/write-fails"; : >"$STUB_DIR/write-fails/release-create"
@@ -164,6 +262,13 @@ t "release: an entry that fails every time names the command" 1 "the release ent
 sums=$(printf '%s\n' "$OUT" | sed -n 's/.* \([^ ]*checksums\.txt\), then .*/\1/p')
 t "release: the checksum file the command names is still there" 0 "app-linux" cat "${sums:-$T/none}"
 [ -z "$sums" ] || { rm -f "${sums:?}"; rmdir "${sums%/*}"; }
+
+# The site of the tool: a reminder right before the RELEASED line.
+rm -r "${STUB_DIR:?}/write-fails"; git push -q origin :refs/tags/v0.1.0; git tag -d v0.1.0 >/dev/null
+printf '| `products.app.site` | https://app.example.com |\n' >>"$KIT_ORG"
+t "release: a release of a tool with a site reminds of it" 0 "next, the site: https://app.example.com has to offer v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok"
+t "release: right before the RELEASED line" 0 "RELEASED v0.1.0" sh -c 'printf "%s\n" "$1" | grep -A1 "^next, the site:"' sh "$OUT"
+t "release: --finish prints the named alerts" 0 "known Dependabot alerts: 58" sh "$tools/release.sh" v0.1.0 --finish --known-alert 58=XY1
 
 echo "release-kinds: $ok cases as expected, $bad not"
 [ "$bad" = 0 ]

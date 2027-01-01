@@ -31,10 +31,12 @@
 #   each: <repo> unshipped-branch <branch> <head commit>. A record is a comment anyone who can comment may write: it
 #   tells a kit push from a slip, it proves nothing against someone who means harm. Read with four calls, every page.
 # A read that fails is made again, three reads in all, KIT_READ_WAIT seconds apart (read_again in lib.sh).
+# One second passes before each call to GitHub (KIT_GH_PAUSE), and a secondary rate limit is waited out (kit_gh in lib.sh).
 # Reads only: it renames, edits and pushes nothing. Needs: gh, git, jq (through gh -q), awk, grep.
 # Exit: 0 clean, 1 hits found, 2 usage error, 3 a read failed (the output is then incomplete).
 set -eu
 . "$(dirname "$0")/lib.sh"
+kit_pause=${KIT_GH_PAUSE:-1}
 usage() { echo "usage: sh privacy-sweep.sh <owner/repo> [--no-files | --unshipped]" >&2; exit 2; }
 repo=; files=1; unshipped=0
 for a in "$@"; do

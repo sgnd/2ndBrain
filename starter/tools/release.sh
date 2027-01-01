@@ -1,7 +1,7 @@
 #!/bin/sh
 # release.sh: tags the default branch and has its release entry written, then marks the released rows.
 # Usage: sh release.sh <version> <notes file> [<asset file> ...] [--dry-run] [--without-check "<name>=<reason>"]...
-#          [--without-alerts "<reason>"]
+#          [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]...
 #        sh release.sh <version> [<notes file>] --finish   (the tag is on origin: reads its release back and marks the rows;
 #        with release_entry workflow and a notes file it also publishes a draft the workflow left, as the first run does)
 #   The version is vX.Y.Z for a release, or vX.Y.Z-rc.N or vX.Y.Z-beta.N for a prerelease (see "Prereleases" below).
@@ -55,9 +55,12 @@
 #     204 on and 404 off, as an empty list is no proof they are on; then repos/<repo>/dependabot/alerts?state=open, every
 #     page) of severity critical or high in a package that ships (every dependency scope but development: runtime, none,
 #     an empty or a new one), or of a severity other than low, medium, high and critical. The refusal lists each with its package, severity, manifest and age in days. Such an alert in a development
-#     package (scope development) is said and does not stop the tag; medium and low pass. Alerts that are off (404 on the
-#     first read, which GitHub also answers to a gh login without admin access to the repository, or an answer to the
-#     second that says so) or cannot be read are unknown, never none, and stop the tag, unless
+#     package (scope development) is said. Every other open alert, whatever its severity and scope, stops the tag unless it
+#     is named with the row that holds it: --known-alert "<number>=<row>", once for each (known_alerts); the report then
+#     has a line with the numbers, and the rows only for a private repository. --finish takes the names for that line. Alerts that GitHub
+#     says are switched off (HTTP 403, "Dependabot alerts are disabled for this repository") hold nothing: the notes and
+#     the RELEASED line say '"Dependabot alerts" (switched off for this repository)'. After any other answer (a 404,
+#     which a login without the right to read them gets too, or a failed read) the alerts are unknown, never none, and stop the tag, unless
 #     --without-alerts "<reason>" is given: then the notes written get the reason in their Not run line, as
 #     '"Dependabot alerts" (<reason>)', and the RELEASED line names it. --without-alerts when the alerts could be read is
 #     refused (the check ran: leave it out). With release_entry workflow --finish takes it too, for the Not run line of a
@@ -65,6 +68,14 @@
 #   - a commit whose own pre-tag check fails: scripts/pre-tag-check.sh, when the commit has it, runs as
 #     "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit, also with --dry-run, and its output is said.
 #     No such file: one line says so, and the tool goes on.
+#   - with products.<name>.release_steps, notes that lack a line "<step>: <result>" for a step done by hand (steps_gate).
+#   - with products.<name>.release_workflows, a workflow of that list with no completed, successful run on the commit to
+#     tag (workflows_gate); the refusal names it. --without-gate (below) passes it too.
+#   - with products.<name>.release_gate, a repository whose own gate command exits other than 0 (own_gate; it runs in the
+#     top folder of this checkout, which must be at the commit to tag, also with --dry-run). --without-gate "<reason>"
+#     tags all the same: the notes written get '"release gate" (<reason>)' in their Not run line and the RELEASED line
+#     names it; when nothing failed it is said and left out. The --finish commands the tool prints carry it.
+# It warns, and goes on, when an install script names the new version already (pin_warn).
 # Right before the push the new tag is read back: when it does not name that commit it is deleted and nothing is pushed.
 # Who writes the release entry: products.<name>.release_entry, tool (the default) or workflow.
 #   tool: release.sh writes it, titled with the tag alone. With assets, it writes checksums.txt (SHA-256) and attaches it
@@ -135,29 +146,37 @@
 # with the first vX.Y.Z tag that holds the squash merges of all of them: this tag, or an earlier one for work that shipped
 # before and was never marked. A row whose pull request is not in the tagged commit stays as it is. Each row is marked
 # once, and a second run changes nothing.
+# With products.<name>.site set, the line before RELEASED reminds of the site, which has to offer the new version; not for
+# a prerelease.
 # The release entry is read back up to three times, KIT_READ_WAIT seconds apart (read_again in lib.sh).
 # Needs: git, gh, sha256sum or shasum. Exit: 0 released, 1 refused or failed, 2 usage error, 3 tag pushed, the release
 # not published yet.
 set -eu
 . "$(dirname "$0")/lib.sh"
-usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
-v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=
+usage='usage: sh release.sh <vX.Y.Z[-rc.N|-beta.N]> <notes file> [<asset> ...] [--dry-run] [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]... [--reruns <n>] [--rerun-wait <seconds>], or sh release.sh <vX.Y.Z[-rc.N|-beta.N]> [<notes file>] --finish [--without-check "<name>=<reason>"]... [--without-alerts "<reason>"] [--without-gate "<reason>"] [--known-alert "<number>=<row>"]... [--reruns <n>] [--rerun-wait <seconds>] (--reruns, --rerun-wait, and --without-check and --without-alerts with --finish: release_entry workflow)'
+v=; notes=; assets=; finish=; next=; kit_stop="No tag"; wol=; twol=; rnote=; unseen=; reruns=6; rerun_wait=600; rset=; _rr=0; walerts=; wgate=; wgused=; known=; kreport=
 # nott, nottl: how a stop of head_ci ends; wsk: the runs of the tag that passed only with --without-check while jobs of
 # them were skipped (run_passes).
 nott="No tag"; nottl="no tag"; wsk=
 for a in "$@"; do
   case $next in
     without) next=; without_add "$a" || { echo "$usage" >&2; exit 2; }; continue ;;
-    walerts) next=
+    walerts|wgate)
       # One reason, said once, on one line: it goes into the notes.
       case $a in ''|*"$tab"*|*"
 "*) echo "$usage" >&2; exit 2 ;; esac
+      if [ "$next" = wgate ]; then [ -z "$wgate" ] || { echo "$usage" >&2; exit 2; }; wgate=$a; next=; continue; fi
       [ -z "$walerts" ] || { echo "$usage" >&2; exit 2; }
-      walerts=$a; continue ;;
+      walerts=$a; next=; continue ;;
+    known) next=
+      printf '%s' "$a" | grep -qxE '[1-9][0-9]*=[A-Za-z][A-Za-z0-9-]*' || { echo "$usage" >&2; exit 2; }
+      known="$known$a
+"; continue ;;
     reruns) next=; reruns=$a; continue ;;
     rwait) next=; rerun_wait=$a; continue ;;
   esac
-  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --without-alerts) next=walerts ;;
+  case $a in --dry-run) dry=1 ;; --finish) finish=1 ;; --without-check) next=without ;; --without-alerts) next=walerts ;; --without-gate) next=wgate ;;
+    --known-alert) next=known ;;
     --reruns) next=reruns; rset=1 ;; --rerun-wait) next=rwait; rset=1 ;; -*) echo "$usage" >&2; exit 2 ;;
     *) if [ -z "$v" ]; then v=$a; elif [ -z "$notes" ]; then notes=$a; else assets="$assets $a"; fi ;; esac
 done
@@ -171,9 +190,9 @@ printf '%s' "$v" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.(0|[1-9][0-9]*
 vbase=${v%%-*}; pre=; [ "$vbase" = "$v" ] || pre=1
 mode=$(pkey release_entry tool)
 case $mode in tool|workflow) ;; *) die "products.$(product).release_entry is tool or workflow, not $mode" ;; esac
-# --finish publishes nothing of its own with release_entry tool, so a --without-check or --without-alerts there would do
-# nothing.
-[ -z "$finish" ] || [ -z "$wo$walerts" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
+# --finish publishes nothing of its own with release_entry tool, so a --without-check, --without-alerts or --without-gate
+# there would do nothing.
+[ -z "$finish" ] || [ -z "$wo$walerts$wgate" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 # Only a workflow has runs of the tag to run again.
 [ -z "$rset" ] || [ "$mode" = workflow ] || { echo "$usage" >&2; exit 2; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/kit-release.XXXXXX"); trap 'rm -rf "$T"' EXIT; trap 'exit 130' INT TERM
@@ -198,11 +217,12 @@ R=$(repo); b=$(branch)
 need_origin
 vis=$(visibility)
 [ -z "$notes" ] || public_text_check "" "" "$nf" "the notes" --no-neutral
-# The reasons of --without-check and --without-alerts go into the notes (notes_not_run): the same gate.
-if [ -n "$wo$walerts" ] && [ "$vis" = public ]; then printf '%s%s\n' "$wo" "$walerts" >"$T/without"; private_check "$T/without"; fi
+# The reasons of --without-check, --without-alerts and --without-gate go into the notes (notes_not_run): the same gate.
+if [ -n "$wo$walerts$wgate" ] && [ "$vis" = public ]; then printf '%s%s\n%s\n' "$wo" "$walerts" "$wgate" >"$T/without"; private_check "$T/without"; fi
 git fetch -q --tags origin
 # alltags: the release and prerelease tags on origin; tags: the release tags (vX.Y.Z), oldest version first.
-alltags=$(git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p')
+origin_tags() { git ls-remote --tags origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?)$#\1#p'; }
+alltags=$(origin_tags)
 tags=$(printf '%s\n' "$alltags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1.2,1n -k2,2n -k3,3n || true)
 
 # vsort: the versions on standard input (vX.Y.Z, vX.Y.Z-beta.N, vX.Y.Z-rc.N), oldest first: beta before rc, rc before
@@ -248,7 +268,7 @@ shw() {
 }
 
 # finish_cmd [<notes>]: the command that finishes this release later: release.sh --finish with <notes> (a placeholder
-# such as "<notes file>", or nothing), every --without-check given, --without-alerts when given, and --reruns and
+# such as "<notes file>", or nothing), every --without-check given, --without-alerts and --without-gate when given, and --reruns and
 # --rerun-wait when given. Without the pairs --finish would publish the notes without their Not run line.
 finish_cmd() {
   printf 'sh %s/release.sh %s%s --finish' "$kit_dir" "$v" "${1:+ $1}"
@@ -256,6 +276,8 @@ finish_cmd() {
     printf ' --without-check %s' "$(shw "$_fn=$_fr")"
   done
   [ -z "$walerts" ] || printf ' --without-alerts %s' "$(shw "$walerts")"
+  [ -z "$wgate" ] || printf ' --without-gate %s' "$(shw "$wgate")"
+  printf '%s\n' "$known" | while IFS= read -r _fk; do [ -z "$_fk" ] || printf ' --known-alert %s' "$_fk"; done
   [ -z "$rset" ] || printf ' --reruns %s --rerun-wait %s' "$reruns" "$rerun_wait"
 }
 
@@ -528,6 +550,7 @@ never_seen() {
 # so a second run changes nothing.
 mark_rows() {
   wol=$(joined "$wol$twol"); never_seen
+  [ -z "$kreport" ] || echo "$kreport"
   if [ -n "$pre" ]; then echo "RELEASED $v, a prerelease: no row is marked${wol:+; without: $wol}${nseen:+; named, never seen: $nseen}${rnote:+; $rnote}"; tag_said; return 0; fi
   git log --format='%H %s' "$target" >"$T/log"
   rows | awk -F'\t' -v R="$R" 'BEGIN { r = tolower(R); gsub(/[.]/, "[.]", r) }
@@ -548,6 +571,8 @@ mark_rows() {
     tag=$(first_tag "$T/cands")
     sh "$kit_dir/mark-row.sh" "$id" released "$tag." </dev/null >/dev/null && echo "row $id: released in $tag"
   done <"$T/done"
+  _site=$(pkey site "")
+  [ -z "$_site" ] || echo "next, the site: $_site has to offer $v (its home and download page): update it and deploy it"
   echo "RELEASED $v${wol:+; without: $wol}${nseen:+; named, never seen: $nseen}${rnote:+; $rnote}"
   tag_said
 }
@@ -557,6 +582,101 @@ mark_rows() {
 alerts_without() {
   wol="$wol\"Dependabot alerts\" ($walerts)
 "
+}
+
+# gate_line: the notes written get '"release gate" (<reason>)' in their Not run line, and the RELEASED line names it.
+gate_line() {
+  wol="$wol\"release gate\" ($wgate)
+"
+}
+
+# gate_stops <what>: a step of the product's own gate (release_gate, release_workflows) did not pass. It stops the tag,
+# unless --without-gate gave a reason, which is then said and goes into the notes (gate_line).
+gate_stops() {
+  [ -n "$wgate" ] || die "$1. To tag without it, give the reason, which goes into the notes: --without-gate \"<reason>\". No tag"
+  say "$1. Tags without it: $wgate"
+  [ -n "$wgused" ] || gate_line
+  wgused=1
+}
+
+# steps_gate: with products.<name>.release_steps (names separated by commas), the notes hold a line "<name>: <result>"
+# for each step done by hand: letter case, a list mark, a check box and emphasis do not matter, and the result holds at
+# least one letter or digit.
+steps_gate() {
+  _sg=$(pkey release_steps ""); [ -n "$_sg" ] || return 0
+  _sm=$(KIT_STEPS=$_sg awk '
+    function plain(s) { gsub(/[*_`]/, "", s); gsub(/[ \t]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return tolower(s) }
+    { l = $0; sub(/^[ \t]*[-*+][ \t]+/, "", l); sub(/^\[[ xX]\][ \t]*/, "", l); line[NR] = plain(l) }
+    END { n = split(ENVIRON["KIT_STEPS"], s, ",")
+      for (i = 1; i <= n; i++) { w = plain(s[i]); if (w == "") continue; f = 0
+        for (j = 1; j <= NR; j++) if (index(line[j], w ":") == 1 && substr(line[j], length(w) + 2) ~ /[a-z0-9]/) f = 1
+        if (!f) { sub(/^ +/, "", s[i]); sub(/ +$/, "", s[i]); printf "%s\"%s\"", (c++ ? ", " : ""), s[i] } } }' "$nf")
+  [ -z "$_sm" ] || die "the notes $shown have no result for the release steps $_sm (products.$(product).release_steps): do each step and write a line \"<step>: <result>\" for it; a step you leave out gets its reason as the result (\"<step>: not run, <reason>\"). No tag"
+  say "release steps: each has a result in the notes ($_sg)"
+}
+
+# by_hand <workflow>: the workflow of that name in the commit to tag has the trigger workflow_dispatch.
+by_hand() {
+  git grep -lE '^(on:|[[:space:]]*-)?[[:space:]]*([[].*)?workflow_dispatch' "$target" -- .github/workflows 2>/dev/null | while IFS= read -r _bf; do
+    git show "$_bf" | sed -n "s/^name:[[:space:]]*//p" | sed "1!d; s/[[:space:]]*\$//; s/^[\"']//; s/[\"']\$//"
+  done | grep -qxF -- "$1"
+}
+
+# workflows_gate: each workflow of products.<name>.release_workflows (names as GitHub shows them, separated by commas)
+# has a completed, successful run on $b at $target, whatever started it. head_ci sees only the runs that are there, so a
+# workflow that never ran is found here, by its name.
+workflows_gate() {
+  _wg=$(pkey release_workflows ""); [ -n "$_wg" ] || return 0
+  gh_read -e run list -R "$R" --branch "$b" --commit "$target" --limit 100 --json workflowName,status,conclusion \
+    -q '.[] | [.workflowName, .status, .conclusion] | @tsv' >"$T/wfruns" || die "cannot read the workflow runs on $b at $target: try again. No tag"
+  KIT_WF=$_wg awk -F'\t' '
+    { if ($2 == "completed" && $3 == "success") ok[$1] = 1; else if (!($1 in other)) other[$1] = ($2 == "completed" ? $3 : $2) }
+    END { n = split(ENVIRON["KIT_WF"], w, ",")
+      for (i = 1; i <= n; i++) { sub(/^ +/, "", w[i]); sub(/ +$/, "", w[i]); if (w[i] == "" || w[i] in ok) continue
+        print w[i] "\t" (w[i] in other ? other[w[i]] : "no run") } }' "$T/wfruns" >"$T/wfmiss"
+  _wm=$(awk -F'\t' '{ h = ($2 == "no run" && $1 ~ /[.]ya?ml$/) ? "; a file name: write the name GitHub shows" : ""
+    printf "%s\"%s\" (%s%s)", (n++ ? ", " : ""), $1, $2, h }' "$T/wfmiss")
+  # How to get a run: only a workflow with workflow_dispatch in the commit can be started by hand.
+  _wh=$(cut -f1 "$T/wfmiss" | while IFS= read -r _wn; do
+    ! by_hand "$_wn" || printf '%sgh workflow run %s -R %s --ref %s' "; start it: " "$(shw "$_wn")" "$R" "$b"
+  done)
+  if [ -z "$_wm" ]; then say "release workflows: each ran green on $target ($_wg)"
+  else gate_stops "no completed, successful run on $b at $target of the workflow $_wm (products.$(product).release_workflows)$_wh"; fi
+}
+
+# own_gate: with products.<name>.release_gate, the repository's own gate runs in the top folder of this checkout before
+# the tag, also with --dry-run: the command of the organization file, with vX.Y.Z in it replaced by the version. Its
+# output is shown, and an exit other than 0 stops the tag (gate_stops). It reads the files here, so they must be those
+# of the commit to tag. A part of a pipe that fails counts where sh has pipefail. After it the tags and the head of $b on
+# origin are read once more.
+own_gate() {
+  _og=$(pkey release_gate ""); [ -n "$_og" ] || return 0
+  _oc=$(printf '%s\n' "$_og" | sed "s/vX\.Y\.Z/$v/g"); _ot=$(git rev-parse --show-toplevel)
+  if [ "$(git rev-parse HEAD)" != "$target" ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    die "the release gate reads the files of $_ot, and they are not those of $target (another commit, or changes not committed): check out that commit there, then run again. No tag"
+  fi
+  say "release gate, in $_ot: $_oc"
+  _or=0; (cd "$_ot" && sh -c "if (set -o pipefail) 2>/dev/null; then set -o pipefail; fi
+$_oc" </dev/null) || _or=$?
+  if [ "$_or" = 0 ]; then say "the release gate passed for $v"; else gate_stops "the release gate failed (exit $_or): $_oc"; fi
+  # The gate may have run for long: a tag or a commit that reached origin meanwhile is not passed over.
+  [ "$(origin_tags)" = "$alltags" ] || die "the tags on origin changed while the release gate ran: run again. No tag"
+  _on=$(git ls-remote origin "refs/heads/$b" | cut -f1) || _on=
+  [ "$_on" = "$target" ] || die "$b on origin is ${_on:-not readable} now, not $target: it moved while the release gate ran. Run again. No tag"
+}
+
+# pin_warn: a warning, never a stop, for each install script (install, install.sh, install-*.sh, *.ps1, in any folder)
+# in which a line added since the newest release names this version: until the release is out, a default install asks
+# for a version that is not there.
+pin_warn() {
+  _pb=${prev:-$(git hash-object -t tree /dev/null)}
+  git diff --no-ext-diff --no-color --unified=0 --src-prefix=a/ --dst-prefix=b/ "$_pb" "$target" -- \
+    ':(glob)**/install' ':(glob)**/install*.sh' ':(glob)**/install*.ps1' >"$T/pins" 2>/dev/null || return 0
+  KIT_V=${v#v} awk 'BEGIN { p = ENVIRON["KIT_V"]; gsub(/[.]/, "[.]", p); p = "(^|[^0-9.])" p "([^0-9]|$)" }
+    /^\+\+\+ b\// { f = substr($0, 7); next }
+    /^\+/ { l = substr($0, 2); if (l !~ /^[ \t]*#/ && l ~ p && !s[f]++) print f }' "$T/pins" | while IFS= read -r _pf; do
+    echo "$kit_name: warning: $_pf names $v already: until the release is out, a default install asks for a version that is not there. Move the pin in a pull request after the release is read back" >&2
+  done
 }
 
 # alert_list <stop|dev>: alerts read by alerts_gate, one "  - <package>: <severity>, <manifest>, open <days> days" a
@@ -571,12 +691,54 @@ alert_list() {
     sort -t "$tab" -k1,1n -k2,2nr | cut -f3
 }
 
+# known_alerts: every open alert is named with the row that holds it (--known-alert "<number>=<row>"), or the tag stops
+# with a list. A row that is not in the list of planned work, or is done, dropped or folded, is refused; a number that is not open is said. kreport is
+# the line of the release report: the numbers, and with a repository known to be private the rows too.
+known_alerts() {
+  rows >"$T/rows" || exit 1
+  printf '%s' "$known" >"$T/known"
+  _kr=$(awk -F'\t' 'FILENAME == ARGV[1] { r[$1] = $2; next }
+    { split($0, k, "="); s = r[k[2]]; if (s != "open" && s != "deferred") { print k[2] " is " (s == "" ? "not in the list of planned work" : s " in the list of planned work"); exit } }' "$T/rows" "$T/known")
+  [ -z "$_kr" ] || die "--known-alert: the row $_kr: name an open row that holds the alert. No tag"
+  _kn=$(awk -F'\t' 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "="); if (!(k[1] in o)) printf "%s%s", (n++ ? ", " : ""), k[1] }' "$T/alerts" "$T/known")
+  [ -z "$_kn" ] || say "--known-alert: no open alert has the number $_kn, so that name is left out"
+  _ku=$(awk -F'\t' 'FILENAME == ARGV[1] { split($0, k, "="); f[k[1]] = 1; next } !($6 in f) { printf "  - alert %s: %s, %s, %s\n", $6, $4, $1, $5 }' "$T/known" "$T/alerts")
+  [ -z "$_ku" ] || die "open Dependabot alerts of $R that nobody decided on:
+$_ku
+Fix each or dismiss it in GitHub with its reason, or name the row that holds it: --known-alert \"<number>=<row>\", once for each. No tag"
+  # Only the names of open alerts go into the report and into the --finish commands.
+  known=$(awk -F'\t' 'FILENAME == ARGV[1] { o[$6] = 1; next } { split($0, k, "="); if (k[1] in o) print }' "$T/alerts" "$T/known")
+  known_line
+  [ -z "$kreport" ] || [ "$dry" != 1 ] || echo "dry-run: the report gets the line: $kreport"
+}
+# known_line: kreport, the line of the release report, from the names in $known.
+known_line() {
+  kreport=$(printf '%s\n' "$known" | awk -F= -v vis="$vis" 'NF == 2 && !s[$1]++ { printf "%s%s", (n++ ? ", " : ""), $1 (vis == "private" ? " (" $2 ")" : "") }')
+  [ -z "$kreport" ] || kreport="known Dependabot alerts: $kreport"
+}
+
+# alerts_disabled: GitHub itself says that the alerts of $R are switched off: HTTP 403 with this one sentence, from the
+# list of alerts. A 404 does not say so: a login without the right to read them gets it too.
+alerts_disabled() {
+  _ad=$(kit_gh api "repos/$R/dependabot/alerts?state=open&per_page=1" 2>&1 >/dev/null </dev/null) || :
+  printf '%s\n' "$_ad" | grep -qE '^gh: Dependabot alerts are disabled for this repository[.]? [(]HTTP 403[)]'
+}
+
 # alerts_gate: the open Dependabot alerts of $R (alerts_read in lib.sh). A critical or high one in a package that ships
-# (every scope but development), and one of a severity the kit does not know, stop the tag with a list; one in a development package is said. Alerts that are
-# unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
+# (every scope but development), and one of a severity the kit does not know, stop the tag with a list, also when it is named; one in a development package is said, and
+# every open one needs its row (known_alerts). Alerts that GitHub says
+# are switched off (alerts_disabled) are passed as with --without-alerts "switched off for this repository". Other alerts
+# that are unknown stop the tag unless --without-alerts gave a reason (alerts_without); a reason given while they could be read
 # is refused.
 alerts_gate() {
   if ! alerts_read "$T/alerts"; then
+    # Only an answer that may mean "off" is asked about once more: a read that failed is not.
+    case $walerts:$alerts_why in
+      ":alerts are off"*)
+        if alerts_disabled; then
+          walerts="switched off for this repository"; alerts_why="GitHub says that they are disabled for this repository"
+        fi ;;
+    esac
     [ -n "$walerts" ] || die "the Dependabot alerts of $R are unknown ($alerts_why), and unknown is not none. Turn them on for the repository, or run with a gh login that has admin access to it (without it GitHub answers 404 as for alerts that are off); only when they cannot be on, tag without them: --without-alerts \"<reason>\". No tag"
     say "tags without the Dependabot alerts of $R, which are unknown ($alerts_why): $walerts"
     alerts_without; return 0
@@ -588,6 +750,7 @@ $_dev"
   [ -z "$_stop" ] || die "open Dependabot alerts of $R stop the tag: critical or high in a package that ships (every scope but development), or a severity other than low, medium, high and critical:
 $_stop
 Patch them and release a head with the fix, or dismiss an alert in GitHub with its reason when it does not apply. No tag"
+  known_alerts
   say "Dependabot alerts of $R: $(alerts_count "$T/alerts"), none critical or high in a package that ships"
 }
 
@@ -684,6 +847,8 @@ if [ -n "$finish" ]; then
   [ -z "$wo" ] || head_ci
   # No alerts are read once the tag is out: the reason of --without-alerts goes into a draft published here.
   [ -z "$walerts" ] || alerts_without
+  [ -z "$wgate" ] || gate_line
+  known_line
   need=no; [ "$mode" != workflow ] || need=yes
   pub=; [ "$mode" != workflow ] || [ -z "$notes" ] || pub=publish
   _n=0; [ "$mode" != workflow ] || wait_run
@@ -815,7 +980,10 @@ kind_gate() {
   say "kinds: 1 to $last covered on $target in $kf"
 }
 kind_gate
+pin_warn
+steps_gate
 head_ci
+workflows_gate
 alerts_gate
 [ "$mode" = tool ] || [ -z "$assets" ] || die "products.$(product).release_entry is workflow: the workflow attaches the assets, so name no asset files"
 for f in $assets; do [ -f "$f" ] || die "no asset $f"; done
@@ -859,7 +1027,7 @@ EOF
 fi
 # The pre-tag check of the repository: scripts/pre-tag-check.sh in the commit to tag, run as
 # "sh scripts/pre-tag-check.sh <version>" in a checkout of that commit (a detached worktree, removed after). It holds
-# what only the repository knows, such as an install script that must name the new version: a tag that its own release
+# what only the repository knows, such as a version file that must name the new version: a tag that its own release
 # workflow refuses later cannot be taken back (a module proxy keeps it). A check that fails stops the tag, with its
 # output; a repository without one is said in one line.
 pc=scripts/pre-tag-check.sh
@@ -874,6 +1042,9 @@ Fix it on $b first. No tag"
 else
   say "no pre-tag check ($pc) in $target: none run"
 fi
+own_gate
+# A reason nobody needed goes into no notes and no --finish command.
+if [ -n "$wgate" ] && [ -z "$wgused" ]; then say "--without-gate was not needed: nothing of the release gate failed"; wgate=; fi
 if [ "$dry" = 1 ]; then
   [ -z "$wol" ] || echo "dry-run: the notes written get the line: Not run: $(joined "$wol")"
   if [ "$mode" = workflow ]; then echo "dry-run: would tag $v at $target and wait for the release entry the workflow writes"

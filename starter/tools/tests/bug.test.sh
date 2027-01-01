@@ -73,7 +73,7 @@ cat >"$T/notes/web.md" <<'EOF'
 |---|---|---|---|---|---|---|---|
 | WB01 | A feature | P2 | S | not assigned | none | none | Open (2026-12-01) |
 EOF
-export KIT_GH="$T/gh" STUB="$S" KIT_ORG="$T/ORGANIZATION.md" KIT_DATE=2026-12-27
+export KIT_GH="$T/gh" STUB="$S" KIT_ORG="$T/ORGANIZATION.md" KIT_GH_PAUSE=0 KIT_DATE=2026-12-27
 unset KIT_PRODUCT
 wdesc="Something does not work as it should"
 bl() { sh "$tools/bug-label.sh" "$@"; }

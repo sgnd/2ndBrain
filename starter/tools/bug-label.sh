@@ -28,6 +28,7 @@
 # read or written, or a label differs and --fix was not given, 2 usage error.
 set -eu
 . "$(dirname "$0")/lib.sh"
+kit_pause=${KIT_GH_PAUSE:-1}
 usage() { echo "usage: sh bug-label.sh [--product <name> | --repo <owner/name>] [--fix] [--dry-run]" >&2; exit 2; }
 # labels: one line a label, "<name>\t<colour>\t<description>".
 labels="bug${tab}d73a4a${tab}Something does not work as it should

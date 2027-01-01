@@ -174,6 +174,9 @@ You run the tools by path, from inside your product repository. The kit is never
      worktree of another branch and never changes the exit. `sync-check.sh` lists the merged worktrees that are left,
      and `start-branch.sh` warns when the disk of the checkout has less than `org.min_free_gb` free (default 15 GB;
      `0` never warns). The warning never stops it.
+   - `start-branch.sh` also warns when an open pull request of the product touches the files the new branch is about:
+     name files or folders after the slug (`start-branch.sh AP01 feat overview src/overview/`), or it takes those the
+     text of the row names. Land that pull request first, or start from its branch, so the new work does not miss it.
    - The `Row:` line has three forms: `Row: AP01` finishes the row, `Row: AP01 part` (the word `part` follows the ID it is for: `Row: AP01 part, AP02`) marks it "Part done" and leaves it
      open (`Part-of: AP01` says the same on a line of its own; the text then says `Refs #<n>`, never `Closes #<n>`, for that row's issue; with `public_ids no` write `Part-of: #<n>`, the row's issue), `Row: none, <reason>` says the work has no row. To make the line a habit, set
      `products.<name>.row_required_from` to a date (`YYYY-MM-DD`): from that day `ship.sh` refuses a text without a
@@ -199,6 +202,11 @@ You run the tools by path, from inside your product repository. The kit is never
    - Right after a write GitHub may not show it yet, so a read of it is made up to three times, `KIT_READ_WAIT` seconds
      apart (default 5): the state and the merge commit after the merge call of `merge-when-green.sh`, the new pull
      request in `ship.sh`, the pull request and the posted review in `post-review.sh`, the release entry in `release.sh`.
+   - GitHub's secondary rate limit: every tool waits as the `retry-after` header says (a minute without one) and makes
+     a read again, twice at most, and never for more than 15 minutes in all for one read; a longer wait is said and not
+     waited. A write is read back after the wait, and made again only when it did not take place. The tools that loop over
+     repositories or pull requests (`privacy-sweep.sh`, `bug-count.sh`, `bug-label.sh`) pause `KIT_GH_PAUSE` seconds
+     (default 1) before each call. A script of your own that loops over them runs one tool at a time.
    - A write that fails or times out may have taken place all the same. So every write of the tools (the push and the
      pull request and ship record of `ship.sh`, the review of `post-review.sh`, the comment and the merge call of
      `merge-when-green.sh`, the issue closes of `land.sh`, the issue of `issue-for-row.sh`, the tag push and the release
@@ -251,15 +259,20 @@ You run the tools by path, from inside your product repository. The kit is never
    - no tag of that name made by hand in your checkout;
    - the repository's own pre-tag check passes, when it has one: `scripts/pre-tag-check.sh` in the commit to tag,
      run as `sh scripts/pre-tag-check.sh v0.1.0` in a checkout of that commit, also with `--dry-run`. Put there what
-     only your repository knows and what its release workflow would refuse later, such as an install script that must
+     only your repository knows and what its release workflow would refuse later, such as a version file that must
      name the new version: a pushed tag cannot be taken back once a module proxy has it. A check that exits non-zero
      stops the tag, with its output. Without the file one line says so, and the tool goes on;
+   - an install script (`install.sh`, `install*.ps1`) that names the new version already is a warning, not a refusal:
+     until the release is out, a default install asks for a version that is not there. Move that pin in a pull request
+     after the release is read back;
    - and right before the push the new tag is read back: a tag that names another commit is deleted, nothing is pushed.
 
    After the push, and as the last line of the run, it says what origin shows, read back: `tag v0.1.0 exists on origin
    at <commit>` or `tag v0.1.0 was NOT created on origin`. What the push prints is not what decides: a tag ruleset whose
    bypass lets you through still prints the rule it bypassed (`remote: ... Cannot create ref due to creations being
    restricted`).
+
+   With `products.<name>.site` set, the line before `RELEASED` reminds you that the site has to offer the new version.
 
    Who writes the release entry is `products.<name>.release_entry`. With `tool` (the default) `release.sh` writes it.
    Assets come from your disk: build them from the tagged commit first. With `workflow` your repository's release
@@ -356,14 +369,19 @@ You run the tools by path, from inside your product repository. The kit is never
    |---|---|
    | Critical or high, in a package that ships (every dependency scope but `development`: `runtime`, none, an empty or a new one) | Stops the tag and lists each: package, severity, manifest, age in days |
    | A severity other than low, medium, high and critical (none, or a new one), in any scope | Stops the tag and lists it |
-   | Critical or high, in a development package (scope `development`) | Says it, and tags |
-   | Medium or low | Counts it, and tags |
-   | None can be read: alerts are off (404 to whether they are on, or the list says they are disabled or not available), or another answer or a failed read three times | Unknown, never none: stops the tag |
+   | Any other: critical or high in a development package (scope `development`), medium or low | Stops the tag and lists it by its number, unless it is named with the row that holds it: `--known-alert "<number>=<row>"`, once for each |
+   | GitHub says they are switched off: HTTP 403, "Dependabot alerts are disabled for this repository" | Tags; the notes and the RELEASED line say `"Dependabot alerts" (switched off for this repository)` |
+   | None can be read: a 404, the list says they are not available, or another answer or a failed read three times | Unknown, never none: stops the tag |
+
+   With named alerts the report has a line before RELEASED, `known Dependabot alerts: 58, 59`; the rows stand beside the
+   numbers only when the repository is private. A row that is not in the list of planned work, or is done, dropped
+   or folded, is refused, a number that is not open is said, and a name never passes an alert of the first two kinds. `--finish`
+   takes the names too, and every `--finish` command the tool prints carries them.
 
    Patch a stopping alert and release a head with the fix, or dismiss it in GitHub with its reason when it does not
    apply. Turn the alerts on for every product repository, and run `release.sh` with a `gh` login that has admin access
-   to it: GitHub answers 404 to any other login, and the tool cannot tell that from alerts that are off. Any answer but
-   204 stops the tag, so such a login is stopped, never passed; do not take its 404 as a reason for `--without-alerts`.
+   to it: GitHub answers 404 to any other login, and the tool cannot tell that from alerts that are off. Such a login
+   is stopped, never passed; do not take its 404 as a reason for `--without-alerts`.
    Where they cannot be on, `--without-alerts "<reason>"` tags without them: the notes it writes get `Not run: "Dependabot alerts"
    (<reason>)` before their `Rollback:` line, and the RELEASED line names it. It is refused while the alerts can be
    read, and in a public repository a reason that holds private text is refused. With `release_entry` `workflow` every
@@ -921,6 +939,41 @@ kinds: <file> does not cover <sha>: kind 5: evidence "not run" is no http(s) add
 With `kind_evidence` not set, `release.sh` prints one line that the kind gate is off and goes on. A `kind9` other than
 `yes` or `no`, an unknown `part`, a path that leaves the repository or the notes, or a file that is in neither place
 (the refusal names both) stops the tool.
+
+## The repository's own release gate
+
+A repository may keep a gate of its own: a script that must pass, or steps a person does. `release.sh` holds the tag to
+it when the product sets these keys of the organization file; without them nothing changes:
+
+| Key | Value |
+|---|---|
+| `products.<name>.release_gate` | a command, such as `node scripts/release.mjs --check vX.Y.Z`; `vX.Y.Z` in it becomes the version |
+| `products.<name>.release_workflows` | the workflows that must have run on the commit, by the name GitHub shows, separated by commas, such as `CI, Apple tests` |
+| `products.<name>.release_steps` | the names of the steps done by hand, separated by commas, such as `Release candidate, Screen reader walk` |
+
+- The command runs with `sh` in the top folder of the checkout, also with `--dry-run`, and its output is shown. The
+  checkout must be at the commit to tag with no change in a tracked file, as the gate reads the files there. An exit
+  other than 0 refuses the tag. In a pipe (`node gate.mjs | tee gate.log`) a part that fails counts only where `sh` has
+  `pipefail` (macOS has it, older Linux systems do not): there let the command return the exit of the gate itself. After
+  the command the tags and the default branch on origin are read again, and a change there refuses the tag.
+- Each step needs a line `<step>: <result>` in the notes file (a list item or a check box is fine). A step you leave out
+  says so there: `Screen reader walk: not run, no device`. The notes are published with the release.
+- Each workflow needs a completed, successful run on the commit to tag, whatever started it. Write its name, not its file
+  (`CI`, not `ci.yml`). The refusal gives the command that starts it when it has `workflow_dispatch`. Without this key a red or
+  unfinished run refuses the tag, but a workflow that never ran is not noticed.
+- To tag although the command failed or a workflow has no such run, give the reason: `--without-gate "<reason>"`. The published notes then say
+  `Not run: "release gate" (<reason>)`, and the RELEASED line names it.
+
+## Dates in content and the day of the merge
+
+A test that compares the date on a page with the date of the last commit passes on the pull request and can fail on the
+default branch. The squash commit GitHub makes has the moment of the merge as its author date and its committer date,
+not the date of the work. So a merge after midnight, or days after the page was written, moves the commit past the date
+on the page.
+
+Compare with something the merge cannot move. On the pull request: when the text of the page differs from
+`origin/<default branch>`, its date must differ from the date there too. That reads no clock and no commit date. On the
+default branch there is nothing left to compare, so the test passes there.
 
 ## A deploy never goes backwards
 

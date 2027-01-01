@@ -46,7 +46,7 @@ jobs:
   # other test file. The required check is "starter", the last job: it fails unless both passed, so both stay required.
   tool-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15 # 7 to 9.5 minutes in the last weeks, as cases were added; a run that hangs still ends here
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +54,7 @@ jobs:
       - name: Tool tests, the refusals of every tool
         run: sh starter/tools/tests/tools.test.sh
 
+  # !cancelled() on each test: a failed one does not hide the next, and the job is red all the same.
   small-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -72,48 +73,70 @@ jobs:
             sh starter/tools/check-private.sh --fail-on-binary --example-words
           fi
       - name: No organization file tracked, no value hardcoded in a tool, notes are plain files
+        if: ${{ !cancelled() }}
         run: sh starter/tools/check-kit.sh
       - name: Shellcheck of the tools and their tests
+        if: ${{ !cancelled() }}
         run: cd starter/tools && shellcheck -x -s sh ./*.sh tests/*.sh
       - name: Land tests, the checks land.sh requires itself on the head
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/land.test.sh
       - name: Walk test, the whole chain on a local fixture
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/walk.test.sh
       - name: Link tests, the converter and the wiki-style link check
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/links.test.sh
       - name: Layout tests, shipped skeleton included
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/layout.test.sh
       - name: Update tests, the copies of the skills against the kit
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/update.test.sh
       - name: One-run tests, one test run at a time outside CI
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/one-run.test.sh
       - name: Guard tests, the test files stop on an empty folder
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/guards.test.sh
       - name: Now-page tests, the front door of a workspace
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/now-page.test.sh
       - name: Live-check tests, the check after a site deploy against a curl stand-in
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/check-live.test.sh
       - name: Language-check tests, the language addresses of a site against a curl stand-in
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/check-lang.test.sh
       - name: Page-check tests, the pages and the speed of a site against stand-ins
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/check-pages.test.sh
       - name: Bug tests, the bug label and the bug count
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/bug.test.sh
       - name: Neutral-word tests, no fault word in what a public repository shows
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/neutral.test.sh
       - name: Privacy-sweep tests, the private text already on a public repository, against a gh stand-in
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/sweep.test.sh
       - name: Push-guard tests, the pre-push hook, the content check and archive-push against stand-ins
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/push-guard.test.sh
       - name: Workflow-guard tests, the pre-push hook of a private CI repository against a local bare repository
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/workflow-guard.test.sh
       - name: Batch tests, one pull request for several rows and a stack landed in order
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/batch.test.sh
       - name: Runner-install tests, the runner installer against stand-ins
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/runner-install.test.sh
       - name: Serve tests, a server started, checked and stopped by its process group
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/serve.test.sh
       - name: Release kind tests, the test kinds release.sh needs before a tag
+        if: ${{ !cancelled() }}
         run: sh starter/tools/tests/release-kinds.test.sh
 
   # always(): without it a failed, cancelled or skipped job skips this one, and GitHub counts a skipped check as passed.

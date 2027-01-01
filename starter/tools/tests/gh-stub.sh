@@ -41,7 +41,8 @@
 # `api repos/<owner>/<repo>/actions/jobs/<id>` answers, run through the tool's -q filter with jq; no file: HTTP 404).
 # runjobs/<run id> (the JSON `api repos/<owner>/<repo>/actions/runs/<run id>/jobs` answers, {"jobs": [...]}, run through
 # the tool's -q filter with jq; no file: HTTP 404). runs/<commit> lines are "<name>:<status>:<conclusion>[:<run id>[:<event>]]",
-# printed as they are; when --json holds event, each line ends with its event (default push), the form release.sh asks.
+# printed as they are; when --json holds event, each line ends with its event (default push), the form release.sh asks; when it holds workflowName, they go as JSON
+# (workflowName, status, conclusion) through the tool's -q filter.
 # Dependabot alerts: `api repos/<owner>/<repo>/dependabot/alerts?state=open...` answers alerts (one page a line, each a
 # JSON array of alerts as GitHub gives them: number, state, dependency.package.name, dependency.manifest_path,
 # dependency.scope, security_advisory.severity, security_vulnerability.severity, created_at; only the first page without
@@ -185,6 +186,14 @@ case $cmd in
     fi
     [ "$state $head" != "open " ] || [ ! -e "$D/open-pr-list-fails" ] || { echo "gh: HTTP 502" >&2; exit 1; }
     if [ -n "$head" ] && stale; then exit 0; fi
+    # With the field files the answer goes as JSON through the tool's -q filter, each open one with its changed files.
+    if [ "$json" = number,title,files ]; then
+      for d in "$D"/pr/*; do
+        [ -d "$d" ] && [ "$(cat "$d/state")" = OPEN ] || continue
+        git --git-dir="$G" diff --name-only "main...$(headsha "${d##*/}")" | jq -R '{path: .}' |
+          jq -sc --argjson n "${d##*/}" --arg t "$(cat "$d/title")" '{number: $n, title: $t, files: .}'
+      done | jq -s -r "$q"; exit 0
+    fi
     # With the fields that tell whose it is, the answer goes through the tool's -q filter; a file cross in the folder
     # of a pull request makes it a fork's.
     if [ "$json" = number,isCrossRepository,author,baseRefName ]; then
@@ -384,6 +393,7 @@ case $cmd in
       jq -r "$q" "$D/tagruns/$br"
     elif [ -f "$D/runs/$commit" ]; then
       case $json in
+        *workflowName*) jq -R 'split(":") | {workflowName: .[0], status: .[1], conclusion: (.[2] // "")}' "$D/runs/$commit" | jq -rs "$q" ;;
         *event*) awk -F: -v OFS=: '{ if (NF < 4) $4 = ""; if (NF < 5) $5 = "push"; print }' "$D/runs/$commit" ;;
         *) cat "$D/runs/$commit" ;;
       esac

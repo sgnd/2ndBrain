@@ -1,6 +1,6 @@
 #!/bin/sh
 # breakage.test.sh: proves the tests can fail. For each tool it breaks one thing in a private copy of the
-# tools folder (a mutation), runs links.test.sh, walk.test.sh and tools.test.sh from the copy, and expects at
+# tools folder (a mutation), runs links, walk, tools, neutral, batch, release-kinds and sweep.test.sh from the copy, and expects at
 # least one of them to fail. A mutation that leaves both green is a survivor: a rule of a tool that no test guards.
 # The mutations of update.*, now*, check-live.* and check-lang.* run only that tool's own test file, those of check-pages.* and check-speed.* check-pages.test.sh; those of bug-* run bug.test.sh; those of check-neutral.* run neutral.test.sh; those of check-public-push.* run push-guard.test.sh; those of land-stack.* and plan-batch.* run batch.test.sh (the others run neutral.test.sh and batch.test.sh last).
 # The real files are never changed. It runs KIT_JOBS (default 3) mutations at a time and a full run takes hours, so it
@@ -49,7 +49,8 @@ mutate() {
            land-stack.*|plan-batch.*) sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
            *) KIT_FAIL_FAST=1 sh "$d/tests/links.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/walk.test.sh" >/dev/null 2>&1 \
               && KIT_FAIL_FAST=1 sh "$d/tests/tools.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/neutral.test.sh" >/dev/null 2>&1 \
-              && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 ;;
+              && sh "$d/tests/batch.test.sh" >/dev/null 2>&1 && KIT_FAIL_FAST=1 sh "$d/tests/release-kinds.test.sh" >/dev/null 2>&1 \
+              && KIT_FAIL_FAST=1 sh "$d/tests/sweep.test.sh" >/dev/null 2>&1 ;;
          esac; then
       echo "SURVIVED: $f: $4" >"$T/res.$n"
     else echo "caught:   $f: $4" >"$T/res.$n"; fi
@@ -164,7 +165,7 @@ mutate release.sh 'if [ "$_rd" = false ]; then' 'if false; then' "a red run of t
 mutate release.sh '[ -n "$_why" ] || { _rwhy=' ': || { _rwhy=' "a job of a run of the tag that was not named passes"
 mutate release.sh '_rwhy=$(without_job "$_jn" "$_st" "$_j" "$target" "$_jid") || return 1' '_rwhy=$(without_job "$_jn" "$_st" "$_j" "$target" "$_jid") || :' "a named job of a run of the tag that ran a step passes"
 mutate release.sh '[ "$_rnp" -gt 0 ] || {' 'true || {' "a run of the tag with no job named passes"
-mutate release.sh '[ -z "$wo$walerts" ] || [ "$mode" = workflow ] ||' '[ -z "$wo$walerts" ] || true ||' "--finish takes --without-check in tool mode, where it means nothing"
+mutate release.sh '[ -z "$wo$walerts$wgate" ] || [ "$mode" = workflow ] ||' '[ -z "$wo$walerts$wgate" ] || true ||' "--finish takes --without-check in tool mode, where it means nothing"
 mutate release.sh '\.(0|[1-9][0-9]*))?$' '\.[0-9]+)?$' "a prerelease number with a leading zero is tagged"
 mutate release.sh '(-(rc|beta)\.(0|[1-9][0-9]*))?$'"'"' || die "the version' '$'"'"' || die "the version' "release.sh refuses a prerelease tag"
 mutate release.sh 'grep -qx "$vbase"; then die' 'false; then die' "a prerelease after its release is tagged"
@@ -356,7 +357,7 @@ mutate land.sh '[ -z "$prev" ] || no' 'true || no' "a head pushed after ship lan
 mutate ship.sh 'say "pull request #$pr is open already' ': "pull request #$pr is open already' "ship.sh run again does not say it posted a record for the new head"
 mutate merge-when-green.sh '[ -n "$state" ] || {' 'true || {' "a state that cannot be read after the merge says not merged"
 mutate merge-when-green.sh '[ -n "$mc" ] || {' 'true || {' "a merge commit that cannot be read prints an empty MERGED"
-mutate lib.sh '[ "$_ra" -lt 3 ] || return 1' 'return 1' "a read right after a write (a merge, a pull request, a review, a release entry) is not read again"
+mutate lib.sh '[ "$_ra" -lt 3 ] || { gx_until=; return 1; }' '{ gx_until=; return 1; }' "a read right after a write (a merge, a pull request, a review, a release entry) is not read again"
 mutate land.sh 'if [ "$mrc" = 3 ]; then' 'if false; then' "land.sh says NOT LANDED when it cannot tell whether the change merged"
 mutate lib.sh 'tolower($2) == tolower(want)' '$2 == want' "an origin in another letter case finds no product"
 mutate check-private.sh 'if [ -L "$top/$p" ]; then' 'if false; then' "the target text of a symbolic link is not read"
@@ -848,7 +849,7 @@ mutate lib.sh '    case $_vc in' '    case 204 in' "the list of alerts alone dec
 mutate lib.sh '"repos/$R/vulnerability-alerts" -i 2>' '"repos/$R/vulnerability-alerts" 2>' "whether alerts are on is read without its status line"
 mutate lib.sh '404) alerts_why="alerts are off, or the gh login' '444) alerts_why="alerts are off, or the gh login' "a 404 to whether alerts are on is not read as off"
 mutate lib.sh 'if [ "$_ak" -ge 3 ]; then alerts_why=' 'if [ "$_ak" -ge 1 ]; then alerts_why=' "a failed read of the alerts is not made again"
-mutate lib.sh 'for (i = 1; i <= 5; i++) gsub(/[[:cntrl:]]/' 'for (i = 1; i <= 0; i++) gsub(/[[:cntrl:]]/' "control characters of a package name reach the terminal"
+mutate lib.sh 'for (i = 1; i <= 6; i++) gsub(/[[:cntrl:]]/' 'for (i = 1; i <= 0; i++) gsub(/[[:cntrl:]]/' "control characters of a package name reach the terminal"
 mutate lib.sh '? day(today) - day($3) :' '? day(today) - day($3) + 1 :' "the age of an alert is a day off"
 mutate lib.sh 'c["critical"], c["high"], c["medium"], c["low"], (o ?' 'c["critical"], c["medium"], c["high"], c["low"], (o ?' "the counts stand under the wrong severity"
 mutate release.sh 'big = ($1 == "critical" || $1 == "high")' 'big = ($1 == "critical")' "a high alert in a package that ships does not stop the tag"
@@ -864,8 +865,8 @@ mutate release.sh '[ -z "$walerts" ] || alerts_without' ':' "--finish publishes 
 mutate release.sh '[ -z "$walerts" ] || printf '"'"' --without-alerts %s'"'"'' 'true || printf '"'"' --without-alerts %s'"'"'' "the command that finishes later leaves out --without-alerts"
 mutate release.sh '[ -z "$walerts" ] || { echo "$usage" >&2; exit 2; }' 'true || { echo "$usage" >&2; exit 2; }' "--without-alerts given twice is taken"
 mutate release.sh 'case $a in '"''"'|*"$tab"*' 'case $a in *"$tab"*' "--without-alerts with no reason is taken"
-mutate release.sh 'if [ -n "$wo$walerts" ] && [ "$vis" = public ]' 'if [ -n "$wo" ] && [ "$(visibility)" = public ]' "a --without-alerts reason is not checked for private text"
-mutate release.sh '[ -z "$finish" ] || [ -z "$wo$walerts" ] ||' '[ -z "$finish" ] || [ -z "$wo" ] ||' "--without-alerts is taken with --finish and release_entry tool"
+mutate release.sh 'if [ -n "$wo$walerts$wgate" ] && [ "$vis" = public ]' 'if [ -n "$wo" ] && [ "$(visibility)" = public ]' "a --without-alerts reason is not checked for private text"
+mutate release.sh '[ -z "$finish" ] || [ -z "$wo$walerts$wgate" ] ||' '[ -z "$finish" ] || [ -z "$wo" ] ||' "--without-alerts is taken with --finish and release_entry tool"
 mutate land.sh 'alerts_line "$T/alerts"' ': "$T/alerts"' "land.sh prints no line of the alerts"
 mutate sync-check.sh 'alerts=$(alerts_line "$T/alerts"); echo "$alerts"' 'alerts=$(alerts_line "$T/alerts")' "sync-check.sh prints no line of the alerts"
 mutate sync-check.sh '*": unknown ("*) blind=' '*": never ("*) blind=' "the in sync line does not say the alerts are unknown"
@@ -937,6 +938,21 @@ mutate start-branch.sh '[ "$_fg" -gt 0 ] || return 0' ':' "start-branch.sh warns
 mutate start-branch.sh 'free_warn "$(dirname "$top")"' ':' "start-branch.sh never warns about free space"
 mutate start-branch.sh 'echo "$kit_name: warning: the free space on the disk of $1 cannot be read (df -k)" >&2; return 0' 'return 0' "start-branch.sh says nothing when df cannot be read"
 mutate start-branch.sh 'echo "$kit_name: warning: org.min_free_gb is a whole number of GB, not $_fg: 15 is used" >&2; _fg=15' 'return 0' "start-branch.sh skips the check on a bad limit"
+mutate release.sh '[ -z "$_sm" ] || die' 'true || die' "a release step with no result in the notes passes"
+mutate release.sh '$2 == "completed" && $3 == "success") ok' '$2 == "completed") ok' "a listed workflow that did not succeed passes"
+mutate release.sh '! by_hand "$_wn" ||' 'false ||' "a workflow that cannot be started by hand gets a command to start it"
+mutate release.sh 'if [ "$_or" = 0 ]; then' 'if true; then' "a release gate that fails passes"
+mutate release.sh '[ -n "$wgused" ] || gate_line' ':' "a release gate passed without is not written down"
+mutate release.sh '[ "$(origin_tags)" = "$alltags" ] || die' 'true || die' "a tag made during the release gate is not seen"
+mutate release.sh '[ "$_on" = "$target" ] || die' 'true || die' "a commit that reached origin during the release gate is not seen"
+mutate release.sh 'l ~ p && !s[f]++' '0 && !s[f]++' "an install script that names the new version is not said"
+mutate release.sh '[ -z "$_ku" ] || die' 'true || die' "an open alert without a row passes"
+mutate release.sh 's != "open" && s != "deferred"' 's == ""' "a done row holds an alert"
+mutate release.sh '(vis == "private" ?' '(1 ?' "a public report holds the row of an alert"
+mutate release.sh 'if alerts_disabled; then' 'if true; then' "alerts that cannot be read count as switched off"
+mutate release.sh '[ -z "$_site" ] || echo' 'true || echo' "the site is not named at the end of a release"
+mutate lib.sh '*) _gxt= ;; esac' '*) _gxt=1 ;; esac' "a write refused for the rate limit is made again unread"
+mutate lib.sh '_gxu=$gx_until' '_gxu=' "each read of read_again waits 15 minutes of its own"
 
 wait
 i=1; while [ "$i" -le "$n" ]; do

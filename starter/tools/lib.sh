@@ -7,7 +7,8 @@
 # before giving up, default 120), KIT_MAIN_TRIES (reads of the runs of main after a merge of land.sh, default 4),
 # KIT_READ_WAIT (seconds between two reads of a write GitHub may not show yet, see
 # read_again, default 5), KIT_WRITE_WAIT (seconds before a write is made again, see write_sure, default 5),
-# KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000).
+# KIT_OPEN_PR_LIMIT (open pull requests sync-check.sh reads, default 1000), KIT_GH_PAUSE (seconds before each call to
+# GitHub in a tool that loops over repositories or pull requests, default 1; see kit_gh).
 # shellcheck shell=sh
 
 kit_name=${0##*/}
@@ -20,16 +21,48 @@ say() { echo "$kit_name: $*"; }
 today() { printf '%s\n' "${KIT_DATE:-$(date +%Y-%m-%d)}"; }
 
 # The one function that talks to GitHub. Tests point KIT_GH at a stub.
-kit_gh() { "${KIT_GH:-gh}" "$@"; }
+# A tool that loops over repositories or pull requests sets kit_pause=${KIT_GH_PAUSE:-1} after it sources this file: that
+# many seconds pass before each call. When GitHub refuses a call for its secondary rate limit, the wait it asks for
+# passes (gh_limit_wait). Then a read (api, view, list, checks, diff) is made again, twice at most. Any other command fails
+# after the wait: it may have made a part (gh release create makes a draft, then uploads), so write_sure reads that back
+# before it makes the write again. The waits of one read end within 900 seconds, those of read_again and alerts_read
+# together (gx_until, a time); a longer wait is said and not waited. The answer goes through files, so what a
+# refused call printed never mixes with the answer.
+gx_until=
+kit_gh() {
+  [ "${kit_pause:-0}" = 0 ] || sleep "$kit_pause"
+  _gxn=0; _gxu=$gx_until
+  case "$1 $2" in "api "*|*" view"|*" list"|*" checks"|*" diff") _gxt=1 ;; *) _gxt= ;; esac
+  while :; do
+    _gxd=$(mktemp -d "${TMPDIR:-/tmp}/kit-gh.XXXXXX") || return 1
+    _gxr=0; "${KIT_GH:-gh}" "$@" >"$_gxd/out" 2>"$_gxd/err" || _gxr=$?
+    if [ "$_gxr" != 0 ] && [ "$_gxn" -lt 2 ] && grep -qi 'secondary rate limit' "$_gxd/err"; then
+      _gxn=$((_gxn + 1)); _gxw=$(gh_limit_wait); _gxc=$(date +%s); _gxu=${_gxu:-$((_gxc + 900))}
+      if [ $((_gxc + _gxw)) -le "$_gxu" ]; then
+        echo "$kit_name: GitHub's secondary rate limit: waits $_gxw seconds" >&2
+        sleep "$_gxw"
+        if [ -n "$_gxt" ]; then rm -rf "${_gxd:?}"; continue; fi
+      else echo "$kit_name: GitHub's secondary rate limit asks for a wait of $_gxw seconds: not waited, run this again after it" >&2; fi
+    fi
+    cat "$_gxd/out"; [ ! -s "$_gxd/err" ] || cat "$_gxd/err" >&2
+    rm -rf "${_gxd:?}"; return "$_gxr"
+  done
+}
+# gh_limit_wait: the seconds of GitHub's retry-after header, or 60 without one (what GitHub's docs ask for then). gh does
+# not print the headers of a refused call, so one small read with its headers (gh api user -i) asks for it.
+gh_limit_wait() {
+  { "${KIT_GH:-gh}" api user -i 2>/dev/null </dev/null || :; } | tr -d '\r' |
+    awk 'tolower($1) == "retry-after:" && $2 ~ /^[0-9]+$/ && length($2) < 8 && w == "" { w = $2 + 0 } END { print (w == "" ? 60 : w) }'
+}
 
 # read_again <command ...>: a read that GitHub may not answer at once (right after a write, or a read that failed or
 # answered empty). It runs the command until it returns 0, three reads in all, KIT_READ_WAIT seconds apart (default 5),
-# and returns 1 when no read succeeded.
+# and returns 1 when no read succeeded. The waits for GitHub's secondary limit in the three share one end (kit_gh).
 read_again() {
-  _ra=0
+  _ra=0; gx_until=$(($(date +%s) + 900))
   while :; do
-    "$@" && return 0
-    _ra=$((_ra + 1)); [ "$_ra" -lt 3 ] || return 1
+    if "$@"; then gx_until=; return 0; fi
+    _ra=$((_ra + 1)); [ "$_ra" -lt 3 ] || { gx_until=; return 1; }
     sleep "${KIT_READ_WAIT:-5}"
   done
 }
@@ -605,7 +638,7 @@ kit_login() { kit_gh api user -q .login; }
 # alerts_read <file>: the open Dependabot alerts of $R into <file>, one alert a line, tab separated: severity (critical,
 # high, medium, low, another value GitHub gives, or unknown when it gives none or an empty one), scope (runtime,
 # development, another value GitHub gives, or unknown when it gives none or an empty one), age in days (from its
-# created_at to today, UTC; unknown when GitHub gives no date), package, manifest. Two reads, as an empty list of alerts is no proof
+# created_at to today, UTC; unknown when GitHub gives no date), package, manifest, number. Two reads, as an empty list of alerts is no proof
 # that they are on:
 #   1. gh api repos/<repo>/vulnerability-alerts -i: the status line 204 means the alerts are on, 404 that they are off or
 #      that the gh login has no admin access to the repository (GitHub answers 404 to it either way);
@@ -615,6 +648,11 @@ kit_login() { kit_gh api user -q .login; }
 # or not available as for an archived repository) are not asked again; any other answer or failed read is made three
 # times in all, KIT_READ_WAIT seconds apart. Alerts that could not be read are never counted as none.
 alerts_read() {
+  gx_until=$(($(date +%s) + 900)); _ar=0
+  alerts_ask "$1" || _ar=$?
+  gx_until=; return "$_ar"
+}
+alerts_ask() {
   _af=$1; alerts_why=; _ak=0
   while :; do
     _vo=$(kit_gh api "repos/$R/vulnerability-alerts" -i 2>"$_af.err" </dev/null) || :
@@ -622,7 +660,7 @@ alerts_read() {
     case $_vc in
       204) kit_gh api "repos/$R/dependabot/alerts?state=open&per_page=100" --paginate -q '.[] | [
           (.security_advisory.severity // .security_vulnerability.severity // "unknown"), (.dependency.scope // "unknown"),
-          ((.created_at // "") | .[0:10]), (.dependency.package.name // "unknown"), (.dependency.manifest_path // "unknown")
+          ((.created_at // "") | .[0:10]), (.dependency.package.name // "unknown"), (.dependency.manifest_path // "unknown"), .number
         ] | @tsv' >"$_af" 2>"$_af.err" </dev/null && break ;;
       404) alerts_why="alerts are off, or the gh login has no admin access to the repository: repos/$R/vulnerability-alerts answers HTTP 404"; rm -f "$_af.err"; : >"$_af"; return 1 ;;
     esac
@@ -642,10 +680,10 @@ alerts_read() {
       era = int(y / 400); yoe = y - era * 400; mp = (m + 9) % 12
       return era * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + int((153 * mp + 2) / 5) + d - 1 }
     NF {
-      for (i = 1; i <= 5; i++) gsub(/[[:cntrl:]]/, "", $i)
+      for (i = 1; i <= 6; i++) gsub(/[[:cntrl:]]/, "", $i)
       $1 = tolower($1); $2 = tolower($2); if ($1 == "") $1 = "unknown"; if ($2 == "") $2 = "unknown"
       $3 = ($3 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) ? day(today) - day($3) : "unknown"
-      print $1, $2, $3, $4, $5 }' "$_af" >"$_af.new" && mv "$_af.new" "$_af"
+      print $1, $2, $3, $4, $5, $6 }' "$_af" >"$_af.new" && mv "$_af.new" "$_af"
 }
 
 # alerts_count <file>: the alerts of <file> (alerts_read) counted: "<n> open (critical=<n> high=<n> medium=<n> low=<n>)",

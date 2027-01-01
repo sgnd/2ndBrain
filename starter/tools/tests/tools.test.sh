@@ -1498,16 +1498,17 @@ alert() {
       security_advisory: {severity: $v}, security_vulnerability: {severity: $v}, created_at: $c}]' "$f" >"${f:?}.new" && mv "${f:?}.new" "${f:?}"
 }
 fx relalerts
+held=$(sed -n 's/^| \([A-Z]*[0-9]*\) | First gap .*/\1/p' "$F/notes/gaps.md")  # the row that holds the alerts
 printf '| `products.app.require_walk` | no |\n' >>"$KIT_ORG"
 printf 'Notes.\n\nRollback: install the version before.\n' >"$F/notes-ok"
 t "release: alerts that are on (204) with an empty list pass and say the count" 0 "Dependabot alerts of demo/app: 0 open (critical=0 high=0 medium=0 low=0), none critical or high in a package that ships" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: the alerts are asked open, every page" 0 "dependabot/alerts?state=open&per_page=100 --paginate" cat "$STUB_DIR/calls"
 t "release: whether alerts are on is read first, with the status line" 0 "api repos/demo/app/vulnerability-alerts -i" sh -c "grep -m1 -e vulnerability-alerts -e dependabot '$STUB_DIR/calls'"
 alert low runtime 2026-12-01T10:00:00Z lib-low package-lock.json; alert medium runtime 2026-11-01T10:00:00Z lib-medium package-lock.json
-t "release: low and medium alerts in a package that ships pass" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: low and medium alerts in a package that ships pass with their row" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --known-alert "1=$held" --known-alert "2=$held"
 present "release: and are counted" "2 open (critical=0 high=0 medium=1 low=1)"
 alert high development 2026-11-27T10:00:00Z lib-dev site/package-lock.json
-t "release: a high alert in a development package does not stop the tag" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: a high alert in a development package with its row does not stop the tag" 0 "would tag v0.1.0" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --known-alert "1=$held" --known-alert "2=$held" --known-alert "3=$held"
 present "release: it warns with the package, severity, manifest and age" "in development packages, which do not ship, so they do not stop the tag:
   - lib-dev: high, site/package-lock.json, open 10 days"
 alert high runtime 2026-12-05T23:59:00Z lib-high go.sum
@@ -1536,12 +1537,12 @@ t "release: an alert on the second page counts" 1 "  - lib-page2: critical, pack
 rm "${STUB_DIR:?}/alerts"; alert critical runtime 2026-12-06T08:00:00Z "$(printf 'lib\033[2Jname')" "$(printf 'web/\033[0mpackage.json')"
 t "release: control characters in a package or manifest name are taken out before they are printed" 1 "  - lib[2Jname: critical, web/[0mpackage.json, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 rm "${STUB_DIR:?}/alerts"; alert critical development 2026-12-06T08:00:00Z lib-devcrit package-lock.json
-t "release: a critical alert in a development package warns only" 0 "  - lib-devcrit: critical, package-lock.json, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
+t "release: a critical alert in a development package warns only" 0 "  - lib-devcrit: critical, package-lock.json, open 1 days" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --known-alert "1=$held"
 t "release: --without-alerts while the alerts can be read is refused" 1 "--without-alerts: the Dependabot alerts of demo/app could be read, so the check ran: leave it out. No tag" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run --without-alerts "alerts off"
 rm "${STUB_DIR:?}/alerts"; echo 404 >"$STUB_DIR/alerts-status"; : >"$STUB_DIR/calls"
 t "release: alerts that are off (404) are unknown and stop the tag, though the list of alerts answers empty" 1 "the Dependabot alerts of demo/app are unknown (alerts are off, or the gh login has no admin access to the repository: repos/demo/app/vulnerability-alerts answers HTTP 404), and unknown is not none" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: alerts that are off are asked once" 0 "1" grep -c vulnerability-alerts "$STUB_DIR/calls"
-t "release: and their list is not read" 0 "0" sh -c "grep -c dependabot '$STUB_DIR/calls' || true"
+t "release: and their list is asked once, for GitHub's own word that they are off" 0 "1" sh -c "grep -c dependabot '$STUB_DIR/calls' || true"
 echo 403 >"$STUB_DIR/alerts-status"; : >"$STUB_DIR/calls"
 t "release: another answer to whether alerts are on is unknown and stops the tag" 1 "the Dependabot alerts of demo/app are unknown (they cannot be read: Error (HTTP 403))" sh "$tools/release.sh" v0.1.0 "$F/notes-ok" --dry-run
 t "release: such an answer is asked three times" 0 "3" grep -c vulnerability-alerts "$STUB_DIR/calls"
