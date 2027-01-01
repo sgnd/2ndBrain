@@ -46,7 +46,7 @@ jobs:
   # other test file. The required check is "starter", the last job: it fails unless both passed, so both stay required.
   tool-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15 # 7 to 9.5 minutes in the last weeks, as cases were added; a run that hangs still ends here
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
