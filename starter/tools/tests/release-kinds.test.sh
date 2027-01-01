@@ -176,6 +176,7 @@ absent "release: and is not written down" "Not run:"
 echo changed >>README.md
 t "release: files that are not those of the commit are refused" 1 "they are not those of $S" rel
 git checkout -q README.md; rm gate-ok
+# shellcheck disable=SC3040  # a probe: the cases below run only where the shell has it
 if (set -o pipefail) 2>/dev/null; then
   printf '| `products.app.release_gate` | `false \\| cat` |\n' >>"$KIT_ORG"
   t "release: a gate that fails before a pipe fails" 1 "the release gate failed" rel
