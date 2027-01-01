@@ -39,7 +39,7 @@ printf '| ID | Status |\n|---|---|\n| XY1 | open |\n' >"$F/notes/gaps.md"
 # repository itself: repo.json; issues/comments: issues-comments.json).
 cat >"$F/gh" <<'EOF'
 #!/bin/sh
-[ "$1" = api ] || exit 9
+case "$1 $2" in "api "*|"release create") ;; *) exit 9 ;; esac
 here=$(dirname "$0")
 # limit holds how many calls GitHub still refuses for its secondary limit; limit-wait its retry-after header.
 if [ "$1 $2" = "api user" ]; then
@@ -51,6 +51,7 @@ if [ "$left" -gt 0 ]; then
   echo $((left - 1)) >"$here/limit"; echo '{"message":"half an answer"}'
   echo "gh: You have exceeded a secondary rate limit. (HTTP 403)" >&2; exit 1
 fi
+[ "$1" = api ] || exit 0
 case " $* " in *" --paginate "*) ;; *) echo "gh: the read asked for one page only" >&2; exit 9 ;; esac
 p=${2%%\?*}; q=
 while [ $# -gt 0 ]; do [ "$1" = -q ] && q=$2; shift; done
